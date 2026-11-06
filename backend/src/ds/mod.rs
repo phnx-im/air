@@ -24,7 +24,7 @@ use crate::{
         storage::Storage,
     },
     pseudonym::Pseudonymizer,
-    rate_limiter::provider::{ALLOWANCE_SWEEP_INTERVAL, sweep_expired_allowances},
+    rate_limiter::{ALLOWANCE_SWEEP_INTERVAL, sweep_expired_allowances},
     settings::DsSettings,
     version::VersionPolicy,
 };

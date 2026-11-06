@@ -14,8 +14,8 @@ use crate::{
     client_ip::IpBucket,
     qs::Qs,
     rate_limiter::{
-        RateLimiter, RlConfig, RlKey, RlOperation,
-        provider::{ALLOWANCE_SWEEP_INTERVAL, RlPostgresStorage, sweep_expired_allowances},
+        ALLOWANCE_SWEEP_INTERVAL, RateLimiter, RlConfig, RlKey, RlOperation,
+        provider::RlPostgresStorage, sweep_expired_allowances,
     },
     settings::RelaySettings,
 };

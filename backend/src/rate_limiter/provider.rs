@@ -2,28 +2,14 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::time::Duration;
-
 use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 use tracing::error;
 
 use super::{RlConfig, RlDecision, RlKey, StorageProvider};
 
-pub(crate) const ALLOWANCE_SWEEP_INTERVAL: Duration = Duration::from_hours(1);
-
-/// Deletes expired allowances every `period`, so keys that stop sending
-/// requests do not keep their rows forever.
-pub(crate) async fn sweep_expired_allowances(pool: PgPool, period: Duration) {
-    let mut interval = tokio::time::interval(period);
-    loop {
-        interval.tick().await;
-        if let Err(error) = persistence::delete_expired(&pool, Utc::now()).await {
-            error!(%error, "Failed to delete expired allowances");
-        }
-    }
-}
-
+/// Rate limiter storage over fixed windows. A window starts with the first
+/// charge after the previous one ended.
 pub(crate) struct RlPostgresStorage {
     pool: PgPool,
 }
@@ -100,7 +86,7 @@ pub(crate) mod persistence {
     }
 
     /// Delete all allowances expired at `now`.
-    pub(super) async fn delete_expired(
+    pub(in crate::rate_limiter) async fn delete_expired(
         connection: impl PgExecutor<'_>,
         now: DateTime<Utc>,
     ) -> Result<(), sqlx::Error> {
@@ -118,8 +104,7 @@ pub(crate) mod persistence {
         use sqlx::{PgPool, query_as};
 
         use crate::rate_limiter::{
-            RateLimiter, RlOperation,
-            provider::{RlPostgresStorage, sweep_expired_allowances},
+            RateLimiter, RlOperation, provider::RlPostgresStorage, sweep_expired_allowances,
         };
 
         use super::*;

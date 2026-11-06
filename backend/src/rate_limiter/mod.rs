@@ -4,10 +4,33 @@
 
 //! Rate Limiter
 
+use std::time::Duration;
+
 use chrono::{DateTime, TimeDelta, Utc};
 use sha2::{Digest, Sha256};
+use sqlx::PgPool;
+use tracing::error;
 
 pub(crate) mod provider;
+pub(crate) mod rolling;
+
+pub(crate) const ALLOWANCE_SWEEP_INTERVAL: Duration = Duration::from_hours(1);
+
+/// Deletes expired allowances and rolling-window charges every `period`, so
+/// keys that stop sending requests do not keep their rows forever.
+pub(crate) async fn sweep_expired_allowances(pool: PgPool, period: Duration) {
+    let mut interval = tokio::time::interval(period);
+    loop {
+        interval.tick().await;
+        let now = Utc::now();
+        if let Err(error) = provider::persistence::delete_expired(&pool, now).await {
+            error!(%error, "Failed to delete expired allowances");
+        }
+        if let Err(error) = rolling::persistence::delete_expired(&pool, now).await {
+            error!(%error, "Failed to delete expired rolling-window charges");
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub(crate) struct RlConfig {
