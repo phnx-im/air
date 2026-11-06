@@ -54,6 +54,7 @@ pub mod storage;
 #[cfg(test)]
 mod test_utils;
 mod update_user_profile_key;
+mod upload_quota;
 mod user_credentials;
 mod welcome_info;
 

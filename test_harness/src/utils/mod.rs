@@ -202,6 +202,7 @@ pub(crate) async fn spawn_app(
         registration,
         unredeemable_code,
         max_attachment_size,
+        upload_quota,
         max_devices,
         ds: ds_settings,
     } = params;
@@ -293,6 +294,7 @@ pub(crate) async fn spawn_app(
         .clone()
         .expect("no storage configuration");
     storage_config.max_attachment_size = max_attachment_size;
+    storage_config.upload_quota = upload_quota;
     ds.set_storage(Storage::new(storage_config));
     ds.set_settings(ds_settings);
 

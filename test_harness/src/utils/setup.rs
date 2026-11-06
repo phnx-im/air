@@ -42,7 +42,7 @@ use crate::utils::{
     spawn_app,
 };
 
-pub use airbackend::settings::RelaySettings;
+pub use airbackend::settings::{RelaySettings, WindowLimit};
 
 #[derive(Debug)]
 pub struct TestUser {
@@ -222,6 +222,8 @@ pub struct TestBackendParams {
     pub registration: RegistrationSettings,
     pub unredeemable_code: Option<String>,
     pub max_attachment_size: u64,
+    /// Limits the bytes each user may provision for attachments and profiles.
+    pub upload_quota: Option<WindowLimit>,
     /// Overrides the configured device limit.
     pub max_devices: Option<u32>,
     pub ds: DsSettings,
@@ -251,6 +253,7 @@ impl Default for TestBackendParams {
             },
             unredeemable_code: None,
             max_attachment_size: DEFAULT_MAX_ATTACHMENT_SIZE,
+            upload_quota: None,
             max_devices: None,
             ds: DsSettings::default(),
         }
