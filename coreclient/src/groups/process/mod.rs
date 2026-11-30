@@ -85,6 +85,7 @@ impl Group {
         &mut self,
         txn: &mut WriteDbTransaction<'_>,
         api_clients: &ApiClients,
+        own_user_credential: &UserCredential,
         message: impl Into<ProtocolMessage>,
     ) -> Result<ProcessMessageResult> {
         let message: ProtocolMessage = message.into();
@@ -107,14 +108,21 @@ impl Group {
                 Err(error) => return self.handle_process_message_error(error),
             }
         };
-        self.post_process_message(txn, api_clients, processed_message, None)
-            .await
+        self.post_process_message(
+            txn,
+            api_clients,
+            own_user_credential,
+            processed_message,
+            None,
+        )
+        .await
     }
 
     async fn post_process_message(
         &mut self,
         txn: &mut WriteDbTransaction<'_>,
         api_clients: &ApiClients,
+        own_user_credential: &UserCredential,
         processed_message: ProcessedMessage,
         pq_processed_message: Option<&ProcessedMessage>,
     ) -> Result<ProcessMessageResult> {
@@ -154,6 +162,7 @@ impl Group {
                 self.post_process_staged_commit(
                     txn,
                     api_clients,
+                    own_user_credential,
                     &processed_message,
                     pq_processed_message,
                 )
@@ -218,6 +227,7 @@ impl Group {
         &mut self,
         txn: &mut WriteDbTransaction<'_>,
         api_clients: &ApiClients,
+        own_user_credential: &UserCredential,
         processed_message: &ProcessedMessage,
         pq_processed_message: Option<&ProcessedMessage>,
     ) -> Result<PostProcessState> {
@@ -299,6 +309,7 @@ impl Group {
             .process_aad_payload(
                 txn,
                 api_clients,
+                own_user_credential,
                 processed_message,
                 pq_staged_commit,
                 sender_credential,
@@ -357,6 +368,7 @@ impl Group {
         &mut self,
         txn: &mut WriteDbTransaction<'_>,
         api_clients: &ApiClients,
+        own_user_credential: &UserCredential,
         message: impl Into<ApqProtocolMessage>,
     ) -> Result<ProcessMessageResult> {
         let Some(pq_group) = self.pq.as_ref() else {
@@ -399,8 +411,15 @@ impl Group {
 
         // The PQ message carries no Air-level semantics, so the only post-processing we need to do
         // is on the t-message.
-        let res = Self::post_process_message(self, txn, api_clients, t_message, Some(&pq_message))
-            .await?;
+        let res = Self::post_process_message(
+            self,
+            txn,
+            api_clients,
+            own_user_credential,
+            t_message,
+            Some(&pq_message),
+        )
+        .await?;
 
         // Merge the PQ staged commit or proposal (self-remove)
         match pq_message.into_content() {

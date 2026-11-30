@@ -51,7 +51,7 @@ cbor-diag = "0.1.12"
 chrono = { version = "0.4.38", features = ["serde"] }
 clap = { version = "4.5", features = ["derive", "env"] }
 config = { version = "0.15", default-features = false, features = ["yaml"] }
-cpace = { git = "https://github.com/phnx-im/cpace", rev = "1326d7498472713414f7eed98e62dcbc73f4ab86" }
+cpace = { git = "https://github.com/phnx-im/cpace", rev = "e05504ed42d89985f2b8d4ad24c567d8118e217a" }
 criterion = { version = "0.8.2", features = ["html_reports", "async", "async_tokio"] }
 dashmap = "6.1.0"
 derive_more = { version = "2.1.1", features = ["from", "display"] }
@@ -82,7 +82,7 @@ indexmap = "2.0"
 infer = "0.22.0"
 insta = { version = "1.42.1", features = ["json"] }
 jni = "0.21"
-jsonwebtoken = { version = "10", features = ["rust_crypto"] }
+jsonwebtoken = { version = "12", features = ["rust_crypto"] }
 memmap2 = "0.9.5"
 metrics = "0.24.2"
 metrics-exporter-prometheus = { version = "0.18.3", default-features = false }
@@ -101,7 +101,7 @@ openmls_traits = { git = "https://github.com/openmls/openmls", rev = "7c94cc351e
 parking_lot = "0.12"
 pin-project = "1.1.10"
 png = "0.18.1"
-privacypass = { version = "0.2.0-pre.4", features = ["deterministic-issuance"] }
+privacypass = { git = "https://github.com/raphaelrobert/privacypass", rev = "2aa62401c633d7690b168f83178feda5a4ad2cec", features = ["deterministic-issuance"] }
 prost = "0.14.0"
 protoc-bin-vendored = "3.1.0"
 pulldown-cmark = "0.13.0"
@@ -113,6 +113,7 @@ rayon = "1.12.0"
 regex = "1.11.1"
 reqwest = { version = "^0.12", features = ["json", "rustls-tls-webpki-roots-no-provider", "http2"], default-features = false }
 rustls = { version = "0.23.46", default-features = false, features = ["prefer-post-quantum", "std"] }
+rxing = { version = "0.9.4", default-features = false, features = ["qrcode", "decoders", "encoding_rs", "multi_barcode_readers"] }
 secrecy = "0.10"
 semver = { version = "1.0", features = ["serde"] }
 serde = { version = "1.0.147", features = ["derive"] }
@@ -170,7 +171,8 @@ openmls_traits = { git = "https://github.com/openmls/openmls", rev = "7c94cc351e
 openmls_sqlite_storage = "=0.3.0"
 
 # Optimize the hot paths of debug builds (privacy pass tokens, username hashing,
-# hashing, SQLite). Integration tests spend most of their time there.
+# hashing, SQLite, QR decoding). Integration tests and QR scanning spend most
+# of their time there.
 [profile.dev.package.curve25519-dalek]
 opt-level = 3
 [profile.dev.package.voprf-ng]
@@ -184,6 +186,8 @@ opt-level = 3
 [profile.dev.package.hybrid-array]
 opt-level = 3
 [profile.dev.package.libsqlite3-sys]
+opt-level = 3
+[profile.dev.package.rxing]
 opt-level = 3
 
 [profile.release]
