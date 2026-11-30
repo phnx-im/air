@@ -293,9 +293,26 @@ build-flatpak flavor="production" *args:
 # Build the Android APK without Google Play Services and FCM, further arguments
 # go to `flutter build apk`.
 [working-directory('app')]
-build-apk-foss flavor="production" *args:
+build-apk-foss flavor="production" *args: && (check-apk-foss "app/build/app/outputs/flutter-apk/app-" + flavor + "-release.apk")
     flutter build apk --flavor {{ flavor }} --release --android-project-arg=foss=true \
         --dart-define=AIR_FOSS=true {{ args }}
+
+# Check that an APK contains no Firebase or Google Play Services classes.
+[script]
+check-apk-foss apk="app/build/app/outputs/flutter-apk/app-production-release.apk":
+    if [ ! -f "{{ apk }}" ]; then
+        echo "{{ apk }} does not exist" >&2
+        exit 1
+    fi
+    found=$(unzip -p "{{ apk }}" 'classes*.dex' \
+        | grep -aoE 'Lcom/google/(firebase|android/gms)/[A-Za-z0-9_/$]*' \
+        | sort -u || true)
+    if [ -n "$found" ]; then
+        echo "$found"
+        echo "{{ apk }} contains Firebase or Google Play Services classes" >&2
+        exit 1
+    fi
+    echo "{{ apk }} contains no Firebase or Google Play Services classes"
 
 [working-directory('app')]
 @flutter *args:

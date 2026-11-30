@@ -95,18 +95,6 @@ jobs:
           mv "app/build/app/outputs/flutter-apk/app-$FLAVOR-release.apk" \
             app/build/app/outputs/flutter-apk/air-foss.apk
 
-      - name: Check that the FOSS APK has no Google Play Services
-        working-directory: app/build/app/outputs/flutter-apk
-        run: |
-          found=$(unzip -p air-foss.apk 'classes*.dex' \
-            | grep -aoE 'Lcom/google/(firebase|android/gms)/[A-Za-z0-9_/$]*' \
-            | sort -u || true)
-          if [ -n "$found" ]; then
-            echo "$found"
-            echo "::error::FOSS APK contains Firebase or GMS classes"
-            exit 1
-          fi
-
       - name: Upload Android app APK without FCM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
