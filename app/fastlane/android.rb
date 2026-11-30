@@ -49,6 +49,9 @@ def with_signing_key(keystore_env, password_env, key_alias)
   UI.user_error!("#{password_env} environment variable is missing!") if password.to_s.empty?
 
   properties_path = File.expand_path("../android/key.properties", __dir__)
+  if File.exist?(properties_path)
+    UI.user_error!("#{properties_path} already exists, move it away to sign with #{keystore_env}")
+  end
   Dir.mktmpdir do |dir|
     keystore_path = File.join(dir, "key.jks")
     File.binwrite(keystore_path, Base64.decode64(keystore))
@@ -143,8 +146,7 @@ platform :android do
       # Store upload key. Everything else is signed with the debug key.
       release = options[:release]
       flavor = release ? "production" : "staging"
-      build = "just build-apk-foss #{flavor} --target-platform android-arm64 " \
-              "--build-number=#{sh("just build-number").strip}"
+      build = "just build-apk-foss #{flavor} --build-number=#{sh("just build-number").strip}"
 
       if release
         with_signing_key("ANDROID_FOSS_KEYSTORE_BASE64", "ANDROID_FOSS_KEY_PASSWORD", "foss") { sh build }

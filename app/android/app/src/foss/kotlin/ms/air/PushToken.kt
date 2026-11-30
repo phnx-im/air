@@ -4,8 +4,6 @@
 
 package ms.air
 
-import android.content.Context
-
 /**
  * Device token of the platform push service.
  *
@@ -13,7 +11,7 @@ import android.content.Context
  * then runs without push notifications and signs up with an invitation code.
  */
 object PushToken {
-    fun fetch(context: Context, onResult: (String?) -> Unit) {
+    fun fetch(onResult: (String?) -> Unit) {
         onResult(null)
     }
 }

@@ -43,7 +43,7 @@ jobs:
           jdk: true
           sccache: true
 
-      - name: Build Android app
+      - name: Build Android app (Play Store)
         env:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -55,16 +55,16 @@ jobs:
           ${{ inputs.upload && 'upload_to_play_store:true' || '' }}
           release_candidate:"$RELEASE_CANDIDATE" --verbose
 
-      - name: Upload Android app APK
+      - name: Upload Android APK (Play Store)
         if: ${{ !inputs.upload }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: air-android
+          name: air-android-play-store
           path: app/build/app/outputs/flutter-apk/app-staging-release.apk
           if-no-files-found: error
 
       # Reuses the Rust build from above, so this is mostly Gradle
-      - name: Build Android app without FCM
+      - name: Build Android app (FOSS)
         env:
           ANDROID_FOSS_KEYSTORE_BASE64: ${{ secrets.ANDROID_FOSS_KEYSTORE_BASE64 }}
           ANDROID_FOSS_KEY_PASSWORD: ${{ secrets.ANDROID_FOSS_KEY_PASSWORD }}
@@ -73,7 +73,7 @@ jobs:
           bundle exec fastlane android build_foss_android
           ${{ inputs.upload && 'release:true' || '' }} --verbose
 
-      - name: Upload Android app APK without FCM
+      - name: Upload Android APK (FOSS)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: air-android-foss

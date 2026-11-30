@@ -223,7 +223,7 @@ class MainActivity : FlutterFragmentActivity() {
         channel?.setMethodCallHandler { call, result ->
             when (call.method) {
                 "getDeviceToken" -> {
-                    PushToken.fetch(applicationContext) { result.success(it) }
+                    PushToken.fetch { result.success(it) }
                 }
 
                 "getPendingAdmissionChallenge" -> {

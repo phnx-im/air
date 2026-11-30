@@ -291,31 +291,19 @@ build-flatpak flavor="production" *args:
         "$@" target/flatpak/build-dir "target/flatpak/$id.yml"
 
 # Build the Android APK without Google Play Services and FCM, further arguments
-# go to `flutter build apk`.
+# go to `flutter build apk`. Only arm64 is built, matching the Android targets in
+# applogic/rust-toolchain.toml.
 [working-directory('app')]
-build-apk-foss flavor="production" *args: && (check-apk-foss "app/build/app/outputs/flutter-apk/app-" + flavor + "-release.apk")
-    flutter build apk --flavor {{ flavor }} --release --android-project-arg=foss=true \
-        --dart-define=AIR_FOSS=true {{ args }}
+build-apk-foss flavor="production" *args: && (check-apk-foss flavor)
+    flutter build apk --flavor {{ flavor }} --release --target-platform android-arm64 \
+        --android-project-arg=foss=true --dart-define=AIR_FOSS=true {{ args }}
 
-# Check that an APK contains no Firebase or Google Play Services classes.
-[script]
-check-apk-foss apk="app/build/app/outputs/flutter-apk/app-production-release.apk":
-    if [ ! -f "{{ apk }}" ]; then
-        echo "{{ apk }} does not exist" >&2
-        exit 1
-    fi
-    # Extracted first, so that a broken APK fails here instead of passing
-    dex=$(mktemp)
-    trap 'rm -f "$dex"' EXIT
-    unzip -p "{{ apk }}" 'classes*.dex' > "$dex"
-    found=$(grep -aoE 'Lcom/google/(firebase|android/gms)/[A-Za-z0-9_/$]*' "$dex" \
-        | sort -u || true)
-    if [ -n "$found" ]; then
-        echo "$found"
-        echo "{{ apk }} contains Firebase or Google Play Services classes" >&2
-        exit 1
-    fi
-    echo "{{ apk }} contains no Firebase or Google Play Services classes"
+# Check that the release APK built by build-apk-foss contains no Firebase or
+# Google Play Services classes.
+@check-apk-foss flavor="production":
+    bash scripts/check-apk-foss.sh \
+        "app/build/app/outputs/flutter-apk/app-{{ flavor }}-release.apk" \
+        "app/build/app/outputs/mapping/{{ flavor }}Release/mapping.txt"
 
 [working-directory('app')]
 @flutter *args:

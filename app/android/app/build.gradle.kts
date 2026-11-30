@@ -10,7 +10,7 @@ plugins {
 }
 
 // Builds without Google Play Services and FCM, for F-Droid and Obtainium.
-// Pass `-Pfoss=true`, or `--android-project-arg=foss=true` to `flutter build`.
+// Build with `just build-apk-foss`, which also sets the `AIR_FOSS` Dart define.
 val foss = providers.gradleProperty("foss").map { it.toBoolean() }.getOrElse(false)
 val pushSourceDir = if (foss) "src/foss" else "src/fcm"
 
