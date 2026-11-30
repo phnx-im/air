@@ -1,9 +1,9 @@
-️New features:
+New features:
 
  - Link previews
  - Mute settings are now synced across devices
 
-️Fixes:
+Fixes:
 
  - Interrupted uploads no longer interrupt everything else
  - Marking messages as read now marks messages as read even better
