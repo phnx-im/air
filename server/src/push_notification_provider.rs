@@ -332,19 +332,13 @@ impl ProductionPushNotificationProvider {
             }
         }
 
-        // Create the JWT claims
         let iat = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
-        let claims = ApnsClaims {
-            iss: &apns_state.team_id,
+        let jwt = create_apns_jwt_token(
+            &apns_state.private_key,
+            &apns_state.key_id,
+            &apns_state.team_id,
             iat,
-        };
-
-        // Create the JWT header
-        let mut header = Header::new(Algorithm::ES256);
-        header.kid = Some(apns_state.key_id.clone());
-
-        // Encode the JWT
-        let jwt = encode(&header, &claims, &apns_state.private_key)?;
+        )?;
         let token = ApnsToken {
             jwt,
             issued_at: iat,
@@ -655,6 +649,18 @@ fn create_google_jwt_token(
     encode(&header, &claims, encoding_key)
 }
 
+fn create_apns_jwt_token(
+    encoding_key: &EncodingKey,
+    key_id: &str,
+    team_id: &str,
+    iat: u64,
+) -> jsonwebtoken::errors::Result<String> {
+    let claims = ApnsClaims { iss: team_id, iat };
+    let mut header = Header::new(Algorithm::ES256);
+    header.kid = Some(key_id.to_owned());
+    encode(&header, &claims, encoding_key)
+}
+
 impl PushNotificationProvider for ProductionPushNotificationProvider {
     async fn push(&self, push_token: PushToken) -> Result<(), PushNotificationError> {
         match push_token.operator() {
@@ -736,7 +742,43 @@ MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgHz3Iva44aHgSx7n0
 c5gHRTX9xPNNaAWBZLCP/wIXCn+hRANCAATXcnNCtSV8Qzeep3Ic3vTSyhCowC5G
 44VV2EXhUOa4n5RId2nzLFTbmAONqZm2vdhc5YJMd45b1+5jymRA70yy
 -----END PRIVATE KEY-----"#;
+
+    const TEST_RSA_PUBLIC_KEY: &str = r#"-----BEGIN PUBLIC KEY-----
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAjBbc15DsPlzz4FSH22DM
+PB0w/1bd/FAbHutLLEXgm8V1jx2h8ok0nksAwq3JOy8WU25oxlOqjh5REz+d12Cq
+oGuNyPsC+r0y8YivuodVAyhypaizJnalTHNLjZMJtgXGVaqvUnETrVf513umb6C0
+3yGqtnrx0ayWJftfk1/Zw4UKfPl/+oBVMb3RD4N9QdUgXrHJZAe8DdzeLGxgL8VZ
+65y9XEACc1EQv/5pRNpgl6eQakEmpdUxbzoMfdy3gnBy7JF+QRC0cwwgQIOhW9m/
+LrYNNePMTSHf80YBZtSwEYd99Z1zK7HzBVxO3WQd72ZnTVwevkmc5AtWtbtGJvmh
+mQIDAQAB
+-----END PUBLIC KEY-----"#;
+
+    const TEST_EC_PUBLIC_KEY: &str = r#"-----BEGIN PUBLIC KEY-----
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE13JzQrUlfEM3nqdyHN700soQqMAu
+RuOFVdhF4VDmuJ+USHdp8yxU25gDjamZtr3YXOWCTHeOW9fuY8pkQO9Msg==
+-----END PUBLIC KEY-----"#;
     // spellchecker:on
+
+    /// Verifies the signature and returns the header and claims JSON as sent.
+    fn decode_jwt(token: &str, algorithm: Algorithm, key: &jsonwebtoken::DecodingKey) -> Value {
+        use base64::Engine;
+
+        let mut validation = jsonwebtoken::Validation::new(algorithm);
+        validation.validate_exp = false;
+        validation.validate_aud = false;
+        validation.required_spec_claims.clear();
+        jsonwebtoken::decode::<Value>(token, key, &validation).unwrap();
+
+        let mut parts = token.split('.').map(|part| {
+            let json = base64::engine::general_purpose::URL_SAFE_NO_PAD
+                .decode(part)
+                .unwrap();
+            serde_json::from_slice::<Value>(&json).unwrap()
+        });
+        let header = parts.next().unwrap();
+        let claims = parts.next().unwrap();
+        json!({ "header": header, "claims": claims })
+    }
 
     fn create_temp_fcm_file() -> NamedTempFile {
         let mut file = NamedTempFile::new().unwrap();
@@ -931,6 +973,45 @@ c5gHRTX9xPNNaAWBZLCP/wIXCn+hRANCAATXcnNCtSV8Qzeep3Ic3vTSyhCowC5G
         // Verify JWT structure (header.payload.signature)
         let parts = token.jwt.split('.').count();
         assert_eq!(parts, 3);
+    }
+
+    #[test]
+    fn google_jwt_token_header_and_claims() {
+        let fcm_file = create_temp_fcm_file();
+        let provider = ProductionPushNotificationProvider::new(
+            Some(FcmSettings {
+                path: fcm_file.path().to_path_buf(),
+            }),
+            None,
+        )
+        .unwrap();
+        let state = provider.fcm_state.unwrap();
+
+        let token = create_google_jwt_token(
+            &state.private_key,
+            &state.service_account.client_email,
+            1_700_000_000,
+        )
+        .unwrap();
+
+        let key = jsonwebtoken::DecodingKey::from_rsa_pem(TEST_RSA_PUBLIC_KEY.as_bytes()).unwrap();
+        insta::assert_json_snapshot!(decode_jwt(&token, Algorithm::RS256, &key));
+    }
+
+    #[test]
+    fn apns_jwt_token_header_and_claims() {
+        let state = setup_provider_with_apns().apns_state.unwrap();
+
+        let token = create_apns_jwt_token(
+            &state.private_key,
+            &state.key_id,
+            &state.team_id,
+            1_700_000_000,
+        )
+        .unwrap();
+
+        let key = jsonwebtoken::DecodingKey::from_ec_pem(TEST_EC_PUBLIC_KEY.as_bytes()).unwrap();
+        insta::assert_json_snapshot!(decode_jwt(&token, Algorithm::ES256, &key));
     }
 
     #[tokio::test]
