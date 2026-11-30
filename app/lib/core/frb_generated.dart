@@ -21,6 +21,7 @@ import 'api/message_list_cubit.dart';
 import 'api/multi_device.dart';
 import 'api/notification_context.dart';
 import 'api/notifications.dart';
+import 'api/qr_code.dart';
 import 'api/registration.dart';
 import 'api/share_cubit.dart';
 import 'api/types.dart';
@@ -96,7 +97,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -561027157;
+  int get rustContentHash => -1744300906;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -310,6 +311,7 @@ abstract class RustLibApi extends BaseApi {
   crateApiChatDetailsCubitChatDetailsCubitBaseUploadAttachment({
     required ChatDetailsCubitBase that,
     required String path,
+    required bool isTempFile,
   });
 
   Future<void> crateApiChatsDataSourceChatsDataSourceClose({
@@ -655,6 +657,11 @@ abstract class RustLibApi extends BaseApi {
     required ChatId chatId,
   });
 
+  Future<String?> crateApiUserCubitUserCubitBaseDecodeMultiDeviceLinkingQr({
+    required UserCubitBase that,
+    required LumaFrame frame,
+  });
+
   Future<UiAccountDeletionStatus> crateApiUserCubitUserCubitBaseDeleteAccount({
     required UserCubitBase that,
     required String confirmationText,
@@ -680,11 +687,6 @@ abstract class RustLibApi extends BaseApi {
   UserCubitBase crateApiUserCubitUserCubitBaseNew({
     required User user,
     required NotificationContextBase notificationContext,
-  });
-
-  String? crateApiUserCubitUserCubitBaseParseMultiDeviceLinkingUrl({
-    required UserCubitBase that,
-    required String url,
   });
 
   Future<void> crateApiUserCubitUserCubitBaseRemoveUserFromChat({
@@ -1007,6 +1009,8 @@ abstract class RustLibApi extends BaseApi {
   UsernameValidationError? crateApiTypesUiUsernameValidationError({
     required UiUsername that,
   });
+
+  String crateApiMarkdownUserMentionUri({required UiUserId userId});
 
   String crateApiUsernameSuggestionsUsernameFromDisplay({
     required String display,
@@ -2716,6 +2720,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   crateApiChatDetailsCubitChatDetailsCubitBaseUploadAttachment({
     required ChatDetailsCubitBase that,
     required String path,
+    required bool isTempFile,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -2726,6 +2731,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(path, serializer);
+          sse_encode_bool(isTempFile, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -2739,7 +2745,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         ),
         constMeta:
             kCrateApiChatDetailsCubitChatDetailsCubitBaseUploadAttachmentConstMeta,
-        argValues: [that, path],
+        argValues: [that, path, isTempFile],
         apiImpl: this,
       ),
     );
@@ -2749,7 +2755,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   get kCrateApiChatDetailsCubitChatDetailsCubitBaseUploadAttachmentConstMeta =>
       const TaskConstMeta(
         debugName: "ChatDetailsCubitBase_upload_attachment",
-        argNames: ["that", "path"],
+        argNames: ["that", "path", "isTempFile"],
       );
 
   @override
@@ -5601,6 +5607,46 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<String?> crateApiUserCubitUserCubitBaseDecodeMultiDeviceLinkingQr({
+    required UserCubitBase that,
+    required LumaFrame frame,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserCubitBase(
+            that,
+            serializer,
+          );
+          sse_encode_box_autoadd_luma_frame(frame, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 117,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta:
+            kCrateApiUserCubitUserCubitBaseDecodeMultiDeviceLinkingQrConstMeta,
+        argValues: [that, frame],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiUserCubitUserCubitBaseDecodeMultiDeviceLinkingQrConstMeta =>
+      const TaskConstMeta(
+        debugName: "UserCubitBase_decode_multi_device_linking_qr",
+        argNames: ["that", "frame"],
+      );
+
+  @override
   Future<UiAccountDeletionStatus> crateApiUserCubitUserCubitBaseDeleteAccount({
     required UserCubitBase that,
     required String confirmationText,
@@ -5617,7 +5663,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 117,
+            funcId: 118,
             port: port_,
           );
         },
@@ -5655,7 +5701,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 118,
+            funcId: 119,
             port: port_,
           );
         },
@@ -5693,7 +5739,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 119,
+            funcId: 120,
             port: port_,
           );
         },
@@ -5727,7 +5773,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 120,
+            funcId: 121,
           )!;
         },
         codec: SseCodec(
@@ -5764,7 +5810,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 121,
+            funcId: 122,
             port: port_,
           );
         },
@@ -5805,7 +5851,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 122,
+            funcId: 123,
           )!;
         },
         codec: SseCodec(
@@ -5824,45 +5870,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(
         debugName: "UserCubitBase_new",
         argNames: ["user", "notificationContext"],
-      );
-
-  @override
-  String? crateApiUserCubitUserCubitBaseParseMultiDeviceLinkingUrl({
-    required UserCubitBase that,
-    required String url,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserCubitBase(
-            that,
-            serializer,
-          );
-          sse_encode_String(url, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 123,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_opt_String,
-          decodeErrorData: null,
-        ),
-        constMeta:
-            kCrateApiUserCubitUserCubitBaseParseMultiDeviceLinkingUrlConstMeta,
-        argValues: [that, url],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta
-  get kCrateApiUserCubitUserCubitBaseParseMultiDeviceLinkingUrlConstMeta =>
-      const TaskConstMeta(
-        debugName: "UserCubitBase_parse_multi_device_linking_url",
-        argNames: ["that", "url"],
       );
 
   @override
@@ -8794,6 +8801,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  String crateApiMarkdownUserMentionUri({required UiUserId userId}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_ui_user_id(userId, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 206,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiMarkdownUserMentionUriConstMeta,
+        argValues: [userId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiMarkdownUserMentionUriConstMeta =>
+      const TaskConstMeta(debugName: "user_mention_uri", argNames: ["userId"]);
+
+  @override
   String crateApiUsernameSuggestionsUsernameFromDisplay({
     required String display,
   }) {
@@ -8805,7 +8839,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 206,
+            funcId: 207,
           )!;
         },
         codec: SseCodec(
@@ -10244,6 +10278,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  LumaFrame dco_decode_box_autoadd_luma_frame(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_luma_frame(raw);
+  }
+
+  @protected
   MessageContent dco_decode_box_autoadd_message_content(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_message_content(raw);
@@ -10780,6 +10820,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         return InlineElement_Image(dco_decode_String(raw[1]));
       case 8:
         return InlineElement_TaskListMarker(dco_decode_bool(raw[1]));
+      case 9:
+        return InlineElement_UserMention(
+          userId: dco_decode_box_autoadd_ui_user_id(raw[1]),
+          hint: dco_decode_String(raw[2]),
+        );
       default:
         throw Exception("unreachable");
     }
@@ -10907,6 +10952,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<NotificationId> dco_decode_list_notification_id(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_notification_id).toList();
+  }
+
+  @protected
+  List<PreviewPart> dco_decode_list_preview_part(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_preview_part).toList();
   }
 
   @protected
@@ -11059,6 +11110,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   LogEntryLevel dco_decode_log_entry_level(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return LogEntryLevel.values[raw as int];
+  }
+
+  @protected
+  LumaFrame dco_decode_luma_frame(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return LumaFrame(
+      width: dco_decode_u_32(arr[0]),
+      height: dco_decode_u_32(arr[1]),
+      bytesPerRow: dco_decode_u_32(arr[2]),
+      bytes: dco_decode_list_prim_u_8_strict(arr[3]),
+    );
   }
 
   @protected
@@ -11681,6 +11746,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<PreviewPart>? dco_decode_opt_list_preview_part(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_list_preview_part(raw);
+  }
+
+  @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_list_prim_u_8_strict(raw);
@@ -11714,6 +11785,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       hasPendingCommit: dco_decode_bool(arr[5]),
       sizeBytes: dco_decode_u_64(arr[6]),
     );
+  }
+
+  @protected
+  PreviewPart dco_decode_preview_part(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    switch (raw[0]) {
+      case 0:
+        return PreviewPart_Text(dco_decode_String(raw[1]));
+      case 1:
+        return PreviewPart_Mention(
+          userId: dco_decode_box_autoadd_ui_user_id(raw[1]),
+          hint: dco_decode_String(raw[2]),
+        );
+      default:
+        throw Exception("unreachable");
+    }
   }
 
   @protected
@@ -12003,23 +12090,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   UiChatDetails dco_decode_ui_chat_details(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 14)
-      throw Exception('unexpected arr length: expect 14 but see ${arr.length}');
+    if (arr.length != 15)
+      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
     return UiChatDetails(
       id: dco_decode_chat_id(arr[0]),
       status: dco_decode_ui_chat_status(arr[1]),
       chatType: dco_decode_ui_chat_type(arr[2]),
       lastUsed: dco_decode_opt_box_autoadd_Chrono_Local(arr[3]),
       unreadMessages: dco_decode_CastedPrimitive_usize(arr[4]),
-      lastMessage: dco_decode_opt_box_autoadd_ui_chat_message(arr[5]),
-      lastReaction: dco_decode_opt_box_autoadd_ui_last_reaction(arr[6]),
-      draft: dco_decode_opt_box_autoadd_ui_message_draft(arr[7]),
-      isApq: dco_decode_bool(arr[8]),
-      isSelfChat: dco_decode_bool(arr[9]),
-      mutedUntil: dco_decode_opt_box_autoadd_ui_chat_muted(arr[10]),
-      pendingCommitFailed: dco_decode_bool(arr[11]),
-      resyncFailed: dco_decode_bool(arr[12]),
-      contactRequestExpiresAt: dco_decode_opt_box_autoadd_Chrono_Utc(arr[13]),
+      unreadMentions: dco_decode_CastedPrimitive_usize(arr[5]),
+      lastMessage: dco_decode_opt_box_autoadd_ui_chat_message(arr[6]),
+      lastReaction: dco_decode_opt_box_autoadd_ui_last_reaction(arr[7]),
+      draft: dco_decode_opt_box_autoadd_ui_message_draft(arr[8]),
+      isApq: dco_decode_bool(arr[9]),
+      isSelfChat: dco_decode_bool(arr[10]),
+      mutedUntil: dco_decode_opt_box_autoadd_ui_chat_muted(arr[11]),
+      pendingCommitFailed: dco_decode_bool(arr[12]),
+      resyncFailed: dco_decode_bool(arr[13]),
+      contactRequestExpiresAt: dco_decode_opt_box_autoadd_Chrono_Utc(arr[14]),
     );
   }
 
@@ -12027,8 +12115,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   UiChatMessage dco_decode_ui_chat_message(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return UiChatMessage(
       chatId: dco_decode_chat_id(arr[0]),
       id: dco_decode_message_id(arr[1]),
@@ -12039,6 +12127,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       ),
       status: dco_decode_ui_message_status(arr[5]),
       reactions: dco_decode_list_ui_reaction(arr[6]),
+      mentions: dco_decode_list_ui_user_id(arr[7]),
     );
   }
 
@@ -12214,6 +12303,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           messageId: dco_decode_box_autoadd_message_id(raw[1]),
           sender: dco_decode_box_autoadd_ui_user_id(raw[2]),
           mimiContent: dco_decode_box_autoadd_ui_mimi_content(raw[3]),
+          mentions: dco_decode_list_ui_user_id(raw[4]),
         );
       default:
         throw Exception("unreachable");
@@ -12375,7 +12465,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return UiMimiContent(
       plainBody: dco_decode_opt_String(arr[0]),
-      previewText: dco_decode_opt_String(arr[1]),
+      preview: dco_decode_opt_list_preview_part(arr[1]),
       replaces: dco_decode_opt_list_prim_u_8_strict(arr[2]),
       topicId: dco_decode_list_prim_u_8_strict(arr[3]),
       inReplyTo: dco_decode_opt_list_prim_u_8_strict(arr[4]),
@@ -14022,6 +14112,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  LumaFrame sse_decode_box_autoadd_luma_frame(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_luma_frame(deserializer));
+  }
+
+  @protected
   MessageContent sse_decode_box_autoadd_message_content(
     SseDeserializer deserializer,
   ) {
@@ -14670,6 +14766,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       case 8:
         var var_field0 = sse_decode_bool(deserializer);
         return InlineElement_TaskListMarker(var_field0);
+      case 9:
+        var var_userId = sse_decode_box_autoadd_ui_user_id(deserializer);
+        var var_hint = sse_decode_String(deserializer);
+        return InlineElement_UserMention(userId: var_userId, hint: var_hint);
       default:
         throw UnimplementedError('');
     }
@@ -14864,6 +14964,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <NotificationId>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_notification_id(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<PreviewPart> sse_decode_list_preview_part(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <PreviewPart>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_preview_part(deserializer));
     }
     return ans_;
   }
@@ -15146,6 +15258,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return LogEntryLevel.values[inner];
+  }
+
+  @protected
+  LumaFrame sse_decode_luma_frame(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_width = sse_decode_u_32(deserializer);
+    var var_height = sse_decode_u_32(deserializer);
+    var var_bytesPerRow = sse_decode_u_32(deserializer);
+    var var_bytes = sse_decode_list_prim_u_8_strict(deserializer);
+    return LumaFrame(
+      width: var_width,
+      height: var_height,
+      bytesPerRow: var_bytesPerRow,
+      bytes: var_bytes,
+    );
   }
 
   @protected
@@ -16059,6 +16186,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<PreviewPart>? sse_decode_opt_list_preview_part(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_list_preview_part(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -16109,6 +16249,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       hasPendingCommit: var_hasPendingCommit,
       sizeBytes: var_sizeBytes,
     );
+  }
+
+  @protected
+  PreviewPart sse_decode_preview_part(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var tag_ = sse_decode_i_32(deserializer);
+    switch (tag_) {
+      case 0:
+        var var_field0 = sse_decode_String(deserializer);
+        return PreviewPart_Text(var_field0);
+      case 1:
+        var var_userId = sse_decode_box_autoadd_ui_user_id(deserializer);
+        var var_hint = sse_decode_String(deserializer);
+        return PreviewPart_Mention(userId: var_userId, hint: var_hint);
+      default:
+        throw UnimplementedError('');
+    }
   }
 
   @protected
@@ -16409,6 +16567,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_chatType = sse_decode_ui_chat_type(deserializer);
     var var_lastUsed = sse_decode_opt_box_autoadd_Chrono_Local(deserializer);
     var var_unreadMessages = sse_decode_CastedPrimitive_usize(deserializer);
+    var var_unreadMentions = sse_decode_CastedPrimitive_usize(deserializer);
     var var_lastMessage = sse_decode_opt_box_autoadd_ui_chat_message(
       deserializer,
     );
@@ -16430,6 +16589,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       chatType: var_chatType,
       lastUsed: var_lastUsed,
       unreadMessages: var_unreadMessages,
+      unreadMentions: var_unreadMentions,
       lastMessage: var_lastMessage,
       lastReaction: var_lastReaction,
       draft: var_draft,
@@ -16453,6 +16613,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         sse_decode_opt_box_autoadd_ui_in_reply_to_message(deserializer);
     var var_status = sse_decode_ui_message_status(deserializer);
     var var_reactions = sse_decode_list_ui_reaction(deserializer);
+    var var_mentions = sse_decode_list_ui_user_id(deserializer);
     return UiChatMessage(
       chatId: var_chatId,
       id: var_id,
@@ -16461,6 +16622,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       inReplyToMessage: var_inReplyToMessage,
       status: var_status,
       reactions: var_reactions,
+      mentions: var_mentions,
     );
   }
 
@@ -16660,10 +16822,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         var var_mimiContent = sse_decode_box_autoadd_ui_mimi_content(
           deserializer,
         );
+        var var_mentions = sse_decode_list_ui_user_id(deserializer);
         return UiInReplyToMessage_Resolved(
           messageId: var_messageId,
           sender: var_sender,
           mimiContent: var_mimiContent,
+          mentions: var_mentions,
         );
       default:
         throw UnimplementedError('');
@@ -16823,7 +16987,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   UiMimiContent sse_decode_ui_mimi_content(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_plainBody = sse_decode_opt_String(deserializer);
-    var var_previewText = sse_decode_opt_String(deserializer);
+    var var_preview = sse_decode_opt_list_preview_part(deserializer);
     var var_replaces = sse_decode_opt_list_prim_u_8_strict(deserializer);
     var var_topicId = sse_decode_list_prim_u_8_strict(deserializer);
     var var_inReplyTo = sse_decode_opt_list_prim_u_8_strict(deserializer);
@@ -16834,7 +16998,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
     return UiMimiContent(
       plainBody: var_plainBody,
-      previewText: var_previewText,
+      preview: var_preview,
       replaces: var_replaces,
       topicId: var_topicId,
       inReplyTo: var_inReplyTo,
@@ -18821,6 +18985,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_luma_frame(
+    LumaFrame self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_luma_frame(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_message_content(
     MessageContent self,
     SseSerializer serializer,
@@ -19442,6 +19615,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       case InlineElement_TaskListMarker(field0: final field0):
         sse_encode_i_32(8, serializer);
         sse_encode_bool(field0, serializer);
+      case InlineElement_UserMention(userId: final userId, hint: final hint):
+        sse_encode_i_32(9, serializer);
+        sse_encode_box_autoadd_ui_user_id(userId, serializer);
+        sse_encode_String(hint, serializer);
     }
   }
 
@@ -19612,6 +19789,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_notification_id(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_preview_part(
+    List<PreviewPart> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_preview_part(item, serializer);
     }
   }
 
@@ -19869,6 +20058,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_luma_frame(LumaFrame self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.width, serializer);
+    sse_encode_u_32(self.height, serializer);
+    sse_encode_u_32(self.bytesPerRow, serializer);
+    sse_encode_list_prim_u_8_strict(self.bytes, serializer);
   }
 
   @protected
@@ -20742,6 +20940,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_list_preview_part(
+    List<PreviewPart>? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_list_preview_part(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_list_prim_u_8_strict(
     Uint8List? self,
     SseSerializer serializer,
@@ -20783,6 +20994,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_usize(self.pendingProposals, serializer);
     sse_encode_bool(self.hasPendingCommit, serializer);
     sse_encode_u_64(self.sizeBytes, serializer);
+  }
+
+  @protected
+  void sse_encode_preview_part(PreviewPart self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    switch (self) {
+      case PreviewPart_Text(field0: final field0):
+        sse_encode_i_32(0, serializer);
+        sse_encode_String(field0, serializer);
+      case PreviewPart_Mention(userId: final userId, hint: final hint):
+        sse_encode_i_32(1, serializer);
+        sse_encode_box_autoadd_ui_user_id(userId, serializer);
+        sse_encode_String(hint, serializer);
+    }
   }
 
   @protected
@@ -21045,6 +21270,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_ui_chat_type(self.chatType, serializer);
     sse_encode_opt_box_autoadd_Chrono_Local(self.lastUsed, serializer);
     sse_encode_CastedPrimitive_usize(self.unreadMessages, serializer);
+    sse_encode_CastedPrimitive_usize(self.unreadMentions, serializer);
     sse_encode_opt_box_autoadd_ui_chat_message(self.lastMessage, serializer);
     sse_encode_opt_box_autoadd_ui_last_reaction(self.lastReaction, serializer);
     sse_encode_opt_box_autoadd_ui_message_draft(self.draft, serializer);
@@ -21075,6 +21301,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
     sse_encode_ui_message_status(self.status, serializer);
     sse_encode_list_ui_reaction(self.reactions, serializer);
+    sse_encode_list_ui_user_id(self.mentions, serializer);
   }
 
   @protected
@@ -21229,11 +21456,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         messageId: final messageId,
         sender: final sender,
         mimiContent: final mimiContent,
+        mentions: final mentions,
       ):
         sse_encode_i_32(1, serializer);
         sse_encode_box_autoadd_message_id(messageId, serializer);
         sse_encode_box_autoadd_ui_user_id(sender, serializer);
         sse_encode_box_autoadd_ui_mimi_content(mimiContent, serializer);
+        sse_encode_list_ui_user_id(mentions, serializer);
     }
   }
 
@@ -21382,7 +21611,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_opt_String(self.plainBody, serializer);
-    sse_encode_opt_String(self.previewText, serializer);
+    sse_encode_opt_list_preview_part(self.preview, serializer);
     sse_encode_opt_list_prim_u_8_strict(self.replaces, serializer);
     sse_encode_list_prim_u_8_strict(self.topicId, serializer);
     sse_encode_opt_list_prim_u_8_strict(self.inReplyTo, serializer);
@@ -22059,12 +22288,19 @@ class ChatDetailsCubitBaseImpl extends RustOpaque
         text: text,
       );
 
-  Future<UploadAttachmentError?> uploadAttachment({required String path}) =>
-      RustLib.instance.api
-          .crateApiChatDetailsCubitChatDetailsCubitBaseUploadAttachment(
-            that: this,
-            path: path,
-          );
+  /// Sends the file at `path` as an attachment.
+  ///
+  /// A temp file is taken over. It is deleted when it is not needed
+  /// anymore, also when sending fails.
+  Future<UploadAttachmentError?> uploadAttachment({
+    required String path,
+    required bool isTempFile,
+  }) => RustLib.instance.api
+      .crateApiChatDetailsCubitChatDetailsCubitBaseUploadAttachment(
+        that: this,
+        path: path,
+        isTempFile: isTempFile,
+      );
 }
 
 @sealed
@@ -22795,6 +23031,17 @@ class UserCubitBaseImpl extends RustOpaque implements UserCubitBase {
         chatId: chatId,
       );
 
+  /// Decodes the QR codes in a camera frame and returns a linking code.
+  ///
+  /// Returns `None` if no readable QR code in the frame holds a multi-device
+  /// linking URL for this user's home server.
+  Future<String?> decodeMultiDeviceLinkingQr({required LumaFrame frame}) =>
+      RustLib.instance.api
+          .crateApiUserCubitUserCubitBaseDecodeMultiDeviceLinkingQr(
+            that: this,
+            frame: frame,
+          );
+
   /// Deletes the account. Once the deletion completes, the unlink reason is
   /// `AccountDeleted`, also when it completes in the background. A failure
   /// counts as reported to the user.
@@ -22821,16 +23068,6 @@ class UserCubitBaseImpl extends RustOpaque implements UserCubitBase {
 
   Future<void> leaveChat(ChatId chatId) => RustLib.instance.api
       .crateApiUserCubitUserCubitBaseLeaveChat(that: this, chatId: chatId);
-
-  /// Extracts the linking code from a scanned QR payload, validating that it targets this user's
-  /// own home server. Returns `None` if `url` is not a multi-device linking URL for this domain.
-  String? parseMultiDeviceLinkingUrl({required String url}) => RustLib
-      .instance
-      .api
-      .crateApiUserCubitUserCubitBaseParseMultiDeviceLinkingUrl(
-        that: this,
-        url: url,
-      );
 
   Future<void> removeUserFromChat(ChatId chatId, UiUserId userId) =>
       RustLib.instance.api.crateApiUserCubitUserCubitBaseRemoveUserFromChat(

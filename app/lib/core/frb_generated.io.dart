@@ -21,6 +21,7 @@ import 'api/message_list_cubit.dart';
 import 'api/multi_device.dart';
 import 'api/notification_context.dart';
 import 'api/notifications.dart';
+import 'api/qr_code.dart';
 import 'api/registration.dart';
 import 'api/share_cubit.dart';
 import 'api/types.dart';
@@ -767,6 +768,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   InvitationCode dco_decode_box_autoadd_invitation_code(dynamic raw);
 
   @protected
+  LumaFrame dco_decode_box_autoadd_luma_frame(dynamic raw);
+
+  @protected
   MessageContent dco_decode_box_autoadd_message_content(dynamic raw);
 
   @protected
@@ -1023,6 +1027,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<NotificationId> dco_decode_list_notification_id(dynamic raw);
 
   @protected
+  List<PreviewPart> dco_decode_list_preview_part(dynamic raw);
+
+  @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
 
   @protected
@@ -1091,6 +1098,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LogEntryLevel dco_decode_log_entry_level(dynamic raw);
+
+  @protected
+  LumaFrame dco_decode_luma_frame(dynamic raw);
 
   @protected
   MemberDetailsState dco_decode_member_details_state(dynamic raw);
@@ -1331,6 +1341,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ChatId>? dco_decode_opt_list_chat_id(dynamic raw);
 
   @protected
+  List<PreviewPart>? dco_decode_opt_list_preview_part(dynamic raw);
+
+  @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
 
   @protected
@@ -1338,6 +1351,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PqGroupDebugInfo dco_decode_pq_group_debug_info(dynamic raw);
+
+  @protected
+  PreviewPart dco_decode_preview_part(dynamic raw);
 
   @protected
   RangedBlockElement dco_decode_ranged_block_element(dynamic raw);
@@ -2203,6 +2219,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  LumaFrame sse_decode_box_autoadd_luma_frame(SseDeserializer deserializer);
+
+  @protected
   MessageContent sse_decode_box_autoadd_message_content(
     SseDeserializer deserializer,
   );
@@ -2547,6 +2566,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<PreviewPart> sse_decode_list_preview_part(SseDeserializer deserializer);
+
+  @protected
   List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer);
 
   @protected
@@ -2639,6 +2661,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LogEntryLevel sse_decode_log_entry_level(SseDeserializer deserializer);
+
+  @protected
+  LumaFrame sse_decode_luma_frame(SseDeserializer deserializer);
 
   @protected
   MemberDetailsState sse_decode_member_details_state(
@@ -2947,6 +2972,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ChatId>? sse_decode_opt_list_chat_id(SseDeserializer deserializer);
 
   @protected
+  List<PreviewPart>? sse_decode_opt_list_preview_part(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
@@ -2956,6 +2986,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PqGroupDebugInfo sse_decode_pq_group_debug_info(SseDeserializer deserializer);
+
+  @protected
+  PreviewPart sse_decode_preview_part(SseDeserializer deserializer);
 
   @protected
   RangedBlockElement sse_decode_ranged_block_element(
@@ -3998,6 +4031,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_luma_frame(
+    LumaFrame self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_message_content(
     MessageContent self,
     SseSerializer serializer,
@@ -4424,6 +4463,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_preview_part(
+    List<PreviewPart> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_u_8_loose(List<int> self, SseSerializer serializer);
 
   @protected
@@ -4545,6 +4590,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_log_entry_level(LogEntryLevel self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_luma_frame(LumaFrame self, SseSerializer serializer);
 
   @protected
   void sse_encode_member_details_state(
@@ -4919,6 +4967,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_list_preview_part(
+    List<PreviewPart>? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_list_prim_u_8_strict(
     Uint8List? self,
     SseSerializer serializer,
@@ -4935,6 +4989,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     PqGroupDebugInfo self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_preview_part(PreviewPart self, SseSerializer serializer);
 
   @protected
   void sse_encode_ranged_block_element(

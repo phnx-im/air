@@ -23,6 +23,7 @@ mod utils;
 pub use crate::{
     chats::{
         Chat, ChatAttributes, ChatId, ChatMuted, ChatStatus, ChatType, InactiveChat, MessageDraft,
+        UnreadCounts,
         connection_requests::StoredRequest,
         messages::{
             ChatMessage, ContentMessage, ErrorMessage, EventMessage, InReplyToMessage, Message,
@@ -32,6 +33,7 @@ pub use crate::{
                 media_type::{self, MediaType},
             },
             edit::{EDIT_WINDOW, MAX_EDITS, MessageEditError, MessageVersion},
+            mentions::MARKDOWN_OPTIONS,
         },
         notification_rebuild::ChatNotificationEntry,
         pending::AcceptContactRequestError,
@@ -45,7 +47,7 @@ pub use crate::{
             AttachmentUrl, AttachmentUrlParseError, MessageAttachments, ProvisionAttachmentError,
             UploadTaskError,
             progress::{AttachmentProgress, AttachmentProgressEvent},
-            stage::StagedAttachment,
+            stage::{AttachmentFile, StagedAttachment},
             upload::PendingUpload,
         },
         block_contact::BlockedContactError,
@@ -82,3 +84,6 @@ pub use crate::{
 };
 
 pub use airprotos::client::self_group::LinkedDevice;
+
+#[cfg(feature = "test_utils")]
+pub use crate::groups::self_group::SelfGroup;
