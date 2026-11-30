@@ -201,10 +201,9 @@ class ShareViewController: UIViewController {
                 "text": texts.isEmpty
                     ? nil : texts.joined(separator: "\n\n"),
                 "attachments": state.orderedAttachments,
-                // Items whose representation could not be loaded or copied are
-                // skipped above. The share UI says so instead of reporting a
-                // silent success.
-                "droppedAttachments": providers.count - state.extractedCount,
+                // Files that could not be loaded or copied are skipped above.
+                // The share UI says so instead of reporting a silent success.
+                "droppedAttachments": state.droppedCount,
                 "shareTargetIdentifier": shareTargetIdentifier,
             ])
         }
@@ -303,6 +302,7 @@ class ShareViewController: UIViewController {
                 logger.error(
                     "Failed to load file representation: \(error?.localizedDescription ?? "unknown error")"
                 )
+                state.addDropped()
                 return
             }
             // The URL is only valid within this completion handler, so
@@ -317,6 +317,7 @@ class ShareViewController: UIViewController {
             }
             guard let target = self.copyToShareCache(url, named: name)
             else {
+                state.addDropped()
                 return
             }
             let mimeType =
@@ -581,6 +582,7 @@ private final class ExtractionState {
     private let lock = NSLock()
     private var texts: [Int: String] = [:]
     private var attachments: [Int: [String: String?]] = [:]
+    private var dropped = 0
 
     func addText(_ text: String, at index: Int) {
         lock.lock()
@@ -606,11 +608,17 @@ private final class ExtractionState {
         return attachments.sorted { $0.key < $1.key }.map { $0.value }
     }
 
-    // How many providers yielded something. A provider contributes at most one
-    // result, so the rest were dropped.
-    var extractedCount: Int {
+    func addDropped() {
         lock.lock()
         defer { lock.unlock() }
-        return texts.count + attachments.count
+        dropped += 1
+    }
+
+    // How many files could not be handed over. A provider without content,
+    // which some apps add next to the shared item, is not one of them.
+    var droppedCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return dropped
     }
 }
