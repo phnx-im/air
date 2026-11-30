@@ -446,7 +446,7 @@
   "appOutdatedScreen_descriptionAppStore": "Avaa App Store ja päivitä Air.",
   "appOutdatedScreen_descriptionGooglePlay": "Avaa Google Play ja päivitä Air.",
   "appOutdatedScreen_descriptionMicrosoftStore": "Avaa Microsoft Store ja päivitä Air.",
-  "appOutdatedScreen_descriptionLinux": "Päivitä Air haluamallasi tavalla.",
+  "appOutdatedScreen_descriptionGeneric": "Päivitä Air haluamallasi tavalla.",
   "appOutdatedScreen_action": "Päivitä",
   "updateReminder_title": "Päivitä Air",
   "updateReminder_body": "Sovelluksesta on saatavilla uusi versio. Päivitä nyt, jotta voit jatkaa Airin käyttöä.",

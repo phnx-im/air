@@ -446,7 +446,7 @@
   "appOutdatedScreen_descriptionAppStore": "Åbn App Store, og opdater Air.",
   "appOutdatedScreen_descriptionGooglePlay": "Åbn Google Play, og opdater Air.",
   "appOutdatedScreen_descriptionMicrosoftStore": "Åbn Microsoft Store, og opdater Air.",
-  "appOutdatedScreen_descriptionLinux": "Opdater Air på den måde du foretrækker.",
+  "appOutdatedScreen_descriptionGeneric": "Opdater Air på den måde du foretrækker.",
   "appOutdatedScreen_action": "Opdater",
   "updateReminder_title": "Opdater Air",
   "updateReminder_body": "En ny version af appen er tilgængelig. Opdater nu for at fortsætte med at bruge Air.",

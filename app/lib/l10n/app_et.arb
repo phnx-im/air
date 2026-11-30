@@ -446,7 +446,7 @@
   "appOutdatedScreen_descriptionAppStore": "Ava App Store ja uuenda Airi.",
   "appOutdatedScreen_descriptionGooglePlay": "Ava Google Play ja uuenda Airi.",
   "appOutdatedScreen_descriptionMicrosoftStore": "Ava Microsoft Store ja uuenda Airi.",
-  "appOutdatedScreen_descriptionLinux": "Uuenda Airi endale sobival viisil.",
+  "appOutdatedScreen_descriptionGeneric": "Uuenda Airi endale sobival viisil.",
   "appOutdatedScreen_action": "Uuenda",
   "updateReminder_title": "Uuenda Airi",
   "updateReminder_body": "Saadaval on rakenduse uus versioon. Airi kasutamise jätkamiseks uuenda kohe.",

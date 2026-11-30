@@ -462,7 +462,7 @@
   "appOutdatedScreen_descriptionAppStore": "Ouvrez l'App Store et mettez Air à jour.",
   "appOutdatedScreen_descriptionGooglePlay": "Ouvrez Google Play et mettez Air à jour.",
   "appOutdatedScreen_descriptionMicrosoftStore": "Ouvrez le Microsoft Store et mettez Air à jour.",
-  "appOutdatedScreen_descriptionLinux": "Mettez Air à jour avec la méthode de votre choix.",
+  "appOutdatedScreen_descriptionGeneric": "Mettez Air à jour avec la méthode de votre choix.",
   "appOutdatedScreen_action": "Mettre à jour",
   "updateReminder_title": "Mettre à jour Air",
   "updateReminder_body": "Une mise à jour de l'application est disponible. Veuillez la mettre à jour dès maintenant pour continuer à utiliser Air.",

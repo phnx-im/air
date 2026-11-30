@@ -6,22 +6,23 @@ import 'package:air/features/onboarding/update_required_view.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:air/l10n/l10n.dart';
+import 'package:air/l10n/app_localizations.dart';
 
 import '../../helpers.dart';
 
 void main() {
   group('UpdateRequiredView', () {
-    Widget buildSubject(TargetPlatform platform) => Builder(
-      builder: (context) {
-        return MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: testThemeData(MediaQuery.platformBrightnessOf(context)),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: UpdateRequiredView(platform: platform),
+    Widget buildSubject(TargetPlatform platform, {bool foss = false}) =>
+        Builder(
+          builder: (context) {
+            return MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: testThemeData(MediaQuery.platformBrightnessOf(context)),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              home: UpdateRequiredView(platform: platform, foss: foss),
+            );
+          },
         );
-      },
-    );
 
     testWidgets(
       'renders correctly on phone',
@@ -37,6 +38,17 @@ void main() {
         TargetPlatform.iOS,
       }),
     );
+
+    testWidgets('does not send FOSS builds to Google Play', (tester) async {
+      await tester.pumpWidget(buildSubject(.android, foss: true));
+      final loc = lookupAppLocalizations(const Locale('en'));
+      expect(find.text(loc.appOutdatedScreen_descriptionGeneric), findsOne);
+      expect(
+        find.text(loc.appOutdatedScreen_descriptionGooglePlay),
+        findsNothing,
+      );
+      expect(find.text(loc.appOutdatedScreen_action), findsNothing);
+    });
 
     // Only the host's own desktop platform can be pinned, so the other desktop
     // platforms render on it with their own text.
