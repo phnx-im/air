@@ -435,6 +435,12 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private fun handleNotificationPermissionRequest(result: MethodChannel.Result) {
+        // Not asked without push notifications
+        if (!PushToken.SUPPORTED) {
+            result.success(false)
+            return
+        }
+
         // Pre-Android 13 grants the permission at install time.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             result.success(true)

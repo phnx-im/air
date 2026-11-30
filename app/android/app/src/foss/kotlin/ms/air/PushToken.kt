@@ -7,10 +7,12 @@ package ms.air
 /**
  * Device token of the platform push service.
  *
- * The FOSS build has no push service (yet), so there is never a token. The app
- * then runs without push notifications and signs up with an invitation code.
+ * The FOSS build has no push service able to run an admission challenge
+ * which means it's disabled there.
  */
 object PushToken {
+    const val SUPPORTED = false
+
     fun fetch(onResult: (String?) -> Unit) {
         onResult(null)
     }

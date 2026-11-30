@@ -11,6 +11,8 @@ private const val TAG = "PushToken"
 
 /** Device token of the platform push service, here FCM. */
 object PushToken {
+    const val SUPPORTED = true
+
     /** Calls [onResult] with the FCM registration token, or null on failure. */
     fun fetch(onResult: (String?) -> Unit) {
         FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
