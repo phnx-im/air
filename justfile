@@ -301,9 +301,9 @@ build-apk-foss flavor="production" *args: && (check-apk-foss flavor)
 # Check that the release APK built by build-apk-foss contains no Firebase or
 # Google Play Services classes.
 @check-apk-foss flavor="production":
-    bash scripts/check-apk-foss.sh \
+    cargo xtask check-apk-foss \
         "app/build/app/outputs/flutter-apk/app-{{ flavor }}-release.apk" \
-        "app/build/app/outputs/mapping/{{ flavor }}Release/mapping.txt"
+        --mapping "app/build/app/outputs/mapping/{{ flavor }}Release/mapping.txt"
 
 [working-directory('app')]
 @flutter *args:

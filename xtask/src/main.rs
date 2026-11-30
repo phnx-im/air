@@ -4,6 +4,7 @@
 
 mod bump_version;
 mod candidate;
+mod check_apk_foss;
 mod cut_release;
 mod flatpak_sources;
 mod generate_emoji;
@@ -41,6 +42,9 @@ enum Commands {
     /// Cut a release/0.X branch from main and prepare its merge-back PR.
     #[command(name = "cut-release")]
     CutRelease(cut_release::CutArgs),
+    /// Check that an APK contains no Firebase or Google Play Services classes.
+    #[command(name = "check-apk-foss")]
+    CheckApkFoss(check_apk_foss::CheckApkFossArgs),
     /// Scan Flutter / mobile sources for unused localization keys and prune them from ARB files.
     #[command(name = "prune-unused-l10n")]
     PruneUnusedL10n(prune_unused_l10n::PruneArgs),
@@ -86,6 +90,7 @@ fn main() -> anyhow::Result<()> {
     match cli.command {
         Commands::BumpVersion(args) => bump_version::run(args),
         Commands::CutRelease(args) => cut_release::run(args),
+        Commands::CheckApkFoss(args) => check_apk_foss::run(args),
         Commands::PruneUnusedL10n(args) => prune_unused_l10n::run(args),
         Commands::ValidateL10n(args) => validate_l10n::run(args),
         Commands::PublishLinuxPackages(args) => publish_linux_packages::run(args),
