@@ -74,6 +74,7 @@ chrono.workspace = true
 criterion.workspace = true
 hex.workspace = true
 image.workspace = true
+insta.workspace = true
 metrics-util.workspace = true
 mimi_content.workspace = true
 mockito.workspace = true
