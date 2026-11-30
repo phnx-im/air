@@ -146,7 +146,8 @@ platform :android do
       # Store upload key. Everything else is signed with the debug key.
       release = options[:release]
       flavor = release ? "production" : "staging"
-      build = "just build-apk-foss #{flavor} --build-number=#{sh("just build-number").strip}"
+      build_number = sh("just build-number").strip
+      build = "just build-apk-foss #{flavor} --build-number=#{build_number}"
 
       if release
         with_signing_key("ANDROID_FOSS_KEYSTORE_BASE64", "ANDROID_FOSS_KEY_PASSWORD", "foss") { sh build }
@@ -154,8 +155,11 @@ platform :android do
         sh build
       end
 
+      # The name cargo xtask publish-apk expects, and Obtainium reads the
+      # version from
       apk_dir = File.expand_path("../build/app/outputs/flutter-apk", __dir__)
-      FileUtils.mv(File.join(apk_dir, "app-#{flavor}-release.apk"), File.join(apk_dir, "air-foss.apk"))
+      FileUtils.mv(File.join(apk_dir, "app-#{flavor}-release.apk"),
+                   File.join(apk_dir, "air-#{app_version}-#{build_number}.apk"))
     end
 
     desc "Send a release candidate on the production track for review, with the store " \

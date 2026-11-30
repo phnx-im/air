@@ -77,5 +77,37 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: air-android-foss
-          path: app/build/app/outputs/flutter-apk/air-foss.apk
+          path: app/build/app/outputs/flutter-apk/air-*.apk
           if-no-files-found: error
+
+  # Release candidates wait in android/rc/ on packages.air.ms until
+  # android-foss-promote.yml publishes them.
+  android-foss-publish:
+    environment: linux-packages
+
+    needs: android-build
+    runs-on: ubuntu-24.04
+
+    if: inputs.upload && inputs.release-candidate
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download APK
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: air-android-foss
+          path: apk
+
+      - name: Install awscli
+        uses: unfor19/install-aws-cli-action@e8b481e524a99f37fbd39fdc1dcb3341ab091367 # v1.0.7
+
+      - name: Upload release candidate
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          REPOSITORY_BASE_URL: ${{ vars.REPOSITORY_BASE_URL }}
+          S3_BUCKET: ${{ vars.S3_BUCKET }}
+          S3_ENDPOINT: ${{ vars.S3_ENDPOINT }}
+        run: cargo xtask publish-apk apk/air-*.apk
