@@ -22,6 +22,7 @@ use aircommon::{
     crypto::{
         RatchetDecryptionKey,
         aead::keys::WelcomeAttributionInfoEarKey,
+        errors::EncryptionError,
         hpke::HpkeEncryptable,
         kdf::keys::RatchetSecret,
         signatures::keys::{QsClientSigningKey, QsUserSigningKey},
@@ -735,16 +736,16 @@ impl CoreUser {
         TargetedMessageContact::load_all(self.db().read().await?).await
     }
 
-    pub(crate) fn create_own_client_reference(&self) -> QsReference {
+    pub(crate) fn create_own_client_reference(&self) -> Result<QsReference, EncryptionError> {
         let sealed_reference = ClientConfig {
             client_id: self.inner.qs_client_id,
             push_token_ear_key: Some(self.inner.key_store.push_token_ear_key.clone()),
         }
-        .encrypt(&self.inner.key_store.qs_client_id_encryption_key, &[], &[]);
-        QsReference {
+        .encrypt(&self.inner.key_store.qs_client_id_encryption_key, &[], &[])?;
+        Ok(QsReference {
             client_homeserver_domain: self.user_id().domain().clone(),
             sealed_reference,
-        }
+        })
     }
 
     /// Returns None if there is no chat with the given id.
