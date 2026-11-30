@@ -487,9 +487,10 @@ impl EpochCheck {
     /// commit or the local legs diverged.
     fn apq(t: Self, pq: Self) -> Self {
         match (t, pq) {
-            (Self::Ignore, Self::Process | Self::Ignore | Self::Resync) => Self::Ignore,
+            (Self::Ignore, Self::Process | Self::Ignore) => Self::Ignore,
             (Self::Process, Self::Process) => Self::Process,
-            (Self::Process, Self::Ignore | Self::Resync)
+            (Self::Process, Self::Ignore)
+            | (Self::Process | Self::Ignore, Self::Resync)
             | (Self::Resync, Self::Process | Self::Ignore | Self::Resync) => Self::Resync,
         }
     }
@@ -562,7 +563,7 @@ mod tests {
     }
 
     #[test]
-    fn apq_check_follows_a_stale_t_leg_and_otherwise_needs_both_legs() {
+    fn apq_check_resyncs_on_a_future_leg_and_otherwise_follows_a_stale_t_leg() {
         use EpochCheck::{Ignore, Process, Resync};
         let cases = [
             (Process, Process, Process),
@@ -570,7 +571,7 @@ mod tests {
             (Process, Resync, Resync),
             (Ignore, Process, Ignore),
             (Ignore, Ignore, Ignore),
-            (Ignore, Resync, Ignore),
+            (Ignore, Resync, Resync),
             (Resync, Process, Resync),
             (Resync, Ignore, Resync),
             (Resync, Resync, Resync),
