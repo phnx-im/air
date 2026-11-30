@@ -304,8 +304,11 @@ check-apk-foss apk="app/build/app/outputs/flutter-apk/app-production-release.apk
         echo "{{ apk }} does not exist" >&2
         exit 1
     fi
-    found=$(unzip -p "{{ apk }}" 'classes*.dex' \
-        | grep -aoE 'Lcom/google/(firebase|android/gms)/[A-Za-z0-9_/$]*' \
+    # Extracted first, so that a broken APK fails here instead of passing
+    dex=$(mktemp)
+    trap 'rm -f "$dex"' EXIT
+    unzip -p "{{ apk }}" 'classes*.dex' > "$dex"
+    found=$(grep -aoE 'Lcom/google/(firebase|android/gms)/[A-Za-z0-9_/$]*' "$dex" \
         | sort -u || true)
     if [ -n "$found" ]; then
         echo "$found"
