@@ -2,10 +2,8 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-name: Promote Android APK without FCM
+name: Promote Android FOSS APK
 
-# Shares the release queue, so a promotion never runs while a release run
-# uploads a release candidate.
 concurrency:
   group: app-release
   queue: max
