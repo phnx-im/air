@@ -461,7 +461,7 @@
   "appOutdatedScreen_descriptionAppStore": "Abre a App Store e atualiza o Air.",
   "appOutdatedScreen_descriptionGooglePlay": "Abre o Google Play e atualiza o Air.",
   "appOutdatedScreen_descriptionMicrosoftStore": "Abre a Microsoft Store e atualiza o Air.",
-  "appOutdatedScreen_descriptionLinux": "Atualiza o Air com o método que preferires.",
+  "appOutdatedScreen_descriptionGeneric": "Atualiza o Air com o método que preferires.",
   "appOutdatedScreen_action": "Atualizar",
   "updateReminder_title": "Atualiza o Air",
   "updateReminder_body": "Está disponível uma nova versão da app. Atualiza agora para continuares a usar o Air.",

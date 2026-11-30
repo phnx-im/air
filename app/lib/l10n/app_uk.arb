@@ -446,7 +446,7 @@
   "appOutdatedScreen_descriptionAppStore": "Відкрийте App Store і оновіть Air.",
   "appOutdatedScreen_descriptionGooglePlay": "Відкрийте Google Play і оновіть Air.",
   "appOutdatedScreen_descriptionMicrosoftStore": "Відкрийте Microsoft Store і оновіть Air.",
-  "appOutdatedScreen_descriptionLinux": "Оновіть Air зручним для вас способом.",
+  "appOutdatedScreen_descriptionGeneric": "Оновіть Air зручним для вас способом.",
   "appOutdatedScreen_action": "Оновити",
   "updateReminder_title": "Оновіть Air",
   "updateReminder_body": "Доступна нова версія застосунку. Оновіть Air зараз, щоб і далі ним користуватися.",

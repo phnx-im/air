@@ -7,13 +7,23 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization") version "2.4.20"
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
-    id("com.google.gms.google-services")
+}
+
+// Builds without Google Play Services and FCM, for F-Droid and Obtainium.
+// Pass `-Pfoss=true`, or `--android-project-arg=foss=true` to `flutter build`.
+val foss = providers.gradleProperty("foss").map { it.toBoolean() }.getOrElse(false)
+val pushSourceDir = if (foss) "src/foss" else "src/fcm"
+
+if (!foss) {
+    apply(plugin = "com.google.gms.google-services")
 }
 
 dependencies {
-    // Push notifications
-    implementation(platform("com.google.firebase:firebase-bom:33.6.0"))
-    implementation("com.google.firebase:firebase-messaging")
+    if (!foss) {
+        // Push notifications
+        implementation(platform("com.google.firebase:firebase-bom:33.6.0"))
+        implementation("com.google.firebase:firebase-messaging")
+    }
     // Background work scheduling
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
     implementation("androidx.work:work-runtime-ktx:2.11.2")
@@ -95,6 +105,15 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+        }
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.java?.addStaticSourceDirectory("$pushSourceDir/kotlin")
+        if (!foss) {
+            variant.sources.manifests.addStaticManifestFile("src/fcm/AndroidManifest.xml")
         }
     }
 }

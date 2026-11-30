@@ -446,7 +446,7 @@
   "appOutdatedScreen_descriptionAppStore": "Open de App Store en werk Air bij.",
   "appOutdatedScreen_descriptionGooglePlay": "Open Google Play en werk Air bij.",
   "appOutdatedScreen_descriptionMicrosoftStore": "Open de Microsoft Store en werk Air bij.",
-  "appOutdatedScreen_descriptionLinux": "Werk Air bij via de methode van je voorkeur.",
+  "appOutdatedScreen_descriptionGeneric": "Werk Air bij via de methode van je voorkeur.",
   "appOutdatedScreen_action": "Bijwerken",
   "updateReminder_title": "Air bijwerken",
   "updateReminder_body": "Er is een nieuwe versie van de app beschikbaar. Werk nu bij om Air te blijven gebruiken.",

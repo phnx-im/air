@@ -9,7 +9,7 @@ import android.os.Looper
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Challenges that arrived over FCM for the sign-up flow.
+ * Challenges that arrived over push for the sign-up flow.
  *
  * A challenge is kept as well as delivered, since it can arrive before Dart is
  * listening. The latest one wins.

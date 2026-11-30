@@ -446,7 +446,7 @@
   "appOutdatedScreen_descriptionAppStore": "Ανοίξτε το App Store και ενημερώστε το Air.",
   "appOutdatedScreen_descriptionGooglePlay": "Ανοίξτε το Google Play και ενημερώστε το Air.",
   "appOutdatedScreen_descriptionMicrosoftStore": "Ανοίξτε το Microsoft Store και ενημερώστε το Air.",
-  "appOutdatedScreen_descriptionLinux": "Ενημερώστε το Air με τον τρόπο που προτιμάτε.",
+  "appOutdatedScreen_descriptionGeneric": "Ενημερώστε το Air με τον τρόπο που προτιμάτε.",
   "appOutdatedScreen_action": "Ενημέρωση",
   "updateReminder_title": "Ενημέρωση του Air",
   "updateReminder_body": "Μια νέα έκδοση της εφαρμογής είναι διαθέσιμη. Ενημερώστε τώρα για να συνεχίσετε να χρησιμοποιείτε το Air.",

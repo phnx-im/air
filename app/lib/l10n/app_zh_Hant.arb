@@ -446,7 +446,7 @@
   "appOutdatedScreen_descriptionAppStore": "開啟 App Store，然後更新 Air。",
   "appOutdatedScreen_descriptionGooglePlay": "開啟 Google Play，然後更新 Air。",
   "appOutdatedScreen_descriptionMicrosoftStore": "開啟 Microsoft Store，然後更新 Air。",
-  "appOutdatedScreen_descriptionLinux": "用你喜歡的方式更新 Air。",
+  "appOutdatedScreen_descriptionGeneric": "用你喜歡的方式更新 Air。",
   "appOutdatedScreen_action": "更新",
   "updateReminder_title": "更新 Air",
   "updateReminder_body": "有新版本可用。請立即更新，以繼續使用 Air。",

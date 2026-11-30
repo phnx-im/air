@@ -23,8 +23,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import android.util.Base64
-import com.google.android.gms.tasks.Task
-import com.google.firebase.messaging.FirebaseMessaging
 import io.flutter.Log
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -225,15 +223,7 @@ class MainActivity : FlutterFragmentActivity() {
         channel?.setMethodCallHandler { call, result ->
             when (call.method) {
                 "getDeviceToken" -> {
-                    FirebaseMessaging.getInstance().token.addOnCompleteListener { task: Task<String> ->
-                        if (task.isSuccessful) {
-                            val token = task.result
-                            result.success(token)
-                        } else {
-                            Log.w(TAG, "Fetching FCM registration token failed" + task.exception)
-                            result.success(null)
-                        }
-                    }
+                    PushToken.fetch(applicationContext) { result.success(it) }
                 }
 
                 "getPendingAdmissionChallenge" -> {

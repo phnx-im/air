@@ -290,6 +290,13 @@ build-flatpak flavor="production" *args:
         --subject="Air $(cat target/flatpak/version)" \
         "$@" target/flatpak/build-dir "target/flatpak/$id.yml"
 
+# Build the Android APK without Google Play Services and FCM, further arguments
+# go to `flutter build apk`.
+[working-directory('app')]
+build-apk-foss flavor="production" *args:
+    flutter build apk --flavor {{ flavor }} --release --android-project-arg=foss=true \
+        --dart-define=AIR_FOSS=true {{ args }}
+
 [working-directory('app')]
 @flutter *args:
     flutter {{ args }}

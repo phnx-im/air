@@ -62,3 +62,54 @@ jobs:
           name: air-android
           path: app/build/app/outputs/flutter-apk/app-staging-release.apk
           if-no-files-found: error
+
+      # Reuses the Rust build from above, so this is mostly Gradle. Releases are
+      # signed with the FOSS key, which is separate from the Play Store upload
+      # key. Everything else is signed with the debug key.
+      - name: Build Android app without FCM
+        env:
+          FLAVOR: ${{ inputs.upload && 'production' || 'staging' }}
+          SIGN: ${{ inputs.upload }}
+          ANDROID_FOSS_KEYSTORE_BASE64: ${{ secrets.ANDROID_FOSS_KEYSTORE_BASE64 }}
+          ANDROID_FOSS_KEY_PASSWORD: ${{ secrets.ANDROID_FOSS_KEY_PASSWORD }}
+        run: |
+          # Written by fastlane for the Play Store, pointing at a deleted keystore
+          rm -f app/android/key.properties
+          keystore="$RUNNER_TEMP/foss-key.jks"
+          trap 'rm -f "$keystore" app/android/key.properties' EXIT
+          if [ "$SIGN" = true ]; then
+            if [ -n "$ANDROID_FOSS_KEYSTORE_BASE64" ] && [ -n "$ANDROID_FOSS_KEY_PASSWORD" ]; then
+              echo "$ANDROID_FOSS_KEYSTORE_BASE64" | base64 -d > "$keystore"
+              {
+                echo "storeFile=$keystore"
+                echo "storePassword=$ANDROID_FOSS_KEY_PASSWORD"
+                echo "keyAlias=foss"
+                echo "keyPassword=$ANDROID_FOSS_KEY_PASSWORD"
+              } > app/android/key.properties
+            else
+              echo "::warning::FOSS signing secrets missing, signing with the debug key"
+            fi
+          fi
+          just build-apk-foss "$FLAVOR" --target-platform android-arm64 \
+            --build-number="$(just build-number)"
+          mv "app/build/app/outputs/flutter-apk/app-$FLAVOR-release.apk" \
+            app/build/app/outputs/flutter-apk/air-foss.apk
+
+      - name: Check that the FOSS APK has no Google Play Services
+        working-directory: app/build/app/outputs/flutter-apk
+        run: |
+          found=$(unzip -p air-foss.apk 'classes*.dex' \
+            | grep -aoE 'Lcom/google/(firebase|android/gms)/[A-Za-z0-9_/$]*' \
+            | sort -u || true)
+          if [ -n "$found" ]; then
+            echo "$found"
+            echo "::error::FOSS APK contains Firebase or GMS classes"
+            exit 1
+          fi
+
+      - name: Upload Android app APK without FCM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: air-android-foss
+          path: app/build/app/outputs/flutter-apk/air-foss.apk
+          if-no-files-found: error

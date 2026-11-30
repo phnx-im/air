@@ -2336,9 +2336,9 @@
   "@appOutdatedScreen_descriptionMicrosoftStore": {
     "description": "Update instruction on the update required screen on Windows. Microsoft Store is a product name."
   },
-  "appOutdatedScreen_descriptionLinux": "Update Air using your preferred method.",
-  "@appOutdatedScreen_descriptionLinux": {
-    "description": "Update instruction on the update required screen on Linux. Air may be installed through any package manager or by hand, so no specific tool is named."
+  "appOutdatedScreen_descriptionGeneric": "Update Air using your preferred method.",
+  "@appOutdatedScreen_descriptionGeneric": {
+    "description": "Update instruction on the update required screen on Linux and on Android builds outside Google Play. Air may be installed through any package manager, app store or by hand, so no specific tool is named."
   },
   "appOutdatedScreen_action": "Update",
   "@appOutdatedScreen_action": {
