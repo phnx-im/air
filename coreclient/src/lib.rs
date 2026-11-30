@@ -47,7 +47,7 @@ pub use crate::{
             AttachmentUrl, AttachmentUrlParseError, MessageAttachments, ProvisionAttachmentError,
             UploadTaskError,
             progress::{AttachmentProgress, AttachmentProgressEvent},
-            stage::StagedAttachment,
+            stage::{AttachmentFile, StagedAttachment},
             upload::PendingUpload,
         },
         block_contact::BlockedContactError,
@@ -85,3 +85,6 @@ pub use crate::{
 };
 
 pub use airprotos::client::self_group::LinkedDevice;
+
+#[cfg(feature = "test_utils")]
+pub use crate::groups::self_group::SelfGroup;
