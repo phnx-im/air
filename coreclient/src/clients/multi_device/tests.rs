@@ -11,6 +11,7 @@ use aircommon::crypto::aead::keys::{
     WelcomeAttributionInfoEarKey,
 };
 use aircommon::crypto::hpke::{ClientIdDecryptionKey, ClientIdEncryptionKey};
+use aircommon::crypto::kdf::keys::SiblingSecret;
 use aircommon::crypto::mdl::pake::MdlPsk;
 use aircommon::crypto::signatures::keys::QsUserSigningKey;
 use aircommon::identifiers::{
@@ -114,6 +115,7 @@ fn sample_package(
         push_token_ear_key: PushTokenEarKey::random()?,
         wai_ear_key: WelcomeAttributionInfoEarKey::random()?,
         qs_client_id_encryption_key: ClientIdDecryptionKey::generate()?.encryption_key().clone(),
+        sibling_secret: SiblingSecret::random()?,
         qs_client_id: QsClientId::random(&mut rand::rng()),
         qs_client_signing_key: QsClientSigningKey::generate()?,
         qs_queue_decryption_key: RatchetDecryptionKey::generate()?,
@@ -300,6 +302,7 @@ fn a_package_without_redeemed_tokens_decodes_as_empty() -> anyhow::Result<()> {
         push_token_ear_key: PushTokenEarKey,
         wai_ear_key: WelcomeAttributionInfoEarKey,
         qs_client_id_encryption_key: ClientIdEncryptionKey,
+        sibling_secret: SiblingSecret,
         qs_client_id: QsClientId,
         qs_client_signing_key: QsClientSigningKey,
         qs_queue_decryption_key: RatchetDecryptionKey,
@@ -322,6 +325,7 @@ fn a_package_without_redeemed_tokens_decodes_as_empty() -> anyhow::Result<()> {
         push_token_ear_key,
         wai_ear_key,
         qs_client_id_encryption_key,
+        sibling_secret,
         qs_client_id,
         qs_client_signing_key,
         qs_queue_decryption_key,
@@ -351,6 +355,7 @@ fn a_package_without_redeemed_tokens_decodes_as_empty() -> anyhow::Result<()> {
         push_token_ear_key,
         wai_ear_key,
         qs_client_id_encryption_key,
+        sibling_secret,
         qs_client_id,
         qs_client_signing_key,
         qs_queue_decryption_key,

@@ -39,6 +39,7 @@ use aircommon::{
     crypto::{
         RatchetDecryptionKey,
         aead::keys::{PushTokenEarKey, WelcomeAttributionInfoEarKey},
+        kdf::keys::SiblingSecret,
         signatures::keys::{QsClientSigningKey, QsUserSigningKey},
     },
     messages::FriendshipToken,
@@ -51,7 +52,11 @@ pub(crate) mod key_package_refs;
 pub(crate) mod queue_ratchets;
 
 // For now we persist the key store along with the user. Any key material that gets rotated in the future needs to be persisted separately.
+//
+// WARNING: This type is stored in sqlite as a blob inside the user creation
+// states. Change it only as the comment on `StorableUserCreationState` allows.
 #[derive(Clone, Serialize, Deserialize)]
+#[serde(from = "StoredUserKeyStore<K>")]
 pub(crate) struct MemoryUserKeyStoreBase<K> {
     // User credential secret key
     pub(super) signing_key: K,
@@ -61,9 +66,57 @@ pub(crate) struct MemoryUserKeyStoreBase<K> {
     pub(super) qs_queue_decryption_key: RatchetDecryptionKey,
     pub(super) qs_client_id_encryption_key: ClientIdEncryptionKey,
     pub(super) push_token_ear_key: PushTokenEarKey,
+    pub(super) sibling_secret: SiblingSecret,
     // These are keys that we send to our contacts
     pub(super) friendship_token: FriendshipToken,
     pub(super) wai_ear_key: WelcomeAttributionInfoEarKey,
+}
+
+/// A stored [`MemoryUserKeyStoreBase`], which lacks the sibling secret if an
+/// older client wrote it.
+#[derive(Deserialize)]
+struct StoredUserKeyStore<K> {
+    signing_key: K,
+    qs_client_signing_key: QsClientSigningKey,
+    qs_user_signing_key: QsUserSigningKey,
+    qs_queue_decryption_key: RatchetDecryptionKey,
+    qs_client_id_encryption_key: ClientIdEncryptionKey,
+    push_token_ear_key: PushTokenEarKey,
+    #[serde(default)]
+    sibling_secret: Option<SiblingSecret>,
+    friendship_token: FriendshipToken,
+    wai_ear_key: WelcomeAttributionInfoEarKey,
+}
+
+impl<K> From<StoredUserKeyStore<K>> for MemoryUserKeyStoreBase<K> {
+    fn from(stored: StoredUserKeyStore<K>) -> Self {
+        let StoredUserKeyStore {
+            signing_key,
+            qs_client_signing_key,
+            qs_user_signing_key,
+            qs_queue_decryption_key,
+            qs_client_id_encryption_key,
+            push_token_ear_key,
+            sibling_secret,
+            friendship_token,
+            wai_ear_key,
+        } = stored;
+        // All clients of an older account derive the same legacy secret, so
+        // they keep agreeing on it without coordination.
+        let sibling_secret =
+            sibling_secret.unwrap_or_else(|| qs_user_signing_key.legacy_sibling_secret());
+        Self {
+            signing_key,
+            qs_client_signing_key,
+            qs_user_signing_key,
+            qs_queue_decryption_key,
+            qs_client_id_encryption_key,
+            push_token_ear_key,
+            sibling_secret,
+            friendship_token,
+            wai_ear_key,
+        }
+    }
 }
 
 pub(crate) type MemoryUserKeyStore = MemoryUserKeyStoreBase<UserSigningKey>;
@@ -384,6 +437,7 @@ impl HeterogeneousVcKeyPackageBatch {
 
 #[cfg(test)]
 mod tests {
+    use aircommon::{codec::PersistenceCodec, crypto::hpke::ClientIdDecryptionKey};
     use openmls::prelude::{Ciphersuite, Extensions};
     use openmls_rust_crypto::OpenMlsRustCrypto;
 
@@ -459,5 +513,73 @@ mod tests {
         // unpaired.
         let infos = [info(0, t), info(1, pq), info(2, pq)];
         assert!(HeterogeneousVcKeyPackageBatch::split_vc_batch_refs(&infos).is_err());
+    }
+
+    fn sample_key_store() -> anyhow::Result<MemoryUserKeyStoreBase<()>> {
+        Ok(MemoryUserKeyStoreBase {
+            signing_key: (),
+            qs_client_signing_key: QsClientSigningKey::generate()?,
+            qs_user_signing_key: QsUserSigningKey::generate()?,
+            qs_queue_decryption_key: RatchetDecryptionKey::generate()?,
+            qs_client_id_encryption_key: ClientIdDecryptionKey::generate()?
+                .encryption_key()
+                .clone(),
+            push_token_ear_key: PushTokenEarKey::random()?,
+            sibling_secret: SiblingSecret::random()?,
+            friendship_token: FriendshipToken::random()?,
+            wai_ear_key: WelcomeAttributionInfoEarKey::random()?,
+        })
+    }
+
+    #[test]
+    fn a_stored_sibling_secret_round_trips() -> anyhow::Result<()> {
+        let key_store = sample_key_store()?;
+
+        let decoded: MemoryUserKeyStoreBase<()> =
+            PersistenceCodec::from_slice(&PersistenceCodec::to_vec(&key_store)?)?;
+
+        assert_eq!(
+            decoded.sibling_secret.as_bytes(),
+            key_store.sibling_secret.as_bytes()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn an_older_key_store_gets_the_legacy_sibling_secret() -> anyhow::Result<()> {
+        #[derive(Serialize)]
+        struct OlderUserKeyStore {
+            signing_key: (),
+            qs_client_signing_key: QsClientSigningKey,
+            qs_user_signing_key: QsUserSigningKey,
+            qs_queue_decryption_key: RatchetDecryptionKey,
+            qs_client_id_encryption_key: ClientIdEncryptionKey,
+            push_token_ear_key: PushTokenEarKey,
+            friendship_token: FriendshipToken,
+            wai_ear_key: WelcomeAttributionInfoEarKey,
+        }
+
+        let older = OlderUserKeyStore {
+            signing_key: (),
+            qs_client_signing_key: QsClientSigningKey::generate()?,
+            qs_user_signing_key: QsUserSigningKey::generate()?,
+            qs_queue_decryption_key: RatchetDecryptionKey::generate()?,
+            qs_client_id_encryption_key: ClientIdDecryptionKey::generate()?
+                .encryption_key()
+                .clone(),
+            push_token_ear_key: PushTokenEarKey::random()?,
+            friendship_token: FriendshipToken::random()?,
+            wai_ear_key: WelcomeAttributionInfoEarKey::random()?,
+        };
+        let legacy_sibling_secret = older.qs_user_signing_key.legacy_sibling_secret();
+
+        let decoded: MemoryUserKeyStoreBase<()> =
+            PersistenceCodec::from_slice(&PersistenceCodec::to_vec(&older)?)?;
+
+        assert_eq!(
+            decoded.sibling_secret.as_bytes(),
+            legacy_sibling_secret.as_bytes()
+        );
+        Ok(())
     }
 }

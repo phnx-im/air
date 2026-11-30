@@ -7,7 +7,7 @@ use std::pin::Pin;
 use aircommon::crypto::signatures::{keys::QsUserVerifyingKey, signable::Verifiable};
 use airprotos::{
     relay_service::{
-        mdl::{MDL_PROTOCOL_VERSION, MdlMessage, ProvisionRequest, SessionAssigned},
+        mdl::{MDL_RELAYED_VERSIONS, MdlMessage, ProvisionRequest, SessionAssigned},
         v1::{
             LinkClientRequest, LinkClientRequestPayload, RelayFrame, RendezVousId,
             relay_service_server::RelayService,
@@ -147,7 +147,7 @@ impl<Qep: QsConnector> RelayService for GrpcRs<Qep> {
         let MdlMessage::ProvisionRequest(ProvisionRequest { version }) = message else {
             return Err(Status::invalid_argument("expected a provisioning request"));
         };
-        if version != MDL_PROTOCOL_VERSION {
+        if !MDL_RELAYED_VERSIONS.contains(&version) {
             return Err(Status::failed_precondition(
                 "unsupported linking protocol version",
             ));

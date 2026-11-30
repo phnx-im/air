@@ -15,7 +15,7 @@ use aircommon::crypto::aead::keys::{
 };
 use aircommon::crypto::hpke::ClientIdEncryptionKey;
 use aircommon::crypto::indexed_aead::keys::UserProfileKey;
-use aircommon::crypto::kdf::keys::RatchetSecret;
+use aircommon::crypto::kdf::keys::{RatchetSecret, SiblingSecret};
 use aircommon::crypto::signatures::keys::{QsClientSigningKey, QsUserSigningKey};
 use aircommon::identifiers::{QsClientId, QsUserId, UserId};
 use aircommon::messages::FriendshipToken;
@@ -46,6 +46,7 @@ pub(crate) struct ProvisioningPackage {
     pub(crate) push_token_ear_key: PushTokenEarKey,
     pub(crate) wai_ear_key: WelcomeAttributionInfoEarKey,
     pub(crate) qs_client_id_encryption_key: ClientIdEncryptionKey,
+    pub(crate) sibling_secret: SiblingSecret,
     /// Freshly created queue for the new device (created by the old device).
     pub(crate) qs_client_id: QsClientId,
     pub(crate) qs_client_signing_key: QsClientSigningKey,
