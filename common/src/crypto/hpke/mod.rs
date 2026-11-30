@@ -268,6 +268,12 @@ mod tests {
     }
 
     #[test]
+    fn encrypt_to_low_order_point_fails() {
+        let key = ClientIdEncryptionKey::new_for_test(vec![0; HPKE_PUBLIC_KEY_SIZE]);
+        assert!(key.encrypt(&[], &[], b"plaintext").is_err());
+    }
+
+    #[test]
     fn encryptable_to_wrong_length_key_fails() {
         let key = ClientIdEncryptionKey::new_for_test(vec![1; HPKE_PUBLIC_KEY_SIZE - 1]);
         let client_config = ClientConfig {
