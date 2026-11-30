@@ -1,0 +1,11 @@
+️New features:
+
+ - Link previews
+ - Mute settings are now synced across devices
+
+️Fixes:
+
+ - Interrupted uploads no longer interrupt everything else
+ - Marking messages as read now marks messages as read even better
+ - Opening the app from a notification is well-behaved again
+ - Various stability and hardening fixes
