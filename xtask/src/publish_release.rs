@@ -41,7 +41,8 @@ enum Platform {
 }
 
 impl Platform {
-    /// Dispatch order. Linux tags the release, and Android is done by hand.
+    /// Dispatch order. Linux tags the release, and Google Play is done by
+    /// hand.
     const ALL: [Self; 4] = [Self::Ios, Self::Macos, Self::Linux, Self::Android];
 
     /// Where the build goes live, as listed before dispatching.
@@ -50,7 +51,10 @@ impl Platform {
             Self::Ios => "the App Store (iOS)",
             Self::Macos => "the App Store (macOS)",
             Self::Linux => "the stable Linux repositories, with the release tag",
-            Self::Android => "Google Play, by hand in the Play Console",
+            Self::Android => {
+                "the Android APK page on packages.air.ms, and Google Play by hand in \
+                 the Play Console"
+            }
         }
     }
 
@@ -67,10 +71,11 @@ impl Platform {
 
 /// Publishes an approved release candidate to all users.
 ///
-/// Dispatches `app-store-publish.yml` once per Apple platform and
-/// `linux-promote.yml` for Linux, all on the release branch of the build.
-/// Google Play holds an approved release through managed publishing, which has
-/// no API. Android gets a pointer to the Play Console instead.
+/// Dispatches `app-store-publish.yml` once per Apple platform,
+/// `linux-promote.yml` for Linux and `android-foss-promote.yml` for the APK
+/// without FCM, all on the release branch of the build. Google Play holds an
+/// approved release through managed publishing, which has no API. Android also
+/// gets a pointer to the Play Console.
 ///
 /// Without `--branch` and `--build`, it suggests the newest release branches
 /// on origin and the builds submitted from the chosen branch, and asks before
@@ -127,11 +132,16 @@ fn dispatch(
             "gh workflow run {workflow} --ref {branch} -f {platform_field} -f {build_field}"
         )
         .run()?;
-    } else if platform == Platform::Linux {
+    } else {
+        let workflow = match platform {
+            Platform::Linux => "linux-promote.yml",
+            Platform::Android => "android-foss-promote.yml",
+            Platform::Ios | Platform::Macos => unreachable!("dispatched above"),
+        };
         let version_field = format!("version={version}-{build}");
         cmd!(
             shell,
-            "gh workflow run linux-promote.yml --ref {branch} -f {version_field}"
+            "gh workflow run {workflow} --ref {branch} -f {version_field}"
         )
         .run()?;
     }
@@ -145,17 +155,15 @@ fn print_follow_up(platforms: &[Platform]) {
             app_store_runs += 1;
         }
     }
-    let linux = platforms.contains(&Platform::Linux);
-    if app_store_runs > 0 || linux {
-        println!("Dispatched. Follow the runs with:");
-    }
+    println!("Dispatched. Follow the runs with:");
     if app_store_runs > 0 {
         println!("  gh run list --workflow app-store-publish.yml --limit {app_store_runs}");
     }
-    if linux {
+    if platforms.contains(&Platform::Linux) {
         println!("  gh run list --workflow linux-promote.yml --limit 1");
     }
     if platforms.contains(&Platform::Android) {
+        println!("  gh run list --workflow android-foss-promote.yml --limit 1");
         println!("Google Play: publish the approved release in the Play Console,");
         println!("under Publishing overview > Changes ready to publish.");
     }

@@ -145,8 +145,6 @@ class _MessageComposerState extends State<MessageComposer>
         getProfile: (userId) =>
             context.read<UsersCubit>().state.profile(userId: userId),
         getOwnUserId: () => context.read<UserCubit>().state.userId,
-        isEnabled: () =>
-            context.read<UserSettingsCubit>().state.experimentalFeaturesActive,
       ),
       // Profiles load lazily; refresh the open picker when they arrive.
       refreshStream: context.read<UsersCubit>().stream,
@@ -877,18 +875,9 @@ class _MessageComposerState extends State<MessageComposer>
   }
 
   /// Asks Rust to resolve a preview for the first link in [text].
-  ///
-  /// Experimental.
   void _scheduleLinkPreviewUpdate(String text) {
     _linkPreviewDebouncer.run(() {
       if (!mounted) return;
-      final enabled = context
-          .read<UserSettingsCubit>()
-          .state
-          .experimentalFeaturesActive;
-      if (!enabled) {
-        return;
-      }
       _chatDetailsCubit
           .updateLinkPreviews(text)
           .catchError(

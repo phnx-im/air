@@ -22,8 +22,10 @@ mod read_state;
 mod requests;
 mod self_group;
 mod settings;
+mod signed_credentials;
 mod tokens;
 mod usernames;
+mod verification;
 
 use std::{
     assert_matches,
@@ -32,7 +34,11 @@ use std::{
     time::Duration,
 };
 
-use aircommon::{credentials::LeafCredential, identifiers::UserId};
+use aircommon::{
+    credentials::LeafCredential,
+    identifiers::UserId,
+    messages::push_token::{PushToken, PushTokenOperator},
+};
 use aircoreclient::{
     ChatId, ChatStatus, EventMessage, Message, ReadReceiptsSetting, SystemMessage,
     clients::{
@@ -159,6 +165,13 @@ async fn self_chat_id(user: &CoreUser) -> ChatId {
         .unwrap()
         .expect("device should have a self group");
     ChatId::try_from(self_group.group_id()).unwrap()
+}
+
+/// Registers an APNs push token on `user` and sends the change.
+async fn set_push_token(user: &CoreUser, token: &str) {
+    let push_token = PushToken::new(PushTokenOperator::Apple, token.to_owned());
+    user.update_push_token(Some(push_token)).await.unwrap();
+    user.outbound_service().run_once().await;
 }
 
 /// Runs the expiry of connection requests on `device` now.
@@ -360,6 +373,31 @@ pub(crate) async fn send_and_receive(
             device.own_user_profile().await.unwrap().display_name,
         );
     }
+}
+
+/// Asserts that both devices sit on the same epoch and share the virtual
+/// client's leaf in `chat_id`.
+pub(crate) async fn assert_same_epoch_and_leaf(
+    device_a: &CoreUser,
+    device_b: &CoreUser,
+    chat_id: ChatId,
+    context: &str,
+) {
+    let a = device_a.group_epoch_and_own_index(chat_id).await.unwrap();
+    assert!(
+        a.is_some(),
+        "{context}: the acting device has no group state"
+    );
+    assert_eq!(
+        device_b.group_epoch_and_own_index(chat_id).await.unwrap(),
+        a,
+        "{context}: the sibling is not on the acting device's epoch and leaf"
+    );
+    assert_eq!(
+        device_b.chat_is_apq(chat_id).await,
+        device_a.chat_is_apq(chat_id).await,
+        "{context}: the sibling did not install the same legs"
+    );
 }
 
 /// Asserts that the device's chat is inactive. With `past_members` given,

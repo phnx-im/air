@@ -40,6 +40,7 @@ pub(crate) fn random_client_reference() -> aircommon::identifiers::QsReference {
             ClientIdDecryptionKey::generate().unwrap().encryption_key(),
             &[],
             &[],
-        ),
+        )
+        .unwrap(),
     }
 }
