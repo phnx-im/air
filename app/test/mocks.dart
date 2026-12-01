@@ -389,7 +389,6 @@ class FakeChatsRepository implements chats_repository.ChatsRepository {
   Future<ChatId> createGroupChat({
     required String groupName,
     Uint8List? picture,
-    required bool isApq,
   }) => throw UnimplementedError();
 
   @override

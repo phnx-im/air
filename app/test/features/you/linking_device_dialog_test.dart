@@ -10,7 +10,7 @@ import 'package:air/features/qr_scanner/qr_scanner.dart';
 import 'package:air/l10n/l10n.dart';
 import 'package:air/features/you/linking_device_dialog.dart';
 import 'package:camera/camera.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers.dart';
@@ -58,7 +58,7 @@ void main() {
             return MaterialApp(
               debugShowCheckedModeBanner: false,
               theme: testThemeData(MediaQuery.platformBrightnessOf(context)),
-              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              localizationsDelegates: appLocalizationsDelegates,
               home: LinkDeviceModal(startLinkSession: fakeSession),
             );
           },
@@ -153,7 +153,7 @@ void main() {
             return MaterialApp(
               debugShowCheckedModeBanner: false,
               theme: testThemeData(MediaQuery.platformBrightnessOf(context)),
-              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              localizationsDelegates: appLocalizationsDelegates,
               home: Builder(
                 builder: (context) => Scaffold(
                   body: TextButton(
@@ -247,7 +247,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: testThemeData(Brightness.light),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: appLocalizationsDelegates,
           home: LinkDeviceModal(
             startLinkSession: startLinkSession,
             openCamera: openCamera,

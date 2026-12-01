@@ -22,7 +22,7 @@ import 'package:air/features/user/users_cubit.dart';
 import 'package:air/util/scaffold_messenger.dart';
 import 'package:air/features/user/avatar.dart';
 import 'package:collection/collection.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:image_picker/image_picker.dart';
@@ -31,6 +31,9 @@ import 'package:logging/logging.dart';
 import 'package:air/features/chat_details/add_members_cubit.dart';
 
 final _log = Logger('CreateGroupModal');
+
+/// New groups always use APQ, which members must support to be added.
+const _newGroupIsApq = true;
 
 /// Creating a group: who is in it, then what it is called.
 class CreateGroupModal extends StatelessWidget {
@@ -86,12 +89,9 @@ class _MemberSelectionPane extends HookWidget {
     final searchController = useTextEditingController();
     final query = useState('');
 
-    final (contacts, selectedContacts, isApq) = context.select(
-      (AddMembersCubit cubit) => (
-        cubit.state.contacts,
-        cubit.state.selectedContacts,
-        cubit.state.isApq,
-      ),
+    final (contacts, selectedContacts) = context.select(
+      (AddMembersCubit cubit) =>
+          (cubit.state.contacts, cubit.state.selectedContacts),
     );
     final loc = AppLocalizations.of(context);
 
@@ -123,7 +123,7 @@ class _MemberSelectionPane extends HookWidget {
                 contacts: contacts,
                 selectedContacts: selectedContacts,
                 query: query.value,
-                isApq: isApq,
+                isApq: _newGroupIsApq,
                 onToggle: (contact) => context
                     .read<AddMembersCubit>()
                     .toggleContact(contact.userId),
@@ -144,9 +144,8 @@ class _CreateGroupDetailsPane extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (selectedIds, isApq) = context.select(
-      (AddMembersCubit cubit) =>
-          (cubit.state.selectedContacts, cubit.state.isApq),
+    final selectedIds = context.select(
+      (AddMembersCubit cubit) => cubit.state.selectedContacts,
     );
 
     final selectedProfiles = context.select(
@@ -200,7 +199,6 @@ class _CreateGroupDetailsPane extends HookWidget {
           groupName.value.trim(),
           isCreating,
           picture.value,
-          isApq,
         ),
       ),
       child: ModalDismissGuard(
@@ -266,7 +264,7 @@ class _CreateGroupDetailsPane extends HookWidget {
                       }
                       final features = selectedFeatures[userId];
                       final isSupported =
-                          features?.isSupported(isApq: isApq) ?? false;
+                          features?.isSupported(isApq: _newGroupIsApq) ?? false;
                       return Opacity(
                         opacity: isSupported ? 1.0 : Alpha.a50,
                         child: _SelectedParticipant(
@@ -322,7 +320,6 @@ class _CreateGroupDetailsPane extends HookWidget {
     String groupName,
     ValueNotifier<bool> isCreating,
     Uint8List? picture,
-    bool isApq,
   ) async {
     if (groupName.isEmpty || isCreating.value) return;
 
@@ -334,7 +331,7 @@ class _CreateGroupDetailsPane extends HookWidget {
     final unsupportedContacts = <UiUserId>[];
     for (final contact in addMembersCubit.state.contacts) {
       if (!selectedContacts.contains(contact.userId)) continue;
-      if (contact.isSupported(isApq: isApq)) {
+      if (contact.isSupported(isApq: _newGroupIsApq)) {
         supportedContacts.add(contact.userId);
       } else {
         unsupportedContacts.add(contact.userId);
@@ -349,7 +346,6 @@ class _CreateGroupDetailsPane extends HookWidget {
       final chatId = await chatsRepository.createGroupChat(
         groupName: groupName,
         picture: picture,
-        isApq: isApq,
       );
       final failedToAdd = supportedContacts.isEmpty
           ? const <UiUserId>[]
