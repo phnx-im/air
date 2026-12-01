@@ -67,6 +67,17 @@ const GREEK_QUESTION_MARK: char = ';';
 /// ending instead, as in "{name} kullanıcısını".
 const TURKISH_FILE: &str = "app_tr.arb";
 
+/// Hungarian endings follow vowel harmony, which a placeholder hides just the
+/// same. A noun after the placeholder takes them, as in "a(z) {name}
+/// felhasználót". After a digit Hungarian attaches the ending with a hyphen,
+/// as in "{count}-ből".
+const HUNGARIAN_FILE: &str = "app_hu.arb";
+
+/// The languages that must not attach an ending to a placeholder, each with the
+/// marks it writes between a word and its ending besides plain letters.
+const SUFFIXING_LANGUAGES: &[(&str, &[char])] =
+    &[(TURKISH_FILE, &['\'', '’']), (HUNGARIAN_FILE, &['-'])];
+
 /// Catalan contracts "de", "el" and "la" before a vowel or an h, as in "d'Anna"
 /// or "l'Oriol", and before numbers such as 1 and 11. The contractions "del",
 /// "al" and "pel" split the same way, as in "de l'Oriol". A placeholder hides
@@ -422,7 +433,7 @@ fn check_locale(locale: &ArbFile, template: &ArbFile, report: &mut Report) {
         check_line_breaks(&context, report);
         check_terminal_punctuation(&context, report);
         check_greek_question_marks(&context, report);
-        check_turkish_suffixes(&context, &parsed.placeholders, report);
+        check_placeholder_suffixes(&context, &parsed.placeholders, report);
         check_catalan_elision(&context, report);
         check_catalan_middle_dot(&context, report);
     }
@@ -622,16 +633,19 @@ fn check_greek_question_marks(context: &KeyContext<'_>, report: &mut Report) {
     }
 }
 
-fn check_turkish_suffixes(
+fn check_placeholder_suffixes(
     context: &KeyContext<'_>,
     placeholders: &BTreeSet<String>,
     report: &mut Report,
 ) {
-    if context.file != TURKISH_FILE {
+    let Some((_, marks)) = SUFFIXING_LANGUAGES
+        .iter()
+        .find(|(file, _)| *file == context.file)
+    else {
         return;
-    }
+    };
     for name in placeholders {
-        if placeholder_takes_suffix(context.translation, name) {
+        if placeholder_takes_suffix(context.translation, name, marks) {
             report.push(
                 context.file,
                 context.key,
@@ -644,15 +658,15 @@ fn check_turkish_suffixes(
     }
 }
 
-/// Whether `{name}` is directly followed by a letter or an apostrophe, the two
-/// shapes a Turkish suffix takes, as in "{name}'i" and "{name}i".
-fn placeholder_takes_suffix(text: &str, name: &str) -> bool {
+/// Whether `{name}` is directly followed by a letter or one of `marks`, as in
+/// "{name}i", "{name}'i" and "{count}-ből".
+fn placeholder_takes_suffix(text: &str, name: &str, marks: &[char]) -> bool {
     let reference = format!("{{{name}}}");
     text.match_indices(&reference).any(|(offset, _)| {
         text[offset + reference.len()..]
             .chars()
             .next()
-            .is_some_and(|ch| ch.is_alphabetic() || ch == '\'' || ch == '’')
+            .is_some_and(|ch| ch.is_alphabetic() || marks.contains(&ch))
     })
 }
 
@@ -729,7 +743,7 @@ mod tests {
         };
         let placeholders = BTreeSet::from(["name".to_owned()]);
         let mut report = Report::default();
-        check_turkish_suffixes(&context, &placeholders, &mut report);
+        check_placeholder_suffixes(&context, &placeholders, &mut report);
         report.findings.len()
     }
 
@@ -755,7 +769,20 @@ mod tests {
     }
 
     #[test]
-    fn suffixes_on_placeholders_pass_outside_turkish() {
+    fn hungarian_suffixes_go_on_a_noun() {
+        assert_eq!(
+            suffix_findings(HUNGARIAN_FILE, "Letiltja a(z) {name} felhasználót?"),
+            0
+        );
+        assert_eq!(suffix_findings(HUNGARIAN_FILE, "„{name}” csoport"), 0);
+        assert_eq!(suffix_findings(HUNGARIAN_FILE, "{name}, {name} és"), 0);
+        assert_eq!(suffix_findings(HUNGARIAN_FILE, "{name}-nak"), 1);
+        assert_eq!(suffix_findings(HUNGARIAN_FILE, "{name}nak"), 1);
+        assert_eq!(suffix_findings(HUNGARIAN_FILE, "{name} és {name}-ből"), 1);
+    }
+
+    #[test]
+    fn suffixes_on_placeholders_pass_outside_turkish_and_hungarian() {
         assert_eq!(suffix_findings("app_de.arb", "{name}s Kontakt"), 0);
     }
 
