@@ -8,7 +8,7 @@ import 'package:air/ds/foundations/foundations.dart';
 import 'package:air/features/qr_scanner/qr_scanner.dart';
 import 'package:air/l10n/l10n.dart';
 import 'package:camera/camera.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 
@@ -26,7 +26,7 @@ Future<void> _pumpApp(WidgetTester tester, Size size, Widget home) async {
   await tester.pumpWidget(
     MaterialApp(
       theme: testThemeData(Brightness.light),
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      localizationsDelegates: appLocalizationsDelegates,
       home: home,
     ),
   );
