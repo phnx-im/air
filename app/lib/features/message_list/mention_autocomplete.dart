@@ -68,7 +68,7 @@ class MentionAutocompleteStrategy
     return AutocompleteTrigger(
       start: start,
       end: caret,
-      query: fragment.substring(1).toLowerCase(),
+      query: fragment.substring(1),
     );
   }
 
@@ -175,13 +175,12 @@ class MentionAutocompleteStrategy
 enum _MatchKind { nameStart, wordStart, inside }
 
 _MatchKind? _matchKind(String name, String query) {
-  var index = name.indexOf(query);
-  if (index == -1) return null;
-  if (index == 0) return .nameStart;
+  final first = name.indexOf(query);
+  if (first == -1) return null;
+  if (first == 0) return .nameStart;
   // A later occurrence may start a word even when the first one does not.
-  while (index != -1) {
-    if (!_wordCharacter.hasMatch(name[index - 1])) return .wordStart;
-    index = name.indexOf(query, index + 1);
+  for (var i = first; i != -1; i = name.indexOf(query, i + 1)) {
+    if (!_wordCharacter.hasMatch(name[i - 1])) return .wordStart;
   }
   return .inside;
 }
@@ -199,11 +198,12 @@ String _fold(String text) {
   return folded.toString();
 }
 
-/// Lowercase accented letters by base letter.
+/// Accented lowercase letters, keyed by their base letter.
 ///
 /// It covers European languages written in Latin or Greek script. Letters with
 /// a stroke, like "ł" and "ø", have no Unicode decomposition but read as
-/// accented letters to most people.
+/// accented letters to most people. The Greek final sigma "ς" folds to "σ",
+/// since "Σ" can lowercase to either.
 const _accentedLetters = {
   'a': 'àáâãäåāăą',
   'c': 'çćĉċč',
@@ -229,6 +229,7 @@ const _accentedLetters = {
   'η': 'ή',
   'ι': 'ίϊΐ',
   'ο': 'ό',
+  'σ': 'ς',
   'υ': 'ύϋΰ',
   'ω': 'ώ',
 };

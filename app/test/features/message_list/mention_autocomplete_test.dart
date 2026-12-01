@@ -57,7 +57,7 @@ void main() {
         final trigger = buildStrategy().findTrigger(value('hello @Bo'));
         expect(trigger, isNotNull);
         expect(trigger!.start, 6);
-        expect(trigger.query, 'bo');
+        expect(trigger.query, 'Bo');
       });
 
       test('does not trigger on word-interior @ (email addresses)', () {
@@ -99,24 +99,20 @@ void main() {
       });
 
       Future<List<String>> suggest(List<String> names, String query) async {
-        final members = [
-          for (var i = 0; i < names.length; i++) (i + 2).userId(),
-        ];
+        final profilesById = {alice: profiles[alice]!};
+        for (final (i, name) in names.indexed) {
+          final userId = (i + 2).userId();
+          profilesById[userId] = profile(userId, name);
+        }
         final strategy = MentionAutocompleteStrategy(
-          getMembers: () => [alice, ...members],
-          getProfile: (userId) => userId == alice
-              ? profiles[alice]!
-              : profile(userId, names[members.indexOf(userId)]),
+          getMembers: () => [...profilesById.keys],
+          getProfile: (userId) => profilesById[userId]!,
           getOwnUserId: () => alice,
           mentionUri: testUri,
         );
         final suggestions = await strategy.suggestionsFor(query);
         return [for (final s in suggestions) s.displayName];
       }
-
-      test('shows names that start with the query first', () async {
-        expect(await suggest(['Henrik', 'Rita'], 'ri'), ['Rita', 'Henrik']);
-      });
 
       test('groups by name start, word start, then inside', () async {
         final names = [
@@ -150,6 +146,30 @@ void main() {
         expect(await suggest(names, 'lu'), ['Łukasz']);
         expect(await suggest(names, 'sor'), ['Søren']);
         expect(await suggest(['Άννα'], 'αν'), ['Άννα']);
+      });
+
+      test('treats final sigma as sigma', () async {
+        expect(await suggest(['ΓΙΩΡΓΟΣ'], 'γιώργος'), ['ΓΙΩΡΓΟΣ']);
+        expect(await suggest(['Οδυσσέας'], 'ΟΔΥΣΣΕΑΣ'), ['Οδυσσέας']);
+      });
+
+      test('breaks words at underscores but not at digits', () async {
+        expect(await suggest(['Annamaria', 'Sofia_Maria'], 'maria'), [
+          'Sofia_Maria',
+          'Annamaria',
+        ]);
+        expect(await suggest(['Jonas1995', 'Marta 95'], '95'), [
+          'Marta 95',
+          'Jonas1995',
+        ]);
+      });
+
+      test('orders names that fold the same by their spelling', () async {
+        expect(await suggest(['emile', 'Émile', 'Emile'], 'em'), [
+          'Emile',
+          'emile',
+          'Émile',
+        ]);
       });
 
       test('ignores combining marks', () async {
