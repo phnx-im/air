@@ -26,7 +26,7 @@ on:
 jobs:
   app-store-publish:
     # The Apple lanes are only tested on macOS.
-    runs-on: macos-26
+    runs-on: xcode-27
     permissions:
       contents: read
 
