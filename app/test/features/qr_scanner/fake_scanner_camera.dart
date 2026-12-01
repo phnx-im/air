@@ -6,7 +6,7 @@ import 'dart:typed_data';
 
 import 'package:air/core/core.dart';
 import 'package:air/features/qr_scanner/qr_scanner.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A camera in portrait orientation whose frames the test sends.
 class FakeScannerCamera implements ScannerCamera {
