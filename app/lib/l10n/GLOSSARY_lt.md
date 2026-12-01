@@ -57,12 +57,12 @@ Programa nelinksniuoja vardų ir pavadinimų vietaženkliuose. Tai taikoma rodom
 
 - Veiksnio vietoje vardas stovi vardininku be priedų: „{displayName} atsiuntė jums kontakto užklausą.“
 - Kai reikia kito linksnio, jį perima prieš vietaženklį stovintis bendrinis daiktavardis, o vardas nesikeičia: „naudotoją {displayName}“, „naudotojo {displayName}“, „naudotojui {displayName}“, „su naudotoju {displayName}“, „iš grupės {chatName}“, „per grupės pokalbį {groupName}“, „įrenginį {deviceName}“, „per jūsų naudotojo vardą {username}“.
-- Bendrinis daiktavardis paprastai yra „naudotojas“. Kai angliškas tekstas sako „contact“, juo tampa „kontaktas“: „Ar tikrai norite ištrinti „Air“ kontaktą {displayName}?“. Prieš grupės pavadinimą stovi „grupė“ arba „grupės pokalbis“, prieš pokalbio pavadinimą „pokalbis“, prieš įrenginio pavadinimą „įrenginys“, o prieš naudotojo vardą „naudotojo vardas“.
+- Bendrinis daiktavardis paprastai yra „naudotojas“. Kai angliškas tekstas sako „contact“, juo tampa „kontaktas“: „Ar tikrai norite ištrinti „Air“ kontaktą {displayName}?“. Prieš grupės pavadinimą stovi „grupė“ arba „grupės pokalbis“, prieš įrenginio pavadinimą „įrenginys“, o prieš naudotojo vardą „naudotojo vardas“.
 - Savininką rodo bendrinis daiktavardis kilmininku: „naudotojo {displayName} kontakto užklausa“.
 - Prie vietaženklio nieko neprirašome, nei tiesiogiai, nei po apostrofo ar brūkšnelio. Ne „{displayName}ui“, „{displayName}'ui“ ar „{displayName}-ui“.
 - Prielinksnis nestovi tiesiai prieš vardą ar pavadinimą. Tarp jų visada yra bendrinis daiktavardis: „su naudotoju {displayName}“, ne „su {displayName}“. Išimtis yra skaičiai, datos ir laikas: „po {count} dienų“, „iki {maxDevices} įrenginių“.
 - Du pavadinimai viename sakinyje taip pat gauna po bendrinį daiktavardį: „{user} pakeitė grupės pavadinimą {old_name} pavadinimu {new_name}“.
-- Vardų sąrašas `{memberNames}` ir gavėjai `{first}`, `{second}`, `{third}` stovi po dvitaškio vardininku: „Jūsų grupė {groupName} sukurta, bet nepavyko pridėti: {memberNames}.“, „Kam: {first}, {second} ir {third}“.
+- Vardų sąrašas `{memberNames}`, gavėjai `{first}`, `{second}`, `{third}` ir pokalbio pavadinimas `{chatTitle}`, kuris gali būti ir asmens vardas, stovi po dvitaškio vardininku: „Jūsų grupė {groupName} sukurta, bet nepavyko pridėti: {memberNames}.“, „Kam: {first}, {second} ir {third}“, „Žinutė: {chatTitle}“.
 - Vietaženkliai `{termsOfUseLink}` ir `{settingsLink}` pakeičiami nuorodos tekstu iš atskiro rakto. To rakto tekstas rašomas tuo linksniu, kurio reikia sakiniui. Jei `introScreen_termsText` yra „Jei sukursite paskyrą, sutiksite su mūsų {termsOfUseLink}.“, tai `introScreen_termsLinkText` yra „Naudojimo sąlygomis“.
 
 ## Didžiosios raidės
@@ -126,7 +126,7 @@ Po prielinksnių, kurie valdo kilmininką („po“, „iki“, „iš“), liek
 {count, plural, one {Nebegalios po {count} dienos} few {Nebegalios po {count} dienų} many {Nebegalios po {count} dienos} other {Nebegalios po {count} dienų}}
 ```
 
-Jei tekstas visose formose vienodas, užtenka vienos šakos `other`. Linksnio dažnai galima išvengti skaičių pateikiant po dvitaškio arba su „dar“: „{memberNames} ir dar {count}“. Jei šablone skaičius neturi daugiskaitos sintaksės, kaip `{max}` tekste `shareScreen_tooManyAttachments`, daiktavardis stovi prieš dvitaškį, o skaičius po jo: „Per daug failų. Didžiausias vienu metu bendrinamų failų skaičius: {max}.“
+Jei tekstas visose formose vienodas, užtenka vienos šakos `other`. Linksnio dažnai galima išvengti skaičių pateikiant po dvitaškio arba su „dar“: „{memberNames} ir dar {count}“. Jei šablone skaičius neturi daugiskaitos sintaksės, daiktavardis stovi prieš dvitaškį, o skaičius po jo: „Simboliai: {characters}/{remaining}“.
 
 ## „Air“
 
