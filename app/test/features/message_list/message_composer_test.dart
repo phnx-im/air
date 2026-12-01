@@ -693,18 +693,16 @@ void main() {
       verify(() => chatDetailsCubit.sendMessage('')).called(1);
     });
 
-    testWidgets('nothing is attached next to a resolved link preview', (
-      tester,
-    ) async {
+    testWidgets('a resolved link preview leaves attaching on', (tester) async {
       stage(linkPreview: const UiComposerLinkPreview.ready(card: _linkCard));
 
       await tester.pumpWidget(buildSubject());
       await tester.pumpAndSettle();
 
-      await tester.tap(buttonWith(AppIconType.plus), warnIfMissed: false);
+      await tester.tap(buttonWith(AppIconType.plus));
       await tester.pumpAndSettle();
 
-      expect(find.byType(Menu), findsNothing);
+      expect(find.byType(Menu), findsOneWidget);
     });
 
     testWidgets('renders correctly with a picture and a file', (tester) async {

@@ -554,9 +554,9 @@ impl ChatDetailsCubitBase {
     /// Rules of staging:
     ///
     /// 1. Nothing is uploaded before the message is sent.
-    /// 2. A message has either a link preview or attachments. Nothing is
-    ///    staged while the composer has a link preview. A preview that is
-    ///    still loading is dropped instead.
+    /// 2. A message has either a link preview or attachments. Staging drops
+    ///    the link preview, and none is resolved while attachments are
+    ///    staged.
     /// 3. An edit cannot add attachments. Nothing is staged while a message
     ///    is edited, and starting an edit unstages everything.
     /// 4. When the limit of staged attachments is reached, the oldest one is
@@ -599,7 +599,7 @@ impl ChatDetailsCubitBase {
             attachments.push(staged);
         });
         if !self.staged_attachments.lock().is_empty() {
-            // Cancels a preview that is still loading
+            // Drops the link preview, also one that is still loading
             let parent = self.core.cancellation_token();
             self.with_link_preview(|lp| {
                 lp.switch_to(None, parent);
@@ -617,13 +617,7 @@ impl ChatDetailsCubitBase {
 
     /// Whether the composer takes attachments.
     fn can_stage(&self) -> bool {
-        if self.is_editing() {
-            return false;
-        }
-        match &self.core.state_tx().borrow().link_preview {
-            Some(UiComposerLinkPreview::Ready { .. }) => false,
-            Some(UiComposerLinkPreview::Loading { .. }) | None => true,
-        }
+        !self.is_editing()
     }
 
     /// Whether the draft edits a message.

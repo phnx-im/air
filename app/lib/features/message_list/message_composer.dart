@@ -343,7 +343,6 @@ class _MessageComposerState extends State<MessageComposer>
       hasUnread,
       hasLinkPreview,
       hasStagedAttachments,
-      canAttach,
     ) = context.select((ChatDetailsCubit cubit) {
       final chat = cubit.state.chat;
       return (
@@ -358,7 +357,6 @@ class _MessageComposerState extends State<MessageComposer>
           UiComposerLinkPreview_Ready() => true,
         },
         cubit.state.stagedAttachments.isNotEmpty,
-        cubit.state.linkPreview is! UiComposerLinkPreview_Ready,
       );
     });
 
@@ -381,7 +379,7 @@ class _MessageComposerState extends State<MessageComposer>
                   context.read<ChatDetailsCubit>().resetDraft();
                   _inputController.clear();
                 }
-              : isConfirmedChat && canAttach
+              : isConfirmedChat
               ? _openAttachMenu
               : null,
           sendIcon: isEditing ? AppIconType.check : AppIconType.arrowUp,
@@ -683,14 +681,8 @@ class _MessageComposerState extends State<MessageComposer>
     await _stageAttachment(file);
   }
 
-  /// A message has either a link preview or attachments, so nothing can be
-  /// attached once the composer has a link preview. One that is still loading
-  /// gives way. An edit cannot add attachments either.
-  bool get _canAttach {
-    final state = _chatDetailsCubit.state;
-    return state.linkPreview is! UiComposerLinkPreview_Ready &&
-        state.chat?.draft?.editingId == null;
-  }
+  /// An edit cannot add attachments. Attaching drops the link preview.
+  bool get _canAttach => _chatDetailsCubit.state.chat?.draft?.editingId == null;
 
   void _handleFilePaste(String filePath) {
     if (!_canAttach) return;
