@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:air/ds/components/mention_pill/mention_pill.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -47,4 +48,40 @@ void main() {
     expect(second.top, greaterThan(first.top), reason: 'pills must wrap');
     expect(second.top - first.bottom, greaterThanOrEqualTo(1));
   });
+
+  for (final (description, onTap, cursor) in [
+    (
+      'pills with a tap action show the click cursor',
+      () {},
+      SystemMouseCursors.click,
+    ),
+    (
+      'pills without a tap action keep the default cursor',
+      null,
+      SystemMouseCursors.basic,
+    ),
+  ]) {
+    testWidgets(description, (tester) async {
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: .ltr,
+          child: Center(
+            child: MentionPill(name: 'Simone', onTap: onTap),
+          ),
+        ),
+      );
+
+      final pointer = await tester.createGesture(kind: .mouse, pointer: 1);
+      await pointer.addPointer(
+        location: tester.getCenter(find.byType(MentionPill)),
+      );
+      addTearDown(pointer.removePointer);
+      await tester.pump();
+
+      expect(
+        RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1),
+        cursor,
+      );
+    });
+  }
 }
