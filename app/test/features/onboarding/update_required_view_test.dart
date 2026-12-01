@@ -6,6 +6,7 @@ import 'package:air/features/onboarding/update_required_view.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:air/l10n/app_localizations.dart' show lookupAppLocalizations;
 import 'package:air/l10n/l10n.dart';
 
 import '../../helpers.dart';
