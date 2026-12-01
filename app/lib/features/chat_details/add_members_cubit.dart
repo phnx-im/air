@@ -15,15 +15,12 @@ sealed class AddMembersState with _$AddMembersState {
   const factory AddMembersState({
     required List<UiContact> contacts,
     required Set<UiUserId> selectedContacts,
-    required bool isApq,
   }) = _AddMembersState;
 }
 
 class AddMembersCubit extends Cubit<AddMembersState> {
   AddMembersCubit()
-    : super(
-        const AddMembersState(contacts: [], selectedContacts: {}, isApq: true),
-      );
+    : super(const AddMembersState(contacts: [], selectedContacts: {}));
 
   void loadContacts(Future<List<UiContact>> futureContacts) async {
     final contacts = await futureContacts;

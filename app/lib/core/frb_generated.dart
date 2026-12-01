@@ -323,14 +323,12 @@ abstract class RustLibApi extends BaseApi {
     required ChatsDataSource that,
     required UiUsername username,
     required UsernameHash hash,
-    required bool preferApq,
   });
 
   Future<ChatId> crateApiChatsDataSourceChatsDataSourceCreateGroupChat({
     required ChatsDataSource that,
     required String groupName,
     Uint8List? picture,
-    required bool isApq,
   });
 
   Future<void> crateApiChatsDataSourceChatsDataSourceMute({
@@ -606,7 +604,6 @@ abstract class RustLibApi extends BaseApi {
     required UserCubitBase that,
     required ChatId chatId,
     required UiUserId userId,
-    required bool preferApq,
   });
 
   Future<bool> crateApiUserCubitUserCubitBaseAddUsername({
@@ -2811,7 +2808,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required ChatsDataSource that,
     required UiUsername username,
     required UsernameHash hash,
-    required bool preferApq,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -2826,7 +2822,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             hash,
             serializer,
           );
-          sse_encode_bool(preferApq, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -2841,7 +2836,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         ),
         constMeta:
             kCrateApiChatsDataSourceChatsDataSourceCreateContactChatConstMeta,
-        argValues: [that, username, hash, preferApq],
+        argValues: [that, username, hash],
         apiImpl: this,
       ),
     );
@@ -2851,7 +2846,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   get kCrateApiChatsDataSourceChatsDataSourceCreateContactChatConstMeta =>
       const TaskConstMeta(
         debugName: "ChatsDataSource_create_contact_chat",
-        argNames: ["that", "username", "hash", "preferApq"],
+        argNames: ["that", "username", "hash"],
       );
 
   @override
@@ -2859,7 +2854,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required ChatsDataSource that,
     required String groupName,
     Uint8List? picture,
-    required bool isApq,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -2871,7 +2865,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_String(groupName, serializer);
           sse_encode_opt_list_prim_u_8_strict(picture, serializer);
-          sse_encode_bool(isApq, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -2885,7 +2878,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         ),
         constMeta:
             kCrateApiChatsDataSourceChatsDataSourceCreateGroupChatConstMeta,
-        argValues: [that, groupName, picture, isApq],
+        argValues: [that, groupName, picture],
         apiImpl: this,
       ),
     );
@@ -2895,7 +2888,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   get kCrateApiChatsDataSourceChatsDataSourceCreateGroupChatConstMeta =>
       const TaskConstMeta(
         debugName: "ChatsDataSource_create_group_chat",
-        argNames: ["that", "groupName", "picture", "isApq"],
+        argNames: ["that", "groupName", "picture"],
       );
 
   @override
@@ -5197,7 +5190,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required UserCubitBase that,
     required ChatId chatId,
     required UiUserId userId,
-    required bool preferApq,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -5209,7 +5201,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_box_autoadd_chat_id(chatId, serializer);
           sse_encode_box_autoadd_ui_user_id(userId, serializer);
-          sse_encode_bool(preferApq, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -5222,7 +5213,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiUserCubitUserCubitBaseAddContactFromGroupConstMeta,
-        argValues: [that, chatId, userId, preferApq],
+        argValues: [that, chatId, userId],
         apiImpl: this,
       ),
     );
@@ -5232,7 +5223,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   get kCrateApiUserCubitUserCubitBaseAddContactFromGroupConstMeta =>
       const TaskConstMeta(
         debugName: "UserCubitBase_add_contact_from_group",
-        argNames: ["that", "chatId", "userId", "preferApq"],
+        argNames: ["that", "chatId", "userId"],
       );
 
   @override
@@ -22461,25 +22452,21 @@ class ChatsDataSourceImpl extends RustOpaque implements ChatsDataSource {
   Future<AddUsernameContactError?> createContactChat({
     required UiUsername username,
     required UsernameHash hash,
-    required bool preferApq,
   }) => RustLib.instance.api
       .crateApiChatsDataSourceChatsDataSourceCreateContactChat(
         that: this,
         username: username,
         hash: hash,
-        preferApq: preferApq,
       );
 
   Future<ChatId> createGroupChat({
     required String groupName,
     Uint8List? picture,
-    required bool isApq,
   }) => RustLib.instance.api
       .crateApiChatsDataSourceChatsDataSourceCreateGroupChat(
         that: this,
         groupName: groupName,
         picture: picture,
-        isApq: isApq,
       );
 
   Future<void> mute({required ChatId chatId, UiChatMuted? mutedUntil}) =>
@@ -23096,12 +23083,10 @@ class UserCubitBaseImpl extends RustOpaque implements UserCubitBase {
   Future<ChatId> addContactFromGroup({
     required ChatId chatId,
     required UiUserId userId,
-    required bool preferApq,
   }) => RustLib.instance.api.crateApiUserCubitUserCubitBaseAddContactFromGroup(
     that: this,
     chatId: chatId,
     userId: userId,
-    preferApq: preferApq,
   );
 
   /// Registers a new username.
