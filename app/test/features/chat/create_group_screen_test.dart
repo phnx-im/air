@@ -173,6 +173,7 @@ void main() {
 
       expect(
         find.text(
+          // spellchecker:ignore-next-line
           'Deine Gruppe Book club wurde erstellt, aber Alice konnte nicht '
           'hinzugefügt werden.',
         ),
@@ -185,6 +186,7 @@ void main() {
 
       expect(
         find.text(
+          // spellchecker:ignore-next-line
           'Deine Gruppe Book club wurde erstellt, aber Alice, Eve konnten '
           'nicht hinzugefügt werden.',
         ),
