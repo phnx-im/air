@@ -2,11 +2,14 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use aircommon::identifiers::UserId;
 use airprotos::client::self_group::SelfGroupAppMessage;
 use mimi_content::{MimiContent, content_container::NestedPart};
 
+use crate::{chats::messages::mentions::extract_mentions, link_preview::editable_text};
+
 pub mod media_type;
-mod walk;
+pub(crate) mod walk;
 
 pub trait MimiContentExt {
     /// Visits the parts of the body a client acts on, depth-first.
@@ -25,6 +28,12 @@ pub trait MimiContentExt {
         visitor: impl FnMut(VisitedPart<'a>) -> anyhow::Result<()>,
     ) -> anyhow::Result<()>;
 
+    /// Part at `index`
+    fn part_at(&self, index: PartIndex) -> Option<&NestedPart>;
+
+    /// Mutable part at `index`
+    fn part_at_mut(&mut self, index: PartIndex) -> Option<&mut NestedPart>;
+
     /// Calls `f` on every `ExternalPart` in the tree, regardless of semantics
     /// and selection.
     fn visit_external_parts_mut(
@@ -34,6 +43,20 @@ pub trait MimiContentExt {
 
     /// The self-group application message this content carries, if any.
     fn self_group_message(&self) -> Option<SelfGroupAppMessage>;
+
+    /// Text of a plain markdown message or of a link preview message.
+    ///
+    /// Returns `None` for any other body.
+    fn markdown_text(&self) -> Option<&str>;
+
+    /// Users that the markdown body links to, not yet checked against the chat
+    /// members. This parses the whole markdown body and is therefore expensive.
+    /// Call it only once per message.
+    fn extract_mentioned_users(&self) -> Vec<UserId> {
+        self.markdown_text()
+            .map(extract_mentions)
+            .unwrap_or_default()
+    }
 }
 
 /// Zero-indexed depth-first index of a part in a MIMI body.
@@ -64,6 +87,8 @@ pub enum VisitedPart<'a> {
         /// text/blurhash preview sibling
         blurhash: Option<&'a str>,
     },
+    /// A link preview card
+    LinkPreview { card: &'a [u8], index: PartIndex },
     /// Meant as content, but not renderable.
     Unknown(&'a NestedPart),
 }
@@ -82,6 +107,14 @@ impl MimiContentExt for MimiContent {
         walk::walk(&self.nested_part, &mut visitor)
     }
 
+    fn part_at(&self, index: PartIndex) -> Option<&NestedPart> {
+        walk::part_at(&self.nested_part, index)
+    }
+
+    fn part_at_mut(&mut self, index: PartIndex) -> Option<&mut NestedPart> {
+        walk::part_at_mut(&mut self.nested_part, index)
+    }
+
     fn visit_external_parts_mut(
         &mut self,
         mut f: impl FnMut(&mut NestedPart) -> anyhow::Result<()>,
@@ -91,6 +124,10 @@ impl MimiContentExt for MimiContent {
 
     fn self_group_message(&self) -> Option<SelfGroupAppMessage> {
         SelfGroupAppMessage::from_mimi_content(self)
+    }
+
+    fn markdown_text(&self) -> Option<&str> {
+        editable_text(&self.nested_part)
     }
 }
 

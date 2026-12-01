@@ -16,10 +16,10 @@ pub(crate) use airprotos::client::component::AirFeatures;
 
 use aircommon::identifiers::UserId;
 use aircoreclient::{
-    Asset, ChatAttributes, ChatMessage, ChatMuted, ChatStatus, ChatType, Contact, ContentMessage,
-    DisplayName, ErrorMessage, EventMessage, InactiveChat, LastReaction, Message,
-    MessageAttachments, MessageDraft, MessageVersion, SystemMessage, TargetedMessageContact,
-    UserProfile, clients::CoreUser,
+    Asset, ChatAttributes, ChatMessage, ChatMuted, ChatStatus, ChatType, Contact,
+    ContactVerificationStatus, ContentMessage, DisplayName, ErrorMessage, EventMessage,
+    InReplyToMessage, InactiveChat, LastReaction, Message, MessageAttachments, MessageDraft,
+    MessageVersion, SystemMessage, TargetedMessageContact, UserProfile, clients::CoreUser,
 };
 use chrono::{DateTime, Local, Utc};
 use flutter_rust_bridge::frb;
@@ -102,6 +102,7 @@ pub struct UiChatDetails {
     pub chat_type: UiChatType,
     pub last_used: Option<DateTime<Local>>,
     pub unread_messages: usize,
+    pub unread_mentions: usize,
     pub last_message: Option<UiChatMessage>,
     pub last_reaction: Option<UiLastReaction>,
     pub draft: Option<UiMessageDraft>,
@@ -193,17 +194,7 @@ impl From<MessageDraft> for UiMessageDraft {
             in_reply_to: in_reply_to.map(|(mimi_id, irt)| {
                 (
                     mimi_id.into(),
-                    match irt {
-                        Some(in_reply_to) => UiInReplyToMessage::Resolved {
-                            message_id: in_reply_to.message_id,
-                            sender: in_reply_to.sender.into(),
-                            mimi_content: UnresolvedMimiContent::from(
-                                in_reply_to.mimi_content.unwrap_or_default(),
-                            )
-                            .resolve(Some(&in_reply_to.attachments)),
-                        },
-                        None => UiInReplyToMessage::NotFound,
-                    },
+                    irt.map_or(UiInReplyToMessage::NotFound, From::from),
                 )
             }),
             editing_id,
@@ -214,7 +205,7 @@ impl From<MessageDraft> for UiMessageDraft {
 }
 
 /// UI representation of a [`InReplyToMessage`]
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[doc(hidden)]
 #[frb(dart_metadata = ("freezed"))]
 pub enum UiInReplyToMessage {
@@ -223,7 +214,21 @@ pub enum UiInReplyToMessage {
         message_id: MessageId,
         sender: UiUserId,
         mimi_content: UiMimiContent,
+        /// Mentions of chat members in the replied-to message
+        mentions: Vec<UiUserId>,
     },
+}
+
+impl From<InReplyToMessage> for UiInReplyToMessage {
+    fn from(in_reply_to: InReplyToMessage) -> Self {
+        Self::Resolved {
+            message_id: in_reply_to.message_id,
+            sender: in_reply_to.sender.into(),
+            mimi_content: UnresolvedMimiContent::from(in_reply_to.mimi_content.unwrap_or_default())
+                .resolve(Some(&in_reply_to.attachments)),
+            mentions: in_reply_to.mentions.into_iter().map(From::from).collect(),
+        }
+    }
 }
 
 /// Status of a chat
@@ -398,7 +403,7 @@ pub struct UiReaction {
 }
 
 /// A message in a chat
-#[derive(Debug, Clone, Eq, PartialEq, Hash)]
+#[derive(Debug, Clone, Eq, PartialEq)]
 #[frb(dart_metadata = ("freezed"))]
 pub struct UiChatMessage {
     pub chat_id: ChatId,
@@ -408,6 +413,9 @@ pub struct UiChatMessage {
     pub in_reply_to_message: Option<UiInReplyToMessage>,
     pub status: UiMessageStatus,
     pub reactions: Vec<UiReaction>,
+    /// Mentions of chat members, captured when the message was received,
+    /// sent or edited
+    pub mentions: Vec<UiUserId>,
 }
 
 /// Aggregate raw per-user reactions into per-emoji groups, preserving the order
@@ -460,14 +468,7 @@ impl UiChatMessage {
         };
 
         let in_reply_to_message = chat_message.take_in_reply_to().map(|irt| match irt {
-            (_, Some(in_reply_to)) => UiInReplyToMessage::Resolved {
-                message_id: in_reply_to.message_id,
-                sender: in_reply_to.sender.into(),
-                mimi_content: UnresolvedMimiContent::from(
-                    in_reply_to.mimi_content.unwrap_or_default(),
-                )
-                .resolve(Some(&in_reply_to.attachments)),
-            },
+            (_, Some(in_reply_to)) => in_reply_to.into(),
             // this means we have a reference but couldn't load the contents
             // (i.e. deleted for me, or in past history after joining).
             (_, None) => UiInReplyToMessage::NotFound,
@@ -478,6 +479,12 @@ impl UiChatMessage {
         let timestamp = chat_message.timestamp().with_timezone(&Local);
         let reactions = aggregate_reactions(chat_message.reactions());
         let edit_allowance = EditAllowance::of(&chat_message);
+        let mentions = chat_message
+            .mentions()
+            .iter()
+            .cloned()
+            .map(From::from)
+            .collect();
         let message = chat_message.into_message();
 
         Self {
@@ -488,6 +495,7 @@ impl UiChatMessage {
             in_reply_to_message,
             status,
             reactions,
+            mentions,
         }
     }
 
@@ -504,7 +512,7 @@ impl UiChatMessage {
 /// The actual message in a chat
 ///
 /// Can be either a message to display (e.g. a system message) or a message from a user.
-#[derive(Debug, Clone, Eq, PartialEq, Hash)]
+#[derive(Debug, Clone, Eq, PartialEq)]
 #[frb(dart_metadata = ("freezed"))]
 pub enum UiMessage {
     Content(Box<UiContentMessage>),
@@ -529,7 +537,7 @@ impl UiMessage {
 }
 
 /// Content of a message including the sender and whether it was sent
-#[derive(Debug, Clone, Eq, PartialEq, Hash)]
+#[derive(Debug, Clone, Eq, PartialEq)]
 #[frb(dart_metadata = ("freezed"))]
 pub struct UiContentMessage {
     pub sender: UiUserId,
@@ -585,7 +593,7 @@ impl EditAllowance {
 }
 
 /// One version of a message, see [`MessageVersion`]
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[frb(dart_metadata = ("freezed"))]
 pub struct UiMessageVersion {
     pub content: UiMimiContent,
@@ -673,6 +681,12 @@ pub enum UiSystemMessage {
     ConnectionRequestExpired,
     SentConnectionRequestExpired,
     SentConnectionRequestAlreadyConnected {
+        contact: UiUserId,
+    },
+    ContactVerified {
+        contact: UiUserId,
+    },
+    ContactUnverified {
         contact: UiUserId,
     },
 }
@@ -786,6 +800,12 @@ impl From<SystemMessage> for UiSystemMessage {
                     contact: contact.into(),
                 }
             }
+            SystemMessage::ContactVerified { contact } => UiSystemMessage::ContactVerified {
+                contact: contact.into(),
+            },
+            SystemMessage::ContactUnverified { contact } => UiSystemMessage::ContactUnverified {
+                contact: contact.into(),
+            },
         }
     }
 }
@@ -869,6 +889,22 @@ impl UiUserProfile {
             user_id: user_id.into(),
             display_name: display_name.into_string(),
             profile_picture: None,
+        }
+    }
+}
+
+/// Whether the user marked another user as verified
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+pub enum UiContactVerification {
+    Unverified,
+    Verified,
+}
+
+impl From<ContactVerificationStatus> for UiContactVerification {
+    fn from(status: ContactVerificationStatus) -> Self {
+        match status {
+            ContactVerificationStatus::Unverified => Self::Unverified,
+            ContactVerificationStatus::Verified => Self::Verified,
         }
     }
 }

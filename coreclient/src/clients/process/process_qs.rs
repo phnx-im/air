@@ -684,7 +684,10 @@ impl CoreUser {
                 let group_id = group.group_id().clone();
                 match Resync::status(&mut *txn, &group_id).await? {
                     None => {
-                        warn!(%chat_id, ?group_id, %reason, "Group is out of sync; scheduling resync");
+                        warn!(
+                            %chat_id, ?group_id, %reason,
+                            "Group is out of sync; scheduling resync"
+                        );
                         Resync::for_group(chat_id, group.group(), reason)
                             .enqueue(&mut *txn)
                             .await?;
@@ -728,7 +731,12 @@ impl CoreUser {
         // MLSMessage Phase 2: Process the message
         let result = group
             .group_mut()
-            .process_message(&mut *txn, &self.inner.api_clients, protocol_message)
+            .process_message(
+                &mut *txn,
+                &self.inner.api_clients,
+                self.signing_key().credential(),
+                protocol_message,
+            )
             .await?;
         let Some(ProcessMessageProcessed {
             processed_message, ..
@@ -814,7 +822,12 @@ impl CoreUser {
         // MLSMessage Phase 2: Process the message
         let result = group
             .group_mut()
-            .process_message(&mut *txn, &self.inner.api_clients, protocol_message)
+            .process_message(
+                &mut *txn,
+                &self.inner.api_clients,
+                self.signing_key().credential(),
+                protocol_message,
+            )
             .await?;
         let Some(processed_message) =
             Self::take_processed(txn, chat.id(), &mut group, result).await?
@@ -850,6 +863,22 @@ impl CoreUser {
             .await
     }
 
+    /// Test-only: the APQ variant of [`Self::process_incoming_mls_message`].
+    #[cfg(any(test, feature = "test_utils"))]
+    pub async fn process_incoming_apq_mls_message(
+        &self,
+        apq_mls_message_bytes: &[u8],
+    ) -> Result<QsMessageOutcome> {
+        let apq_mls_message = ApqMlsMessageIn::tls_deserialize_exact_bytes(apq_mls_message_bytes)?;
+        let ds_timestamp = TimeStamp::now();
+        self.db()
+            .with_write_transaction(async |txn| {
+                Box::pin(self.handle_apq_mls_message(txn, apq_mls_message, ds_timestamp, false))
+                    .await
+            })
+            .await
+    }
+
     async fn handle_apq_mls_message(
         &self,
         txn: &mut WriteDbTransaction<'_>,
@@ -880,7 +909,12 @@ impl CoreUser {
         // MLSMessage Phase 2: Process the message
         let result = group
             .group_mut()
-            .process_apq_message(txn, self.api_clients(), protocol_message)
+            .process_apq_message(
+                txn,
+                self.api_clients(),
+                self.signing_key().credential(),
+                protocol_message,
+            )
             .await?;
         let Some(processed_message) =
             Self::take_processed(txn, chat.id(), &mut group, result).await?
@@ -1019,7 +1053,7 @@ impl CoreUser {
                 }
             }
             ProcessedMessageContent::ExternalJoinProposalMessage(_) => {
-                unimplemented!()
+                bail!("Unexpected ExternalJoinProposalMessage, should have been rejected before")
             }
             ProcessedMessageContent::OwnPendingCommit => {
                 // Our own commit was echoed back before the matching
@@ -1088,6 +1122,7 @@ impl CoreUser {
         for updated_message in &updated_messages {
             changed_chats.push(updated_message.chat_id());
             updated_message.update(&mut *txn).await?;
+            updated_message.replace_mentions(&mut *txn).await?;
         }
 
         // Schedule delivery receipts for incoming new and updated messages.
@@ -1254,10 +1289,12 @@ impl CoreUser {
             let message = handle_message_edit(
                 &mut savepoint_txn,
                 group.group_id(),
+                group.members(),
                 ds_timestamp,
                 sender,
                 mimi_id,
                 std::mem::take(content),
+                self.user_id(),
             )
             .await
             .inspect_err(|error| {
@@ -1998,9 +2035,10 @@ fn log_processed_commit(group: &VerifiedGroup, sender: &Sender) {
 
 #[cfg(test)]
 mod tests {
+    use aircommon::credentials::test_utils::random_user_signing_key;
     use aircommon::{
         credentials::{
-            keys::{LeafSigningKey, SelfGroupSigningKey},
+            keys::{LeafSigningKeyRef, SelfGroupSigningKey},
             test_utils::create_test_credentials,
         },
         crypto::{
@@ -2127,8 +2165,9 @@ mod tests {
     async fn own_pending_commit_yields_announced_batch_id() -> anyhow::Result<()> {
         let pool = DbAccess::for_tests(open_db_in_memory().await?);
         let user_id = UserId::random("example.com".parse()?);
-        let signing_key = SelfGroupSigningKey::generate(Uuid::new_v4())?;
-        let leaf_signer = LeafSigningKey::SelfGroup(signing_key.clone());
+        let signing_key =
+            SelfGroupSigningKey::generate(Uuid::new_v4(), &random_user_signing_key())?;
+        let leaf_signer = LeafSigningKeyRef::SelfGroup(&signing_key);
 
         let mut connection = pool.write().await?;
         connection
@@ -2154,7 +2193,7 @@ mod tests {
                 ));
                 let (group, _params) = Group::create_apq_group(
                     &mut *txn,
-                    &leaf_signer,
+                    leaf_signer,
                     user_id.clone(),
                     IdentityLinkWrapperKey::random()?,
                     t_group_id,
@@ -2216,5 +2255,61 @@ mod tests {
                 Ok(())
             })
             .await
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_new_member_proposal_is_rejected() -> anyhow::Result<()> {
+        use aircommon::mls_group_config::default_leaf_node_capabilities;
+        use openmls::prelude::{
+            BasicCredential, CredentialWithKey, JoinProposal, KeyPackage, OpenMlsProvider,
+        };
+        use openmls_basic_credential::SignatureKeyPair;
+        use openmls_rust_crypto::OpenMlsRustCrypto;
+
+        use crate::{
+            groups::NewMemberProposalRejected,
+            job::pending_chat_operation::tests::setup_group_and_chat,
+        };
+
+        let (pool, mut group, _chat_id, signing_key) = Box::pin(setup_group_and_chat()).await?;
+        let mls_group = group.group().mls_group();
+        let ciphersuite = mls_group.ciphersuite();
+
+        let provider = OpenMlsRustCrypto::default();
+        let signer = SignatureKeyPair::new(ciphersuite.signature_algorithm())?;
+        let key_package = KeyPackage::builder()
+            .leaf_node_capabilities(default_leaf_node_capabilities())
+            .build(
+                ciphersuite,
+                &provider,
+                &signer,
+                CredentialWithKey {
+                    credential: BasicCredential::new(b"outsider".to_vec()).into(),
+                    signature_key: signer.public().into(),
+                },
+            )?
+            .into_key_package();
+        let proposal = JoinProposal::new::<<OpenMlsRustCrypto as OpenMlsProvider>::StorageProvider>(
+            key_package,
+            mls_group.group_id().clone(),
+            mls_group.epoch(),
+            &signer,
+        )?;
+        let proposal =
+            MlsMessageIn::tls_deserialize_exact_bytes(&proposal.tls_serialize_detached()?)?
+                .try_into_protocol_message()?;
+
+        let api_clients =
+            ApiClients::new(signing_key.credential().user_id().domain().clone(), None);
+        let mut connection = pool.write().await?;
+        let mut txn = connection.begin().await?;
+        let error = group
+            .group_mut()
+            .process_message(&mut txn, &api_clients, signing_key.credential(), proposal)
+            .await
+            .err()
+            .context("the new member proposal is processed")?;
+        assert!(error.is::<NewMemberProposalRejected>(), "{error:?}");
+        Ok(())
     }
 }

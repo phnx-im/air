@@ -15,13 +15,14 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 import 'package:uuid/uuid.dart';
 
+import 'qr_code.dart';
 import 'types.dart';
 import 'user.dart';
 part 'user_cubit.freezed.dart';
 
 // These functions are ignored because they are not marked as `pub`: `core_user`, `emit_stored_notifications`, `new`, `notification_service`, `reload_account_state`, `show_notifications`, `spawn_emit_stored_notifications`, `spawn_load`, `spawn_reload_account_state`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `CubitContext`, `UiUserInner`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`
 
 class intArray12 extends NonGrowableListView<int> {
   static const arraySize = 12;
@@ -98,6 +99,12 @@ abstract class UserCubitBase implements RustOpaqueInterface {
   /// Their sender is not told.
   Future<void> declineContactRequest(ChatId chatId);
 
+  /// Decodes the QR codes in a camera frame and returns a linking code.
+  ///
+  /// Returns `None` if no readable QR code in the frame holds a multi-device
+  /// linking URL for this user's home server.
+  Future<String?> decodeMultiDeviceLinkingQr({required LumaFrame frame});
+
   /// Deletes the account. Once the deletion completes, the unlink reason is
   /// `AccountDeleted`, also when it completes in the background. A failure
   /// counts as reported to the user.
@@ -126,10 +133,6 @@ abstract class UserCubitBase implements RustOpaqueInterface {
     notificationContext: notificationContext,
   );
 
-  /// Extracts the linking code from a scanned QR payload, validating that it targets this user's
-  /// own home server. Returns `None` if `url` is not a multi-device linking URL for this domain.
-  String? parseMultiDeviceLinkingUrl({required String url});
-
   Future<void> removeUserFromChat(ChatId chatId, UiUserId userId);
 
   Future<void> removeUsername({required UiUsername username});
@@ -146,6 +149,12 @@ abstract class UserCubitBase implements RustOpaqueInterface {
   Future<intArray12> safetyCodes({required UiUserId otherUserId});
 
   Future<void> setAppState({required AppState appState});
+
+  /// Marks the user as verified or removes the mark.
+  Future<void> setContactVerified({
+    required UiUserId userId,
+    required bool verified,
+  });
 
   /// Set the display name and/or profile picture of the user.
   Future<void> setProfile({String? displayName, Uint8List? profilePicture});

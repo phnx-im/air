@@ -3,14 +3,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 mod bump_version;
+mod candidate;
+mod check_apk_foss;
 mod cut_release;
 mod flatpak_sources;
 mod generate_emoji;
 mod generate_licenses;
 mod linux_screenshots;
 mod prune_unused_l10n;
+mod publish_apk;
 mod publish_flatpak;
 mod publish_linux_packages;
+mod publish_release;
+mod release_notes;
+mod submit_release;
+mod tag_release;
 mod util;
 mod validate_l10n;
 mod version_expirations;
@@ -36,6 +43,9 @@ enum Commands {
     /// Cut a release/0.X branch from main and prepare its merge-back PR.
     #[command(name = "cut-release")]
     CutRelease(cut_release::CutArgs),
+    /// Check that an APK contains no Firebase or Google Play Services classes.
+    #[command(name = "check-apk-foss")]
+    CheckApkFoss(check_apk_foss::CheckApkFossArgs),
     /// Scan Flutter / mobile sources for unused localization keys and prune them from ARB files.
     #[command(name = "prune-unused-l10n")]
     PruneUnusedL10n(prune_unused_l10n::PruneArgs),
@@ -49,6 +59,22 @@ enum Commands {
     /// Copy a published package version from one release track to another.
     #[command(name = "promote-packages")]
     PromoteLinuxPackages(publish_linux_packages::PromoteArgs),
+    /// Upload an Android APK without Google Play Services as a release
+    /// candidate.
+    #[command(name = "publish-apk")]
+    PublishApk(publish_apk::PublishArgs),
+    /// Publish an Android APK release candidate on the page Obtainium reads.
+    #[command(name = "promote-apk")]
+    PromoteApk(publish_apk::PromoteArgs),
+    /// Submit a release candidate to the app stores for review.
+    #[command(name = "submit-release")]
+    SubmitRelease(submit_release::SubmitArgs),
+    /// Publish an approved release candidate on the app stores and Linux.
+    #[command(name = "publish-release")]
+    PublishRelease(publish_release::PublishArgs),
+    /// Tag the commit of a promoted build as v<version>.
+    #[command(name = "tag-release")]
+    TagRelease(tag_release::TagArgs),
     /// Generate the Flatpak manifest and the sources for an offline build.
     #[command(name = "flatpak-sources")]
     FlatpakSources(flatpak_sources::FlatpakSourcesArgs),
@@ -72,10 +98,16 @@ fn main() -> anyhow::Result<()> {
     match cli.command {
         Commands::BumpVersion(args) => bump_version::run(args),
         Commands::CutRelease(args) => cut_release::run(args),
+        Commands::CheckApkFoss(args) => check_apk_foss::run(args),
         Commands::PruneUnusedL10n(args) => prune_unused_l10n::run(args),
         Commands::ValidateL10n(args) => validate_l10n::run(args),
         Commands::PublishLinuxPackages(args) => publish_linux_packages::run(args),
         Commands::PromoteLinuxPackages(args) => publish_linux_packages::promote(args),
+        Commands::PublishApk(args) => publish_apk::publish(args),
+        Commands::PromoteApk(args) => publish_apk::promote(args),
+        Commands::SubmitRelease(args) => submit_release::run(args),
+        Commands::PublishRelease(args) => publish_release::run(args),
+        Commands::TagRelease(args) => tag_release::run(args),
         Commands::FlatpakSources(args) => flatpak_sources::run(args),
         Commands::PublishFlatpak(args) => publish_flatpak::run(args),
         Commands::GenerateEmoji(args) => generate_emoji::run(args),

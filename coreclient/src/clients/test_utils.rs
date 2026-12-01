@@ -7,7 +7,7 @@ use aircommon::messages::client_ds_out::SendMessageCollisionTag;
 use openmls::group::{GroupEpoch, Member};
 
 use aircommon::{
-    credentials::RoomPolicyIdentity,
+    credentials::{RoomPolicyIdentity, SelfGroupCredential},
     identifiers::{QualifiedGroupId, Username},
     messages::connection_package::ConnectionPackageHash,
 };
@@ -20,7 +20,7 @@ use airprotos::client::{
 };
 
 use aircommon::{
-    credentials::keys::{LeafSigningKey, SelfGroupSigningKey, UserSigningKey},
+    credentials::keys::{LeafSigningKeyRef, SelfGroupSigningKey, UserSigningKey},
     crypto::{
         aead::keys::{GroupStateEarKey, IdentityLinkWrapperKey},
         indexed_aead::keys::UserProfileKey,
@@ -463,6 +463,15 @@ impl CoreUser {
         Ok(Resync::status_for_chat(connection, &chat_id).await?)
     }
 
+    /// Makes the backed-off resync of the chat due now.
+    pub async fn make_resync_due(&self, chat_id: ChatId) -> anyhow::Result<()> {
+        sqlx::query("UPDATE resync_queue SET not_before = NULL WHERE chat_id = ?")
+            .bind(chat_id)
+            .execute(self.db().write().await?.as_mut())
+            .await?;
+        Ok(())
+    }
+
     /// Whether any setting changes are still waiting to be synchronized.
     pub async fn has_pending_setting_changes(&self) -> anyhow::Result<bool> {
         use crate::clients::user_settings::SettingChanges;
@@ -551,6 +560,37 @@ impl CoreUser {
         Ok(self.execute_job(job).await?)
     }
 
+    async fn load_self_group_signing_key(&self) -> anyhow::Result<SelfGroupSigningKey> {
+        OwnClientInfo::load(self.db().read().await?)
+            .await?
+            .self_group_signing_key
+            .context("no self-group signing key")
+    }
+
+    /// The self-group credential stored with this device's self-group signing key.
+    pub async fn stored_self_group_credential(&self) -> anyhow::Result<SelfGroupCredential> {
+        Ok(self
+            .load_self_group_signing_key()
+            .await?
+            .credential()
+            .clone())
+    }
+
+    /// Replaces the stored self-group credential with an unsigned one, as a device stored it
+    /// before self-group credentials were signed.
+    pub async fn unsign_stored_self_group_credential(&self) -> anyhow::Result<()> {
+        let mut signing_key = self.load_self_group_signing_key().await?;
+        signing_key.unsign_credential();
+        OwnClientInfo::update_self_group_signing_key(self.db().write().await?, &signing_key)
+            .await?;
+        Ok(())
+    }
+
+    /// Signs an unsigned stored self-group credential, as loading the client does.
+    pub async fn sign_stored_self_group_credential(&self) -> anyhow::Result<()> {
+        self.sign_self_group_credential().await
+    }
+
     pub fn signing_key_for_test(&self) -> &UserSigningKey {
         self.signing_key()
     }
@@ -563,7 +603,7 @@ impl CoreUser {
         group_id: GroupId,
         pq_group_id: GroupId,
     ) -> anyhow::Result<(CreateGroupParamsOut, GroupStateEarKey)> {
-        let signer = LeafSigningKey::User(self.signing_key().clone());
+        let signer = LeafSigningKeyRef::User(self.signing_key());
         self.apq_group_creation_params(group_id, pq_group_id, signer, |key| {
             Ok(NewGroupContext::Chat(GroupData {
                 encrypted_title: Some(EncryptedGroupTitle::encrypt("test", key)?),
@@ -574,21 +614,26 @@ impl CoreUser {
     }
 
     /// Like [`Self::group_creation_params_for_test`], for a self-group.
+    ///
+    /// The creator leaf is signed with `creator`, whose credential is also the creator
+    /// credential of the request.
     pub async fn self_group_creation_params_for_test(
         &self,
         group_id: GroupId,
         pq_group_id: GroupId,
+        creator: &UserSigningKey,
     ) -> anyhow::Result<(CreateGroupParamsOut, GroupStateEarKey)> {
         let client_id = OwnClientInfo::load(self.db().read().await?)
             .await?
             .client_id;
-        let signer = LeafSigningKey::SelfGroup(SelfGroupSigningKey::generate(client_id)?);
+        let signing_key = SelfGroupSigningKey::generate(client_id, creator)?;
+        let signer = LeafSigningKeyRef::SelfGroup(&signing_key);
         let (mut params, ear_key) = self
             .apq_group_creation_params(group_id, pq_group_id, signer, |_| {
                 Ok(NewGroupContext::SelfGroup(GroupData::empty()))
             })
             .await?;
-        params.creator_user_credential = Some(self.signing_key().credential().clone());
+        params.creator_user_credential = Some(creator.credential().clone());
         Ok((params, ear_key))
     }
 
@@ -596,19 +641,19 @@ impl CoreUser {
         &self,
         group_id: GroupId,
         pq_group_id: GroupId,
-        signer: LeafSigningKey,
+        signer: LeafSigningKeyRef<'_>,
         context: impl FnOnce(&IdentityLinkWrapperKey) -> anyhow::Result<NewGroupContext>,
     ) -> anyhow::Result<(CreateGroupParamsOut, GroupStateEarKey)> {
         let own_user_id = self.user_id().clone();
         let client_reference = self.create_own_client_reference();
-        let is_self_group = matches!(signer, LeafSigningKey::SelfGroup(_));
+        let is_self_group = matches!(signer, LeafSigningKeyRef::SelfGroup(_));
         let identity_link_wrapper_key = IdentityLinkWrapperKey::random()?;
         let context = context(&identity_link_wrapper_key)?;
         self.db()
             .with_write_transaction(async |txn| {
                 let (group, partial_params) = Group::create_apq_group(
                     &mut *txn,
-                    &signer,
+                    signer,
                     own_user_id.clone(),
                     identity_link_wrapper_key,
                     group_id,
@@ -751,6 +796,7 @@ impl CoreUser {
             self.signing_key(),
         )
         .await?;
+        let signer = signer.as_ref();
 
         let (group_state_ear_key, params) = self
             .db()
@@ -822,5 +868,404 @@ impl CoreUser {
             ConnectionPackageRecord::load_keys_for_username(self.db().read().await?, username)
                 .await?;
         Ok(keys.into_iter().map(|(record, _)| record.hash).collect())
+    }
+
+    /// Builds the external commit a malicious DS could forge from the group info and the ear key it
+    /// holds. The commit gives a new leaf the self-group credential and the QS client reference of
+    /// the sibling `victim` with a fresh signature key, removes the victim's leaf in both legs and
+    /// carries `aad`. Nothing is sent to the DS. Returns the serialized commit.
+    ///
+    /// OpenMLS places the new leaf at the leftmost blank leaf, while receivers place it at the
+    /// removed leaf if that is further left. So the self group needs a blank leaf left of the
+    /// victim's.
+    pub async fn forge_self_group_leaf_takeover(
+        &self,
+        victim: Uuid,
+        aad: aircommon::messages::client_ds::AadPayload,
+    ) -> anyhow::Result<Vec<u8>> {
+        use openmls::prelude::tls_codec::Serialize as _;
+
+        let (bundle, _) = self.build_self_group_leaf_takeover(victim, aad).await?;
+        Ok(bundle.into_message_out().tls_serialize_detached()?)
+    }
+
+    pub async fn apply_own_self_group_leaf_takeover_on_ds(&self) -> anyhow::Result<()> {
+        use anyhow::Context;
+
+        let victim = self.own_client_id().await?;
+        let (bundle, victim_index) = self
+            .build_self_group_leaf_takeover(
+                victim,
+                aircommon::messages::client_ds::AadPayload::Resync,
+            )
+            .await?;
+        let mut read = self.db().read().await?;
+        let own_client_info = OwnClientInfo::load(&mut read).await?;
+        let group_id = own_client_info.self_group_id.context("no self group")?;
+        let signer = own_client_info
+            .self_group_signing_key
+            .context("no self-group key")?;
+        let group = Group::load(read, &group_id)
+            .await?
+            .context("self group not persisted")?;
+        let qgid: QualifiedGroupId = group_id.try_into()?;
+        self.api_clients()
+            .get(qgid.owning_domain())?
+            .ds_apq_resync(bundle, &signer, group.group_state_ear_key(), victim_index)
+            .await?;
+        Ok(())
+    }
+
+    async fn build_self_group_leaf_takeover(
+        &self,
+        victim: Uuid,
+        aad: aircommon::messages::client_ds::AadPayload,
+    ) -> anyhow::Result<(
+        apqmls::commit_builder::ApqCommitMessageBundle,
+        openmls::prelude::LeafNodeIndex,
+    )> {
+        use aircommon::{
+            credentials::LeafCredential,
+            messages::client_ds::AadMessage,
+            mls_group_config::{
+                QS_CLIENT_REFERENCE_EXTENSION_TYPE, default_mls_group_join_config,
+                self_group_leaf_node_capabilities,
+            },
+        };
+        use airprotos::client::app_data::ClientAppData;
+        use anyhow::{Context, ensure};
+        use apqmls::{
+            authentication::ApqCredentialWithKey,
+            external_commit_builder::ApqExternalCommitBuilder,
+            messages::{ApqRatchetTreeIn, VerifiableApqGroupInfo},
+        };
+        use openmls::prelude::{
+            Credential, CredentialType, CredentialWithKey, Extension, LeafNodeParameters, Proposal,
+            RemoveProposal, tls_codec::Serialize as _,
+        };
+        use openmls_rust_crypto::OpenMlsRustCrypto;
+        use tls_codec::DeserializeBytes as _;
+
+        let mut read = self.db().read().await?;
+        let group_id = OwnClientInfo::load(&mut read)
+            .await?
+            .self_group_id
+            .context("no self group")?;
+        let group = Group::load(read, &group_id)
+            .await?
+            .context("self group not persisted")?;
+        let victim_index = group
+            .mls_group()
+            .members()
+            .find(|member| {
+                matches!(
+                    LeafCredential::from_credential(&member.credential),
+                    Ok(LeafCredential::SelfGroup(credential)) if credential.client_id() == victim
+                )
+            })
+            .context("victim not in the self group")?
+            .index;
+        let occupied: HashSet<u32> = group
+            .mls_group()
+            .members()
+            .map(|member| member.index.u32())
+            .collect();
+        let leftmost_blank = (0..).find(|index| !occupied.contains(index)).unwrap_or(0);
+        ensure!(
+            leftmost_blank < victim_index.u32(),
+            "the self group needs a blank leaf left of the victim's leaf"
+        );
+
+        let qgid: QualifiedGroupId = group_id.clone().try_into()?;
+        let pq_group_id = group
+            .pq()
+            .context("self group without a PQ leg")?
+            .mls_group
+            .group_id()
+            .clone();
+        let info = self
+            .api_clients()
+            .get(qgid.owning_domain())?
+            .ds_external_commit_info(group_id, Some(pq_group_id), group.group_state_ear_key())
+            .await?;
+        let pq_info = info.pq.context("external commit info without a PQ leg")?;
+
+        let client_reference = info
+            .ratchet_tree_in
+            .full_leaves()
+            .find(|(index, _)| *index == victim_index)
+            .context("victim leaf not in the ratchet tree")?
+            .1
+            .clone()
+            .into_unchecked()
+            .extensions()
+            .unknown(QS_CLIENT_REFERENCE_EXTENSION_TYPE)
+            .context("victim leaf without a QS client reference")?
+            .clone();
+        let mut leaf_node_extensions = ClientAppData::current().leaf_node_extensions();
+        leaf_node_extensions.add(Extension::Unknown(
+            QS_CLIENT_REFERENCE_EXTENSION_TYPE,
+            client_reference,
+        ))?;
+        let leaf_node_parameters = LeafNodeParameters::builder()
+            .with_capabilities(self_group_leaf_node_capabilities())
+            .with_extensions(leaf_node_extensions)
+            .build();
+
+        let signing_key = SelfGroupSigningKey::generate(victim, self.signing_key())?;
+        let signer = LeafSigningKeyRef::SelfGroup(&signing_key);
+        let signature_key = signer.verifying_key().clone();
+        let credential_with_key = ApqCredentialWithKey {
+            t_credential: CredentialWithKey {
+                credential: signer.mls_credential()?,
+                signature_key: signature_key.clone().into(),
+            },
+            pq_credential: CredentialWithKey {
+                credential: Credential::new(CredentialType::Basic, Vec::new()),
+                signature_key: signature_key.into(),
+            },
+        };
+        // `RemoveProposal` has no public constructor; its encoding is the removed leaf index.
+        let removed = victim_index.u32().to_be_bytes();
+        let remove = || -> anyhow::Result<Proposal> {
+            let proposal = RemoveProposal::tls_deserialize_exact_bytes(&removed)?;
+            Ok(Proposal::Remove(Box::new(proposal)))
+        };
+
+        let provider = OpenMlsRustCrypto::default();
+        let (_group, bundle) = ApqExternalCommitBuilder::new()
+            .with_ratchet_tree(ApqRatchetTreeIn::new(
+                info.ratchet_tree_in,
+                pq_info.ratchet_tree,
+            ))
+            .with_aad(AadMessage::from(aad).tls_serialize_detached()?)
+            .with_config(default_mls_group_join_config())
+            .skip_lifetime_validation()
+            .leaf_node_parameters(leaf_node_parameters.clone(), leaf_node_parameters)
+            .create_group_info(true)
+            .emulation_group(true)
+            .add_t_proposal(remove()?)
+            .add_pq_proposal(remove()?)
+            .build(
+                &provider,
+                &signer,
+                credential_with_key,
+                VerifiableApqGroupInfo::new(info.verifiable_group_info, pq_info.group_info),
+                |_, _| true,
+            )?;
+        Ok((bundle, victim_index))
+    }
+
+    /// The IDs and the ear key of our self group, which the DS holds too.
+    pub async fn self_group_ds_keys(&self) -> anyhow::Result<(GroupId, GroupId, GroupStateEarKey)> {
+        use anyhow::Context;
+
+        let mut read = self.db().read().await?;
+        let group_id = OwnClientInfo::load(&mut read)
+            .await?
+            .self_group_id
+            .context("no self group")?;
+        let group = Group::load(read, &group_id)
+            .await?
+            .context("self group not persisted")?;
+        let pq_group_id = group
+            .pq()
+            .context("self group without a PQ leg")?
+            .mls_group
+            .group_id()
+            .clone();
+        Ok((group_id, pq_group_id, group.group_state_ear_key().clone()))
+    }
+
+    /// Builds the external commit a malicious DS could forge from the group info and the ear key
+    /// it holds. The commit adds a leaf for `signer`, removes nothing and carries `aad`. Nothing is
+    /// sent to the DS. Returns the serialized commit.
+    pub async fn forge_external_commit(
+        &self,
+        group_id: GroupId,
+        pq_group_id: GroupId,
+        ear_key: &GroupStateEarKey,
+        signer: LeafSigningKeyRef<'_>,
+        aad: aircommon::messages::client_ds::AadPayload,
+    ) -> anyhow::Result<Vec<u8>> {
+        use aircommon::{
+            messages::client_ds::AadMessage,
+            mls_group_config::{default_mls_group_join_config, self_group_leaf_node_capabilities},
+        };
+        use airprotos::client::app_data::ClientAppData;
+        use anyhow::Context;
+        use apqmls::{
+            authentication::ApqCredentialWithKey,
+            external_commit_builder::ApqExternalCommitBuilder,
+            messages::{ApqRatchetTreeIn, VerifiableApqGroupInfo},
+        };
+        use openmls::prelude::{
+            Credential, CredentialType, CredentialWithKey, LeafNodeParameters,
+            tls_codec::Serialize as _,
+        };
+        use openmls_rust_crypto::OpenMlsRustCrypto;
+
+        let qgid: QualifiedGroupId = group_id.clone().try_into()?;
+        let info = self
+            .api_clients()
+            .get(qgid.owning_domain())?
+            .ds_external_commit_info(group_id, Some(pq_group_id), ear_key)
+            .await?;
+        let pq_info = info.pq.context("external commit info without a PQ leg")?;
+
+        let leaf_node_parameters = LeafNodeParameters::builder()
+            .with_capabilities(self_group_leaf_node_capabilities())
+            .with_extensions(ClientAppData::current().leaf_node_extensions())
+            .build();
+        let signature_key = signer.verifying_key().clone();
+        let credential_with_key = ApqCredentialWithKey {
+            t_credential: CredentialWithKey {
+                credential: signer.mls_credential()?,
+                signature_key: signature_key.clone().into(),
+            },
+            pq_credential: CredentialWithKey {
+                credential: Credential::new(CredentialType::Basic, Vec::new()),
+                signature_key: signature_key.into(),
+            },
+        };
+
+        let provider = OpenMlsRustCrypto::default();
+        let (_group, bundle) = ApqExternalCommitBuilder::new()
+            .with_ratchet_tree(ApqRatchetTreeIn::new(
+                info.ratchet_tree_in,
+                pq_info.ratchet_tree,
+            ))
+            .with_aad(AadMessage::from(aad).tls_serialize_detached()?)
+            .with_config(default_mls_group_join_config())
+            .skip_lifetime_validation()
+            .leaf_node_parameters(leaf_node_parameters.clone(), leaf_node_parameters)
+            .create_group_info(true)
+            .emulation_group(true)
+            .build(
+                &provider,
+                &signer,
+                credential_with_key,
+                VerifiableApqGroupInfo::new(info.verifiable_group_info, pq_info.group_info),
+                |_, _| true,
+            )?;
+        Ok(bundle.into_message_out().tls_serialize_detached()?)
+    }
+
+    /// The number of stored user credentials for `user_id`.
+    pub async fn user_credential_count(&self, user_id: &UserId) -> anyhow::Result<i64> {
+        let count = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM user_credential WHERE user_uuid = ? AND user_domain = ?",
+        )
+        .bind(user_id.uuid())
+        .bind(user_id.domain())
+        .fetch_one(self.db().read().await?.as_mut())
+        .await?;
+        Ok(count)
+    }
+
+    /// Builds the resync commit the victim's home server can forge from the
+    /// group info, the ear key and a credential it minted for the victim's
+    /// user id. The new leaf carries `credential` and its key, the commit
+    /// removes the victim's leaf and carries the `Resync` AAD. The
+    /// application message is sent from the new leaf. Nothing is sent to the
+    /// DS. Returns the serialized commit and message.
+    pub async fn forge_credential_resync(
+        &self,
+        chat_id: ChatId,
+        victim: &UserId,
+        credential: &aircommon::credentials::UserCredential,
+        signer: &aircommon::credentials::keys::UserSigningKey,
+        text: &str,
+    ) -> anyhow::Result<(Vec<u8>, Vec<u8>)> {
+        use aircommon::{
+            credentials::LeafCredential,
+            messages::client_ds::{AadMessage, AadPayload},
+            mls_group_config::{default_leaf_node_capabilities, default_mls_group_join_config},
+        };
+        use airprotos::client::app_data::ClientAppData;
+        use mimi_content::MimiContent;
+        use openmls::{
+            messages::proposals::RemoveProposal,
+            prelude::{
+                Credential, CredentialWithKey, ExternalCommitBuilder, LeafNodeParameters,
+                OpenMlsProvider, Proposal,
+            },
+        };
+        use openmls_rust_crypto::OpenMlsRustCrypto;
+        use tls_codec::{DeserializeBytes as _, Serialize as _};
+
+        let own_user_id = self.user_id().clone();
+        let (group_id, ear_key, victim_index, leftmost_blank) = self
+            .db()
+            .with_read_transaction(async |txn| -> anyhow::Result<_> {
+                let group = Group::load_with_chat_id(txn, chat_id)
+                    .await?
+                    .context("group not found")?;
+                let victim_member = group
+                    .mls_group()
+                    .members()
+                    .find(|member| {
+                        LeafCredential::from_credential(&member.credential)
+                            .is_ok_and(|c| c.user_id(&own_user_id) == victim)
+                    })
+                    .context("victim not in group")?;
+                let occupied: HashSet<u32> = group
+                    .mls_group()
+                    .members()
+                    .map(|member| member.index.u32())
+                    .collect();
+                let leftmost_blank = (0..).find(|index| !occupied.contains(index)).unwrap_or(0);
+                Ok((
+                    group.group_id().clone(),
+                    group.group_state_ear_key().clone(),
+                    victim_member.index.u32(),
+                    leftmost_blank,
+                ))
+            })
+            .await?;
+        // The openmls builder places the new leaf at the leftmost blank leaf.
+        // Receivers place it at the removed leaf when that is further left.
+        anyhow::ensure!(
+            leftmost_blank < victim_index,
+            "the tree needs a blank leaf left of the victim's leaf"
+        );
+
+        let qgid: QualifiedGroupId = (&group_id).try_into()?;
+        let api_client = self.api_clients().get(qgid.owning_domain())?;
+        let info = api_client
+            .ds_external_commit_info(group_id.clone(), None, &ear_key)
+            .await?;
+
+        let aad: AadMessage = AadPayload::Resync.into();
+        let remove = RemoveProposal::tls_deserialize_exact_bytes(&victim_index.to_be_bytes())?;
+        let provider = OpenMlsRustCrypto::default();
+        let credential_with_key = CredentialWithKey {
+            credential: Credential::try_from(credential)?,
+            signature_key: credential.verifying_key().as_slice().into(),
+        };
+        let leaf_node_parameters = LeafNodeParameters::builder()
+            .with_capabilities(default_leaf_node_capabilities())
+            .with_extensions(ClientAppData::current().leaf_node_extensions())
+            .build();
+        let (mut mls_group, bundle) = ExternalCommitBuilder::new()
+            .with_aad(aad.tls_serialize_detached()?)
+            .with_config(default_mls_group_join_config())
+            .skip_lifetime_validation()
+            .with_ratchet_tree(info.ratchet_tree_in)
+            .build_group(&provider, info.verifiable_group_info, credential_with_key)?
+            .leaf_node_parameters(leaf_node_parameters)
+            .add_proposal(Proposal::Remove(Box::new(remove)))
+            .load_psks(provider.storage())?
+            .build(provider.rand(), provider.crypto(), signer, |_| true)?
+            .finalize(&provider)?;
+        let commit = bundle.commit().tls_serialize_detached()?;
+
+        let content = MimiContent::simple_markdown_message(text.to_owned(), [0; 16]);
+        let message = mls_group
+            .create_unconfirmed_message(&provider, signer, &content.serialize()?)?
+            .message
+            .tls_serialize_detached()?;
+
+        Ok((commit, message))
     }
 }

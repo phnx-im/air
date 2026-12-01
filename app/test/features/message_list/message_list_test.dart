@@ -72,6 +72,7 @@ final messages = [
     ),
     status: UiMessageStatus.sent,
     reactions: [],
+    mentions: [],
   ),
   UiChatMessage(
     id: 2.messageId(),
@@ -94,6 +95,7 @@ final messages = [
     ),
     status: UiMessageStatus.sent,
     reactions: [],
+    mentions: [],
   ),
   UiChatMessage(
     id: 100.messageId(),
@@ -109,6 +111,7 @@ final messages = [
     ),
     status: UiMessageStatus.delivered,
     reactions: [],
+    mentions: [],
   ),
   UiChatMessage(
     id: 3.messageId(),
@@ -129,6 +132,7 @@ final messages = [
     ),
     status: UiMessageStatus.sent,
     reactions: [],
+    mentions: [],
   ),
   UiChatMessage(
     id: 4.messageId(),
@@ -149,6 +153,7 @@ final messages = [
     ),
     status: UiMessageStatus.sent,
     reactions: [],
+    mentions: [],
   ),
   UiChatMessage(
     id: 5.messageId(),
@@ -164,6 +169,7 @@ final messages = [
     ),
     status: UiMessageStatus.sent,
     reactions: [],
+    mentions: [],
   ),
   UiChatMessage(
     id: 7.messageId(),
@@ -179,6 +185,7 @@ final messages = [
     ),
     status: UiMessageStatus.delivered,
     reactions: [],
+    mentions: [],
   ),
   UiChatMessage(
     id: 8.messageId(),
@@ -199,6 +206,7 @@ final messages = [
     ),
     status: UiMessageStatus.delivered,
     reactions: [],
+    mentions: [],
   ),
   UiChatMessage(
     id: 9.messageId(),
@@ -219,6 +227,7 @@ final messages = [
     ),
     status: UiMessageStatus.read,
     reactions: [],
+    mentions: [],
   ),
   UiChatMessage(
     id: 10.messageId(),
@@ -241,9 +250,11 @@ final messages = [
       messageId: 1.messageId(),
       sender: 1.userId(),
       mimiContent: firstMessageContent,
+      mentions: const [],
     ),
     status: UiMessageStatus.read,
     reactions: [],
+    mentions: [],
   ),
   UiChatMessage(
     id: 11.messageId(),
@@ -259,6 +270,7 @@ final messages = [
     ),
     status: UiMessageStatus.sent,
     reactions: [],
+    mentions: [],
   ),
   UiChatMessage(
     id: 12.messageId(),
@@ -281,9 +293,11 @@ final messages = [
       messageId: 11.messageId(),
       sender: 2.userId(),
       mimiContent: firstDeletedMessageContent,
+      mentions: const [],
     ),
     status: UiMessageStatus.read,
     reactions: [],
+    mentions: [],
   ),
   UiChatMessage(
     id: 13.messageId(),
@@ -307,6 +321,7 @@ final messages = [
     inReplyToMessage: const UiInReplyToMessage.notFound(),
     status: UiMessageStatus.read,
     reactions: [],
+    mentions: [],
   ),
   // Medium-sized message with three reactions (2+1)
   UiChatMessage(
@@ -331,6 +346,7 @@ final messages = [
       UiReaction(emoji: "🫪", users: [1.userId(), 3.userId()]),
       UiReaction(emoji: "💖", users: [4.userId()]),
     ],
+    mentions: [],
   ),
   // Very short message with many reactions, to show the overflow pill
   UiChatMessage(
@@ -356,6 +372,7 @@ final messages = [
       UiReaction(emoji: "🤯", users: [5.userId()]),
       UiReaction(emoji: "🤨", users: [4.userId()]),
     ],
+    mentions: [],
   ),
   // Own message with a long single line (including an unbreakable URL) that
   // must wrap inside the bubble. Guards against the bubble losing its width
@@ -386,6 +403,104 @@ final messages = [
     ),
     status: UiMessageStatus.read,
     reactions: [],
+    mentions: [],
+  ),
+];
+
+UiMimiContent mentionMimiContent({
+  required String prefix,
+  required UiUserId target,
+  required String hint,
+}) => UiMimiContent(
+  topicId: Uint8List(0),
+  plainBody: '$prefix$hint',
+  content: MessageContent(
+    elements: [
+      RangedBlockElement(
+        start: 0,
+        end: 0,
+        element: BlockElement_Paragraph([
+          RangedInlineElement(
+            start: 0,
+            end: 0,
+            element: InlineElement_Text(prefix),
+          ),
+          RangedInlineElement(
+            start: 0,
+            end: 0,
+            element: InlineElement.userMention(userId: target, hint: hint),
+          ),
+        ]),
+      ),
+    ],
+  ),
+  attachments: [],
+);
+
+final mentionMessages = [
+  // Bob mentions Eve (a member): renders a pill with the receiver-local
+  // display name, not the sender's hint
+  UiChatMessage(
+    id: 401.messageId(),
+    chatId: chatId,
+    timestamp: DateTime.parse('2023-01-01T00:00:00.000Z'),
+    message: UiMessage_Content(
+      UiContentMessage(
+        sender: 2.userId(),
+        sent: true,
+        edited: false,
+        content: mentionMimiContent(
+          prefix: 'Ping ',
+          target: 3.userId(),
+          hint: '@Eva',
+        ),
+      ),
+    ),
+    status: UiMessageStatus.sent,
+    reactions: [],
+    mentions: [3.userId()],
+  ),
+  // Bob mentions Alice (the local user): renders the self-mention pill
+  UiChatMessage(
+    id: 402.messageId(),
+    chatId: chatId,
+    timestamp: DateTime.parse('2023-01-01T00:01:00.000Z'),
+    message: UiMessage_Content(
+      UiContentMessage(
+        sender: 2.userId(),
+        sent: true,
+        edited: false,
+        content: mentionMimiContent(
+          prefix: 'Kudos to ',
+          target: 1.userId(),
+          hint: '@Alice',
+        ),
+      ),
+    ),
+    status: UiMessageStatus.sent,
+    reactions: [],
+    mentions: [1.userId()],
+  ),
+  // Bob mentions a non-member: renders the hint as plain text
+  UiChatMessage(
+    id: 403.messageId(),
+    chatId: chatId,
+    timestamp: DateTime.parse('2023-01-01T00:02:00.000Z'),
+    message: UiMessage_Content(
+      UiContentMessage(
+        sender: 2.userId(),
+        sent: true,
+        edited: false,
+        content: mentionMimiContent(
+          prefix: 'Where is ',
+          target: 9.userId(),
+          hint: '@Ghost',
+        ),
+      ),
+    ),
+    status: UiMessageStatus.sent,
+    reactions: [],
+    mentions: [],
   ),
 ];
 
@@ -521,6 +636,7 @@ final codeBlockMessages = [
     ),
     status: UiMessageStatus.sent,
     reactions: [],
+    mentions: [],
   ),
   // Incoming, so the slab carries `message.otherText`.
   UiChatMessage(
@@ -537,6 +653,7 @@ final codeBlockMessages = [
     ),
     status: UiMessageStatus.sent,
     reactions: [],
+    mentions: [],
   ),
   // Outgoing, so the same slab carries `message.selfText`.
   UiChatMessage(
@@ -553,6 +670,7 @@ final codeBlockMessages = [
     ),
     status: UiMessageStatus.sent,
     reactions: [],
+    mentions: [],
   ),
 ];
 
@@ -577,6 +695,7 @@ final jumboEmojiMessages = [
     ),
     status: UiMessageStatus.sent,
     reactions: [],
+    mentions: [],
   ),
   // Jumbo: multiple emoji from self
   UiChatMessage(
@@ -598,6 +717,7 @@ final jumboEmojiMessages = [
     ),
     status: UiMessageStatus.sent,
     reactions: [],
+    mentions: [],
   ),
   // Not jumbo: emoji + text (should keep bubble)
   UiChatMessage(
@@ -619,6 +739,7 @@ final jumboEmojiMessages = [
     ),
     status: UiMessageStatus.sent,
     reactions: [],
+    mentions: [],
   ),
   // Not jumbo: edited emoji-only (should keep bubble)
   UiChatMessage(
@@ -640,6 +761,7 @@ final jumboEmojiMessages = [
     ),
     status: UiMessageStatus.sent,
     reactions: [],
+    mentions: [],
   ),
   // Normal text message for contrast
   UiChatMessage(
@@ -661,6 +783,7 @@ final jumboEmojiMessages = [
     ),
     status: UiMessageStatus.sent,
     reactions: [],
+    mentions: [],
   ),
 ];
 
@@ -700,12 +823,13 @@ final attachmentMessages = [
               description: "Failing golden tests",
             ),
           ],
-          previewText: '📎',
+          preview: const [PreviewPart.text('📎')],
         ),
       ),
     ),
     status: UiMessageStatus.sent,
     reactions: [],
+    mentions: [],
   ),
   UiChatMessage(
     id: 7.messageId(),
@@ -721,12 +845,13 @@ final attachmentMessages = [
           plainBody: "Look what I've got to eat",
           content: simpleMessage("Look what I've got to eat"),
           attachments: [imageAttachment],
-          previewText: '🖼️',
+          preview: const [PreviewPart.text('🖼️')],
         ),
       ),
     ),
     status: UiMessageStatus.sent,
     reactions: [],
+    mentions: [],
   ),
   UiChatMessage(
     id: 8.messageId(),
@@ -740,12 +865,13 @@ final attachmentMessages = [
         content: UiMimiContent(
           topicId: Uint8List(0),
           attachments: [imageAttachment],
-          previewText: '🖼️',
+          preview: const [PreviewPart.text('🖼️')],
         ),
       ),
     ),
     status: UiMessageStatus.sent,
     reactions: [],
+    mentions: [],
   ),
   UiChatMessage(
     id: 9.messageId(),
@@ -768,12 +894,116 @@ final attachmentMessages = [
               ),
             ),
           ],
-          previewText: '🖼️',
+          preview: const [PreviewPart.text('🖼️')],
         ),
       ),
     ),
     status: UiMessageStatus.sent,
     reactions: [],
+    mentions: [],
+  ),
+];
+
+UiLinkPreviewImage _linkImage(int id, int width, int height) =>
+    UiLinkPreviewImage(
+      attachment: UiAttachment(
+        attachmentId: id.attachmentId(),
+        filename: 'og.png',
+        size: 1024,
+        contentType: 'image/png',
+        imageMetadata: UiImageMetadata(
+          blurhash: 'LEHLk~WB2yk8pyo0adR*.7kCMdnj',
+          width: width,
+          height: height,
+        ),
+      ),
+    );
+
+UiChatMessage _linkMessage(
+  int id, {
+  required UiUserId sender,
+  required String text,
+  required UiLinkPreviewCard card,
+  UiLinkPreviewImage? image,
+  UiInReplyToMessage? inReplyTo,
+}) => UiChatMessage(
+  id: id.messageId(),
+  chatId: chatId,
+  timestamp: DateTime.parse('2023-01-01T00:00:00.000Z')
+      .add(Duration(minutes: id * 6)),
+  message: UiMessage_Content(
+    UiContentMessage(
+      sender: sender,
+      sent: true,
+      edited: false,
+      content: UiMimiContent(
+        topicId: Uint8List(0),
+        plainBody: text,
+        content: simpleMessage(text),
+        attachments: const [],
+        linkPreview: UiLinkPreview(card: card, image: image),
+      ),
+    ),
+  ),
+  inReplyToMessage: inReplyTo,
+  status: UiMessageStatus.sent,
+  reactions: [],
+  mentions: [],
+);
+
+final linkPreviewMessages = [
+  _linkMessage(
+    30,
+    sender: 2.userId(),
+    text: 'Have a look https://air.ms/blog/link-previews',
+    card: const UiLinkPreviewCard(
+      url: 'https://air.ms/blog/link-previews',
+      title: 'Link previews in Air',
+      description: 'How a card is resolved by the sender and travels inside.',
+      kind: UiLinkPreviewKind.default_,
+    ),
+    image: _linkImage(30, 1200, 630),
+  ),
+  _linkMessage(
+    31,
+    sender: 1.userId(),
+    text: 'https://example.com',
+    card: const UiLinkPreviewCard(
+      url: 'https://example.com',
+      title: 'Example Domain',
+      description: 'This domain is for use in documentation examples.',
+      kind: UiLinkPreviewKind.default_,
+    ),
+    image: _linkImage(31, 200, 200),
+  ),
+  _linkMessage(
+    32,
+    sender: 2.userId(),
+    text: 'The docs https://example.org/docs',
+    card: const UiLinkPreviewCard(
+      url: 'https://example.org/docs',
+      title: 'Documentation without a picture',
+      description: '',
+      kind: UiLinkPreviewKind.default_,
+    ),
+  ),
+  _linkMessage(
+    33,
+    sender: 1.userId(),
+    text: 'This one https://example.com',
+    card: const UiLinkPreviewCard(
+      url: 'https://example.com',
+      title: 'Example Domain',
+      description: 'This domain is for use in documentation examples.',
+      kind: UiLinkPreviewKind.default_,
+    ),
+    image: _linkImage(33, 200, 200),
+    inReplyTo: UiInReplyToMessage.resolved(
+      messageId: 31.messageId(),
+      sender: 2.userId(),
+      mimiContent: textContent('Which link was it?'),
+      mentions: const [],
+    ),
   ),
 ];
 
@@ -800,9 +1030,11 @@ final replyMessages = [
       messageId: 1.messageId(),
       sender: 3.userId(),
       mimiContent: veryLongMimiContent,
+      mentions: const [],
     ),
     status: UiMessageStatus.sent,
     reactions: [],
+    mentions: [],
   ),
   // Short reply, long message
   UiChatMessage(
@@ -821,9 +1053,11 @@ final replyMessages = [
       messageId: 2.messageId(),
       sender: 2.userId(),
       mimiContent: textContent("Hi!"),
+      mentions: const [],
     ),
     status: UiMessageStatus.sent,
     reactions: [],
+    mentions: [],
   ),
   // Reply and a single emoji message
   UiChatMessage(
@@ -847,9 +1081,11 @@ final replyMessages = [
       messageId: 1.messageId(),
       sender: 3.userId(),
       mimiContent: firstMessageContent,
+      mentions: const [],
     ),
     status: UiMessageStatus.sent,
     reactions: [],
+    mentions: [],
   ),
   // Reply containing only emoji and some message
   UiChatMessage(
@@ -873,9 +1109,11 @@ final replyMessages = [
       messageId: 3.messageId(),
       sender: 2.userId(),
       mimiContent: textContent("🎉🎊✨"),
+      mentions: const [],
     ),
     status: UiMessageStatus.sent,
     reactions: [],
+    mentions: [],
   ),
 ];
 
@@ -923,6 +1161,7 @@ final selfChatMessages = [
     ),
     status: UiMessageStatus.read,
     reactions: [],
+    mentions: [],
   ),
   UiChatMessage(
     id: 51.messageId(),
@@ -935,6 +1174,7 @@ final selfChatMessages = [
     ),
     status: UiMessageStatus.read,
     reactions: [],
+    mentions: [],
   ),
   UiChatMessage(
     id: 52.messageId(),
@@ -955,6 +1195,7 @@ final selfChatMessages = [
     ),
     status: UiMessageStatus.read,
     reactions: [],
+    mentions: [],
   ),
   UiChatMessage(
     id: 53.messageId(),
@@ -969,6 +1210,7 @@ final selfChatMessages = [
     ),
     status: UiMessageStatus.read,
     reactions: [],
+    mentions: [],
   ),
   UiChatMessage(
     id: 54.messageId(),
@@ -989,6 +1231,7 @@ final selfChatMessages = [
     ),
     status: UiMessageStatus.sent,
     reactions: [],
+    mentions: [],
   ),
 ];
 
@@ -1005,7 +1248,64 @@ final selfChatDetails = UiChatDetails(
   mutedUntil: null,
   pendingCommitFailed: false,
   resyncFailed: false,
+  unreadMentions: 0,
 );
+
+UiChatMessage _contactChatRow(int id, String timestamp, UiMessage message) =>
+    UiChatMessage(
+      id: id.messageId(),
+      chatId: chatId,
+      timestamp: DateTime.parse(timestamp),
+      message: message,
+      status: UiMessageStatus.read,
+      reactions: [],
+      mentions: [],
+    );
+
+UiMessage _contactChatText(int sender, String body) => UiMessage_Content(
+  UiContentMessage(
+    sender: sender.userId(),
+    sent: true,
+    edited: false,
+    content: textContent(body),
+  ),
+);
+
+final contactVerificationMessages = [
+  _contactChatRow(
+    60,
+    '2023-01-04T09:00:00.000Z',
+    _contactChatText(2, 'Can we compare safety codes at lunch?'),
+  ),
+  _contactChatRow(
+    61,
+    '2023-01-04T12:30:00.000Z',
+    UiMessage_Display(
+      UiEventMessage.system(
+        UiSystemMessage.contactVerified(contact: 2.userId()),
+      ),
+    ),
+  ),
+  _contactChatRow(
+    62,
+    '2023-01-04T12:31:00.000Z',
+    _contactChatText(1, 'Done, the codes match'),
+  ),
+  _contactChatRow(
+    63,
+    '2023-01-04T18:00:00.000Z',
+    UiMessage_Display(
+      UiEventMessage.system(
+        UiSystemMessage.contactUnverified(contact: 2.userId()),
+      ),
+    ),
+  ),
+  _contactChatRow(
+    64,
+    '2023-01-04T18:01:00.000Z',
+    _contactChatText(1, 'Tapped the switch by accident, will fix it'),
+  ),
+];
 
 class MockLinkedDevicesCubit extends MockCubit<LinkedDevicesState>
     implements LinkedDevicesCubit {}
@@ -1113,6 +1413,7 @@ void main() {
         ),
         status: status,
         reactions: [],
+        mentions: [],
       );
 
       // The clock the stamp of message [id] carries. The fixtures are old
@@ -1427,6 +1728,22 @@ void main() {
       );
     });
 
+    testWidgets('renders mentions correctly', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+      });
+
+      messageListCubit.setState(mentionMessages);
+
+      await tester.pumpWidget(buildSubject());
+
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/message_list_mentions.png'),
+      );
+    });
+
     testWidgets('renders correctly (dark mode)', (tester) async {
       tester.view.physicalSize = highTestSize;
       addTearDown(() {
@@ -1472,6 +1789,33 @@ void main() {
       await expectLater(
         find.byType(MaterialApp),
         matchesGoldenFile('goldens/message_list_attachments.png'),
+      );
+    });
+
+    testWidgets('renders correctly with link previews', (tester) async {
+      tester.view.physicalSize = const Size(1080, 4000);
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+      });
+
+      messageListCubit.setState(linkPreviewMessages);
+      when(
+        () => attachmentsRepository.isAttachmentAnimated(
+          attachmentId: any(named: 'attachmentId'),
+          retryDownloadIfFailed: any(named: 'retryDownloadIfFailed'),
+        ),
+      ).thenAnswer((_) async => Future.any([]));
+      when(
+        () => attachmentsRepository.statusStream(
+          attachmentId: any(named: 'attachmentId'),
+        ),
+      ).thenAnswer((_) => Stream.value(const UiAttachmentStatus.completed()));
+
+      await tester.pumpWidget(buildSubject());
+
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/message_list_link_previews.png'),
       );
     });
 
@@ -1598,6 +1942,28 @@ void main() {
       );
     });
 
+    testWidgets('renders contact verification changes', (tester) async {
+      tester.view.physicalSize = const Size(1080, 1500);
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+      });
+
+      when(() => chatDetailsCubit.state).thenReturn(
+        ChatDetailsState(chat: chats[0], members: [1.userId(), 2.userId()]),
+      );
+      messageListCubit.setState(
+        contactVerificationMessages,
+        isConnectionChat: true,
+      );
+
+      await tester.pumpWidget(buildSubject());
+
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/message_list_contact_verification.png'),
+      );
+    });
+
     testWidgets('renders unread divider', (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       addTearDown(() {
@@ -1647,6 +2013,7 @@ void main() {
           ),
           status: UiMessageStatus.sent,
           reactions: [],
+          mentions: [],
         );
       });
 
@@ -1669,6 +2036,7 @@ void main() {
         ),
         status: UiMessageStatus.sent,
         reactions: [],
+        mentions: [],
       );
 
       MessageId? requestedMessageId;
@@ -1726,6 +2094,7 @@ void main() {
           ),
           status: UiMessageStatus.sent,
           reactions: [],
+          mentions: [],
         );
       });
 
@@ -1788,6 +2157,7 @@ void main() {
           ),
           status: UiMessageStatus.sent,
           reactions: [],
+          mentions: [],
         );
 
         final all = List.generate(80, mk);
@@ -1867,6 +2237,7 @@ void main() {
             ),
             status: UiMessageStatus.sent,
             reactions: [],
+            mentions: [],
           );
         });
 
@@ -2010,6 +2381,7 @@ void main() {
             ),
             status: UiMessageStatus.sent,
             reactions: [],
+            mentions: [],
           );
 
       final history = [

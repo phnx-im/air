@@ -38,7 +38,8 @@ use url::Url;
 use uuid::Uuid;
 
 use crate::utils::{
-    SentChallenges, controlled_listener::ControlHandle, core_user_ext::CoreUserExt, spawn_app,
+    SentChallenges, SentPushes, controlled_listener::ControlHandle, core_user_ext::CoreUserExt,
+    spawn_app,
 };
 
 pub use airbackend::settings::RelaySettings;
@@ -192,6 +193,7 @@ pub struct TestBackend {
     domain: Fqdn,
     invitation_codes: Vec<String>,
     sent_challenges: SentChallenges,
+    sent_pushes: SentPushes,
     temp_dir: TempDir,
     /// Present only if we spawned a local server.
     listener_control_handle: Option<ControlHandle>,
@@ -199,9 +201,10 @@ pub struct TestBackend {
     max_devices: Option<[MaxDevices; 3]>,
     /// Present only if we spawned a local server.
     qs_database_url: Option<String>,
-    /// Whether to create APQ groups by default
+    /// Whether to create APQ groups by default.
     ///
-    /// Read from the `TEST_WITH_APQ_GROUPS` environment variable.
+    /// Read from the `TEST_WITH_APQ_GROUPS` environment variable, defaults to
+    /// `true`.
     pub apq_groups: bool,
     _cleanup: Option<Box<dyn Any>>,
 }
@@ -286,6 +289,7 @@ impl TestBackend {
             listener_control_handle,
             invitation_codes,
             sent_challenges,
+            sent_pushes,
             max_devices,
             qs_database_url,
             _cleanup,
@@ -299,6 +303,7 @@ impl TestBackend {
                 None,
                 Vec::new(),
                 SentChallenges::default(),
+                SentPushes::default(),
                 None,
                 None,
                 None,
@@ -311,6 +316,7 @@ impl TestBackend {
             let control_handle = app.control_handle.clone();
             let codes = app.codes.clone();
             let sent_challenges = app.sent_challenges.clone();
+            let sent_pushes = app.sent_pushes.clone();
             let max_devices = app.max_devices.clone();
             let qs_database_url = app.qs_database_url();
             info!(%listen_addr, "using spawned test server");
@@ -321,13 +327,14 @@ impl TestBackend {
                 Some(control_handle),
                 codes,
                 sent_challenges,
+                sent_pushes,
                 Some(max_devices),
                 Some(qs_database_url),
                 Some(cleanup),
             )
         };
 
-        let apq_groups = std::env::var("TEST_WITH_APQ_GROUPS").unwrap_or("false".to_string());
+        let apq_groups = std::env::var("TEST_WITH_APQ_GROUPS").unwrap_or("true".to_string());
         let apq_groups: bool = apq_groups
             .parse()
             .context(
@@ -347,6 +354,7 @@ impl TestBackend {
             qs_database_url,
             invitation_codes,
             sent_challenges,
+            sent_pushes,
             apq_groups,
             _cleanup,
         }
@@ -396,6 +404,23 @@ impl TestBackend {
         Some(exists)
     }
 
+    /// A credential for `user_id` signed by the AS of the spawned server,
+    /// with a fresh key, as the home server of that user can mint it.
+    pub async fn mint_user_credential(
+        &self,
+        user_id: &UserId,
+    ) -> (
+        aircommon::credentials::UserCredential,
+        aircommon::credentials::keys::UserSigningKey,
+    ) {
+        self._cleanup
+            .as_ref()
+            .and_then(|app| app.downcast_ref::<super::SpawnedApp>())
+            .expect("minting needs a spawned server")
+            .mint_user_credential(user_id)
+            .await
+    }
+
     pub fn listener_control_handle(&self) -> &ControlHandle {
         self.listener_control_handle.as_ref().unwrap()
     }
@@ -434,6 +459,14 @@ impl TestBackend {
             .expect("the challenge lock is poisoned")
             .last()
             .cloned()
+    }
+
+    /// Takes the push tokens the server sent a push to since the last call.
+    ///
+    /// Always empty against an external server, which sends its pushes to APNs
+    /// and FCM.
+    pub fn take_sent_pushes(&self) -> Vec<String> {
+        std::mem::take(&mut *self.sent_pushes.lock().expect("the push lock is poisoned"))
     }
 
     pub fn sent_challenge_count(&self) -> usize {
@@ -958,24 +991,28 @@ impl TestBackend {
         let path = tmp_dir.path().join(filename);
         std::fs::write(&path, attachment).unwrap();
 
-        let (_local_attachment_id, _progress, upload_task) = sender
-            .upload_chat_attachment(chat_id, &path, MarkChatAsRead::Yes)
+        let staged = sender
+            .stage_attachment(AttachmentFile::borrowed(path))
             .await
             .expect("fatal error")?;
-
-        let message = upload_task.await.map_err(|error| match error {
-            UploadTaskError::Failed { message_id, error } => {
-                panic!("upload task for {message_id:?} failed: {error}")
-            }
-            UploadTaskError::Provision(error) => error,
-        })?;
-
-        sender
-            .outbound_service()
-            .enqueue_chat_message(message.id())
-            .await
-            .unwrap();
+        let composed = sender
+            .compose(chat_id)
+            .attachment(staged)
+            .mark_as_read(MarkChatAsRead::Yes)
+            .send();
+        let ComposedMessage { message, uploads } = Box::pin(composed).await.expect("fatal error");
+        for upload in uploads {
+            upload.task.await.map_err(|error| match error {
+                UploadTaskError::Failed { message_id, error } => {
+                    panic!("upload task for {message_id:?} failed: {error}")
+                }
+                UploadTaskError::Provision(error) => error,
+            })?;
+        }
         sender.outbound_service().run_once().await;
+        // Processing the file changed the stored content
+        let message = sender.expect_message(message.id()).await;
+        assert!(message.is_sent());
 
         let mut external_part = None;
         message
@@ -1025,25 +1062,7 @@ impl TestBackend {
                     };
                     assert!(!attachment_found_once);
 
-                    // Removed cleared fields from the expected attachment.
-                    let mut expected = external_part.clone();
-                    if let NestedPart::ExternalPart {
-                        key,
-                        nonce,
-                        aad,
-                        content_hash,
-                        ..
-                    } = &mut expected
-                    {
-                        key.clear();
-                        nonce.clear();
-                        aad.clear();
-                        content_hash.clear();
-                    } else {
-                        panic!("Unexpected attachment type")
-                    }
-
-                    assert_eq!(part, &expected);
+                    assert_eq!(part, &external_part);
                     attachment_found_once = true;
                     Ok(())
                 })

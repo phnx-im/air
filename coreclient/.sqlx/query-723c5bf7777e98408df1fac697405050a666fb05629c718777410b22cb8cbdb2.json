@@ -1,0 +1,122 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT\n                attachment_id AS \"attachment_id: AttachmentId\",\n                content_type,\n                size AS \"size?: i64\",\n                content_hash AS \"content_hash?\",\n                width AS \"width?: u32\",\n                height AS \"height?: u32\",\n                blurhash AS \"blurhash?\",\n                is_animated AS \"is_animated?\",\n                created_at AS \"created_at: DateTime<Utc>\"\n            FROM attachment\n            WHERE attachment_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "attachment_id: AttachmentId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "attachment",
+            "name": "attachment_id"
+          }
+        }
+      },
+      {
+        "name": "content_type",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "attachment",
+            "name": "content_type"
+          }
+        }
+      },
+      {
+        "name": "size?: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "attachment",
+            "name": "size"
+          }
+        }
+      },
+      {
+        "name": "content_hash?",
+        "ordinal": 3,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "attachment",
+            "name": "content_hash"
+          }
+        }
+      },
+      {
+        "name": "width?: u32",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "attachment",
+            "name": "width"
+          }
+        }
+      },
+      {
+        "name": "height?: u32",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "attachment",
+            "name": "height"
+          }
+        }
+      },
+      {
+        "name": "blurhash?",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "attachment",
+            "name": "blurhash"
+          }
+        }
+      },
+      {
+        "name": "is_animated?",
+        "ordinal": 7,
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "attachment",
+            "name": "is_animated"
+          }
+        }
+      },
+      {
+        "name": "created_at: DateTime<Utc>",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "attachment",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "723c5bf7777e98408df1fac697405050a666fb05629c718777410b22cb8cbdb2"
+}

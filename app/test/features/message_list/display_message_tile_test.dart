@@ -98,6 +98,7 @@ void main() {
       pendingCommitFailed: false,
       resyncFailed: false,
       contactRequestExpiresAt: expiresAt,
+      unreadMentions: 0,
     );
 
     void showChat(UiChatDetails chat) =>
@@ -593,6 +594,26 @@ void main() {
           'The contact request is no longer available.',
           findRichText: true,
         ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('renders a contact marked as verified', (tester) async {
+      await tester.pumpWidget(
+        buildSubject(UiSystemMessage.contactVerified(contact: 1.userId())),
+      );
+      expect(
+        find.text('You marked Alice as verified.', findRichText: true),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('renders a contact marked as unverified', (tester) async {
+      await tester.pumpWidget(
+        buildSubject(UiSystemMessage.contactUnverified(contact: 1.userId())),
+      );
+      expect(
+        find.text('You marked Alice as unverified.', findRichText: true),
         findsOneWidget,
       );
     });

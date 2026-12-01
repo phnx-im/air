@@ -8,8 +8,8 @@ use std::{assert_matches, io::Cursor};
 
 use airapiclient::ds_api::DsRequestError;
 use aircoreclient::{
-    AttachmentId, AttachmentProgressEvent, AttachmentStatus, MimiContentExt,
-    ProvisionAttachmentError, VisitedPart, clients::MarkChatAsRead,
+    AttachmentFile, AttachmentProgressEvent, AttachmentStatus, ComposedMessage, MimiContentExt,
+    ProvisionAttachmentError, UploadTaskError, VisitedPart, clients::MarkChatAsRead,
 };
 use airserver_test_harness::utils::{
     core_user_ext::CoreUserExt,
@@ -18,12 +18,13 @@ use airserver_test_harness::utils::{
 use base64::{Engine, prelude::BASE64_STANDARD};
 use image::{ImageBuffer, Rgba};
 use mimi_content::{
-    Disposition, MimiContent,
+    Disposition, MessageStatus, MimiContent,
     content_container::{NestedPart, PartSemantics},
 };
 use png::Encoder;
 use sha2::{Digest, Sha256};
 use tokio_stream::StreamExt;
+use uuid::Uuid;
 
 pub(crate) fn test_picture_bytes() -> Vec<u8> {
     // Create a new ImgBuf with width: 1px and height: 1px
@@ -155,14 +156,14 @@ async fn interrupted_attachment_download_is_resumed() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
-async fn nested_attachments_have_derived_ids() {
+async fn nested_attachments_are_referenced_by_part_index() {
     let mut setup = TestBackend::single().await;
     let [alice, bob, carol] = setup.add_users().await;
     let upload_chat_id = setup.connect_users(&alice, &carol).await;
     let chat_id = setup.connect_users(&alice, &bob).await;
 
-    // Uploaded in a chat without Bob, since a client stores each remote
-    // attachment id only once.
+    // Uploaded in a chat without Bob, so that his copies are not shared with
+    // earlier messages.
     let first = b"first attachment";
     let second = b"second attachment";
     let (_, first_part) = setup
@@ -229,14 +230,9 @@ async fn nested_attachments_have_derived_ids() {
     let [info_0, info_1] = infos.iter().collect::<Vec<_>>()[..] else {
         panic!("expected exactly two attachments, got {infos:?}");
     };
-    assert_eq!(
-        info_0.attachment_id,
-        AttachmentId::derive(message.id(), index_0)
-    );
-    assert_eq!(
-        info_1.attachment_id,
-        AttachmentId::derive(message.id(), index_1)
-    );
+    assert_eq!(info_0.part_index, index_0);
+    assert_eq!(info_1.part_index, index_1);
+    assert_ne!(info_0.attachment_id, info_1.attachment_id);
 
     for (info, expected) in [(info_0, &second[..]), (info_1, &first[..])] {
         let (_progress, download_task) = bob.download_attachment(info.attachment_id);
@@ -249,7 +245,7 @@ async fn nested_attachments_have_derived_ids() {
         assert_eq!(content.as_deref(), Some(expected));
     }
 
-    // Bob's stored copy has no secrets left
+    // Bob's stored copy is kept as received
     let stored = bob.message(message.id()).await.unwrap().unwrap();
     let mut external_parts = 0;
     stored
@@ -263,17 +259,15 @@ async fn nested_attachments_have_derived_ids() {
             let NestedPart::ExternalPart {
                 key,
                 nonce,
-                aad,
                 content_hash,
                 ..
             } = part
             else {
                 panic!("unexpected attachment type");
             };
-            assert!(key.is_empty());
-            assert!(nonce.is_empty());
-            assert!(aad.is_empty());
-            assert!(content_hash.is_empty());
+            assert!(!key.is_empty());
+            assert!(!nonce.is_empty());
+            assert!(!content_hash.is_empty());
             external_parts += 1;
             Ok(())
         })
@@ -282,7 +276,7 @@ async fn nested_attachments_have_derived_ids() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
-async fn reused_remote_attachment_is_skipped() {
+async fn reused_remote_attachment_is_shared() {
     let mut setup = TestBackend::single().await;
     let [alice, bob] = setup.add_users().await;
     let chat_id = setup.connect_users(&alice, &bob).await;
@@ -307,7 +301,10 @@ async fn reused_remote_attachment_is_skipped() {
         }
     }
     let first = first.expect("bob has no attachment message");
-    assert_eq!(bob.attachment_infos_for_message(first.id()).await.len(), 1);
+    let first_infos = bob.attachment_infos_for_message(first.id()).await;
+    let [first_info] = first_infos.iter().collect::<Vec<_>>()[..] else {
+        panic!("expected exactly one attachment, got {first_infos:?}");
+    };
 
     // Same remote attachment id again
     let content = MimiContent {
@@ -354,11 +351,12 @@ async fn reused_remote_attachment_is_skipped() {
         })
         .unwrap();
     assert_eq!(texts, ["again"]);
-    assert!(
-        bob.attachment_infos_for_message(second.id())
-            .await
-            .is_empty()
-    );
+    // Same key and hash, so the second message references the same attachment
+    let second_infos = bob.attachment_infos_for_message(second.id()).await;
+    let [second_info] = second_infos.iter().collect::<Vec<_>>()[..] else {
+        panic!("expected exactly one attachment, got {second_infos:?}");
+    };
+    assert_eq!(second_info.attachment_id, first_info.attachment_id);
     assert_eq!(bob.attachment_infos_for_message(first.id()).await.len(), 1);
 }
 
@@ -386,6 +384,22 @@ async fn image_attachment_is_converted_to_webp() {
         .unwrap();
 
     alice.outbound_service().run_once().await;
+
+    // The blurhash travels with the image
+    let received = bob.expect_last_message(chat_id).await;
+    let mut blurhashes = Vec::new();
+    received
+        .message()
+        .mimi_content()
+        .unwrap()
+        .visit_parts(|part| {
+            if let VisitedPart::Attachment { blurhash, .. } = part {
+                blurhashes.push(blurhash.map(str::to_owned));
+            }
+            Ok(())
+        })
+        .unwrap();
+    assert_matches!(blurhashes.as_slice(), [Some(_)]);
 
     match &external_part {
         NestedPart::ExternalPart {
@@ -483,13 +497,101 @@ async fn oversized_attachment_is_rejected() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn rejected_attachment_upload_holds_the_message() {
+    const MAX_ATTACHMENT_SIZE: u64 = 1023;
+
+    let mut setup = TestBackend::single_with_params(TestBackendParams {
+        max_attachment_size: MAX_ATTACHMENT_SIZE,
+        ..Default::default()
+    })
+    .await;
+    let [alice, bob] = setup.add_users().await;
+    let chat_id = setup.connect_users(&alice, &bob).await;
+    alice.drain().await;
+    bob.drain().await;
+    let messages_before = bob.messages(chat_id, 10).await.unwrap().len();
+
+    let path = setup.temp_dir().join("test.bin");
+    std::fs::write(&path, vec![0; MAX_ATTACHMENT_SIZE as usize + 1]).unwrap();
+    let staged = alice
+        .stage_attachment(AttachmentFile::borrowed(path))
+        .await
+        .unwrap()
+        .unwrap();
+    let composed = alice.compose(chat_id).attachment(staged).send();
+    let ComposedMessage { message, uploads } = Box::pin(composed).await.unwrap();
+    let [upload] = uploads.try_into().ok().expect("one upload");
+    assert_matches!(
+        upload.task.await,
+        Err(UploadTaskError::Provision(
+            ProvisionAttachmentError::TooLarge(_)
+        ))
+    );
+
+    let stored = alice.expect_message(message.id()).await;
+    assert_eq!(stored.status(), MessageStatus::Error);
+    assert!(!stored.is_sent());
+
+    alice.outbound_service().run_once().await;
+    bob.drain().await;
+    assert_eq!(
+        bob.messages(chat_id, 10).await.unwrap().len(),
+        messages_before
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn failed_upload_of_the_old_path_is_retried() {
+    let mut setup = TestBackend::single().await;
+    let [alice, bob] = setup.add_users().await;
+    let chat_id = setup.connect_users(&alice, &bob).await;
+    alice.drain().await;
+    bob.drain().await;
+
+    let attachment = vec![0x00, 0x01, 0x02, 0x03];
+    let path = setup.temp_dir().join("test.bin");
+    std::fs::write(&path, &attachment).unwrap();
+    let upload = alice
+        .upload_chat_attachment(chat_id, &path, MarkChatAsRead::Yes)
+        .await
+        .unwrap()
+        .unwrap();
+    setup
+        .listener_control_handle()
+        .set_reject_next_request_to("ProvisionAttachment");
+    let Err(UploadTaskError::Failed { message_id, .. }) = upload.task.await else {
+        panic!("an upload the DS rejects should fail");
+    };
+    alice
+        .outbound_service()
+        .fail_enqueued_chat_message(message_id)
+        .await
+        .unwrap();
+
+    for upload in alice.retry_message(message_id).await.unwrap() {
+        upload.task.await.expect("upload failed");
+    }
+    alice.outbound_service().run_once().await;
+    assert!(alice.expect_message(message_id).await.is_sent());
+
+    bob.drain().await;
+    let [attachment_id] = bob.pending_attachments().await.unwrap()[..] else {
+        panic!("expected exactly one pending attachment");
+    };
+    let (_progress, download_task) = bob.download_attachment(attachment_id);
+    download_task.await.expect("download failed");
+    let content = bob.load_attachment(attachment_id).await.unwrap();
+    assert_eq!(content.into_bytes(), Some(attachment));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
 async fn upload_without_declared_size_is_rejected() {
     let mut setup = TestBackend::single().await;
     let [alice, bob] = setup.add_users().await;
     let chat_id = setup.connect_users(&alice, &bob).await;
 
     let error = alice
-        .upload_with_declared_size(chat_id, 0, vec![0; 16])
+        .upload_with_declared_size(chat_id, Uuid::new_v4(), 0, vec![0; 16])
         .await
         .unwrap_err();
     let error = error.downcast::<DsRequestError>().unwrap();
@@ -508,12 +610,22 @@ async fn upload_larger_than_declared_is_rejected() {
     let chat_id = setup.connect_users(&alice, &bob).await;
 
     alice
-        .upload_with_declared_size(chat_id, DECLARED_SIZE as i64, vec![0; DECLARED_SIZE])
+        .upload_with_declared_size(
+            chat_id,
+            Uuid::new_v4(),
+            DECLARED_SIZE as i64,
+            vec![0; DECLARED_SIZE],
+        )
         .await
         .unwrap();
 
     let error = alice
-        .upload_with_declared_size(chat_id, DECLARED_SIZE as i64, vec![0; DECLARED_SIZE + 1])
+        .upload_with_declared_size(
+            chat_id,
+            Uuid::new_v4(),
+            DECLARED_SIZE as i64,
+            vec![0; DECLARED_SIZE + 1],
+        )
         .await
         .unwrap_err();
     let error = error.downcast::<reqwest::Error>().unwrap();
@@ -521,6 +633,32 @@ async fn upload_larger_than_declared_is_rejected() {
         error
             .status()
             .is_some_and(|status| status.is_client_error()),
+        "{error:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn upload_to_used_object_id_is_rejected() {
+    const SIZE: usize = 16;
+
+    let mut setup = TestBackend::single().await;
+    let [alice, bob] = setup.add_users().await;
+    let chat_id = setup.connect_users(&alice, &bob).await;
+
+    let object_id = Uuid::new_v4();
+    alice
+        .upload_with_declared_size(chat_id, object_id, SIZE as i64, vec![0; SIZE])
+        .await
+        .unwrap();
+
+    let error = alice
+        .upload_with_declared_size(chat_id, object_id, SIZE as i64, vec![1; SIZE])
+        .await
+        .unwrap_err();
+    let error = error.downcast::<reqwest::Error>().unwrap();
+    assert_eq!(
+        error.status(),
+        Some(reqwest::StatusCode::PRECONDITION_FAILED),
         "{error:?}"
     );
 }

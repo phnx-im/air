@@ -1,0 +1,15 @@
+---
+source: server/src/push_notification_provider.rs
+expression: "decode_jwt(&token, Algorithm::ES256, &key)"
+---
+{
+  "claims": {
+    "iat": 1700000000,
+    "iss": "TEAM456"
+  },
+  "header": {
+    "alg": "ES256",
+    "kid": "KEY123",
+    "typ": "JWT"
+  }
+}

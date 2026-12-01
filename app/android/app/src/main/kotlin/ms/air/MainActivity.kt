@@ -23,8 +23,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import android.util.Base64
-import com.google.android.gms.tasks.Task
-import com.google.firebase.messaging.FirebaseMessaging
 import io.flutter.Log
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -62,6 +60,9 @@ class MainActivity : FlutterFragmentActivity() {
 
     private var pendingInitialNotification: Map<String, String?>? = null
 
+    // Whether Dart listens for notification taps
+    private var dartListening = false
+
     private var pendingInitialShare: Map<String, Any?>? = null
 
     @Volatile
@@ -81,9 +82,14 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
 
-        // Send the notification tap event to Dart directly
+        // Send the notification tap to Dart, or keep it until Dart is ready
         readNotificationPayload(intent)?.let {
-            channel?.invokeMethod("openedNotification", it)
+            val channel = channel
+            if (channel != null && dartListening) {
+                channel.invokeMethod("openedNotification", it)
+            } else {
+                pendingInitialNotification = it
+            }
             return
         }
         // Send the share handoff to Dart directly
@@ -203,6 +209,7 @@ class MainActivity : FlutterFragmentActivity() {
         channel?.setMethodCallHandler(null)
         channel = null
         activeChannelRef = null
+        dartListening = false
     }
 
     // Configures the Method Channel to communicate with Flutter
@@ -216,15 +223,7 @@ class MainActivity : FlutterFragmentActivity() {
         channel?.setMethodCallHandler { call, result ->
             when (call.method) {
                 "getDeviceToken" -> {
-                    FirebaseMessaging.getInstance().token.addOnCompleteListener { task: Task<String> ->
-                        if (task.isSuccessful) {
-                            val token = task.result
-                            result.success(token)
-                        } else {
-                            Log.w(TAG, "Fetching FCM registration token failed" + task.exception)
-                            result.success(null)
-                        }
-                    }
+                    PushToken.fetch { result.success(it) }
                 }
 
                 "getPendingAdmissionChallenge" -> {
@@ -232,6 +231,7 @@ class MainActivity : FlutterFragmentActivity() {
                 }
 
                 "getInitialNotification" -> {
+                    dartListening = true
                     val payload = pendingInitialNotification
                     pendingInitialNotification = null
                     result.success(payload)
@@ -435,6 +435,12 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private fun handleNotificationPermissionRequest(result: MethodChannel.Result) {
+        // Not asked without push notifications
+        if (!PushToken.SUPPORTED) {
+            result.success(false)
+            return
+        }
+
         // Pre-Android 13 grants the permission at install time.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             result.success(true)

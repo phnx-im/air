@@ -20,12 +20,13 @@ use aircommon::crypto::signatures::keys::{QsClientSigningKey, QsUserSigningKey};
 use aircommon::identifiers::{QsClientId, QsUserId, UserId};
 use aircommon::messages::FriendshipToken;
 use airprotos::client::self_group::{
-    BlockedContactEntry, ConnectionRequestEntry, LinkedDevice, RedeemedTokens, SettingsUpdate,
-    TokenSeed, UsernameEntry,
+    BlockedContactEntry, ConnectionRequestEntry, ContactVerificationEntry, LinkedDevice,
+    RedeemedTokens, SettingsUpdate, TokenSeed, UsernameEntry,
 };
 use apqmls::messages::ApqKeyPackage;
 use openmls::group::GroupId;
 
+use crate::chats::ChatMuted;
 use crate::chats::outgoing_requests::OutgoingRequest;
 
 /// Everything the existing device hands to the new device so the new device
@@ -79,6 +80,9 @@ pub(crate) struct ProvisioningPackage {
     /// new device needs these keys to listen to the usernames and act on them.
     #[serde(default)]
     pub(crate) usernames: Vec<UsernameEntry>,
+    /// The users marked as verified.
+    #[serde(default)]
+    pub(crate) contact_verifications: Vec<ContactVerificationEntry>,
 }
 
 /// What the new device sends back inside the pairing group.
@@ -106,6 +110,8 @@ pub(crate) struct HigherLevelGroup {
     /// Set if the group backs an outgoing connection request the recipient
     /// has not answered yet.
     pub(crate) outgoing_request: Option<OutgoingRequest>,
+    /// Set if the chat is muted.
+    pub(crate) muted_until: Option<ChatMuted>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

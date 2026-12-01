@@ -49,6 +49,8 @@ fn build_http_client() -> reqwest::Client {
     reqwest::Client::builder()
         .connect_timeout(HTTP_CONNECT_TIMEOUT)
         .tcp_keepalive(HTTP_TCP_KEEPALIVE)
+        .no_gzip()
+        .no_brotli()
         .build()
         .expect("failed to build HTTP client")
 }
@@ -244,16 +246,13 @@ impl PostAsRegistrationState {
         let user_credential: UserCredential = self
             .user_credential
             .verify(as_intermediate_credential.verifying_key())?;
-        StorableUserCredential::new(user_credential.clone())
-            .store(db.write().await?)
-            .await?;
 
         let signing_key =
             UserSigningKey::from_prelim_key(key_store.signing_key, user_credential.clone())?;
 
         // Store the own user credential in the DB
         StorableUserCredential::new(user_credential.clone())
-            .store(db.write().await?)
+            .store_checked(db.write().await?)
             .await?;
 
         // Replace preliminary signing key in the key store
@@ -436,17 +435,21 @@ impl PersistedUserState {
             global_lock,
         );
 
+        let link_preview_fetcher =
+            LinkPreviewFetcher::new().expect("failed to build link preview fetcher");
+
         // listen to handles and queue messages
         let (event_loop, event_loop_sender, event_loop_cancel) = EventLoop::new();
 
         let inner = Arc::new(CoreUserInner {
             db,
             client_record_id,
-            key_store,
-            qs_user_id,
-            qs_client_id,
             api_clients,
             http_client,
+            link_preview_fetcher,
+            qs_user_id,
+            qs_client_id,
+            key_store,
             db_notifications_pending: Arc::new(Notify::new()),
             outbound_service,
             event_loop_sender,

@@ -67,6 +67,7 @@ UiChatMessage _msg(
   ),
   status: UiMessageStatus.sent,
   reactions: [],
+  mentions: [],
 );
 
 UiChatDetails _chatWithUnread(int unreadMessages) => UiChatDetails(
@@ -82,6 +83,7 @@ UiChatDetails _chatWithUnread(int unreadMessages) => UiChatDetails(
   mutedUntil: _chat.mutedUntil,
   pendingCommitFailed: false,
   resyncFailed: false,
+  unreadMentions: 0,
 );
 
 UiChatDetails _chatWithDraft(UiMessageDraft draft) => UiChatDetails(
@@ -90,6 +92,7 @@ UiChatDetails _chatWithDraft(UiMessageDraft draft) => UiChatDetails(
   chatType: _chat.chatType,
   lastUsed: _chat.lastUsed,
   unreadMessages: _chat.unreadMessages,
+  unreadMentions: _chat.unreadMentions,
   lastMessage: _chat.lastMessage,
   draft: draft,
   isApq: _chat.isApq,
@@ -109,6 +112,7 @@ UiChatMessage _systemMsg(int id, ChatId chatId, UiSystemMessage message) =>
       message: UiMessage_Display(UiEventMessage.system(message)),
       status: UiMessageStatus.sent,
       reactions: [],
+      mentions: [],
     );
 
 /// The chat of a contact request whose sender retracted it before the user
@@ -123,6 +127,7 @@ final _unavailableRequest = UiChatDetails(
   isSelfChat: false,
   pendingCommitFailed: false,
   resyncFailed: false,
+  unreadMentions: 0,
 );
 
 /// The chat of an open contact request from Bob.
@@ -136,6 +141,7 @@ final _receivedRequest = UiChatDetails(
   isSelfChat: false,
   pendingCommitFailed: false,
   resyncFailed: false,
+  unreadMentions: 0,
 );
 
 void main() {
@@ -178,6 +184,8 @@ void main() {
           isCommitted: any(named: "isCommitted"),
         ),
       ).thenAnswer((_) async => Future.value());
+      when(() => chatDetailsCubit.updateLinkPreviews(any()))
+          .thenAnswer((_) async {});
       when(() => userSettingsCubit.state).thenReturn(const UserSettings());
       when(() => navigationCubit.state).thenReturn(_navState);
     });
@@ -430,6 +438,7 @@ void main() {
                     messageId: 1.messageId(),
                     sender: 2.userId(),
                     mimiContent: replyContent,
+                    mentions: const [],
                   ),
                 ),
                 updatedAt: DateTime.parse('2023-01-01T00:00:00.000Z'),
@@ -851,6 +860,46 @@ void main() {
         find.byType(MaterialApp),
         matchesGoldenFile('goldens/chat_screen_dark.png'),
       );
+    });
+
+    group('header of a 1:1 chat', () {
+      final contactChat = chats[0];
+      final contactId = userProfiles[1].userId;
+
+      setUp(() {
+        when(() => chatDetailsCubit.state).thenReturn(
+          ChatDetailsState(chat: contactChat, members: [1.userId(), contactId]),
+        );
+        when(() => navigationCubit.state).thenReturn(
+          NavigationState.home(
+            home: HomeNavigationState(chatId: contactChat.id),
+          ),
+        );
+        messageListCubit.setState(const []);
+      });
+
+      testWidgets('renders correctly (verified contact)', (tester) async {
+        when(() => contactsCubit.state).thenReturn(
+          MockUsersState(profiles: userProfiles, verified: {contactId}),
+        );
+
+        await tester.pumpWidget(buildSubject());
+        await tester.pump();
+
+        expect(find.text('Verified'), findsOneWidget);
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('goldens/chat_screen_verified_contact.png'),
+        );
+      });
+
+      testWidgets('leaves out an unverified contact', (tester) async {
+        await tester.pumpWidget(buildSubject());
+        await tester.pump();
+
+        expect(find.text('Verified'), findsNothing);
+        expect(find.text('Unverified'), findsNothing);
+      });
     });
   });
 }

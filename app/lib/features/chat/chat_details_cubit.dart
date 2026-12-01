@@ -72,8 +72,11 @@ class ChatDetailsCubit extends StateStreamableSource<ChatDetailsState> {
     required String emoji,
   }) => _impl.deleteReaction(messageId: messageId, emoji: emoji);
 
-  Future<UploadAttachmentError?> uploadAttachment(String path) =>
-      _impl.uploadAttachment(path: path);
+  /// A temp file is taken over and deleted by the cubit.
+  Future<UploadAttachmentError?> uploadAttachment(
+    String path, {
+    required bool isTempFile,
+  }) => _impl.uploadAttachment(path: path, isTempFile: isTempFile);
 
   Future<UploadAttachmentError?> retryUploadAttachment(
     AttachmentId attachmentId,
@@ -91,6 +94,15 @@ class ChatDetailsCubit extends StateStreamableSource<ChatDetailsState> {
     required String draftMessage,
     required bool isCommitted,
   }) => _impl.storeDraft(draftMessage: draftMessage, isCommitted: isCommitted);
+
+  Future<void> updateLinkPreviews(String text) =>
+      _impl.updateLinkPreviews(text: text);
+
+  Future<void> dismissLinkPreview(String url) =>
+      _impl.dismissLinkPreview(url: url);
+
+  Future<Uint8List?> composerLinkPreviewImage(String url) =>
+      _impl.composerLinkPreviewImage(url: url);
 
   Future<void> resetDraft() => _impl.resetDraft();
 

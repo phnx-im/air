@@ -64,6 +64,14 @@
   "@userSettingsScreen_deleteExpiredContactRequestsDescription": {
     "description": "Explains the toggle for deleting expired contact requests. Turning it on also deletes the requests that have already expired."
   },
+  "userSettingsScreen_generateLinkPreviews": "Generate link previews",
+  "@userSettingsScreen_generateLinkPreviews": {
+    "description": "Label of the preference toggle that controls whether link previews are generated in the composer. On by default. Only affects messages the user sends, not previews received from others."
+  },
+  "userSettingsScreen_generateLinkPreviewsDescription": "If turned on, a preview is generated when you add a link to a message.",
+  "@userSettingsScreen_generateLinkPreviewsDescription": {
+    "description": "Explains the Generate link previews toggle. A preview is generated for a link the user types, and the user can still remove it before sending."
+  },
   "userSettingsScreen_languageSettingsDescription": "Translations may contain mistakes.",
   "@userSettingsScreen_languageSettingsDescription": {
     "description": "Help text under the language picker in settings. Warns that the app's translations may contain errors."
@@ -186,6 +194,18 @@
         "type": "String"
       }
     }
+  },
+  "safetyCodeScreen_markAsVerified": "Mark as verified",
+  "@safetyCodeScreen_markAsVerified": {
+    "description": "Label of the toggle row under the safety code. Turning it on marks the person as verified after the user compared the safety code with them, turning it off removes the mark."
+  },
+  "contactVerification_verified": "Verified",
+  "@contactVerification_verified": {
+    "description": "Status line with a shield glyph under a person's name, on their profile, on the safety code pane and in the header of the one-to-one chat. Says that the user marked the person as verified. Keep it as short as the source, it shares one line with the glyph."
+  },
+  "contactVerification_unverified": "Unverified",
+  "@contactVerification_unverified": {
+    "description": "Status line with a person glyph under a person's name, on their profile and on the safety code pane. Says that the user has not marked the person as verified. Keep it as short as the source, it shares one line with the glyph."
   },
 
   "chatDetailsScreen_unknownChat": "Unknown chat",
@@ -569,16 +589,16 @@
   "@invitationCodesScreen_copiedToClipboard": {
     "description": "Confirmation shown after copying an invite code."
   },
-  "invitationCodesScreen_codeClipboardMessage": "Let's chat on Air: https://air.ms/install. Use invite code {code}.",
+  "invitationCodesScreen_codeClipboardMessage": "Let's chat on Air: https://air.ms/download. Use invite code {code}.",
   "@invitationCodesScreen_codeClipboardMessage": {
-    "description": "Text copied to the clipboard for sharing a single invite code. Sent to people outside the app, so keep the install link intact.",
+    "description": "Text copied to the clipboard for sharing a single invite code. Sent to people outside the app, so keep the download link intact.",
     "placeholders": {
       "code": {
         "type": "String"
       }
     }
   },
-  "invitationCodesScreen_codesClipboardMessage": "Let's chat on Air: https://air.ms/install. Use one of these invite codes to join:\n\n{codes}",
+  "invitationCodesScreen_codesClipboardMessage": "Let's chat on Air: https://air.ms/download. Use one of these invite codes to join:\n\n{codes}",
   "@invitationCodesScreen_codesClipboardMessage": {
     "description": "Text copied to the clipboard for sharing several invite codes. The blank line before the placeholder separates the codes from the message.",
     "placeholders": {
@@ -931,6 +951,14 @@
   "@linkedDevicesScreen_linkDialog_scanQrCode_unavailable": {
     "description": "The scan QR code button when this platform has no usable camera. The parenthesis explains why it is disabled."
   },
+  "qrScanner_permissionDenied": "To scan the QR code, allow Air to use the camera in the system settings.",
+  "@qrScanner_permissionDenied": {
+    "description": "Shown inside a QR code scanner when Air may not use the camera. A button below it offers another way to enter what the code holds, for example the numeric code when linking a device. The system settings are the settings of the phone or tablet, not Air's own settings."
+  },
+  "qrScanner_cameraUnavailable": "The camera is not available.",
+  "@qrScanner_cameraUnavailable": {
+    "description": "Shown inside a QR code scanner when the device has no camera or the camera fails to start. A button below it offers another way to enter what the code holds, for example the numeric code when linking a device."
+  },
   "linkedDevicesScreen_linkDialog_enterNumericCode": "Enter numeric code",
   "@linkedDevicesScreen_linkDialog_enterNumericCode": {
     "description": "Button that starts linking by typing a numeric code instead of scanning."
@@ -1205,6 +1233,24 @@
   "systemMessage_sentConnectionRequestAlreadyConnected": "{displayName} is already your contact. This request was closed.",
   "@systemMessage_sentConnectionRequestAlreadyConnected": {
     "description": "System message in the chat of a contact request the user sent, once the request closed because its recipient is a contact of the user already, for example through another username. The placeholder is the display name of that contact.",
+    "placeholders": {
+      "displayName": {
+        "type": "String"
+      }
+    }
+  },
+  "systemMessage_contactVerified": "You marked {displayName} as verified.",
+  "@systemMessage_contactVerified": {
+    "description": "System message in the one-to-one chat with a contact, after the user marked the contact as verified on the safety code pane, on this device or on another of their devices. Visible only to the user. The placeholder is the display name of the contact.",
+    "placeholders": {
+      "displayName": {
+        "type": "String"
+      }
+    }
+  },
+  "systemMessage_contactUnverified": "You marked {displayName} as unverified.",
+  "@systemMessage_contactUnverified": {
+    "description": "System message in the one-to-one chat with a contact, after the user turned off the verified mark of the contact on the safety code pane, on this device or on another of their devices. Visible only to the user. The placeholder is the display name of the contact.",
     "placeholders": {
       "displayName": {
         "type": "String"
@@ -2320,9 +2366,9 @@
   "@appOutdatedScreen_descriptionMicrosoftStore": {
     "description": "Update instruction on the update required screen on Windows. Microsoft Store is a product name."
   },
-  "appOutdatedScreen_descriptionLinux": "Update Air using your preferred method.",
-  "@appOutdatedScreen_descriptionLinux": {
-    "description": "Update instruction on the update required screen on Linux. Air may be installed through any package manager or by hand, so no specific tool is named."
+  "appOutdatedScreen_descriptionGeneric": "Update Air using your preferred method.",
+  "@appOutdatedScreen_descriptionGeneric": {
+    "description": "Update instruction on the update required screen on Linux and on Android builds outside Google Play. Air may be installed through any package manager, app store or by hand, so no specific tool is named."
   },
   "appOutdatedScreen_action": "Update",
   "@appOutdatedScreen_action": {

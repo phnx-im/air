@@ -376,19 +376,23 @@ fn check_package_files(files: &[Utf8PathBuf]) -> Result<(Vec<Utf8PathBuf>, PkgTy
     Ok((package_files, pkg_type))
 }
 
-pub(crate) fn setup(shell: &Shell, args: RepoArgs) -> Result<Config> {
-    // Some S3-compatible providers (Upcloud, some MinIO versions, ...) reject
-    // the newer flow checksums AWS CLI v2 sends by default. "when_required"
-    // only emits checksums when the server asks for them.
-    if args.s3_endpoint.is_some() {
-        for key in [
-            "AWS_REQUEST_CHECKSUM_CALCULATION",
-            "AWS_RESPONSE_CHECKSUM_VALIDATION",
-        ] {
-            if shell.var(key).is_err() {
-                shell.set_var(key, "when_required");
-            }
+// Some S3-compatible providers (Upcloud, some MinIO versions, ...) reject the
+// newer flow checksums AWS CLI v2 sends by default. "when_required" only emits
+// checksums when the server asks for them.
+pub(crate) fn relax_aws_checksums(shell: &Shell) {
+    for key in [
+        "AWS_REQUEST_CHECKSUM_CALCULATION",
+        "AWS_RESPONSE_CHECKSUM_VALIDATION",
+    ] {
+        if shell.var(key).is_err() {
+            shell.set_var(key, "when_required");
         }
+    }
+}
+
+pub(crate) fn setup(shell: &Shell, args: RepoArgs) -> Result<Config> {
+    if args.s3_endpoint.is_some() {
+        relax_aws_checksums(shell);
     }
 
     // Trim trailing slash so client-setup snippets don't end up with "//".
@@ -722,9 +726,9 @@ fn build_deb(
 DEB repository for {s3_deb} (suite {suite})
 
 Client setup:
-  curl -fsSL {repo_url}/gpg-key.asc \
-    | sudo gpg --dearmor -o /usr/share/keyrings/air-keyring.gpg
-  echo "deb [signed-by=/usr/share/keyrings/air-keyring.gpg] {repo_url} {suite} {APT_COMPONENT}" \
+  sudo curl -fsSL {repo_url}/gpg-key.asc \
+    -o /usr/share/keyrings/air-keyring.asc
+  echo "deb [signed-by=/usr/share/keyrings/air-keyring.asc] {repo_url} {suite} {APT_COMPONENT}" \
     | sudo tee /etc/apt/sources.list.d/air.list
   sudo apt update"#
     );

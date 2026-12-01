@@ -52,7 +52,9 @@ use crate::{
     auth_service::AsConnector,
     ds::{
         client_references::ClientReferencesSnapshot,
-        create_group::{GroupInsert, NewApqChatData, NewGroup, NewGroupLeg, NewGroupState},
+        create_group::{
+            GroupInsert, NewApqChatData, NewGroup, NewGroupLeg, NewGroupState, creator_credential,
+        },
         create_group_stream,
         group_operation::ProcessedApqGroupOperation,
         group_state::MemberProfile,
@@ -1012,8 +1014,7 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
             group,
         } = self.new_group(payload)?;
 
-        let credential =
-            Self::creator_credential(&group, payload.creator_user_credential.as_ref())?;
+        let credential = creator_credential(&group, payload.creator_user_credential.as_ref())?;
 
         // Now we can verify the payload
         let payload: CreateGroupPayload = request
@@ -1084,7 +1085,7 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
             &chat.creator_client_reference,
             &chat.room_state,
         )?;
-        let t_user_credential = Self::creator_credential(
+        let t_user_credential = creator_credential(
             &t_group_state.group,
             payload.creator_user_credential.as_ref(),
         )?;
@@ -2597,9 +2598,15 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
             .try_into()
             .map_err(|_| Status::invalid_argument("invalid content length"))?;
 
+        let object_id: Option<uuid::Uuid> = payload.object_id.map(Into::into);
+        if object_id.is_some_and(|id| id.is_nil()) {
+            return Err(Status::invalid_argument("invalid object id"));
+        }
+
         let response = self
             .ds
             .provision_object(
+                object_id,
                 payload.object_type.try_into().unwrap_or_default(),
                 content_length,
             )

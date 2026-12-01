@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE attachment_transfer\n            SET state = ?, started_at = NULL\n            WHERE direction = ? AND state = ?\n            RETURNING attachment_id AS \"attachment_id: AttachmentId\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "attachment_id: AttachmentId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "attachment_transfer",
+            "name": "attachment_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f0e849535f4f2ec6debb0ed865ec51bf888448c5c1e09d8c2f4d0021d475fcc9"
+}

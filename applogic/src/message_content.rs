@@ -5,43 +5,34 @@
 use std::{io::Cursor, mem};
 
 use aircoreclient::{
-    AttachmentUrl, MediaType, MimiContentExt as _, PartIndex, TextFormat, VisitedPart, media_type,
+    AttachmentUrl, MediaType, MimiContentExt as _, PartIndex, TextFormat, VisitedPart,
+    link_preview::LinkPreview,
 };
 use mimi_content::{MimiContent, content_container::NestedPart};
 use tracing::warn;
 
 use crate::api::{
-    markdown::{FILE_PREVIEW, IMAGE_PREVIEW, MessageContent},
-    message_content::{UiImageMetadata, UnresolvedAttachment, UnresolvedMimiContent},
+    markdown::{FILE_PREVIEW, IMAGE_PREVIEW, MessageContent, PreviewPart},
+    message_content::{
+        UiImageMetadata, UnresolvedAttachment, UnresolvedLinkPreview, UnresolvedMimiContent,
+    },
 };
 
 pub(crate) trait MimiContentExt {
     fn plain_body(&self) -> Option<&str>;
 
-    /// Plain text preview of the message.
-    fn preview_text(&self) -> Option<String>;
+    /// Plain text preview of the message, with each mention as a part of its
+    /// own.
+    fn preview(&self) -> Option<Vec<PreviewPart>>;
 }
 
 impl MimiContentExt for MimiContent {
-    // Message editing relies on this function returning the original input
-    // again. When we add processing to the input or the plain_body function, we
-    // need to adjust message editing.
     fn plain_body(&self) -> Option<&str> {
-        match &self.nested_part {
-            // single part message
-            NestedPart::SinglePart {
-                content,
-                content_type,
-                ..
-            } if MediaType::of(content_type) == media_type::TEXT_MARKDOWN => {
-                str::from_utf8(content).ok()
-            }
-            _ => None,
-        }
+        aircoreclient::MimiContentExt::markdown_text(self)
     }
 
-    fn preview_text(&self) -> Option<String> {
-        UnresolvedMimiContent::from(self.clone()).preview_text()
+    fn preview(&self) -> Option<Vec<PreviewPart>> {
+        UnresolvedMimiContent::from(self.clone()).preview()
     }
 }
 
@@ -53,19 +44,19 @@ impl UnresolvedMimiContent {
         self
     }
 
-    /// Plain text preview of the message. Returns `None` when the message is
-    /// deleted.
-    pub(crate) fn preview_text(&self) -> Option<String> {
+    /// Plain text preview of the message, with each mention as a part of its
+    /// own. Returns `None` when the message is deleted.
+    pub(crate) fn preview(&self) -> Option<Vec<PreviewPart>> {
         if let Some(attachment) = self.attachments.first() {
             let preview = if attachment.image_metadata.is_some() {
                 IMAGE_PREVIEW
             } else {
                 FILE_PREVIEW
             };
-            return Some(preview.to_owned());
+            return Some(vec![PreviewPart::Text(preview.to_owned())]);
         }
         let markdown = self.plain_body.as_deref().unwrap_or_default();
-        self.content.as_ref()?.preview_text(markdown)
+        self.content.as_ref()?.preview(markdown)
     }
 }
 
@@ -84,6 +75,7 @@ impl From<MimiContent> for UnresolvedMimiContent {
                 .map(|id| id.as_slice().to_vec()),
             content: None,
             attachments: Vec::new(),
+            link_preview: None,
         };
 
         // A deleted message stays without content
@@ -94,6 +86,7 @@ impl From<MimiContent> for UnresolvedMimiContent {
         // Parsed per part, so that syntax does not cross part boundaries
         let mut elements = Vec::new();
         let mut raw = Vec::new();
+        let mut card = None;
         let _infallible = mimi_content.visit_parts(|part| {
             match part {
                 VisitedPart::Text { content, format } => {
@@ -116,10 +109,21 @@ impl From<MimiContent> for UnresolvedMimiContent {
                     res.attachments
                         .extend(convert_attachment(part, index, blurhash));
                 }
+                VisitedPart::LinkPreview { card: bytes, .. } => {
+                    card.get_or_insert(bytes);
+                }
                 VisitedPart::Unknown(_) => {}
             }
             Ok(())
         });
+        res.link_preview = card
+            .and_then(|card| LinkPreview::parse(card, &raw, &mimi_content))
+            .map(|preview| {
+                let image = preview.image().and_then(|(_, index)| {
+                    convert_attachment(mimi_content.part_at(index)?, index, None)
+                });
+                UnresolvedLinkPreview { preview, image }
+            });
 
         if raw.is_empty() && res.attachments.is_empty() {
             return res.error_message("Unsupported message");
@@ -253,6 +257,7 @@ fn inline_filename(media_type: MediaType) -> String {
 mod tests {
     use aircommon::identifiers::RemoteAttachmentId;
     use aircoreclient::{AttachmentId, AttachmentInfo, MessageAttachments, MessageId};
+    use airprotos::client::link_preview::{LinkPreviewCard, LinkPreviewImage, LinkPreviewKind};
     use mimi_content::{
         Disposition,
         content_container::{EncryptionAlgorithm, HashAlgorithm, PartSemantics},
@@ -261,7 +266,28 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
-    use crate::api::markdown::{BlockElement, RangedBlockElement};
+    use crate::api::{
+        markdown::{BlockElement, RangedBlockElement, join_preview},
+        message_content::UiLinkPreviewKind,
+    };
+
+    /// The preview as text, with each mention as the sender's hint.
+    trait PreviewText {
+        fn preview_text(&self) -> Option<String>;
+    }
+
+    impl PreviewText for MimiContent {
+        fn preview_text(&self) -> Option<String> {
+            UnresolvedMimiContent::from(self.clone()).preview_text()
+        }
+    }
+
+    impl PreviewText for UnresolvedMimiContent {
+        fn preview_text(&self) -> Option<String> {
+            let parts = self.preview()?;
+            Some(join_preview(&parts, |_, hint| hint.to_owned()))
+        }
+    }
 
     fn markdown_message(markdown: &str) -> MimiContent {
         MimiContent::simple_markdown_message(markdown.to_owned(), [0; 16])
@@ -297,10 +323,10 @@ mod tests {
 
     #[test]
     fn markdown_preview_is_plain_text() {
-        let content = markdown_message("**Hi**, see [the docs](https://example.com)\n\n- one");
+        let content = markdown_message("**Hi**, see [the messenger](https://air.ms)\n\n- one");
         assert_eq!(
             content.preview_text().as_deref(),
-            Some("Hi, see the docs\none")
+            Some("Hi, see the messenger\none")
         );
     }
 
@@ -418,11 +444,18 @@ mod tests {
         }
     }
 
-    fn attachment_info(attachment_id: AttachmentId) -> AttachmentInfo {
+    fn attachment_info(attachment_id: AttachmentId, part_index: PartIndex) -> AttachmentInfo {
         AttachmentInfo {
             attachment_id,
+            part_index,
             remote_attachment_id: None,
             is_animated: None,
+        }
+    }
+
+    fn random_attachment_id() -> AttachmentId {
+        AttachmentId {
+            uuid: Uuid::new_v4(),
         }
     }
 
@@ -453,6 +486,76 @@ mod tests {
         );
     }
 
+    fn link_preview_message() -> MimiContent {
+        let image = LinkPreviewImage::new(3, 4, 3, Some("LEHV6nWB2yk8".to_owned()), Some("alt"));
+        let card = LinkPreviewCard::new(
+            "https://air.ms".to_owned(),
+            "Air",
+            "Secure messaging for everyone",
+            LinkPreviewKind::Video,
+            image,
+        )
+        .unwrap();
+        render_container(vec![
+            single_part(Disposition::Render, "text/markdown", b"see https://air.ms"),
+            single_part(
+                Disposition::Preview,
+                LinkPreviewCard::CONTENT_TYPE,
+                &card.encode().unwrap(),
+            ),
+            external_part(Disposition::Preview, "image/webp", 1, "preview.webp"),
+        ])
+    }
+
+    #[test]
+    fn link_preview_image_is_paired_with_its_record() {
+        let content = link_preview_message();
+        let message_id = MessageId::new(Uuid::from_u128(0x1234));
+        let image_id = random_attachment_id();
+        let infos = MessageAttachments::new(
+            message_id,
+            vec![attachment_info(image_id, attachment_indices(&content)[0])],
+        );
+
+        let resolved = UnresolvedMimiContent::from(content).resolve(Some(&infos));
+        assert!(resolved.attachments.is_empty());
+        let preview = resolved.link_preview.unwrap();
+        assert_eq!(preview.card.url, "https://air.ms");
+        assert_eq!(preview.card.title, "Air");
+        assert_eq!(preview.card.kind, UiLinkPreviewKind::Video);
+        let image = preview.image.unwrap();
+        assert_eq!(image.attachment.attachment_id, image_id);
+        assert_eq!(image.attachment.filename, "preview.webp");
+        assert_eq!(
+            image.attachment.image_metadata,
+            Some(UiImageMetadata {
+                blurhash: Some("LEHV6nWB2yk8".to_owned()),
+                width: 4,
+                height: 3,
+                is_animated: Some(false),
+            })
+        );
+        assert_eq!(image.alt.as_deref(), Some("alt"));
+    }
+
+    #[test]
+    fn link_preview_without_records_has_no_image() {
+        let resolved = UnresolvedMimiContent::from(link_preview_message()).resolve(None);
+        let preview = resolved.link_preview.unwrap();
+        assert!(preview.image.is_none());
+    }
+
+    #[test]
+    fn link_preview_needs_its_link_in_the_text() {
+        let mut content = link_preview_message();
+        if let NestedPart::MultiPart { parts, .. } = &mut content.nested_part {
+            parts[0] = single_part(Disposition::Render, "text/markdown", b"no link");
+        }
+        let resolved = UnresolvedMimiContent::from(content).resolve(None);
+        assert!(resolved.link_preview.is_none());
+        assert!(resolved.attachments.is_empty());
+    }
+
     fn attachment_indices(content: &MimiContent) -> Vec<PartIndex> {
         let mut indices = Vec::new();
         content
@@ -467,20 +570,21 @@ mod tests {
     }
 
     #[test]
-    fn attachments_are_paired_with_infos_by_derived_id() {
+    fn attachments_are_paired_with_infos_by_part_index() {
         let content = render_container(vec![
             external_part(Disposition::Preview, "image/webp", 1, "preview.webp"),
             external_part(Disposition::Attachment, "application/pdf", 2, "doc.pdf"),
         ]);
         let message_id = MessageId::new(Uuid::from_u128(0x1234));
         let indices = attachment_indices(&content);
-        let expected = AttachmentId::derive(message_id, indices[1]);
+        let expected = random_attachment_id();
+        let preview = random_attachment_id();
 
         let infos = MessageAttachments::new(
             message_id,
             vec![
-                attachment_info(AttachmentId::derive(message_id, indices[0])),
-                attachment_info(expected),
+                attachment_info(preview, indices[0]),
+                attachment_info(expected, indices[1]),
             ],
         );
         let resolved = UnresolvedMimiContent::from(content.clone()).resolve(Some(&infos));
@@ -491,8 +595,8 @@ mod tests {
         let infos = MessageAttachments::new(
             message_id,
             vec![
-                attachment_info(expected),
-                attachment_info(AttachmentId::derive(message_id, indices[0])),
+                attachment_info(expected, indices[1]),
+                attachment_info(preview, indices[0]),
             ],
         );
         let resolved = UnresolvedMimiContent::from(content).resolve(Some(&infos));
@@ -508,15 +612,14 @@ mod tests {
             external_part(Disposition::Attachment, "application/pdf", 2, "doc.pdf"),
         ]);
         let message_id = MessageId::new(Uuid::from_u128(0x1234));
-        // Not derived, like rows stored before ids were derived
-        let stored = AttachmentId {
-            uuid: Uuid::from_u128(0xb),
-        };
+        let stored = random_attachment_id();
+        // Stored for another index, like after an edit moved the attachment
+        let other_index = attachment_indices(&content)[0];
         let infos = MessageAttachments::new(
             message_id,
             vec![AttachmentInfo {
                 remote_attachment_id: Some(RemoteAttachmentId::new(Uuid::from_u128(2))),
-                ..attachment_info(stored)
+                ..attachment_info(stored, other_index)
             }],
         );
         let resolved = UnresolvedMimiContent::from(content).resolve(Some(&infos));
@@ -547,7 +650,10 @@ mod tests {
         else {
             panic!("expected an error, got {elements:?}");
         };
-        assert_eq!(resolved.preview_text.as_deref(), Some(FILE_PREVIEW));
+        assert_eq!(
+            resolved.preview,
+            Some(vec![PreviewPart::Text(FILE_PREVIEW.to_owned())])
+        );
 
         // Records not loaded
         let resolved = UnresolvedMimiContent::from(content).resolve(None);
@@ -630,7 +736,7 @@ mod tests {
         let paragraph = MessageContent {
             elements: vec![elements[1].clone()],
         };
-        assert_eq!(paragraph.plain_text(), "*literal*");
+        assert_eq!(paragraph.preview_text("").as_deref(), Some("*literal*"));
     }
 
     #[quickcheck]

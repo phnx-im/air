@@ -10,15 +10,22 @@ import 'package:air/features/chat/share_target_publisher.dart';
 import 'package:air/features/emoji/emoji_data.dart';
 import 'package:air/l10n/app_localizations_extension.dart';
 import 'package:air/features/emoji/emoji_autocomplete.dart';
+import 'package:air/features/message_list/mention_autocomplete.dart';
 import 'package:air/ds/components/field/field_chrome.dart';
 import 'package:air/ds/components/menu/menu.dart';
 import 'package:air/ds/patterns/message_input/message_input.dart';
+import 'package:air/ds/patterns/message_input/message_input_link_preview.dart';
 import 'package:air/ds/patterns/message_input/message_input_quote.dart';
 import 'package:air/ds/patterns/popup_menu/popup_menu.dart';
 import 'package:air/ds/patterns/message_input/message_input_tokens.dart';
 import 'package:air/ds/foundations/foundations.dart';
+import 'package:air/features/message_list/link_preview_data.dart';
 import 'package:air/features/message_list/scroll_to_bottom_controller.dart';
+import 'package:flutter_blurhash/flutter_blurhash.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:air/features/user/user_cubit.dart';
 import 'package:air/features/user/user_settings_cubit.dart';
+import 'package:air/features/user/users_cubit.dart';
 import 'package:air/util/debouncer.dart';
 import 'package:air/features/message_list/widgets/text_autocomplete.dart';
 import 'package:air/util/scaffold_messenger.dart';
@@ -66,6 +73,19 @@ class _MessageComposerState extends State<MessageComposer>
   final Debouncer _storeDraftDebouncer = Debouncer(
     delay: const Duration(seconds: 1),
   );
+  final Debouncer _linkPreviewDebouncer = Debouncer(
+    delay: const Duration(milliseconds: 300),
+  );
+
+  /// Delays the pending link preview card, so a fetch that fails right away
+  /// never flashes it.
+  final Debouncer _linkPreviewLoadingDebouncer = Debouncer(
+    delay: const Duration(milliseconds: 150),
+  );
+  StreamSubscription<ChatDetailsState>? _linkPreviewSubscription;
+  String? _linkPreviewLoadingUrl;
+  bool _showLinkPreviewLoading = false;
+
   StreamSubscription<ChatDetailsState>? _draftLoadingSubscription;
   final _focusNode = FocusNode();
   late ChatDetailsCubit _chatDetailsCubit;
@@ -75,7 +95,9 @@ class _MessageComposerState extends State<MessageComposer>
   String _inputTextCache = '';
   final LayerLink _inputFieldLink = LayerLink();
   final GlobalKey _inputFieldKey = GlobalKey();
+  final GlobalKey _fieldChromeKey = GlobalKey();
   late final TextAutocompleteController<Emoji> _emojiAutocomplete;
+  late final TextAutocompleteController<UiUserProfile> _mentionAutocomplete;
 
   /// Merged once rather than per build: a fresh merge on every rebuild makes
   /// [ListenableBuilder] drop and re-add its listeners each frame.
@@ -106,6 +128,28 @@ class _MessageComposerState extends State<MessageComposer>
 
     _chatDetailsCubit = context.read<ChatDetailsCubit>();
 
+    _mentionAutocomplete = TextAutocompleteController<UiUserProfile>(
+      textController: _inputController,
+      focusNode: _focusNode,
+      inputFieldKey: _inputFieldKey,
+      anchorLink: _inputFieldLink,
+      // The picker holds still above the field rather than chasing the caret.
+      above: (key: _fieldChromeKey, gap: MessageInputTokens.mentionPickerGap),
+      vsync: this,
+      contextProvider: () => context,
+      strategy: MentionAutocompleteStrategy(
+        getMembers: () => _chatDetailsCubit.state.members,
+        getProfile: (userId) =>
+            context.read<UsersCubit>().state.profile(userId: userId),
+        getOwnUserId: () => context.read<UserCubit>().state.userId,
+        isEnabled: () =>
+            context.read<UserSettingsCubit>().state.experimentalFeaturesActive,
+      ),
+      // Profiles load lazily; refresh the open picker when they arrive.
+      refreshStream: context.read<UsersCubit>().stream,
+    );
+    _focusNode.addListener(_mentionAutocomplete.handleFocusChange);
+
     // Keep track of whether we loaded a draft for the first time
     bool isDraftLoaded = false;
 
@@ -129,6 +173,11 @@ class _MessageComposerState extends State<MessageComposer>
     // A share can arrive for the chat that is already open.
     _navigationSubscription = _navigationCubit.stream.listen(
       (_) => _maybeApplyPendingShare(),
+    );
+
+    _onLinkPreviewChanged(_chatDetailsCubit.state.linkPreview);
+    _linkPreviewSubscription = _chatDetailsCubit.stream.listen(
+      (state) => _onLinkPreviewChanged(state.linkPreview),
     );
 
     _draftLoadingSubscription = _chatDetailsCubit.stream.listen((state) {
@@ -236,8 +285,8 @@ class _MessageComposerState extends State<MessageComposer>
         );
       }
       if (!uploaded) {
-        // An uploaded file is deleted by the preview's temp-file handling,
-        // a dropped one and the not yet previewed rest are deleted here.
+        // An uploaded file is deleted by the cubit, a dropped one and the
+        // not yet previewed rest are deleted here.
         await deleteShareFiles(attachments.sublist(index));
         return;
       }
@@ -249,6 +298,9 @@ class _MessageComposerState extends State<MessageComposer>
     WidgetsBinding.instance.removeObserver(this);
 
     _storeDraftDebouncer.dispose();
+    _linkPreviewDebouncer.dispose();
+    _linkPreviewLoadingDebouncer.dispose();
+    _linkPreviewSubscription?.cancel();
 
     _chatDetailsCubit.storeDraft(
       draftMessage: _inputController.text.trim(),
@@ -257,6 +309,8 @@ class _MessageComposerState extends State<MessageComposer>
 
     _emojiAutocomplete.dispose();
     _focusNode.removeListener(_emojiAutocomplete.handleFocusChange);
+    _mentionAutocomplete.dispose();
+    _focusNode.removeListener(_mentionAutocomplete.handleFocusChange);
     _inputController.dispose();
 
     _draftLoadingSubscription?.cancel();
@@ -278,6 +332,7 @@ class _MessageComposerState extends State<MessageComposer>
       inReplyToId,
       isConfirmedChat,
       hasUnread,
+      hasLinkPreview,
     ) = context.select((ChatDetailsCubit cubit) {
       final chat = cubit.state.chat;
       return (
@@ -286,6 +341,11 @@ class _MessageComposerState extends State<MessageComposer>
         chat?.draft?.inReplyTo?.$1,
         chat?.isConfirmed ?? false,
         (chat?.unreadMessages ?? 0) > 0,
+        switch (cubit.state.linkPreview) {
+          null => false,
+          UiComposerLinkPreview_Loading() => _showLinkPreviewLoading,
+          UiComposerLinkPreview_Ready() => true,
+        },
       );
     });
 
@@ -324,8 +384,13 @@ class _MessageComposerState extends State<MessageComposer>
           onScrollBack: () => controller?.scrollToBottom(),
           aboveField: [
             if (editingId != null) _EditBanner(editingId: editingId),
-            if (inReplyToId != null) const _ReplyPreview(),
+            // In the order the sent message shows them.
+            if (inReplyToId != null) _ReplyPreview(last: !hasLinkPreview),
+            // Only present while staged, an empty row would cost the field its
+            // top inset.
+            if (hasLinkPreview) const _LinkPreviewStaged(),
           ],
+          fieldKey: _fieldChromeKey,
           field: _ComposerField(
             focusNode: _focusNode,
             controller: _inputController,
@@ -348,6 +413,11 @@ class _MessageComposerState extends State<MessageComposer>
     final emojiResult = _emojiAutocomplete.handleKeyEvent(evt);
     if (emojiResult != null) {
       return emojiResult;
+    }
+
+    final mentionResult = _mentionAutocomplete.handleKeyEvent(evt);
+    if (mentionResult != null) {
+      return mentionResult;
     }
 
     // Intercept Cmd+V / Ctrl+V on desktop to handle image paste
@@ -497,8 +567,17 @@ class _MessageComposerState extends State<MessageComposer>
   }
 
   bool _resetDraft(ChatDetailsCubit cubit) {
-    // if we are replying to a message, reset only this
-    if (cubit.state.chat?.draft?.inReplyTo != null) {
+    // One thing per press: link preview, then reply, then edit.
+    final linkUrl = switch (cubit.state.linkPreview) {
+      UiComposerLinkPreview_Ready(:final card) => card.url,
+      UiComposerLinkPreview_Loading(:final url) when _showLinkPreviewLoading =>
+        url,
+      _ => null,
+    };
+    if (linkUrl != null) {
+      cubit.dismissLinkPreview(linkUrl);
+      return true;
+    } else if (cubit.state.chat?.draft?.inReplyTo != null) {
       cubit.resetDraftReply();
       return true;
     } else if (cubit.state.chat?.draft?.editingId != null) {
@@ -591,7 +670,7 @@ class _MessageComposerState extends State<MessageComposer>
 
     final ext = image.mimeType.split('/').last;
     final tempDir = await getTemporaryDirectory();
-    final tempFile = File('${tempDir.path}/clipboard_paste.$ext');
+    final tempFile = File(_uniqueTempPath(tempDir, 'clipboard_paste', ext));
     await tempFile.writeAsBytes(image.bytes);
     final file = XFile(tempFile.path, mimeType: image.mimeType);
 
@@ -614,7 +693,7 @@ class _MessageComposerState extends State<MessageComposer>
 
     final ext = content.mimeType.split('/').last;
     final tempDir = await getTemporaryDirectory();
-    final tempFile = File('${tempDir.path}/keyboard_insert.$ext');
+    final tempFile = File(_uniqueTempPath(tempDir, 'keyboard_insert', ext));
     await tempFile.writeAsBytes(data);
     final file = XFile(tempFile.path, mimeType: content.mimeType);
 
@@ -647,7 +726,11 @@ class _MessageComposerState extends State<MessageComposer>
           onUpload: () async {
             uploaded = true;
             try {
-              final error = await cubit.uploadAttachment(file.path);
+              // A temp file is deleted by the cubit from here on.
+              final error = await cubit.uploadAttachment(
+                file.path,
+                isTempFile: isTempFile,
+              );
               switch (error) {
                 case UploadAttachmentError_TooLarge(
                   :final maxSizeBytes,
@@ -680,10 +763,6 @@ class _MessageComposerState extends State<MessageComposer>
                 (loc) => loc.composer_error_attachment,
                 tone: .danger,
               );
-            } finally {
-              if (isTempFile) {
-                await _deleteTempFile(file.path);
-              }
             }
           },
         ),
@@ -694,6 +773,13 @@ class _MessageComposerState extends State<MessageComposer>
       await _deleteTempFile(file.path);
     }
     return uploaded;
+  }
+
+  /// A sent file outlives the preview until it is uploaded, so each one
+  /// needs a path of its own.
+  String _uniqueTempPath(Directory dir, String prefix, String ext) {
+    final suffix = DateTime.now().microsecondsSinceEpoch;
+    return '${dir.path}/${prefix}_$suffix.$ext';
   }
 
   Future<void> _deleteTempFile(String path) async {
@@ -722,6 +808,39 @@ class _MessageComposerState extends State<MessageComposer>
       );
     });
     _emojiAutocomplete.handleTextChanged();
+    _mentionAutocomplete.handleTextChanged();
+    _scheduleLinkPreviewUpdate(currentText);
+  }
+
+  /// Restarts the pending card's delay whenever the fetched address changes.
+  void _onLinkPreviewChanged(UiComposerLinkPreview? preview) {
+    final url = switch (preview) {
+      UiComposerLinkPreview_Loading(:final url) => url,
+      _ => null,
+    };
+    if (url == _linkPreviewLoadingUrl) return;
+    _linkPreviewLoadingUrl = url;
+    _linkPreviewLoadingDebouncer.cancel();
+    if (_showLinkPreviewLoading) {
+      setState(() => _showLinkPreviewLoading = false);
+    }
+    if (url == null) return;
+    _linkPreviewLoadingDebouncer.run(() {
+      if (mounted) setState(() => _showLinkPreviewLoading = true);
+    });
+  }
+
+  /// Asks Rust to resolve a preview for the first link in [text].
+  void _scheduleLinkPreviewUpdate(String text) {
+    _linkPreviewDebouncer.run(() {
+      if (!mounted) return;
+      _chatDetailsCubit
+          .updateLinkPreviews(text)
+          .catchError(
+            (Object e, StackTrace st) =>
+                _log.warning("Failed to update link previews", e, st),
+          );
+    });
   }
 }
 
@@ -781,7 +900,10 @@ class _EditBanner extends StatelessWidget {
 
 /// The quoted message, shown above the field while a reply is staged.
 class _ReplyPreview extends StatelessWidget {
-  const _ReplyPreview();
+  const _ReplyPreview({required this.last});
+
+  /// Whether the field follows directly, see [MessageInputQuote.last].
+  final bool last;
 
   @override
   Widget build(BuildContext context) {
@@ -795,7 +917,83 @@ class _ReplyPreview extends StatelessWidget {
       preview: quote.preview,
       senderName: quote.senderName,
       thumbnail: quotedThumbnail(context, inReplyTo.$2),
+      last: last,
       onRemove: () => context.read<ChatDetailsCubit>().resetDraftReply(),
+    );
+  }
+}
+
+/// The link preview of the draft, shown above the field once it resolves.
+class _LinkPreviewStaged extends StatelessWidget {
+  const _LinkPreviewStaged();
+
+  @override
+  Widget build(BuildContext context) {
+    final preview = context.select(
+      (ChatDetailsCubit cubit) => cubit.state.linkPreview,
+    );
+    if (preview == null) return const SizedBox.shrink();
+
+    final cubit = context.read<ChatDetailsCubit>();
+    return switch (preview) {
+      UiComposerLinkPreview_Loading(:final url) => MessageInputLinkPreview(
+        url: url,
+        onRemove: () => cubit.dismissLinkPreview(url),
+      ),
+      UiComposerLinkPreview_Ready(:final card, :final image) =>
+        MessageInputLinkPreview(
+          url: card.url,
+          data: card.toData(
+            imageWidth: image?.width.toDouble(),
+            imageHeight: image?.height.toDouble(),
+          ),
+          imageBuilder: image == null
+              ? null
+              : (fit) => _LinkPreviewImage(
+                  url: card.url,
+                  blurhash: image.blurhash,
+                  fit: fit,
+                ),
+          onRemove: () => cubit.dismissLinkPreview(card.url),
+        ),
+    };
+  }
+}
+
+/// The staged preview's image. Bytes stay in Rust and are fetched once per
+/// [url], the blurhash shows until they load.
+class _LinkPreviewImage extends HookWidget {
+  const _LinkPreviewImage({
+    required this.url,
+    required this.blurhash,
+    required this.fit,
+  });
+
+  final String url;
+  final String? blurhash;
+  final BoxFit fit;
+
+  @override
+  Widget build(BuildContext context) {
+    final cubit = context.read<ChatDetailsCubit>();
+    final future = useMemoized(() => cubit.composerLinkPreviewImage(url), [
+      url,
+    ]);
+    final bytes = useFuture(future).data;
+    final hash = blurhash;
+    return Stack(
+      fit: .expand,
+      children: [
+        ColoredBox(color: SemanticPalette.of(context).fill.tertiary),
+        if (hash != null) BlurHash(hash: hash),
+        if (bytes != null)
+          Image.memory(
+            bytes,
+            fit: fit,
+            gaplessPlayback: true,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          ),
+      ],
     );
   }
 }

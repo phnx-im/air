@@ -4,39 +4,43 @@
 
 //! A single chat details feature
 
-use std::{collections::HashMap, path::PathBuf, time::Duration};
+use std::{collections::HashMap, time::Duration};
 
-use aircommon::{OpenMlsRand, RustCrypto, identifiers::UserId};
+use aircommon::identifiers::{MimiId, UserId};
 pub use aircoreclient::{
     AcceptContactRequestError, AirComponentDebugInfo, AppDataDebugInfo, DebugCapabilities,
     EncryptedGroupTitleDebugInfo, ExternalGroupProfileDebugInfo, GroupDataDebugInfo,
     GroupDebugInfo, PqGroupDebugInfo, RequiredDebugCapabilities, ResyncDebugInfo,
 };
 use aircoreclient::{
-    AttachmentId, AttachmentProgress, AttachmentStatus, Chat, ChatId, ChatMessage, MarkChatAsRead,
-    MessageEditError, MessageId, ProvisionAttachmentError, UploadTaskError, clients::CoreUser,
+    AttachmentFile, AttachmentId, AttachmentStatus, Chat, ChatId, ChatMessage, ComposedLinkPreview,
+    MarkChatAsRead, MessageEditError, MessageId, ProvisionAttachmentError, UndecodableAttachment,
+    UnreadCounts, UploadHandle,
+    clients::CoreUser,
+    link_preview::{LinkPreview, select_links},
 };
 use airprotos::client::component::AirFeatures;
 use anyhow::{Context as _, bail};
 use chrono::{DateTime, Local, SubsecRound, Utc};
 use flutter_rust_bridge::frb;
-use mimi_content::MimiContent;
+use parking_lot::Mutex;
 use tokio::{sync::watch, time::sleep};
 use tokio_stream::StreamExt;
-use tracing::{error, info, warn};
+use tracing::{error, warn};
 
 use crate::{
     StreamSink,
     api::{
-        message_content::{UiMimiId, UnresolvedMimiContent},
+        message_content::{UiComposerLinkPreview, UiMimiId, UnresolvedMimiContent},
         types::{UiChatMessage, UiInReplyToMessage, UiMessageVersion},
     },
+    composer_link_preview::{ComposerLinkPreview, OriginalPreview},
     mark_as_read::MarkAsReadState,
 };
 use crate::{api::types::UiMessageDraft, message_content::MimiContentExt};
 use crate::{
     api::{
-        attachments_repository::{AttachmentTaskHandle, AttachmentsRepository, InProgressMap},
+        attachments_repository::{AttachmentsRepository, InProgressMap, spawn_upload},
         types::{DeleteMode, UiChatType, UiUserId},
         user_settings_cubit::{UserSettings, UserSettingsCubitBase},
     },
@@ -84,6 +88,7 @@ impl From<MessageEditError> for UiSendMessageError {
 pub struct ChatDetailsState {
     pub chat: Option<UiChatDetails>,
     pub members: Vec<UiUserId>,
+    pub link_preview: Option<UiComposerLinkPreview>,
 }
 
 /// The cubit responsible for a single chat
@@ -96,6 +101,7 @@ pub struct ChatDetailsCubitBase {
     core: CubitCore<ChatDetailsState>,
     user_settings_rx: watch::Receiver<UserSettings>,
     attachment_in_progress: InProgressMap,
+    link_preview: Mutex<ComposerLinkPreview>,
 }
 
 impl ChatDetailsCubitBase {
@@ -117,6 +123,7 @@ impl ChatDetailsCubitBase {
         let initial_state = ChatDetailsState {
             chat,
             members: Default::default(),
+            link_preview: Default::default(),
         };
         let core = CubitCore::with_initial_state(initial_state);
 
@@ -139,6 +146,22 @@ impl ChatDetailsCubitBase {
                 });
         spawn_from_sync(emit_initial_state_task);
 
+        let hide_link_preview_task = core
+            .cancellation_token()
+            .clone()
+            .run_until_cancelled_owned({
+                let mut settings = user_settings_rx.clone();
+                let state = core.state_tx().clone();
+                async move {
+                    while settings.changed().await.is_ok() {
+                        if !settings.borrow().generate_link_previews {
+                            state.send_if_modified(|state| state.link_preview.take().is_some());
+                        }
+                    }
+                }
+            });
+        spawn_from_sync(hide_link_preview_task);
+
         let update_state_task = core
             .cancellation_token()
             .clone()
@@ -150,6 +173,7 @@ impl ChatDetailsCubitBase {
             core,
             user_settings_rx,
             attachment_in_progress: attachments_repository.in_progress().clone(),
+            link_preview: Default::default(),
         }
     }
 
@@ -259,7 +283,7 @@ impl ChatDetailsCubitBase {
     /// When the draft edits a message that cannot be edited anymore, the draft
     /// becomes a new message with the same text.
     pub async fn send_message(&self, message_text: String) -> Result<(), UiSendMessageError> {
-        let Err(error) = self.try_send_message(message_text.clone()).await else {
+        let Err(error) = Box::pin(self.try_send_message(message_text.clone())).await else {
             return Ok(());
         };
         let Some(edit_error) = error.downcast_ref::<MessageEditError>().copied() else {
@@ -285,12 +309,15 @@ impl ChatDetailsCubitBase {
             true
         });
         if changed {
+            self.with_link_preview(|lp| lp.reset());
             self.store_draft_from_state().await?;
         }
         Ok(())
     }
 
-    async fn try_send_message(&self, message_text: String) -> anyhow::Result<()> {
+    async fn try_send_message(&self, text: String) -> anyhow::Result<()> {
+        self.seed_link_preview_of_edit().await?;
+
         // The draft is only cleared once the message is stored, so that its
         // text and reply/edit context survive a failed send.
         let draft = {
@@ -298,10 +325,13 @@ impl ChatDetailsCubitBase {
             state.chat.as_ref().and_then(|chat| chat.draft.clone())
         };
 
-        let in_reply_to_mimi_id = draft
+        let in_reply_to = draft
             .as_ref()
             .and_then(|d| d.in_reply_to.as_ref())
             .map(|(mimi_id, _)| *mimi_id);
+
+        // Only reset once the message is stored, so that it survives a failed send.
+        let preview = self.link_preview_to_send(&text);
 
         let replaces = if let Some(replaces_id) = draft.as_ref().and_then(|d| d.editing_id) {
             // Load the original message and the Mimi ID of the original message
@@ -319,9 +349,19 @@ impl ChatDetailsCubitBase {
                 bail!("Unable to edit message with no body.");
             };
 
-            if plain_body == message_text {
+            let has_card = original
+                .message()
+                .mimi_content()
+                .is_some_and(|content| LinkPreview::from_content(content).is_some());
+            let keeps_card = match &preview {
+                Some(ComposedLinkPreview::Original) => has_card,
+                None => !has_card,
+                Some(ComposedLinkPreview::Fetched(_)) => false,
+            };
+            if plain_body == text && keeps_card {
                 // Nothing changed, but clearing the draft leaves edit mode.
                 self.clear_draft(draft.as_ref()).await?;
+                self.with_link_preview(|lp| lp.reset());
                 return Ok(());
             }
             Some(original)
@@ -329,19 +369,18 @@ impl ChatDetailsCubitBase {
             None
         };
 
-        let salt: [u8; 16] = RustCrypto::default().random_array()?;
-        let mut content = MimiContent::simple_markdown_message(message_text, salt);
-        // TODO: we should have nice setters and not have to deal with encoding ourselves (in mimi_content)
-        content.in_reply_to = in_reply_to_mimi_id.map(Into::into);
-
-        Box::pin(self.context.core_user.send_message(
-            self.context.chat_id,
-            content,
-            replaces,
-            MarkChatAsRead::Yes,
-        ))
-        .await
-        .inspect_err(|error| error!(%error, "Failed to send message"))?;
+        let composed = self
+            .context
+            .core_user
+            .compose(self.context.chat_id)
+            .text(text)
+            .in_reply_to(in_reply_to.map(MimiId::from))
+            .replaces(replaces)
+            .link_preview(preview)
+            .mark_as_read(MarkChatAsRead::Yes)
+            .send()
+            .await
+            .inspect_err(|error| error!(%error, "Failed to send message"))?;
 
         // We don't want to propagate the error to the UI, otherwise the user
         // might think the message was not sent and retry, which would result in
@@ -349,8 +388,24 @@ impl ChatDetailsCubitBase {
         if let Err(error) = self.clear_draft(draft.as_ref()).await {
             error!(%error, "Failed to clear the draft after sending");
         }
+        self.with_link_preview(|lp| lp.reset());
+        for upload in composed.uploads {
+            self.spawn_upload_handle(upload);
+        }
 
         Ok(())
+    }
+
+    /// Link preview to send with `text`.
+    ///
+    /// Without link preview generation, only the card of an edited message
+    /// is kept.
+    fn link_preview_to_send(&self, text: &str) -> Option<ComposedLinkPreview> {
+        let generate = self.user_settings_rx.borrow().generate_link_previews;
+        match self.link_preview.lock().ready_for(text) {
+            Some(ComposedLinkPreview::Fetched(_)) if !generate => None,
+            preview => preview,
+        }
     }
 
     /// Clears the draft in the state and in the store.
@@ -406,94 +461,76 @@ impl ChatDetailsCubitBase {
         Ok(())
     }
 
+    /// Sends the file at `path` as an attachment.
+    ///
+    /// A temp file is taken over. It is deleted when it is not needed
+    /// anymore, also when sending fails.
     pub async fn upload_attachment(
         &self,
         path: String,
+        is_temp_file: bool,
     ) -> anyhow::Result<Option<UploadAttachmentError>> {
-        let path = PathBuf::from(path);
-        let (attachment_id, progress, upload_task) =
-            match Box::pin(self.context.core_user.upload_chat_attachment(
-                self.context.chat_id,
-                &path,
-                MarkChatAsRead::Yes,
-            ))
-            .await?
-            {
-                Ok(result) => result,
-                Err(error) => return error.into_ui_result(),
-            };
-        self.upload_attachment_impl(attachment_id, progress, upload_task)
-            .await
+        let core_user = &self.context.core_user;
+        let file = if is_temp_file {
+            AttachmentFile::owned(path)
+        } else {
+            AttachmentFile::borrowed(path)
+        };
+        let staged = match core_user.stage_attachment(file).await? {
+            Ok(staged) => staged,
+            Err(error) => return error.into_ui_result(),
+        };
+        let composed = Box::pin(
+            core_user
+                .compose(self.context.chat_id)
+                .attachment(staged)
+                .mark_as_read(MarkChatAsRead::Yes)
+                .send(),
+        )
+        .await;
+        let composed = match composed {
+            Ok(composed) => composed,
+            Err(error) => {
+                return match error.downcast_ref::<UndecodableAttachment>() {
+                    Some(_undecodable) => Ok(Some(UploadAttachmentError::DecodingError)),
+                    None => Err(error),
+                };
+            }
+        };
+        // The message is stored, its upload goes on in the background.
+        for upload in composed.uploads {
+            self.spawn_upload_handle(upload);
+        }
+        Ok(None)
     }
 
     pub async fn retry_upload_attachment(
         &self,
         attachment_id: AttachmentId,
     ) -> anyhow::Result<Option<UploadAttachmentError>> {
+        let core_user = &self.context.core_user;
         // The attachment may have uploaded successfully and only be
         // displayed as failed (e.g. shared from the iOS share extension).
         // There is nothing to upload again; the outbound service's recovery
         // pass hands the message over for sending.
-        if let Some(AttachmentStatus::Ready) = self
-            .context
-            .core_user
-            .attachment_status(attachment_id)
-            .await?
-        {
+        if let Some(AttachmentStatus::Ready) = core_user.attachment_status(attachment_id).await? {
             return Ok(None);
         }
-        let Some((progress, upload_task)) = self
-            .context
-            .core_user
-            .retry_upload_chat_attachment(attachment_id)
-            .await?
-        else {
-            // Nothing to retry from. The message is gone, which is what the
-            // user sees.
+        let Some(message_id) = core_user.attachment_message_id(attachment_id).await? else {
             return Ok(None);
         };
-        self.upload_attachment_impl(attachment_id, progress, upload_task)
-            .await
-    }
-
-    async fn upload_attachment_impl(
-        &self,
-        attachment_id: AttachmentId,
-        progress: AttachmentProgress,
-        upload_task: impl Future<Output = Result<ChatMessage, UploadTaskError>> + Send + 'static,
-    ) -> anyhow::Result<Option<UploadAttachmentError>> {
-        let handle = AttachmentTaskHandle::new(progress);
-        let cancel = handle.cancellation_token().clone();
-        self.attachment_in_progress.insert(attachment_id, handle);
-        match cancel.run_until_cancelled_owned(upload_task).await {
-            Some(Ok(message)) => {
-                self.context
-                    .core_user
-                    .outbound_service()
-                    .enqueue_chat_message(message.id())
-                    .await?;
-            }
-            // The message is already gone, only the reason is left to report.
-            Some(Err(UploadTaskError::Provision(error))) => return error.into_ui_result(),
-            Some(Err(UploadTaskError::Failed { message_id, error })) => {
-                error!(%error, ?attachment_id, "Failed to upload attachment");
-                self.context
-                    .core_user
-                    .outbound_service()
-                    .fail_enqueued_chat_message(message_id)
-                    .await?;
-            }
-            None => {
-                info!(?attachment_id, "Upload was cancelled");
-                // The task was dropped before it could record an outcome, so
-                // the attachment would otherwise be stuck uploading.
-                self.context
-                    .core_user
-                    .fail_interrupted_attachment_upload(attachment_id)
-                    .await?;
-            }
+        for upload in core_user.retry_message(message_id).await? {
+            self.spawn_upload_handle(upload);
         }
         Ok(None)
+    }
+
+    fn spawn_upload_handle(&self, upload: UploadHandle) {
+        spawn_upload(
+            &self.context.core_user,
+            &self.attachment_in_progress,
+            upload,
+        );
     }
 
     /// Marks the chat as read until the given message id (including).
@@ -563,12 +600,18 @@ impl ChatDetailsCubitBase {
     }
 
     pub async fn reset_draft(&self) {
+        let mut was_edit = false;
         self.core.state_tx().send_if_modified(|state| {
             let Some(chat) = state.chat.as_mut() else {
                 return false;
             };
-            chat.draft.take().is_some()
+            let draft = chat.draft.take();
+            was_edit = draft.as_ref().is_some_and(|d| d.editing_id.is_some());
+            draft.is_some()
         });
+        if was_edit {
+            self.with_link_preview(|lp| lp.reset());
+        }
     }
 
     pub async fn reset_draft_reply(&self) -> anyhow::Result<()> {
@@ -639,9 +682,66 @@ impl ChatDetailsCubitBase {
         });
 
         if changed {
+            let original = self.original_preview(&message).await;
+            self.with_link_preview(|lp| lp.start_edit(message.id(), original));
             self.store_draft_from_state().await?;
         }
 
+        Ok(())
+    }
+
+    /// Card of `message` with the stored bytes of its image.
+    async fn original_preview(&self, message: &ChatMessage) -> Option<OriginalPreview> {
+        let preview = LinkPreview::from_content(message.message().mimi_content()?)?;
+        let image = match preview.image() {
+            Some((_, part_index)) => {
+                let attachments = self
+                    .context
+                    .core_user
+                    .attachment_infos_for_message(message.id())
+                    .await;
+                attachments
+                    .find(part_index, None)
+                    .map(|info| info.attachment_id)
+            }
+            None => None,
+        };
+        let image_bytes = match image {
+            Some(attachment_id) => self
+                .context
+                .core_user
+                .load_attachment(attachment_id)
+                .await
+                .inspect_err(|error| error!(%error, "Failed to load the card image"))
+                .ok()
+                .and_then(|content| content.into_bytes()),
+            None => None,
+        };
+        Some(OriginalPreview::new(preview.card().clone(), image_bytes))
+    }
+
+    /// Seeds the link preview with the card of the edited message, if the
+    /// draft is an edit that this cubit did not start.
+    async fn seed_link_preview_of_edit(&self) -> anyhow::Result<()> {
+        let editing_id = {
+            let state = self.core.state_tx().borrow();
+            state
+                .chat
+                .as_ref()
+                .and_then(|chat| chat.draft.as_ref())
+                .and_then(|draft| draft.editing_id)
+        };
+        let Some(editing_id) = editing_id else {
+            return Ok(());
+        };
+        if self.link_preview.lock().is_editing(editing_id) {
+            return Ok(());
+        }
+        let Some(message) = self.context.core_user.message(editing_id).await? else {
+            return Ok(());
+        };
+        let original = self.original_preview(&message).await;
+        self.with_link_preview(|lp| lp.start_edit(editing_id, original));
         Ok(())
     }
 
@@ -684,8 +784,15 @@ impl ChatDetailsCubitBase {
             .core_user
             .attachment_infos_for_message(message_id)
             .await;
+        let mentions: Vec<UiUserId> = chat_message
+            .mentions()
+            .iter()
+            .cloned()
+            .map(From::from)
+            .collect();
 
         // Update draft in state
+        let mut left_edit = false;
         let changed = self.core.state_tx().send_if_modified(|state| {
             let Some(chat) = state.chat.as_mut() else {
                 return false;
@@ -700,7 +807,7 @@ impl ChatDetailsCubitBase {
             }
 
             // if we already have a staged editing draft, reset it
-            chat.draft.take_if(|d| d.editing_id.is_some());
+            left_edit = chat.draft.take_if(|d| d.editing_id.is_some()).is_some();
 
             let draft = chat.draft.get_or_insert_with(UiMessageDraft::empty);
 
@@ -712,6 +819,7 @@ impl ChatDetailsCubitBase {
                     sender: sender.into(),
                     mimi_content: UnresolvedMimiContent::from(mimi_content)
                         .resolve(Some(&attachments)),
+                    mentions,
                 },
             ));
             draft.is_committed = false;
@@ -719,6 +827,9 @@ impl ChatDetailsCubitBase {
         });
 
         if changed {
+            if left_edit {
+                self.with_link_preview(|lp| lp.reset());
+            }
             self.store_draft_from_state().await?;
         }
 
@@ -794,6 +905,51 @@ impl ChatDetailsCubitBase {
         let chat_id = self.context.chat_id;
         self.context.core_user.update_apq_key(chat_id).await?;
         Ok(())
+    }
+
+    pub async fn update_link_previews(&self, text: String) -> anyhow::Result<()> {
+        self.seed_link_preview_of_edit().await?;
+        let generate = self.user_settings_rx.borrow().generate_link_previews;
+        // Without generation, only the card of the edited message is shown
+        let url = select_links(&text)
+            .next()
+            .filter(|url| generate || self.link_preview.lock().is_original(url));
+        let parent = self.core.cancellation_token();
+        let Some((url, token)) = self.with_link_preview(|lp| lp.switch_to(url, parent)) else {
+            return Ok(());
+        };
+        let fetched = self
+            .context
+            .core_user
+            .fetch_link_preview(url, token.clone())
+            .await;
+        self.with_link_preview(|lp| lp.finish(&token, fetched));
+        Ok(())
+    }
+
+    pub fn dismiss_link_preview(&self, url: String) {
+        self.with_link_preview(|lp| lp.dismiss(&url));
+    }
+
+    fn with_link_preview<R>(&self, f: impl FnOnce(&mut ComposerLinkPreview) -> R) -> R {
+        let mut link_preview = self.link_preview.lock();
+        let result = f(&mut link_preview);
+        let ui = self
+            .user_settings_rx
+            .borrow()
+            .generate_link_previews
+            .then(|| link_preview.ui())
+            .flatten();
+        self.core.state_tx().send_if_modified(|state| {
+            let changed = state.link_preview != ui;
+            state.link_preview = ui;
+            changed
+        });
+        result
+    }
+
+    pub fn composer_link_preview_image(&self, url: String) -> Option<Vec<u8>> {
+        self.link_preview.lock().image_for(&url)
     }
 }
 
@@ -923,7 +1079,10 @@ impl ChatDetailsContext {
 
 /// Loads additional details for a chat and converts it into a [`UiChatDetails`]
 pub(super) async fn load_chat_details(core_user: &CoreUser, chat: Chat) -> UiChatDetails {
-    let unread_messages = core_user.unread_messages_count(chat.id()).await;
+    let UnreadCounts {
+        messages: unread_messages,
+        mentions: unread_mentions,
+    } = core_user.unread_counts(chat.id()).await;
     let last_message = core_user.last_message(chat.id()).await.ok().flatten();
     let last_used = last_message
         .as_ref()
@@ -975,6 +1134,7 @@ pub(super) async fn load_chat_details(core_user: &CoreUser, chat: Chat) -> UiCha
         chat_type,
         last_used,
         unread_messages,
+        unread_mentions,
         // The row reports on the last message but never opens its attachment,
         // so it does without the local attachment ids.
         last_message: last_message.map(UiChatMessage::from_message_without_attachments),
@@ -1016,6 +1176,7 @@ impl IntoUiResult for ProvisionAttachmentError {
 }
 
 /// Error which can occur when uploading an attachment
+#[derive(Debug)]
 pub enum UploadAttachmentError {
     /// The image could not be decoded, so it can never be sent.
     DecodingError,

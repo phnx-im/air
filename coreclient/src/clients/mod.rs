@@ -56,7 +56,6 @@ use uuid::Uuid;
 use crate::{
     Asset, ChatMuted, PartialContact, StoredRequest, UsernameRecord,
     clients::{
-        attachment::{persistence::AttachmentRecord, process::ExtractedAttachment},
         event_loop::{EventLoop, EventLoopSender},
         process::process_as::keep_failed_username_message,
     },
@@ -65,6 +64,7 @@ use crate::{
     groups::{Group, self_group::SelfGroupNotJoinedYet},
     job::{Job, JobContext, JobContextDb, JobError},
     key_stores::queue_ratchets::StorableQsQueueRatchet,
+    link_preview::LinkPreviewFetcher,
     outbound_service::{OutboundService, resync::Resync},
     utils::{
         global_lock::GlobalLock,
@@ -72,7 +72,7 @@ use crate::{
         persistence::{delete_client_database, open_lock_file},
     },
 };
-use crate::{ChatId, ChatStatus, key_stores::as_credentials::AsCredentials};
+use crate::{ChatId, ChatStatus, UnreadCounts, key_stores::as_credentials::AsCredentials};
 use crate::{ContactType, user_profiles::UserProfile};
 use crate::{
     MessageId,
@@ -99,7 +99,9 @@ pub(crate) mod attachment;
 mod badge_count;
 pub(crate) mod block_contact;
 pub mod chats;
+pub(crate) mod compose;
 pub(crate) mod connection_offer;
+pub(crate) mod contact_verification;
 mod create_user;
 pub mod debug_info;
 mod delete_account;
@@ -153,6 +155,7 @@ pub(crate) struct CoreUserInner {
     client_record_id: Uuid,
     api_clients: ApiClients,
     http_client: reqwest::Client,
+    pub(crate) link_preview_fetcher: LinkPreviewFetcher,
     qs_user_id: QsUserId,
     qs_client_id: QsClientId,
     key_store: MemoryUserKeyStore,
@@ -321,6 +324,11 @@ impl CoreUser {
 
         let self_user =
             final_state.into_self_user(client_db, client_record_id, api_clients, global_lock);
+        // An unsigned credential stays valid, so a failure must not stop the client from
+        // starting.
+        if let Err(error) = self_user.sign_self_group_credential().await {
+            error!(%error, "failed to sign the self-group credential");
+        }
         self_user.publish_own_device_entry(client_created_at).await;
         self_user.spawn_ensure_self_group();
         match self_user.continue_account_deletion().await {
@@ -354,6 +362,35 @@ impl CoreUser {
                 }
             }
         });
+    }
+
+    /// Signs the stored self-group credential if it is unsigned.
+    pub(crate) async fn sign_self_group_credential(&self) -> anyhow::Result<()> {
+        // Most loads find a signed credential, so check it without taking the write lock.
+        let unsigned = OwnClientInfo::load(self.db().read().await?)
+            .await?
+            .self_group_signing_key
+            .is_some_and(|signing_key| !signing_key.credential().is_signed());
+        if !unsigned {
+            return Ok(());
+        }
+        // Read the key again under the write lock, so that a key another process stored in the
+        // meantime isn't overwritten.
+        self.db()
+            .with_write_transaction(async |txn| -> anyhow::Result<()> {
+                let Some(mut signing_key) =
+                    OwnClientInfo::load(&mut *txn).await?.self_group_signing_key
+                else {
+                    return Ok(());
+                };
+                if signing_key.credential().is_signed() {
+                    return Ok(());
+                }
+                signing_key.sign_credential(self.signing_key())?;
+                OwnClientInfo::update_self_group_signing_key(&mut *txn, &signing_key).await?;
+                Ok(())
+            })
+            .await
     }
 
     /// Publishes this device's linked-devices entry.
@@ -858,18 +895,24 @@ impl CoreUser {
     /// Returns how many messages in the chat with the given ID are
     /// marked as unread.
     pub async fn unread_messages_count(&self, chat_id: ChatId) -> usize {
+        self.unread_counts(chat_id).await.messages
+    }
+
+    /// Returns how many messages in the chat with the given ID are marked as
+    /// unread, and how many of them mention the local user.
+    pub async fn unread_counts(&self, chat_id: ChatId) -> UnreadCounts {
         let Ok(connection) = self
             .db()
             .read()
             .await
             .inspect_err(|error| error!(%error, "Failed to get read connection"))
         else {
-            return 0;
+            return UnreadCounts::default();
         };
-        Chat::unread_messages_count(connection, chat_id, self.user_id())
+        Chat::unread_counts(connection, chat_id, self.user_id())
             .await
-            .inspect_err(|error| error!(%error, "Error while fetching unread messages count"))
-            .unwrap_or(0)
+            .inspect_err(|error| error!(%error, "Error while fetching unread counts"))
+            .unwrap_or_default()
     }
 
     pub async fn set_chat_muted_until(
@@ -879,10 +922,11 @@ impl CoreUser {
     ) -> anyhow::Result<()> {
         self.db()
             .with_write_transaction(async |txn| {
-                Chat::set_muted_until(txn, chat_id, muted_until).await?;
-                Ok(())
+                crate::chats::persistence::set_and_park_mute(txn, chat_id, muted_until).await
             })
-            .await
+            .await?;
+        self.outbound_service().notify_pending_chat_operations();
+        Ok(())
     }
 
     /// Advance the chat notification watermark.
@@ -925,31 +969,9 @@ impl CoreUser {
         let mut stored_messages = Vec::with_capacity(group_messages.len());
         for timestamped_message in group_messages {
             let message_id = MessageId::random();
-            let mut message = ChatMessage::new(chat_id, message_id, timestamped_message);
-            let attachment_records = Self::extract_attachments(&mut message)?;
+            let message = ChatMessage::new(chat_id, message_id, timestamped_message);
             message.store(&mut *txn).await?;
-            for attachment_record in attachment_records {
-                match attachment_record {
-                    ExtractedAttachment::External(record, pending_record) => {
-                        if let Some(remote_id) = record.remote_attachment_id
-                            && AttachmentRecord::exists_by_remote_id(&mut *txn, remote_id).await?
-                        {
-                            warn!(
-                                message_id = ?message.id(),
-                                "Skipping attachment with already known remote id"
-                            );
-                            continue;
-                        }
-                        record.store(&mut *txn, None).await?;
-                        pending_record
-                            .store(&mut *txn, record.attachment_id)
-                            .await?;
-                    }
-                    ExtractedAttachment::Inline(record, content) => {
-                        record.store(&mut *txn, Some(&content)).await?;
-                    }
-                }
-            }
+            Self::store_attachments(&mut *txn, &message).await?;
             stored_messages.push(message);
         }
         Ok(stored_messages)

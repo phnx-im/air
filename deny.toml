@@ -20,13 +20,10 @@ multiple-versions = "allow"
 [advisories]
 unsound = "all"
 ignore = [
-    # rsa is used via jsonwebtoken for signing FCM auth JWTs, where no
-    # attacker-observable timing oracle is available
-    { id = "RUSTSEC-2023-0071", reason = "fix unreleased, rsa 0.10 is still in rc and jsonwebtoken pins 0.9" },
-    { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 pinned via elliptic-curve 0.13 by jsonwebtoken, no 0.5.x patch available" },
     # There's no fix for this one yet, but it's fine to ignore because we don't
     # import databases.
     { id = "RUSTSEC-2026-0459", reason = "libsqlite3-sys 0.39 is blocked by sqlx-sqlite 0.9.0 and the openmls_sqlite_storage lock entry" },
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained but used in sqlx for example" },
 ]
 
 [licenses]
@@ -71,9 +68,8 @@ unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 allow-git = [
-    # includes an unreleased patch of ml-dsa
-    "https://github.com/RustCrypto/signatures",
     "https://github.com/openmls/openmls",
+    "https://github.com/raphaelrobert/privacypass",
 ]
 
 [sources.allow-org]

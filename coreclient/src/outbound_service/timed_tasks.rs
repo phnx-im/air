@@ -55,9 +55,11 @@ pub const KEY_PACKAGES: usize = 100;
 pub const KEY_PACKAGES: usize = 10; // to go faster
 
 /// Number of APQ key packages to upload (excluding the last resort key package)
-///
-/// Currently only a last resort key package is uploaded.
-pub const APQ_KEY_PACKAGES: usize = 0;
+#[cfg(not(feature = "test_utils"))]
+pub const APQ_KEY_PACKAGES: usize = 20;
+
+#[cfg(feature = "test_utils")]
+pub const APQ_KEY_PACKAGES: usize = 2; // to go faster
 
 /// Packages in one upload: every package plus one last resort of each kind.
 const KEY_PACKAGES_PER_UPLOAD: usize = KEY_PACKAGES + 1 + APQ_KEY_PACKAGES + 1;
@@ -231,6 +233,20 @@ mod test_utils {
                 .schedule_at(due_at)
                 .enqueue(self.context.db.write().await?)
                 .await
+        }
+
+        pub async fn schedule_token_replenishment(
+            &self,
+            due_at: DateTime<Utc>,
+        ) -> sqlx::Result<()> {
+            for operation_type in OperationType::all() {
+                TimedTask::new(TimedTaskKind::TokenReplenishment { operation_type })
+                    .into_operation()
+                    .schedule_at(due_at)
+                    .enqueue(self.context.db.write().await?)
+                    .await?;
+            }
+            Ok(())
         }
 
         pub async fn schedule_self_update(&self, due_at: DateTime<Utc>) -> sqlx::Result<()> {

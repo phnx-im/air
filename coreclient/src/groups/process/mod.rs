@@ -34,11 +34,11 @@ use crate::{
     clients::api_clients::ApiClients,
     db::access::WriteDbTransaction,
     groups::{
-        Group,
+        Group, NewMemberProposalRejected,
         openmls_provider::AirOpenMlsProvider,
         process::{
             self_group_payload::apply_self_group_payload,
-            validation::verify_pq_update_path_signature_key,
+            validation::{ensure_self_group_commit, verify_pq_update_path_signature_key},
         },
     },
     job::pending_chat_operation::PendingChatOperation,
@@ -85,35 +85,51 @@ impl Group {
         &mut self,
         txn: &mut WriteDbTransaction<'_>,
         api_clients: &ApiClients,
+        own_user_credential: &UserCredential,
         message: impl Into<ProtocolMessage>,
     ) -> Result<ProcessMessageResult> {
+        let message: ProtocolMessage = message.into();
+        let epoch_check = EpochCheck::new(
+            message.is_handshake_message(),
+            message.epoch(),
+            self.mls_group.epoch(),
+        );
+        if let Some(result) = epoch_check.into_skipped_result() {
+            return Ok(result);
+        }
+
         let processed_message = {
             let provider = AirOpenMlsProvider::new(txn.as_mut());
-            let message = message.into();
-            let message_epoch = message.epoch();
             match self.mls_group.process_message(&provider, message) {
                 Ok(processed_message) => {
                     // Processes app data updates in the message, if any.
                     resolve_partial_commit(&self.mls_group, &provider, processed_message)?
                 }
-                Err(error) => return self.handle_process_message_error(error, message_epoch),
+                Err(error) => return self.handle_process_message_error(error),
             }
         };
-        self.post_process_message(txn, api_clients, processed_message, None)
-            .await
+        self.post_process_message(
+            txn,
+            api_clients,
+            own_user_credential,
+            processed_message,
+            None,
+        )
+        .await
     }
 
     async fn post_process_message(
         &mut self,
         txn: &mut WriteDbTransaction<'_>,
         api_clients: &ApiClients,
+        own_user_credential: &UserCredential,
         processed_message: ProcessedMessage,
         pq_processed_message: Option<&ProcessedMessage>,
     ) -> Result<ProcessMessageResult> {
         let post_process_state = match processed_message.content() {
             // For now, we only care about commits.
             ProcessedMessageContent::ExternalJoinProposalMessage(_) => {
-                bail!("Unsupported message type")
+                bail!(NewMemberProposalRejected)
             }
             ProcessedMessageContent::ApplicationMessage(_) => {
                 debug!("process application message");
@@ -146,6 +162,7 @@ impl Group {
                 self.post_process_staged_commit(
                     txn,
                     api_clients,
+                    own_user_credential,
                     &processed_message,
                     pq_processed_message,
                 )
@@ -210,6 +227,7 @@ impl Group {
         &mut self,
         txn: &mut WriteDbTransaction<'_>,
         api_clients: &ApiClients,
+        own_user_credential: &UserCredential,
         processed_message: &ProcessedMessage,
         pq_processed_message: Option<&ProcessedMessage>,
     ) -> Result<PostProcessState> {
@@ -250,6 +268,12 @@ impl Group {
         // service can re-issue them.
         let mut connection_request_effects = ConnectionRequestEffects::default();
         if self.is_self_group() {
+            ensure_self_group_commit(
+                &self.mls_group,
+                processed_message,
+                self.pq.as_ref().map(|pq| &pq.mls_group),
+                pq_staged_commit,
+            )?;
             let payload = self.extract_self_group_messages(txn, staged_commit).await;
             if !payload.is_empty() {
                 // Own echo: the DS fanned our own commit back while our pending
@@ -285,6 +309,7 @@ impl Group {
             .process_aad_payload(
                 txn,
                 api_clients,
+                own_user_credential,
                 processed_message,
                 pq_staged_commit,
                 sender_credential,
@@ -343,9 +368,10 @@ impl Group {
         &mut self,
         txn: &mut WriteDbTransaction<'_>,
         api_clients: &ApiClients,
+        own_user_credential: &UserCredential,
         message: impl Into<ApqProtocolMessage>,
     ) -> Result<ProcessMessageResult> {
-        if self.pq.is_none() {
+        let Some(pq_group) = self.pq.as_ref() else {
             // The local PQ group state is missing, e.g. because a legacy
             // T-only resync dropped it. We can't process any APQ message in
             // this state, but a resync restores both legs, so report the
@@ -354,10 +380,18 @@ impl Group {
             return Ok(ProcessMessageResult::ResyncRequired(
                 ResyncReason::MissingPqGroupState,
             ));
-        }
+        };
 
         let message: ApqProtocolMessage = message.into();
-        let message_t_epoch = message.t_epoch();
+        let is_handshake = message.t_protocol_message().is_handshake_message();
+        let epoch_check = EpochCheck::apq(
+            EpochCheck::new(is_handshake, message.t_epoch(), self.mls_group.epoch()),
+            EpochCheck::new(is_handshake, message.pq_epoch(), pq_group.mls_group.epoch()),
+        );
+        if let Some(result) = epoch_check.into_skipped_result() {
+            return Ok(result);
+        }
+
         let (t_mls_group, pq_mls_group) = self.apq_mls_groups_mut()?;
 
         let ApqProcessedMessage {
@@ -370,15 +404,22 @@ impl Group {
         ) {
             Ok(processed_message) => processed_message,
             Err(ApqProcessMessageError::Processing(error)) => {
-                return self.handle_process_message_error(error, message_t_epoch);
+                return self.handle_process_message_error(error);
             }
             Err(error) => return Err(error).context("Failed to process APQ message"),
         };
 
         // The PQ message carries no Air-level semantics, so the only post-processing we need to do
         // is on the t-message.
-        let res = Self::post_process_message(self, txn, api_clients, t_message, Some(&pq_message))
-            .await?;
+        let res = Self::post_process_message(
+            self,
+            txn,
+            api_clients,
+            own_user_credential,
+            t_message,
+            Some(&pq_message),
+        )
+        .await?;
 
         // Merge the PQ staged commit or proposal (self-remove)
         match pq_message.into_content() {
@@ -406,29 +447,8 @@ impl Group {
     fn handle_process_message_error(
         &self,
         error: ProcessMessageError<sqlx::Error>,
-        message_epoch: GroupEpoch,
     ) -> Result<ProcessMessageResult> {
         match error {
-            ProcessMessageError::ValidationError(ValidationError::WrongEpoch) => {
-                // If the message epoch is in the past, we can just
-                // ignore it: our pending commit was already merged via
-                // the `DsCommitResponse`, so a replayed or stale delivery
-                // is one epoch behind. Skip quietly rather than logging
-                // an error.
-                if self.mls_group.epoch() > message_epoch {
-                    debug!(
-                        ?message_epoch,
-                        current_epoch = ?self.mls_group.epoch(),
-                        "Ignoring past-epoch message"
-                    );
-                    return Ok(ProcessMessageResult::Ignored);
-                }
-                // If the message epoch is in the future, we need to re-join
-                // the group.
-                Ok(ProcessMessageResult::ResyncRequired(
-                    ResyncReason::FutureEpoch,
-                ))
-            }
             ProcessMessageError::InvalidCommit(StageCommitError::VirtualClientsError(
                 error @ (VirtualClientsError::MissingDerivationEpochState
                 | VirtualClientsError::MissingOperationTree
@@ -456,6 +476,56 @@ impl Group {
     }
 }
 
+/// Helper to process incoming messages, based on the message type and the epoch
+/// of the message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EpochCheck {
+    /// Full processing.
+    Process,
+    /// Ignore commits or proposals from a past epochs.
+    Ignore,
+    /// The message is from an epoch we have not reached.
+    Resync,
+}
+
+impl EpochCheck {
+    fn new(is_handshake: bool, message_epoch: GroupEpoch, group_epoch: GroupEpoch) -> Self {
+        if message_epoch > group_epoch {
+            Self::Resync
+        } else if message_epoch < group_epoch && is_handshake {
+            // Application messages from past epochs are fine, openmls keeps
+            // their secrets for a few epochs.
+            Self::Ignore
+        } else {
+            Self::Process
+        }
+    }
+
+    /// Combines the checks of the two legs of an APQ message. A stale T leg
+    /// makes the message a duplicate. Any other mismatch means we missed a
+    /// commit or the local legs diverged.
+    fn apq(t: Self, pq: Self) -> Self {
+        match (t, pq) {
+            (Self::Ignore, Self::Process | Self::Ignore) => Self::Ignore,
+            (Self::Process, Self::Process) => Self::Process,
+            (Self::Process, Self::Ignore)
+            | (Self::Process | Self::Ignore, Self::Resync)
+            | (Self::Resync, Self::Process | Self::Ignore | Self::Resync) => Self::Resync,
+        }
+    }
+
+    /// Converts the epoch check into a processing result.
+    fn into_skipped_result(self) -> Option<ProcessMessageResult> {
+        match self {
+            Self::Process => None,
+            Self::Ignore => Some(ProcessMessageResult::Ignored),
+            Self::Resync => Some(ProcessMessageResult::ResyncRequired(
+                ResyncReason::FutureEpoch,
+            )),
+        }
+    }
+}
+
 /// Verify that merging `staged_commit` keeps the self-group flag in the group context unchanged.
 /// The flag is fixed at group creation.
 fn ensure_self_group_flag_unchanged(
@@ -478,4 +548,55 @@ fn expect_staged_commit(processed_message: &ProcessedMessage) -> Result<&StagedC
         bail!("Expected a StagedCommitMessage");
     };
     Ok(staged_commit)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HANDSHAKE: bool = true;
+    const APPLICATION: bool = false;
+
+    fn check(is_handshake: bool, message_epoch: u64, group_epoch: u64) -> EpochCheck {
+        EpochCheck::new(
+            is_handshake,
+            GroupEpoch::from(message_epoch),
+            GroupEpoch::from(group_epoch),
+        )
+    }
+
+    #[test]
+    fn handshake_message_is_only_processed_at_the_current_epoch() {
+        assert_eq!(check(HANDSHAKE, 0, 1), EpochCheck::Ignore);
+        assert_eq!(check(HANDSHAKE, 4, 5), EpochCheck::Ignore);
+        assert_eq!(check(HANDSHAKE, 5, 5), EpochCheck::Process);
+        assert_eq!(check(HANDSHAKE, 6, 5), EpochCheck::Resync);
+    }
+
+    #[test]
+    fn application_message_from_a_past_epoch_is_processed() {
+        assert_eq!(check(APPLICATION, 0, 5), EpochCheck::Process);
+        assert_eq!(check(APPLICATION, 4, 5), EpochCheck::Process);
+        assert_eq!(check(APPLICATION, 5, 5), EpochCheck::Process);
+        assert_eq!(check(APPLICATION, 6, 5), EpochCheck::Resync);
+    }
+
+    #[test]
+    fn apq_check_resyncs_on_a_future_leg_and_otherwise_follows_a_stale_t_leg() {
+        use EpochCheck::{Ignore, Process, Resync};
+        let cases = [
+            (Process, Process, Process),
+            (Process, Ignore, Resync),
+            (Process, Resync, Resync),
+            (Ignore, Process, Ignore),
+            (Ignore, Ignore, Ignore),
+            (Ignore, Resync, Resync),
+            (Resync, Process, Resync),
+            (Resync, Ignore, Resync),
+            (Resync, Resync, Resync),
+        ];
+        for (t, pq, expected) in cases {
+            assert_eq!(EpochCheck::apq(t, pq), expected, "t: {t:?}, pq: {pq:?}");
+        }
+    }
 }

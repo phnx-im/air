@@ -232,6 +232,14 @@ bump-version *args:
 cut-release *args:
     cargo xtask cut-release {{args}}
 
+# Submit a release candidate to the app stores for review.
+submit-release *args:
+    cargo xtask submit-release {{args}}
+
+# Publish an approved release candidate on the app stores and Linux.
+publish-release *args:
+    cargo xtask publish-release {{args}}
+
 # Build the app for the given platform (no-op in CI).
 [working-directory: 'app']
 build platform:
@@ -277,10 +285,25 @@ build-flatpak flavor="production" *args:
     if ! command -v flatpak-builder > /dev/null; then
         builder="flatpak run org.flatpak.Builder"
     fi
-    $builder --user --sandbox --force-clean --ccache --install-deps-from=flathub \
+    $builder --user --sandbox --force-clean --install-deps-from=flathub \
         --state-dir=target/flatpak/.flatpak-builder \
         --subject="Air $(cat target/flatpak/version)" \
         "$@" target/flatpak/build-dir "target/flatpak/$id.yml"
+
+# Build the Android APK without Google Play Services and FCM, further arguments
+# go to `flutter build apk`. Only arm64 is built, add `--target-platform
+# android-x64` for the emulator.
+[working-directory('app')]
+build-apk-foss flavor="production" *args: && (check-apk-foss flavor)
+    flutter build apk --flavor {{ flavor }} --release --target-platform android-arm64 \
+        --android-project-arg=foss=true --dart-define=AIR_FOSS=true {{ args }}
+
+# Check that the release APK built by build-apk-foss contains no Firebase or
+# Google Play Services classes.
+@check-apk-foss flavor="production":
+    cargo xtask check-apk-foss \
+        "app/build/app/outputs/flutter-apk/app-{{ flavor }}-release.apk" \
+        --mapping "app/build/app/outputs/mapping/{{ flavor }}Release/mapping.txt"
 
 [working-directory('app')]
 @flutter *args:

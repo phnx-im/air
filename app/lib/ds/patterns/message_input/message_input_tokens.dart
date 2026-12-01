@@ -37,6 +37,9 @@ class MessageInputTokens {
   /// inset comes from the type metrics, see [MessageInputTokens.fieldInsetY].
   static const double fieldPadding = S.s16;
 
+  /// Gap between the mention picker's bottom edge and the field's top edge.
+  static const double mentionPickerGap = S.s8;
+
   /// Scale the trailing buttons grow from as they fade in. Send pops harder
   /// than scroll-back, since it answers something the user just typed while
   /// scroll-back only reports where the reader is.
@@ -148,4 +151,21 @@ abstract final class MessageInputQuoteTokens {
   /// measure from the circle's own edge.
   static const double removeOffset =
       -(removeOverhang + (removeHitTarget - removeSize) / 2);
+}
+
+/// Layout tokens for the link preview staged above the field.
+abstract final class MessageInputLinkPreviewTokens {
+  /// Insets around the card, the same as the staged quote's so stacked rows
+  /// line up.
+  static const double gapAbove = MessageInputQuoteTokens.gapAbove;
+  static const double gapBelow = MessageInputQuoteTokens.gapBelow;
+  static const double gapSide = MessageInputQuoteTokens.gapSide;
+
+  /// The dismiss button, the same as the quote's.
+  static const double removeSize = MessageInputQuoteTokens.removeSize;
+  static const double removeHitTarget = MessageInputQuoteTokens.removeHitTarget;
+  static const double removeIconSize = MessageInputQuoteTokens.removeIconSize;
+
+  /// Offset for the button, which hangs past the card's top-right corner.
+  static const double removeOffset = MessageInputQuoteTokens.removeOffset;
 }

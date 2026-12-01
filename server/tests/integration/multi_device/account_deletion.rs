@@ -59,7 +59,6 @@ async fn account_deletion_found_by_self_group_operation() -> anyhow::Result<()> 
     let mut setup = TestBackend::single().await;
     let alice = setup.add_user().await;
     let alice2 = link_sibling(&alice).await;
-    // The sibling's self group is gone once it ends the self chat.
     let self_chat_id = self_chat_id(&alice2).await;
 
     delete_self_group(&alice).await?;

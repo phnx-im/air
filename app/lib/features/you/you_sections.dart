@@ -342,6 +342,13 @@ class PreferencesSection extends StatelessWidget {
         ),
 
         _SyncedSettingSwitch(
+          select: (settings) => settings.generateLinkPreviews,
+          submit: (cubit, value) => cubit.setGenerateLinkPreviews(value: value),
+          label: loc.userSettingsScreen_generateLinkPreviews,
+          description: loc.userSettingsScreen_generateLinkPreviewsDescription,
+        ),
+
+        _SyncedSettingSwitch(
           select: (settings) => settings.deleteExpiredContactRequests,
           submit: (cubit, value) =>
               cubit.setDeleteExpiredContactRequests(value: value),

@@ -13,6 +13,7 @@ pub mod db;
 mod groups;
 mod job;
 mod key_stores;
+pub mod link_preview;
 pub mod outbound_service;
 pub(crate) mod privacy_pass;
 mod user_profiles;
@@ -22,6 +23,7 @@ mod utils;
 pub use crate::{
     chats::{
         Chat, ChatAttributes, ChatId, ChatMuted, ChatStatus, ChatType, InactiveChat, MessageDraft,
+        UnreadCounts,
         connection_requests::StoredRequest,
         messages::{
             ChatMessage, ContentMessage, ErrorMessage, EventMessage, InReplyToMessage, Message,
@@ -31,6 +33,7 @@ pub use crate::{
                 media_type::{self, MediaType},
             },
             edit::{EDIT_WINDOW, MAX_EDITS, MessageEditError, MessageVersion},
+            mentions::MARKDOWN_OPTIONS,
         },
         notification_rebuild::ChatNotificationEntry,
         pending::AcceptContactRequestError,
@@ -44,8 +47,15 @@ pub use crate::{
             AttachmentUrl, AttachmentUrlParseError, MessageAttachments, ProvisionAttachmentError,
             UploadTaskError,
             progress::{AttachmentProgress, AttachmentProgressEvent},
+            stage::{AttachmentFile, StagedAttachment},
+            upload::PendingUpload,
         },
         block_contact::BlockedContactError,
+        compose::{
+            ComposedLinkPreview, ComposedMessage, MessageComposer, UndecodableAttachment,
+            UploadHandle,
+        },
+        contact_verification::ContactVerificationStatus,
         debug_info::{TimedTaskDebugInfo, UserDebugInfo},
         invitation_code::{InvitationCode, RequestInvitationCodeError},
         invite_users::InviteUsersResult,
@@ -54,8 +64,8 @@ pub use crate::{
         safety_code::SafetyCode,
         user_settings::{
             DefaultEmojiSkinToneSetting, DeleteExpiredContactRequestsSetting, DeveloperModeSetting,
-            ExperimentalFeaturesSetting, LimitAnimatedImagesLoopsSetting, ReadReceiptsSetting,
-            UserSetting,
+            ExperimentalFeaturesSetting, GenerateLinkPreviewsSetting,
+            LimitAnimatedImagesLoopsSetting, ReadReceiptsSetting, UserSetting,
         },
     },
     contacts::{Contact, ContactType, PartialContact, TargetedMessageContact},
@@ -75,3 +85,6 @@ pub use crate::{
 };
 
 pub use airprotos::client::self_group::LinkedDevice;
+
+#[cfg(feature = "test_utils")]
+pub use crate::groups::self_group::SelfGroup;

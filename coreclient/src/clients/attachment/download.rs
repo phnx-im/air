@@ -17,7 +17,6 @@ use aircommon::{
     identifiers::RemoteAttachmentId,
 };
 use airprotos::delivery_service::v1::StorageObjectType;
-use anyhow::Context;
 use mimi_content::content_container::{EncryptionAlgorithm, HashAlgorithm};
 use reqwest::StatusCode;
 use sha2::{Digest, Sha256};
@@ -32,7 +31,7 @@ use crate::{
         attachment::{
             AttachmentBytes, AttachmentRecord,
             aead::{AIR_ATTACHMENT_ENCRYPTION_ALG, AIR_ATTACHMENT_HASH_ALG, EncryptedAttachment},
-            persistence::{AttachmentStatus, PendingAttachmentRecord},
+            persistence::{AttachmentStatus, RemoteAttachmentRecord},
             progress::AttachmentProgressSender,
         },
     },
@@ -40,6 +39,11 @@ use crate::{
     groups::persistence::GroupRef,
     image_is_animated,
 };
+
+/// Upper bound of the ciphertext size over the declared plaintext size.
+///
+/// Covers the TLS length prefix of the plaintext and the AEAD tag.
+const MAX_CIPHERTEXT_OVERHEAD: usize = 64;
 
 #[derive(Debug, thiserror::Error)]
 enum AttachmentDownloadError {
@@ -63,6 +67,8 @@ enum AttachmentDownloadError {
     UnsupportedHashAlgorithm(HashAlgorithm),
     #[error("failed to decrypt attachment: {0}")]
     Decryption(#[from] DecryptionError),
+    #[error("attachment larger than declared")]
+    LargerThanDeclared,
     #[error("hash mismatch")]
     HashMismatch,
     #[error("attachment not found")]
@@ -91,19 +97,12 @@ impl CoreUser {
     ) -> anyhow::Result<()> {
         info!(?attachment_id, "downloading attachment");
 
-        // Load the pending attachment record and update the status to `Downloading`.
-        let Some((pending_record, group, remote_attachment_id)) = self
+        // Load the remote attachment record and update the status to `Downloading`.
+        let Some((remote_record, group)) = self
             .db()
             .with_write_transaction(async |txn| -> anyhow::Result<_> {
-                let Some(record) = AttachmentRecord::load(&mut *txn, attachment_id).await? else {
-                    error!(?attachment_id, "Attachment record not found");
-                    return Ok(None);
-                };
-                let remote_attachment_id = record
-                    .remote_attachment_id
-                    .context("Unprovisioned attachment for download")?;
-                let Some(pending_record) =
-                    PendingAttachmentRecord::load_pending(&mut *txn, remote_attachment_id).await?
+                let Some((remote_record, chat_id)) =
+                    RemoteAttachmentRecord::load_for_download(&mut *txn, attachment_id).await?
                 else {
                     debug!(
                         ?attachment_id,
@@ -111,10 +110,9 @@ impl CoreUser {
                     );
                     return Ok(None);
                 };
-                let bytes_total = pending_record.size.try_into()?;
+                let bytes_total = remote_record.size.try_into()?;
                 progress_tx.report(bytes_total, 0);
 
-                let chat_id = record.chat_id;
                 let Some(group) = Group::load_ref_with_chat_id(&mut *txn, chat_id).await? else {
                     error!(?chat_id, "Group not found");
                     return Ok(None);
@@ -123,7 +121,7 @@ impl CoreUser {
                 AttachmentRecord::update_status(txn, attachment_id, AttachmentStatus::Downloading)
                     .await?;
 
-                Ok(Some((pending_record, group, remote_attachment_id)))
+                Ok(Some((remote_record, group)))
             })
             .await?
         else {
@@ -131,7 +129,7 @@ impl CoreUser {
         };
 
         match self
-            .download_and_decrypt_attachment(pending_record, &group, &progress_tx)
+            .download_and_decrypt_attachment(remote_record, &group, &progress_tx)
             .await
         {
             Ok(content) => {
@@ -140,9 +138,8 @@ impl CoreUser {
                 let is_animated = image_is_animated(bytes);
                 self.db()
                     .with_write_transaction(async |txn| -> anyhow::Result<()> {
-                        AttachmentRecord::set_content(&mut *txn, attachment_id, bytes, is_animated)
+                        AttachmentRecord::set_content(txn, attachment_id, bytes, is_animated)
                             .await?;
-                        PendingAttachmentRecord::delete(txn, remote_attachment_id).await?;
                         Ok(())
                     })
                     .await?;
@@ -154,24 +151,14 @@ impl CoreUser {
             Err(error @ AttachmentDownloadError::NotFound) => {
                 error!(?attachment_id, "attachment not found (expired?)");
 
-                // if the attachment wasn't found, we mark it as NotFound but also destroy
-                // the pending attachment, which cannot be recovered from anyways.
-                self.db()
-                    .with_write_transaction(async |txn| -> anyhow::Result<()> {
-                        AttachmentRecord::update_status(
-                            &mut *txn,
-                            attachment_id,
-                            AttachmentStatus::NotFound,
-                        )
-                        .await?;
-                        PendingAttachmentRecord::delete(txn, remote_attachment_id).await?;
-                        Ok(())
-                    })
-                    .await
-                    .inspect_err(
-                        |e| error!(?attachment_id, %e, "failed to mark download as failed"),
-                    )
-                    .ok();
+                AttachmentRecord::update_status(
+                    self.db().write().await?,
+                    attachment_id,
+                    AttachmentStatus::NotFound,
+                )
+                .await
+                .inspect_err(|e| error!(?attachment_id, %e, "failed to mark download as failed"))
+                .ok();
 
                 progress_tx.not_found();
 
@@ -184,8 +171,7 @@ impl CoreUser {
                     "attachment download error, marking as failed"
                 );
 
-                // if this fails, the AttachmentRecord status stays in Downloading
-                // and we still have the PendingAttachmentRecord, so we can retry
+                // If this fails, the status stays in Downloading, so we can retry
                 AttachmentRecord::update_status(
                     self.db().write().await?,
                     attachment_id,
@@ -208,6 +194,7 @@ impl CoreUser {
     ) -> anyhow::Result<Url> {
         let api_client = self.api_clients().default_client()?;
         let signer = self.attachment_signer(&target).await?;
+        let signer = signer.as_ref();
         let download_url = api_client
             .ds_get_attachment_url(object_type, &signer, target, remote_attachment_id)
             .await?
@@ -217,7 +204,7 @@ impl CoreUser {
 
     async fn download_and_decrypt_attachment(
         &self,
-        PendingAttachmentRecord {
+        RemoteAttachmentRecord {
             aad: _,
             remote_attachment_id,
             enc_alg,
@@ -226,7 +213,7 @@ impl CoreUser {
             hash_alg,
             nonce,
             size,
-        }: PendingAttachmentRecord,
+        }: RemoteAttachmentRecord,
         group: &GroupRef,
         progress_tx: &AttachmentProgressSender,
     ) -> Result<AttachmentBytes, AttachmentDownloadError> {
@@ -263,6 +250,7 @@ impl CoreUser {
             .attachment_signer(&target)
             .await
             .map_err(AttachmentDownloadError::Signer)?;
+        let signer = signer.as_ref();
         let download_url = api_client
             .ds_get_attachment_url(
                 StorageObjectType::Attachment,
@@ -292,11 +280,16 @@ impl CoreUser {
             },
         };
 
-        let bytes_total = size.try_into()?;
+        let bytes_total: usize = size.try_into()?;
+        // We read ciphertext, `size` is the declared plaintext size
+        let max_len = bytes_total.saturating_add(MAX_CIPHERTEXT_OVERHEAD);
         // `size` is declared by the sender, so don't trust it for preallocation.
         let capacity = size.min(DEFAULT_MAX_ATTACHMENT_SIZE).try_into()?;
         let mut bytes = Vec::with_capacity(capacity);
         while let Some(chunk) = bytes_stream.next().await.transpose()? {
+            if max_len < bytes.len() + chunk.len() {
+                return Err(AttachmentDownloadError::LargerThanDeclared);
+            }
             bytes.extend_from_slice(&chunk);
             progress_tx.report(bytes_total, bytes.len());
         }

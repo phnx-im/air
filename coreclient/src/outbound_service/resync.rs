@@ -2,10 +2,14 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::{collections::HashSet, fmt, str::FromStr};
+use std::{
+    collections::{HashMap, HashSet},
+    fmt,
+    str::FromStr,
+};
 
 use aircommon::{
-    credentials::keys::LeafSigningKey,
+    credentials::{LeafCredential, UserCredential, keys::LeafSigningKeyRef},
     crypto::aead::keys::{GroupStateEarKey, IdentityLinkWrapperKey},
     identifiers::{QualifiedGroupId, UserId},
     messages::{
@@ -14,19 +18,19 @@ use aircommon::{
     },
     time::TimeStamp,
 };
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use apqmls::commit_builder::ApqCommitMessageBundle;
 use chrono::{DateTime, Utc};
 use openmls::{
     group::GroupId,
-    prelude::{LeafNodeIndex, MlsMessageOut},
+    prelude::{Credential, LeafNodeIndex, MlsMessageOut},
 };
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, error, info, info_span, warn};
 use uuid::Uuid;
 
 use crate::{
-    Chat, ChatId, ChatMessage, ChatStatus, Contact, SystemMessage,
+    Chat, ChatId, ChatMessage, ChatMuted, ChatStatus, Contact, SystemMessage,
     chats::outgoing_requests::{self, OutgoingRequest},
     clients::{
         CoreUser,
@@ -214,7 +218,7 @@ pub(crate) struct Resync {
     /// accepted [`Self::outgoing_request`] before this resync onboards.
     pub(crate) accepted_friendship_package: Option<EncryptedFriendshipPackage>,
     pub(crate) reason: ResyncReason,
-    /// How many server errors this entry has collected so far.
+    /// How many server errors and deferrals this entry has collected so far.
     pub(crate) attempts: u32,
 }
 
@@ -299,6 +303,7 @@ impl CoreUser {
                 vc_leaf_index,
                 connection,
                 outgoing_request,
+                muted_until,
             } = group;
 
             let resync = Resync {
@@ -317,6 +322,7 @@ impl CoreUser {
             };
 
             resync.enqueue(&mut *txn).await?;
+            Resync::record_mute(&mut *txn, &resync.group_id, muted_until).await?;
             queued += 1;
         }
 
@@ -327,9 +333,10 @@ impl CoreUser {
 impl OutboundServiceContext {
     /// Drains the resync queue.
     ///
-    /// Server errors count towards [`RetryPolicy::RESYNC`] with backoff, then the entry is marked
-    /// `failed` until a manual resync or a processed commit clears it. Other errors retry on the
-    /// next run.
+    /// Server errors count towards [`RetryPolicy::RESYNC`] and self-group leaves without a signed
+    /// credential towards [`RetryPolicy::UNSIGNED_SELF_GROUP_LEAF`], each with backoff. Then the
+    /// entry is marked `failed` until a manual resync or a processed commit clears it. Other
+    /// errors retry on the next run.
     pub(super) async fn perform_queued_resyncs(
         &self,
         run_token: &CancellationToken,
@@ -386,7 +393,12 @@ impl OutboundServiceContext {
         let result = {
             let mut connection = self.db.write().await?;
             let result = resync
-                .create_and_send_commit(&mut connection, &self.api_clients, &signer, self.user_id())
+                .create_and_send_commit(
+                    &mut connection,
+                    &self.api_clients,
+                    signer.as_ref(),
+                    self.signing_key().credential(),
+                )
                 .await;
             if let Ok(Some((chat_id, _))) = &result {
                 Resync::remove(&mut connection, &group_id).await?;
@@ -440,7 +452,12 @@ impl OutboundServiceContext {
                 return Ok(());
             }
             Err(OutboundServiceError::Recoverable(error)) => {
-                match RetryPolicy::RESYNC.decide(error.cause, attempts) {
+                let policy = if error.error.is::<UnsignedSelfGroupLeaf>() {
+                    RetryPolicy::UNSIGNED_SELF_GROUP_LEAF
+                } else {
+                    RetryPolicy::RESYNC
+                };
+                match policy.decide(error.cause, attempts) {
                     RetryDecision::Retry => {
                         warn!(%error, "Resync failed; retrying later");
                     }
@@ -495,8 +512,8 @@ impl Resync {
         self,
         mut connection: impl WriteConnection,
         api_clients: &ApiClients,
-        signer: &LeafSigningKey,
-        own_user_id: &UserId,
+        signer: LeafSigningKeyRef<'_>,
+        own_user_credential: &UserCredential,
     ) -> Result<Option<(ChatId, DecryptedProfileInfos)>, OutboundServiceError> {
         let shares_vc_leaf = self.shares_vc_leaf;
         if shares_vc_leaf && SelfGroup::load(&mut connection).await?.is_none() {
@@ -512,7 +529,7 @@ impl Resync {
             connection,
             api_clients,
             signer,
-            own_user_id,
+            own_user_credential,
             external_commit_info,
         ))
         .await
@@ -523,8 +540,8 @@ impl Resync {
         mut self,
         mut connection: impl WriteConnection,
         api_clients: &ApiClients,
-        signer: &LeafSigningKey,
-        own_user_id: &UserId,
+        signer: LeafSigningKeyRef<'_>,
+        own_user_credential: &UserCredential,
         external_commit_info: ExternalCommitInfoIn,
     ) -> Result<Option<(ChatId, DecryptedProfileInfos)>, OutboundServiceError> {
         let shares_vc_leaf = self.shares_vc_leaf;
@@ -541,7 +558,7 @@ impl Resync {
             &mut txn,
             api_clients,
             signer,
-            own_user_id,
+            own_user_credential,
             external_commit_info,
         ))
         .await;
@@ -570,8 +587,13 @@ impl Resync {
                 .map_err(OutboundServiceError::fatal)?;
             return Ok(None);
         };
-        let (group, commit, member_profile_infos, members_diff) =
-            joined.map_err(OutboundServiceError::fatal)?;
+        let (group, commit, member_profile_infos, members_diff) = joined.map_err(|error| {
+            if error.is::<UnsignedSelfGroupLeaf>() {
+                OutboundServiceError::Recoverable(Recoverable::deferred(error))
+            } else {
+                OutboundServiceError::fatal(error)
+            }
+        })?;
 
         let (chat_id, chat_created) = match existing_chat_id {
             Some(chat_id) => (chat_id, false),
@@ -591,13 +613,24 @@ impl Resync {
                     .await
                     .map_err(OutboundServiceError::fatal)?
                 } else {
-                    Self::create_group_chat(&mut txn, &group, own_user_id, ds_timestamp)
-                        .await
-                        .map_err(OutboundServiceError::fatal)?
+                    Self::create_group_chat(
+                        &mut txn,
+                        &group,
+                        own_user_credential.user_id(),
+                        ds_timestamp,
+                    )
+                    .await
+                    .map_err(OutboundServiceError::fatal)?
                 },
                 true,
             ),
         };
+        if chat_created {
+            // We read the mute here and not at dequeue. A sibling's change can
+            // reach the queue entry in between.
+            let muted_until = Resync::recorded_mute(&mut txn, &group_id).await?;
+            Chat::set_muted_until(&mut txn, chat_id, muted_until).await?;
+        }
 
         txn.commit().await?;
 
@@ -704,7 +737,7 @@ impl Resync {
 
     pub(crate) fn find_own_leaf(
         external_commit_info: &ExternalCommitInfoIn,
-        signer: &LeafSigningKey,
+        signer: LeafSigningKeyRef<'_>,
     ) -> Option<LeafNodeIndex> {
         let signature_key_bytes = signer.verifying_key().as_slice();
         external_commit_info
@@ -717,7 +750,7 @@ impl Resync {
     fn resolve_original_leaf_index(
         &self,
         external_commit_info: &ExternalCommitInfoIn,
-        signer: &LeafSigningKey,
+        signer: LeafSigningKeyRef<'_>,
     ) -> Option<LeafNodeIndex> {
         Self::find_own_leaf(external_commit_info, signer).inspect(|&index| {
             if index != self.original_leaf_index {
@@ -758,17 +791,35 @@ impl Resync {
         txn: &mut WriteDbTransaction<'_>,
         // Needs api clients until we can schedule group member authentication
         api_clients: &ApiClients,
-        signer: &LeafSigningKey,
-        own_user_id: &UserId,
+        signer: LeafSigningKeyRef<'_>,
+        own_user_credential: &UserCredential,
         external_commit_info: ExternalCommitInfoIn,
     ) -> Result<(Group, ResyncCommit, DecryptedProfileInfos, MembersDiff)> {
         // TODO: We should somehow mark the chat as "resyncing" in the DB and
         // reflect that in the UI.
 
         // Collect members of the group before we delete it.
-        let members_before: Option<HashSet<UserId>> = Group::load(&mut *txn, &self.group_id)
-            .await?
-            .map(|group| group.members().collect());
+        let group_before = Group::load(&mut *txn, &self.group_id).await?;
+        let members_before: Option<HashSet<UserId>> =
+            group_before.as_ref().map(|group| group.members().collect());
+        // Make sure our sibling devices have the same keys as before.
+        let self_group_keys_before = group_before
+            .as_ref()
+            .filter(|group| group.is_self_group())
+            .map(self_group_leaf_keys)
+            .transpose()?;
+
+        let served_leaves_signed = match signer {
+            LeafSigningKeyRef::SelfGroup(_) => ensure_served_self_group_leaves_signed(
+                external_commit_info
+                    .ratchet_tree_in
+                    .full_leaves()
+                    .map(|(_, leaf)| (leaf.credential(), leaf.signature_key().as_slice())),
+                signer.verifying_key().as_slice(),
+                own_user_credential,
+            ),
+            LeafSigningKeyRef::User(_) => Ok(()),
+        };
 
         // Delete any old group states if they exist
         Group::delete_from_db(txn, &self.group_id).await?;
@@ -791,7 +842,7 @@ impl Resync {
                 api_clients,
                 external_commit_info,
                 signer,
-                own_user_id,
+                own_user_credential,
                 self.group_state_ear_key,
                 self.identity_link_wrapper_key,
                 aad,
@@ -807,7 +858,7 @@ impl Resync {
         } else {
             // The self group is always an APQ group, so a T-only resync can never
             // concern it.
-            let LeafSigningKey::User(signer) = signer else {
+            let LeafSigningKeyRef::User(signer) = signer else {
                 bail!("self-group signer in a non-APQ resync");
             };
             let (group, commit, group_info, member_profile_infos) = Group::join_group_externally(
@@ -829,6 +880,11 @@ impl Resync {
             )
         };
 
+        if let Some(keys_before) = &self_group_keys_before {
+            ensure_self_group_keys_kept(keys_before, &self_group_leaf_keys(&group)?)?;
+        }
+        served_leaves_signed?;
+
         let members_after: HashSet<UserId> = group.members().collect();
         let diff = members_before
             .map(|before| MembersDiff::compute(before, members_after))
@@ -839,7 +895,7 @@ impl Resync {
 
     async fn send_commit(
         api_clients: &ApiClients,
-        signer: &LeafSigningKey,
+        signer: LeafSigningKeyRef<'_>,
         group: &Group,
         commit: ResyncCommit,
         original_leaf_index: LeafNodeIndex,
@@ -858,7 +914,7 @@ impl Resync {
                     .ds_resync(
                         commit.commit,
                         commit.group_info,
-                        signer,
+                        &signer,
                         group.group_state_ear_key(),
                         original_leaf_index,
                     )
@@ -868,7 +924,7 @@ impl Resync {
                 api_client
                     .ds_apq_resync(
                         *bundle,
-                        signer,
+                        &signer,
                         group.group_state_ear_key(),
                         original_leaf_index,
                     )
@@ -878,6 +934,76 @@ impl Resync {
 
         Ok(())
     }
+}
+
+/// A self-group leaf without a signed self-group credential has blocked a
+/// resync of the self group.
+#[derive(Debug, thiserror::Error)]
+#[error("self-group leaf of client {client_id} has no signed credential")]
+struct UnsignedSelfGroupLeaf {
+    client_id: Uuid,
+}
+
+/// Requires every leaf of a served self-group tree, except the one with `own_signature_key`, to
+/// carry a signed self-group credential that verifies for the leaf's signature key and
+/// `own_user`.
+///
+/// Fails with [`UnsignedSelfGroupLeaf`] for the first unsigned leaf, and with another error for an
+/// invalid credential or a leaf without a self-group credential.
+fn ensure_served_self_group_leaves_signed<'a>(
+    leaves: impl Iterator<Item = (&'a Credential, &'a [u8])>,
+    own_signature_key: &[u8],
+    own_user: &UserCredential,
+) -> Result<()> {
+    for (credential, signature_key) in leaves {
+        if signature_key == own_signature_key {
+            continue;
+        }
+        let LeafCredential::SelfGroup(credential) = LeafCredential::from_credential(credential)?
+        else {
+            bail!("user credential in the self group");
+        };
+        if !credential.is_signed() {
+            return Err(UnsignedSelfGroupLeaf {
+                client_id: credential.client_id(),
+            }
+            .into());
+        }
+        credential
+            .verify(signature_key, own_user.user_id(), own_user.verifying_key())
+            .context("invalid self-group credential in the served tree")?;
+    }
+    Ok(())
+}
+
+/// The signature key of each self-group leaf, by client ID.
+fn self_group_leaf_keys(group: &Group) -> Result<HashMap<Uuid, Vec<u8>>> {
+    let mut keys = HashMap::new();
+    for member in group.mls_group().members() {
+        let LeafCredential::SelfGroup(credential) =
+            LeafCredential::from_credential(&member.credential)?
+        else {
+            bail!("user credential in the self group");
+        };
+        keys.insert(credential.client_id(), member.signature_key);
+    }
+    Ok(keys)
+}
+
+/// Require every client in both trees to keep its signature key.
+fn ensure_self_group_keys_kept(
+    before: &HashMap<Uuid, Vec<u8>>,
+    after: &HashMap<Uuid, Vec<u8>>,
+) -> Result<()> {
+    for (client_id, key_before) in before {
+        if let Some(key_after) = after.get(client_id) {
+            ensure!(
+                key_after == key_before,
+                "self-group signature key of client {client_id} changed in resync"
+            );
+        }
+    }
+    Ok(())
 }
 
 #[derive(Debug, Default)]
@@ -944,6 +1070,7 @@ mod persistence {
     sqlx_text_enum!(ResyncStatus);
 
     impl Resync {
+        /// Queues this resync unless the group already has a queue entry.
         pub(crate) async fn enqueue(
             &self,
             mut connection: impl WriteConnection,
@@ -1270,6 +1397,44 @@ mod persistence {
             Ok(())
         }
 
+        /// Records the mute of the chat the group's onboarding creates. Does
+        /// nothing if the group has no queue entry.
+        pub(crate) async fn record_mute(
+            mut connection: impl WriteConnection,
+            group_id: &GroupId,
+            muted_until: Option<ChatMuted>,
+        ) -> sqlx::Result<()> {
+            let group_id = group_id.as_slice();
+            let muted_until = muted_until.map(ChatMuted::into_date_time);
+            query!(
+                "UPDATE resync_queue
+                SET muted_until = ?2
+                WHERE group_id = ?1",
+                group_id,
+                muted_until,
+            )
+            .execute(connection.as_mut())
+            .await?;
+            Ok(())
+        }
+
+        /// The mute [`Self::record_mute`] recorded for the group.
+        pub(crate) async fn recorded_mute(
+            mut connection: impl ReadConnection,
+            group_id: &GroupId,
+        ) -> sqlx::Result<Option<ChatMuted>> {
+            let group_id = group_id.as_slice();
+            let muted_until: Option<Option<DateTime<Utc>>> = query_scalar!(
+                r#"SELECT muted_until AS "muted_until: _"
+                FROM resync_queue
+                WHERE group_id = ?"#,
+                group_id,
+            )
+            .fetch_optional(connection.as_mut())
+            .await?;
+            Ok(muted_until.flatten().map(ChatMuted::from))
+        }
+
         /// Records a spent attempt and when the next one may run.
         pub(crate) async fn record_failed_attempt(
             mut connection: impl WriteConnection,
@@ -1344,7 +1509,12 @@ struct ResyncTCommit {
 mod tests {
     use std::assert_matches;
 
-    use aircommon::crypto::aead::keys::FriendshipPackageEarKey;
+    use aircommon::{
+        credentials::{
+            SelfGroupCredential, keys::UserSigningKey, test_utils::random_user_signing_key,
+        },
+        crypto::aead::keys::FriendshipPackageEarKey,
+    };
     use airprotos::client::component::{GroupTombstone, TombstoneContext};
     use chrono::{TimeDelta, TimeZone};
 
@@ -1358,6 +1528,103 @@ mod tests {
     };
 
     use super::*;
+
+    #[test]
+    fn self_group_resync_keeps_known_keys() {
+        let kept = Uuid::new_v4();
+        let unlinked = Uuid::new_v4();
+        let linked = Uuid::new_v4();
+        let before = HashMap::from([(kept, vec![1]), (unlinked, vec![2])]);
+        let after = HashMap::from([(kept, vec![1]), (linked, vec![3])]);
+        ensure_self_group_keys_kept(&before, &after).unwrap();
+    }
+
+    #[test]
+    fn self_group_resync_rejects_a_changed_key() {
+        let client_id = Uuid::new_v4();
+        let before = HashMap::from([(client_id, vec![1])]);
+        let after = HashMap::from([(client_id, vec![2])]);
+        let error = ensure_self_group_keys_kept(&before, &after).unwrap_err();
+        assert!(
+            error.to_string().contains("changed in resync"),
+            "unexpected error: {error:#}"
+        );
+    }
+
+    fn signed_self_group_credential(signature_key: &[u8], user: &UserSigningKey) -> Credential {
+        SelfGroupCredential::signed(Uuid::new_v4(), signature_key, user)
+            .unwrap()
+            .to_credential()
+            .unwrap()
+    }
+
+    #[test]
+    fn self_group_resync_accepts_signed_leaves_and_skips_its_own() {
+        let user = random_user_signing_key();
+        let own_key = [0; 32];
+        let leaves = [
+            (
+                SelfGroupCredential::new(Uuid::new_v4())
+                    .to_credential()
+                    .unwrap(),
+                own_key,
+            ),
+            (signed_self_group_credential(&[1; 32], &user), [1; 32]),
+        ];
+        ensure_served_self_group_leaves_signed(
+            leaves
+                .iter()
+                .map(|(credential, key)| (credential, key.as_slice())),
+            &own_key,
+            user.credential(),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn self_group_resync_waits_for_an_unsigned_leaf() {
+        let user = random_user_signing_key();
+        let client_id = Uuid::new_v4();
+        let leaves = [
+            (signed_self_group_credential(&[1; 32], &user), [1; 32]),
+            (
+                SelfGroupCredential::new(client_id).to_credential().unwrap(),
+                [2; 32],
+            ),
+        ];
+        let error = ensure_served_self_group_leaves_signed(
+            leaves
+                .iter()
+                .map(|(credential, key)| (credential, key.as_slice())),
+            &[0; 32],
+            user.credential(),
+        )
+        .unwrap_err();
+        let error = error
+            .downcast_ref::<UnsignedSelfGroupLeaf>()
+            .expect("unexpected error");
+        assert_eq!(error.client_id, client_id);
+    }
+
+    #[test]
+    fn self_group_resync_rejects_a_leaf_signed_by_another_user() {
+        let user = random_user_signing_key();
+        let other = random_user_signing_key();
+        let leaves = [(signed_self_group_credential(&[1; 32], &other), [1; 32])];
+        let error = ensure_served_self_group_leaves_signed(
+            leaves
+                .iter()
+                .map(|(credential, key)| (credential, key.as_slice())),
+            &[0; 32],
+            user.credential(),
+        )
+        .unwrap_err();
+        assert!(!error.is::<UnsignedSelfGroupLeaf>(), "{error:#}");
+        assert!(
+            error.to_string().contains("invalid self-group credential"),
+            "unexpected error: {error:#}"
+        );
+    }
 
     /// A chat and a matching queue entry. The queue only stores ids and keys,
     /// so no MLS group is needed.

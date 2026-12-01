@@ -71,6 +71,9 @@ use crate::{
         CoreUser, ListenQueueError, ListenResponse,
         api_clients::ApiClients,
         block_contact::persistence::{apply_blocked_contacts_update, blocked_contacts_snapshot},
+        contact_verification::sync::{
+            apply_contact_verifications_update, contact_verifications_snapshot,
+        },
         create_user::QsRegisteredUserState,
         linked_devices::current_platform,
         listen_response,
@@ -1163,6 +1166,7 @@ impl CoreUser {
         let redeemed_tokens =
             privacy_pass::redeemed_tokens_snapshot(self.db().read().await?).await?;
         let usernames = usernames_snapshot(self.db().read().await?).await?;
+        let contact_verifications = contact_verifications_snapshot(self.db().read().await?).await?;
         let connection_requests = self
             .db()
             .with_read_transaction(async |txn| requests_snapshot(txn).await)
@@ -1188,6 +1192,7 @@ impl CoreUser {
             redeemed_tokens,
             usernames,
             connection_requests,
+            contact_verifications,
             device_name,
             groups,
         })
@@ -1272,6 +1277,7 @@ impl CoreUser {
                         vc_leaf_index: vc_leaf_index.u32(),
                         connection,
                         outgoing_request,
+                        muted_until: chat.muted_until,
                     });
                 }
 
@@ -1383,6 +1389,7 @@ impl CoreUser {
             redeemed_tokens,
             usernames,
             connection_requests,
+            contact_verifications,
             device_name: _,
             groups,
         } = package;
@@ -1402,12 +1409,13 @@ impl CoreUser {
         // Each linked device mints its own client id and a per-device self-group signing key.
         let user_id = key_store.signing_key.credential().user_id().clone();
         let client_id = Uuid::new_v4();
-        let self_group_signing_key = SelfGroupSigningKey::generate(client_id)?;
+        let self_group_signing_key =
+            SelfGroupSigningKey::generate(client_id, &key_store.signing_key)?;
 
         let queued = client_db
             .with_write_transaction(async |txn| -> anyhow::Result<usize> {
                 StorableUserCredential::new(key_store.signing_key.credential().clone())
-                    .store(&mut *txn)
+                    .store_checked(&mut *txn)
                     .await?;
                 StorableQsQueueRatchet::initialize(&mut *txn, qs_initial_ratchet_secret).await?;
                 user_profile_key.store_own(&mut *txn).await?;
@@ -1440,6 +1448,7 @@ impl CoreUser {
                 apply_blocked_contacts_update(txn, &blocked_contacts).await?;
                 privacy_pass::apply_redeemed_tokens(txn, &redeemed_tokens).await?;
                 apply_usernames_update(txn, &usernames).await?;
+                apply_contact_verifications_update(txn, &contact_verifications).await?;
                 store_provisioned_requests(txn, &connection_requests, Utc::now()).await?;
                 skip_signed_connection_package_upload(&mut *txn).await?;
 
