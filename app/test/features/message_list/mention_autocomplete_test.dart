@@ -97,6 +97,81 @@ void main() {
         final suggestions = await buildStrategy().suggestionsFor('smith');
         expect(suggestions.map((s) => s.displayName), ['Bob Smith']);
       });
+
+      Future<List<String>> suggest(List<String> names, String query) async {
+        final members = [
+          for (var i = 0; i < names.length; i++) (i + 2).userId(),
+        ];
+        final strategy = MentionAutocompleteStrategy(
+          getMembers: () => [alice, ...members],
+          getProfile: (userId) => userId == alice
+              ? profiles[alice]!
+              : profile(userId, names[members.indexOf(userId)]),
+          getOwnUserId: () => alice,
+          mentionUri: testUri,
+        );
+        final suggestions = await strategy.suggestionsFor(query);
+        return [for (final s in suggestions) s.displayName];
+      }
+
+      test('shows names that start with the query first', () async {
+        expect(await suggest(['Henrik', 'Rita'], 'ri'), ['Rita', 'Henrik']);
+      });
+
+      test('groups by name start, word start, then inside', () async {
+        final names = [
+          'Emma',
+          'Tomasz Malinowski',
+          'Matteo',
+          'Jean-Marc',
+          'Tomás',
+          'Anna Marković',
+          'Magnus',
+          'Ingrid',
+        ];
+
+        expect(await suggest(names, 'ma'), [
+          'Magnus',
+          'Matteo',
+          'Anna Marković',
+          'Jean-Marc',
+          'Tomasz Malinowski',
+          'Emma',
+          'Tomás',
+        ]);
+      });
+
+      test('ignores accents in names and in the query', () async {
+        final names = ['Anja Junker', 'Jürgen', 'René', 'Łukasz', 'Søren'];
+
+        expect(await suggest(names, 'ju'), ['Jürgen', 'Anja Junker']);
+        expect(await suggest(names, 'rene'), ['René']);
+        expect(await suggest(['Rene'], 'rené'), ['Rene']);
+        expect(await suggest(names, 'lu'), ['Łukasz']);
+        expect(await suggest(names, 'sor'), ['Søren']);
+        expect(await suggest(['Άννα'], 'αν'), ['Άννα']);
+      });
+
+      test('ignores combining marks', () async {
+        const decomposed = 'Ju\u0308rgen';
+
+        expect(await suggest([decomposed], 'jur'), [decomposed]);
+      });
+
+      test('lists every member alphabetically for a bare @', () async {
+        expect(await suggest(['Zoe', 'Eva', 'Émile', 'bob'], ''), [
+          'bob',
+          'Émile',
+          'Eva',
+          'Zoe',
+        ]);
+      });
+
+      test('shows every match', () async {
+        final names = [for (var i = 0; i < 12; i++) 'Member $i'];
+
+        expect(await suggest(names, 'mem'), hasLength(12));
+      });
     });
 
     group('applySuggestion', () {

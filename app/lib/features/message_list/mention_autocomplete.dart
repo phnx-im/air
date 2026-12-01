@@ -28,8 +28,6 @@ class MentionAutocompleteStrategy
     this.mentionUri = _defaultMentionUri,
   });
 
-  static const int suggestionLimit = 8;
-
   /// Returns the members of the current chat.
   final List<UiUserId> Function() getMembers;
 
@@ -75,19 +73,33 @@ class MentionAutocompleteStrategy
   }
 
   /// Filter chat members by display name, excluding the local user.
+  ///
+  /// Matching ignores case and accents. Names that start with the query come
+  /// first, then names with a later word that starts with it, then names that
+  /// contain it elsewhere. Each group is in alphabetical order.
   @override
   FutureOr<List<UiUserProfile>> suggestionsFor(String query) {
     final ownUserId = getOwnUserId();
-    final suggestions = getMembers()
-        .where((userId) => userId != ownUserId)
-        .map(getProfile)
-        .where((profile) => profile.displayName.toLowerCase().contains(query))
-        .toList();
-    suggestions.sort(
-      (a, b) =>
-          a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase()),
-    );
-    return suggestions.take(suggestionLimit).toList();
+    final foldedQuery = _fold(query);
+    final matches =
+        <({_MatchKind kind, String foldedName, UiUserProfile profile})>[];
+    for (final userId in getMembers()) {
+      if (userId == ownUserId) continue;
+      final profile = getProfile(userId);
+      final foldedName = _fold(profile.displayName);
+      final kind = _matchKind(foldedName, foldedQuery);
+      if (kind != null) {
+        matches.add((kind: kind, foldedName: foldedName, profile: profile));
+      }
+    }
+    matches.sort((a, b) {
+      final byKind = a.kind.index.compareTo(b.kind.index);
+      if (byKind != 0) return byKind;
+      final byName = a.foldedName.compareTo(b.foldedName);
+      if (byName != 0) return byName;
+      return a.profile.displayName.compareTo(b.profile.displayName);
+    });
+    return [for (final match in matches) match.profile];
   }
 
   /// Replace the `@query` text with a markdown mention link and put the caret
@@ -158,3 +170,70 @@ class MentionAutocompleteStrategy
   String _escapeLinkText(String text) =>
       text.replaceAllMapped(RegExp(r'[\\\[\]]'), (match) => '\\${match[0]}');
 }
+
+/// Where the query matches a display name, in the order the picker shows them.
+enum _MatchKind { nameStart, wordStart, inside }
+
+_MatchKind? _matchKind(String name, String query) {
+  var index = name.indexOf(query);
+  if (index == -1) return null;
+  if (index == 0) return .nameStart;
+  // A later occurrence may start a word even when the first one does not.
+  while (index != -1) {
+    if (!_wordCharacter.hasMatch(name[index - 1])) return .wordStart;
+    index = name.indexOf(query, index + 1);
+  }
+  return .inside;
+}
+
+final _wordCharacter = RegExp(r'[\p{L}\p{N}]', unicode: true);
+
+/// Lowercases [text] and replaces accented letters by their base letter.
+String _fold(String text) {
+  final folded = StringBuffer();
+  for (final rune in text.toLowerCase().runes) {
+    // Decomposed text writes an accent as a combining mark after the letter.
+    if (rune >= 0x0300 && rune <= 0x036F) continue;
+    folded.write(_baseLetters[rune] ?? String.fromCharCode(rune));
+  }
+  return folded.toString();
+}
+
+/// Lowercase accented letters by base letter.
+///
+/// It covers European languages written in Latin or Greek script. Letters with
+/// a stroke, like "ł" and "ø", have no Unicode decomposition but read as
+/// accented letters to most people.
+const _accentedLetters = {
+  'a': 'àáâãäåāăą',
+  'c': 'çćĉċč',
+  'd': 'ďđ',
+  'e': 'èéêëēĕėęě',
+  'g': 'ĝğġģ',
+  'h': 'ĥħ',
+  'i': 'ìíîïĩīĭįı',
+  'j': 'ĵ',
+  'k': 'ķ',
+  'l': 'ĺļľŀł',
+  'n': 'ñńņň',
+  'o': 'òóôõöøōŏő',
+  'r': 'ŕŗř',
+  's': 'śŝşšș',
+  't': 'ţťŧț',
+  'u': 'ùúûüũūŭůűų',
+  'w': 'ŵ',
+  'y': 'ýÿŷ',
+  'z': 'źżž',
+  'α': 'ά',
+  'ε': 'έ',
+  'η': 'ή',
+  'ι': 'ίϊΐ',
+  'ο': 'ό',
+  'υ': 'ύϋΰ',
+  'ω': 'ώ',
+};
+
+final _baseLetters = {
+  for (final MapEntry(key: base, value: accented) in _accentedLetters.entries)
+    for (final rune in accented.runes) rune: base,
+};
