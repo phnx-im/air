@@ -88,9 +88,9 @@ impl ChatsDataSource {
         &self,
         username: UiUsername,
         hash: UsernameHash,
-        prefer_apq: bool,
     ) -> anyhow::Result<Option<AddUsernameContactError>> {
         let username = Username::new(username.plaintext)?;
+        let prefer_apq = true;
         self.inner
             .core_user
             .add_contact(username, hash, prefer_apq)
@@ -102,8 +102,8 @@ impl ChatsDataSource {
         &self,
         group_name: String,
         picture: Option<Vec<u8>>,
-        is_apq: bool,
     ) -> anyhow::Result<ChatId> {
+        let is_apq = true;
         self.inner
             .core_user
             .create_chat(group_name, picture, is_apq)

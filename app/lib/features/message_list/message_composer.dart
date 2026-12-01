@@ -142,8 +142,6 @@ class _MessageComposerState extends State<MessageComposer>
         getProfile: (userId) =>
             context.read<UsersCubit>().state.profile(userId: userId),
         getOwnUserId: () => context.read<UserCubit>().state.userId,
-        isEnabled: () =>
-            context.read<UserSettingsCubit>().state.experimentalFeaturesActive,
       ),
       // Profiles load lazily; refresh the open picker when they arrive.
       refreshStream: context.read<UsersCubit>().stream,

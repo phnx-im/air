@@ -349,7 +349,7 @@ impl CoreUser {
 
         let group_signer = LeafSigningKeyRef::SelfGroup(&self_group_signing_key);
         let own_user_id = self.user_id().clone();
-        let client_reference = self.create_own_client_reference();
+        let client_reference = self.create_own_client_reference()?;
         let (group, partial_params, user_profile_key) = self
             .db()
             .with_write_transaction(async |txn| -> anyhow::Result<_> {

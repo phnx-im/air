@@ -15,7 +15,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$AddMembersState {
 
- List<UiContact> get contacts; Set<UiUserId> get selectedContacts; bool get isApq;
+ List<UiContact> get contacts; Set<UiUserId> get selectedContacts;
 /// Create a copy of AddMembersState
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -27,20 +27,20 @@ $AddMembersStateCopyWith<AddMembersState> get copyWith => _$AddMembersStateCopyW
 @override
 bool operator ==(Object other) {
   final _this = this as AddMembersState;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is AddMembersState&&const DeepCollectionEquality().equals(other.contacts, _this.contacts)&&const DeepCollectionEquality().equals(other.selectedContacts, _this.selectedContacts)&&(identical(other.isApq, _this.isApq) || other.isApq == _this.isApq));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AddMembersState&&const DeepCollectionEquality().equals(other.contacts, _this.contacts)&&const DeepCollectionEquality().equals(other.selectedContacts, _this.selectedContacts));
 }
 
 
 @override
 int get hashCode {
   final _this = this as AddMembersState;
-  return Object.hash(runtimeType,const DeepCollectionEquality().hash(_this.contacts),const DeepCollectionEquality().hash(_this.selectedContacts),_this.isApq);
+  return Object.hash(runtimeType,const DeepCollectionEquality().hash(_this.contacts),const DeepCollectionEquality().hash(_this.selectedContacts));
 }
 
 @override
 String toString() {
   final _this = this as AddMembersState;
-  return 'AddMembersState(contacts: ${_this.contacts}, selectedContacts: ${_this.selectedContacts}, isApq: ${_this.isApq})';
+  return 'AddMembersState(contacts: ${_this.contacts}, selectedContacts: ${_this.selectedContacts})';
 }
 
 
@@ -51,7 +51,7 @@ abstract mixin class $AddMembersStateCopyWith<$Res>  {
   factory $AddMembersStateCopyWith(AddMembersState value, $Res Function(AddMembersState) _then) = _$AddMembersStateCopyWithImpl;
 @useResult
 $Res call({
- List<UiContact> contacts, Set<UiUserId> selectedContacts, bool isApq
+ List<UiContact> contacts, Set<UiUserId> selectedContacts
 });
 
 
@@ -68,12 +68,11 @@ class _$AddMembersStateCopyWithImpl<$Res>
 
 /// Create a copy of AddMembersState
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? contacts = null,Object? selectedContacts = null,Object? isApq = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? contacts = null,Object? selectedContacts = null,}) {
   return _then(AddMembersState(
 contacts: null == contacts ? _self.contacts : contacts // ignore: cast_nullable_to_non_nullable
 as List<UiContact>,selectedContacts: null == selectedContacts ? _self.selectedContacts : selectedContacts // ignore: cast_nullable_to_non_nullable
-as Set<UiUserId>,isApq: null == isApq ? _self.isApq : isApq // ignore: cast_nullable_to_non_nullable
-as bool,
+as Set<UiUserId>,
   ));
 }
 
@@ -85,7 +84,7 @@ as bool,
 
 
 class _AddMembersState implements AddMembersState {
-  const _AddMembersState({required  List<UiContact> contacts, required  Set<UiUserId> selectedContacts, required this.isApq}): _contacts = contacts,_selectedContacts = selectedContacts;
+  const _AddMembersState({required  List<UiContact> contacts, required  Set<UiUserId> selectedContacts}): _contacts = contacts,_selectedContacts = selectedContacts;
   
 
  final  List<UiContact> _contacts;
@@ -102,7 +101,6 @@ class _AddMembersState implements AddMembersState {
   return EqualUnmodifiableSetView(_selectedContacts);
 }
 
-@override final  bool isApq;
 
 /// Create a copy of AddMembersState
 /// with the given fields replaced by the non-null parameter values.
@@ -114,18 +112,18 @@ _$AddMembersStateCopyWith<_AddMembersState> get copyWith => __$AddMembersStateCo
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _AddMembersState&&const DeepCollectionEquality().equals(other.contacts, _contacts)&&const DeepCollectionEquality().equals(other.selectedContacts, _selectedContacts)&&(identical(other.isApq, isApq) || other.isApq == isApq));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _AddMembersState&&const DeepCollectionEquality().equals(other.contacts, _contacts)&&const DeepCollectionEquality().equals(other.selectedContacts, _selectedContacts));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,const DeepCollectionEquality().hash(_contacts),const DeepCollectionEquality().hash(_selectedContacts),isApq);
+    return Object.hash(runtimeType,const DeepCollectionEquality().hash(_contacts),const DeepCollectionEquality().hash(_selectedContacts));
 }
 
 @override
 String toString() {
-    return 'AddMembersState(contacts: $contacts, selectedContacts: $selectedContacts, isApq: $isApq)';
+    return 'AddMembersState(contacts: $contacts, selectedContacts: $selectedContacts)';
 }
 
 
@@ -136,7 +134,7 @@ abstract mixin class _$AddMembersStateCopyWith<$Res> implements $AddMembersState
   factory _$AddMembersStateCopyWith(_AddMembersState value, $Res Function(_AddMembersState) _then) = __$AddMembersStateCopyWithImpl;
 @override @useResult
 $Res call({
- List<UiContact> contacts, Set<UiUserId> selectedContacts, bool isApq
+ List<UiContact> contacts, Set<UiUserId> selectedContacts
 });
 
 
@@ -153,12 +151,11 @@ class __$AddMembersStateCopyWithImpl<$Res>
 
 /// Create a copy of AddMembersState
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? contacts = null,Object? selectedContacts = null,Object? isApq = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? contacts = null,Object? selectedContacts = null,}) {
   return _then(_AddMembersState(
 contacts: null == contacts ? _self._contacts : contacts // ignore: cast_nullable_to_non_nullable
 as List<UiContact>,selectedContacts: null == selectedContacts ? _self._selectedContacts : selectedContacts // ignore: cast_nullable_to_non_nullable
-as Set<UiUserId>,isApq: null == isApq ? _self.isApq : isApq // ignore: cast_nullable_to_non_nullable
-as bool,
+as Set<UiUserId>,
   ));
 }
 

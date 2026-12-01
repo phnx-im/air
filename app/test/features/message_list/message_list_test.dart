@@ -12,6 +12,7 @@ import 'package:air/features/message_list/message_list_view.dart';
 import 'package:air/features/message_list/message_list_cubit.dart';
 import 'package:air/features/message_list/message_cubit.dart';
 import 'package:air/features/message_list/scroll_to_bottom_controller.dart';
+import 'package:air/features/message_list/widgets/user_mention_pill.dart';
 import 'package:air/ds/patterns/message_meta/message_meta.dart';
 import 'package:air/ds/patterns/reaction_bar/reaction_bar.dart';
 import 'package:air/features/user/user_cubit.dart';
@@ -1741,6 +1742,26 @@ void main() {
       await expectLater(
         find.byType(MaterialApp),
         matchesGoldenFile('goldens/message_list_mentions.png'),
+      );
+    });
+
+    testWidgets('shows the click cursor over a mention on desktop', (
+      tester,
+    ) async {
+      messageListCubit.setState([mentionMessages[0]]);
+
+      await tester.pumpWidget(buildSubject(platform: TargetPlatform.macOS));
+
+      final pointer = await tester.createGesture(kind: .mouse, pointer: 1);
+      await pointer.addPointer(
+        location: tester.getCenter(find.byType(UserMentionPill)),
+      );
+      addTearDown(pointer.removePointer);
+      await tester.pump();
+
+      expect(
+        RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1),
+        SystemMouseCursors.click,
       );
     });
 
