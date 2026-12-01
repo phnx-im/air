@@ -372,7 +372,11 @@ impl ApiClient {
         let encryption_key = response
             .encryption_key
             .ok_or_missing_field("encryption_key")?
-            .into();
+            .try_into()
+            .map_err(|error| {
+                error!(%error, "invalid encryption_key in response");
+                QsRequestError::UnexpectedResponse
+            })?;
         Ok(EncryptionKeyResponse { encryption_key })
     }
 

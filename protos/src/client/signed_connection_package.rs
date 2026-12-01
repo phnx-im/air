@@ -41,7 +41,7 @@ use crate::{
     },
     client::component::AirFeatures,
     common::convert::ExpirationDataError,
-    validation::{MissingFieldError, MissingFieldExt},
+    validation::{InvalidFieldLength, MissingFieldError, MissingFieldExt},
 };
 
 impl SignedConnectionPackage {
@@ -187,7 +187,9 @@ impl TryFrom<SignedConnectionPackage> for SignedConnectionPackageIn {
             air_features,
         } = SignedConnectionPackagePayload::decode(v1.payload.as_slice())?;
         let payload = DecodedPayload {
-            encryption_key: encryption_key.ok_or_missing_field("encryption_key")?.into(),
+            encryption_key: encryption_key
+                .ok_or_missing_field("encryption_key")?
+                .try_into()?,
             lifetime: lifetime.ok_or_missing_field("lifetime")?.try_into()?,
             verifying_key: verifying_key.ok_or_missing_field("verifying_key")?.into(),
             username_hash: username_hash
@@ -216,12 +218,15 @@ pub enum SignedConnectionPackageInError {
     Expiration(#[from] ExpirationDataError),
     #[error(transparent)]
     Username(#[from] UsernameHashError),
+    #[error(transparent)]
+    EncryptionKey(#[from] InvalidFieldLength),
 }
 
 impl From<SignedConnectionPackageInError> for Status {
     fn from(value: SignedConnectionPackageInError) -> Self {
         match value {
-            error @ SignedConnectionPackageInError::MissingField(_) => {
+            error @ (SignedConnectionPackageInError::MissingField(_)
+            | SignedConnectionPackageInError::EncryptionKey(_)) => {
                 Status::invalid_argument(error.to_string())
             }
             SignedConnectionPackageInError::DecodeError(error) => {
@@ -494,6 +499,25 @@ mod tests {
         assert!(matches!(
             error,
             SignedConnectionPackageInError::MissingField(_)
+        ));
+    }
+
+    #[test]
+    fn try_from_rejects_short_encryption_key() {
+        let signing_key = UsernameSigningKey::generate().unwrap();
+        let hash = username_hash("alice");
+
+        let (_decryption_key, mut package, _metadata) =
+            SignedConnectionPackage::generate(hash, &signing_key, false).unwrap();
+        let mut payload =
+            SignedConnectionPackagePayload::decode(package.payload.as_slice()).unwrap();
+        payload.encryption_key.as_mut().unwrap().bytes.pop();
+        package.payload = payload.encode_to_vec();
+
+        let error = SignedConnectionPackageIn::try_from(package).unwrap_err();
+        assert!(matches!(
+            error,
+            SignedConnectionPackageInError::EncryptionKey(_)
         ));
     }
 

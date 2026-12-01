@@ -539,7 +539,7 @@ impl CoreUser {
                     Some(group_data),
                     picture,
                     DerivationEpoch::Keep,
-                    &self.create_own_client_reference(),
+                    &self.create_own_client_reference()?,
                 )
                 .await
             })
@@ -554,7 +554,7 @@ impl CoreUser {
         is_apq: bool,
     ) -> anyhow::Result<ChatId> {
         let chat_attributes = ChatAttributes::new(title, None);
-        let client_reference = self.create_own_client_reference();
+        let client_reference = self.create_own_client_reference()?;
         let job =
             CreateChat::new(chat_attributes, client_reference, is_apq).with_profile_component();
         Ok(self.execute_job(job).await?)
@@ -645,7 +645,7 @@ impl CoreUser {
         context: impl FnOnce(&IdentityLinkWrapperKey) -> anyhow::Result<NewGroupContext>,
     ) -> anyhow::Result<(CreateGroupParamsOut, GroupStateEarKey)> {
         let own_user_id = self.user_id().clone();
-        let client_reference = self.create_own_client_reference();
+        let client_reference = self.create_own_client_reference()?;
         let is_self_group = matches!(signer, LeafSigningKeyRef::SelfGroup(_));
         let identity_link_wrapper_key = IdentityLinkWrapperKey::random()?;
         let context = context(&identity_link_wrapper_key)?;

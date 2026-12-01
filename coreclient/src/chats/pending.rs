@@ -318,7 +318,7 @@ impl CoreUser {
         };
 
         // Send confirmation to DS
-        let qs_client_reference = self.create_own_client_reference();
+        let qs_client_reference = self.create_own_client_reference()?;
         let api_client = self.api_clients().get(qgid.owning_domain())?;
         let joined = match commit {
             ConnectionJoinCommit::T(bundle) => api_client

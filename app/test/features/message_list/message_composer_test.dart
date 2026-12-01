@@ -317,22 +317,9 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    void enableExperimentalFeatures() {
-      when(() => userSettingsCubit.state).thenReturn(
-        const UserSettings(developerMode: true, experimentalFeatures: true),
-      );
-    }
-
-    testWidgets('stays closed without experimental features', (tester) async {
-      await typeAt(tester);
-
-      expect(find.byType(MentionPickerRow), findsNothing);
-    });
-
     testWidgets('floats above the field, flush with its left edge', (
       tester,
     ) async {
-      enableExperimentalFeatures();
       await typeAt(tester);
 
       final rows = find.byType(MentionPickerRow);
@@ -352,7 +339,6 @@ void main() {
     });
 
     testWidgets('renders correctly', (tester) async {
-      enableExperimentalFeatures();
       await typeAt(tester);
 
       await expectLater(
