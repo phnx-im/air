@@ -74,6 +74,20 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+        <!-- Receives contact links and hands them to the main app. No UI. -->
+        <activity
+            android:name=".LinkActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/ShareTheme">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="air.ms" android:path="/u/" />
+            </intent-filter>
+        </activity>
         <receiver android:name=".NotificationDismissReceiver" android:exported="false" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
