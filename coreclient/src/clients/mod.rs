@@ -303,7 +303,7 @@ impl CoreUser {
         let user_id = record.user_id;
         let client_db = open_client_db(db_path, client_record_id).await?;
 
-        let user_creation_state = UserCreationState::load(client_db.read().await?, &user_id)
+        let user_creation_state = UserCreationState::load(&client_db, &user_id)
             .await?
             .context("missing user creation state")?;
         let api_clients = ApiClients::new(user_id.domain().clone(), server_url);

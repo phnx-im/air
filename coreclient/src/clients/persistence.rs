@@ -15,7 +15,7 @@ use sqlx::{
 use uuid::Uuid;
 
 use crate::{
-    db::access::{ReadConnection, WriteConnection},
+    db::access::{DbAccess, ReadConnection, WriteConnection},
     utils::persistence::open_air_db,
 };
 
@@ -176,32 +176,41 @@ impl<'q> Encode<'q, Sqlite> for UserCreationState {
     }
 }
 
-impl<'r> Decode<'r, Sqlite> for UserCreationState {
-    fn decode(value: <Sqlite as Database>::ValueRef<'r>) -> Result<Self, BoxDynError> {
-        let bytes: &[u8] = Decode::<Sqlite>::decode(value)?;
-        let state = PersistenceCodec::from_slice(bytes)?;
-        match state {
-            StorableUserCreationState::V1(state) => Ok(state.into()),
-            StorableUserCreationState::CurrentVersion(state) => Ok(state),
-        }
-    }
-}
-
 impl UserCreationState {
+    fn from_bytes(bytes: &[u8]) -> Result<Self, aircommon::codec::Error> {
+        let state = PersistenceCodec::from_slice(bytes)?;
+        Ok(match state {
+            StorableUserCreationState::V1(state) => state.into(),
+            StorableUserCreationState::CurrentVersion(state) => state,
+        })
+    }
+
+    /// Loads the state of `user_id`.
     pub(super) async fn load(
-        mut connection: impl ReadConnection,
+        client_db: &DbAccess,
         user_id: &UserId,
-    ) -> sqlx::Result<Option<Self>> {
+    ) -> anyhow::Result<Option<Self>> {
         let uuid = user_id.uuid();
         let domain = user_id.domain();
-        query_scalar!(
+        let bytes: Option<Vec<u8>> = query_scalar!(
             r#"SELECT state AS "state: _"
             FROM user_creation_state WHERE user_uuid = ? AND user_domain = ?"#,
             uuid,
             domain
         )
-        .fetch_optional(connection.as_mut())
-        .await
+        .fetch_optional(client_db.read().await?.as_mut())
+        .await?;
+        let Some(bytes) = bytes else {
+            return Ok(None);
+        };
+
+        let state = Self::from_bytes(&bytes)?;
+        let current =
+            PersistenceCodec::to_vec(&StorableUserCreationStateRef::CurrentVersion(&state))?;
+        if current != bytes {
+            state.store(client_db.write().await?).await?;
+        }
+        Ok(Some(state))
     }
 
     pub(super) async fn store(&self, mut connection: impl WriteConnection) -> sqlx::Result<()> {
@@ -375,6 +384,7 @@ mod tests {
     use std::sync::LazyLock;
 
     use aircommon::messages::push_token::{PushToken, PushTokenOperator};
+    use anyhow::Context;
     use chrono::{DateTime, Utc};
     use sqlx::SqlitePool;
     use uuid::Uuid;
@@ -471,10 +481,9 @@ mod tests {
         ));
     }
 
-    /// A state a client wrote while the invitation code was persisted with it
-    /// still decodes, and loses the code.
-    #[test]
-    fn a_v1_state_decodes_without_its_code() {
+    /// A basic state as clients wrote it while the invitation code was
+    /// persisted with it.
+    fn v1_basic_state_bytes(user_id: &UserId) -> Vec<u8> {
         #[derive(Serialize)]
         struct BasicUserDataV1<'a> {
             user_id: &'a UserId,
@@ -494,15 +503,20 @@ mod tests {
             CurrentVersion(UserCreationStateV1<'a>),
         }
 
-        let user_id = UserId::new(Uuid::from_u128(1), "localhost".parse().unwrap());
-        let bytes = PersistenceCodec::to_vec(&StorableV1::CurrentVersion(
+        PersistenceCodec::to_vec(&StorableV1::CurrentVersion(
             UserCreationStateV1::BasicUserData(BasicUserDataV1 {
-                user_id: &user_id,
+                user_id,
                 push_token: None,
                 invitation_code: "DUMMY007",
             }),
         ))
-        .unwrap();
+        .unwrap()
+    }
+
+    #[test]
+    fn a_v1_state_decodes_without_its_code() {
+        let user_id = UserId::new(Uuid::from_u128(1), "localhost".parse().unwrap());
+        let bytes = v1_basic_state_bytes(&user_id);
 
         let decoded: StorableUserCreationState = PersistenceCodec::from_slice(&bytes).unwrap();
         let StorableUserCreationState::V1(state) = decoded else {
@@ -511,5 +525,37 @@ mod tests {
 
         let state: UserCreationState = state.into();
         assert_eq!(state.user_id(), &user_id);
+    }
+
+    #[sqlx::test]
+    async fn loading_an_older_state_stores_it_in_the_current_shape(
+        pool: SqlitePool,
+    ) -> anyhow::Result<()> {
+        let client_db = DbAccess::for_tests(pool);
+        let user_id = UserId::new(Uuid::from_u128(1), "localhost".parse()?);
+        let uuid = user_id.uuid();
+        let domain = user_id.domain();
+        let bytes = v1_basic_state_bytes(&user_id);
+        query("INSERT INTO user_creation_state (user_uuid, user_domain, state) VALUES (?, ?, ?)")
+            .bind(uuid)
+            .bind(domain)
+            .bind(bytes)
+            .execute(client_db.write().await?.as_mut())
+            .await?;
+
+        let state = UserCreationState::load(&client_db, &user_id)
+            .await?
+            .context("missing user creation state")?;
+
+        let stored: Vec<u8> =
+            query_scalar("SELECT state FROM user_creation_state WHERE user_uuid = ?")
+                .bind(uuid)
+                .fetch_one(client_db.read().await?.as_mut())
+                .await?;
+        assert_eq!(
+            stored,
+            PersistenceCodec::to_vec(&StorableUserCreationStateRef::CurrentVersion(&state))?
+        );
+        Ok(())
     }
 }
