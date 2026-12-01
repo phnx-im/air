@@ -29,8 +29,9 @@ abstract final class MentionPillTokens {
   static const double fillAlphaLight = Alpha.a10;
   static const double fillAlphaDark = Alpha.a20;
 
-  /// How far the dark-mode label moves toward white. The warning and link
-  /// colors land mid-tone on a dark bubble and read poorly as text.
+  /// How far the dark-mode label of a mention of the reader moves toward
+  /// white. The warning color lands mid-tone on a dark bubble and reads poorly
+  /// as text. The dark link color is light enough as is.
   static const double darkLabelBrighten = 0.45;
 
   static Color fill(SemanticPalette palette, MentionPillVariant variant) =>
@@ -40,7 +41,7 @@ abstract final class MentionPillTokens {
 
   static Color label(SemanticPalette palette, MentionPillVariant variant) {
     final base = _base(palette, variant);
-    if (palette.brightness == .light) return base;
+    if (variant == .other || palette.brightness == .light) return base;
     return Color.lerp(base, palette.function.neutral.white, darkLabelBrighten)!;
   }
 
