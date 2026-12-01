@@ -37,7 +37,7 @@ class UpdateReminder extends StatelessWidget {
       type: .refreshCw,
       title: loc.updateReminder_title,
       body: loc.updateReminder_body,
-      onTap: DeviceType.isPhone ? openAppStore : null,
+      onTap: DeviceType.isPhone && !isFossBuild ? openAppStore : null,
       onDismiss: () => context
           .read<UserSettingsCubit>()
           .setDismissedVersionExpiry(value: expiresAt),

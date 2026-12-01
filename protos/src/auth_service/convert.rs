@@ -4,7 +4,7 @@
 
 use aircommon::{
     credentials::{self, keys},
-    crypto::{self, Labeled, hash},
+    crypto::{self, Labeled, hash, hpke::HPKE_PUBLIC_KEY_SIZE},
     identifiers,
     messages::{
         self,
@@ -23,7 +23,7 @@ use crate::{
         v1::{Signature, UserId},
     },
     convert::TryRefInto,
-    validation::{MissingFieldError, MissingFieldExt},
+    validation::{InvalidFieldLength, MissingFieldError, MissingFieldExt},
 };
 
 use super::v1::{
@@ -330,6 +330,8 @@ pub enum ConnectionPackageError {
     UsernameHash(#[from] UsernameHashError),
     #[error(transparent)]
     Version(#[from] UnsupportedMlsVersion),
+    #[error(transparent)]
+    EncryptionKey(#[from] InvalidFieldLength),
 }
 
 impl From<ConnectionPackageError> for Status {
@@ -391,7 +393,7 @@ impl TryFrom<ConnectionPackage> for messages::connection_package::VersionedConne
         let encryption_key = payload
             .encryption_key
             .ok_or_missing_field("encryption_key")?
-            .into();
+            .try_into()?;
         let lifetime = payload
             .lifetime
             .ok_or_missing_field("lifetime")?
@@ -442,9 +444,16 @@ impl From<crypto::ConnectionEncryptionKey> for ConnectionEncryptionKey {
     }
 }
 
-impl From<ConnectionEncryptionKey> for crypto::ConnectionEncryptionKey {
-    fn from(proto: ConnectionEncryptionKey) -> Self {
-        Self::from_bytes(proto.bytes)
+impl TryFrom<ConnectionEncryptionKey> for crypto::ConnectionEncryptionKey {
+    type Error = InvalidFieldLength;
+
+    fn try_from(proto: ConnectionEncryptionKey) -> Result<Self, Self::Error> {
+        InvalidFieldLength::check(
+            "connection encryption key",
+            &proto.bytes,
+            HPKE_PUBLIC_KEY_SIZE,
+        )?;
+        Ok(Self::from_bytes(proto.bytes))
     }
 }
 
@@ -834,5 +843,20 @@ impl ChallengeType {
             Self::AdmissionSession => Some(registration::ChallengeKind::AdmissionSession),
             Self::Unspecified => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn connection_encryption_key_requires_exact_size() {
+        let convert =
+            |bytes| crypto::ConnectionEncryptionKey::try_from(ConnectionEncryptionKey { bytes });
+        assert!(convert(vec![1; HPKE_PUBLIC_KEY_SIZE]).is_ok());
+        assert!(convert(vec![1; HPKE_PUBLIC_KEY_SIZE - 1]).is_err());
+        assert!(convert(vec![1; HPKE_PUBLIC_KEY_SIZE + 1]).is_err());
+        assert!(convert(Vec::new()).is_err());
     }
 }

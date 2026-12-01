@@ -6,6 +6,9 @@ import 'dart:io';
 
 import 'package:url_launcher/url_launcher.dart';
 
+/// Whether this is the Android build without Google Play Services
+const bool isFossBuild = bool.fromEnvironment('AIR_FOSS');
+
 Future<void> openAppStore() async {
   // Country-neutral, so the store resolves the user's own storefront.
   const String iOSAppStoreUrl = "https://apps.apple.com/app/id6749467927";
@@ -16,7 +19,7 @@ Future<void> openAppStore() async {
 
   if (Platform.isIOS) {
     url = Uri.parse(iOSAppStoreUrl);
-  } else if (Platform.isAndroid) {
+  } else if (Platform.isAndroid && !isFossBuild) {
     url = Uri.parse(androidPlayStoreUrl);
   } else {
     return;

@@ -6,12 +6,13 @@
 //! chat.
 
 use aircommon::{
-    credentials::keys::{LeafSigningKey, SelfGroupSigningKey},
+    credentials::keys::{LeafSigningKeyRef, SelfGroupSigningKey},
     crypto::aead::keys::EncryptedUserProfileKey,
     messages::client_ds::{AadPayload, CloseConnectionGroupParamsAad, GroupOperationParamsAad},
 };
 use aircoreclient::{
-    AttachmentFile, ChatStatus, ComposedMessage, ResyncStatus, clients::MarkChatAsRead,
+    AttachmentFile, ChatStatus, ComposedMessage, ReadReceiptsSetting, ResyncStatus,
+    clients::MarkChatAsRead,
 };
 use airserver_test_harness::utils::{core_user_ext::CoreUserExt, setup::TestBackend};
 use chrono::{DateTime, Utc};
@@ -265,6 +266,45 @@ async fn resync_keeps_sibling_in_sync() {
     send_and_receive(&alice2, &[&alice], chat_id, "and back").await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn a_missed_self_group_commit_resyncs_automatically() {
+    let mut setup = TestBackend::single().await;
+    let alice = setup.add_user().await;
+    let alice2 = link_sibling(&alice).await;
+    alice2.drain().await;
+    let chat_id = self_chat_id(&alice).await;
+
+    // Alice2 acks a self-group commit of alice without processing it.
+    alice
+        .set_synced_user_setting(&ReadReceiptsSetting(true))
+        .await
+        .unwrap();
+    alice.outbound_service().run_once().await;
+    let messages = alice2.qs_fetch_messages().await.unwrap();
+    let [commit] = messages.as_slice() else {
+        panic!("alice2 should have one message in the queue");
+    };
+    let (mut stream, responder) = alice2.listen_queue().await.unwrap();
+    responder.ack(commit.sequence_number + 1).await;
+    responder.close(&mut stream).await;
+
+    // A message from the epoch alice2 missed makes it queue a resync.
+    alice.send_text(chat_id, "from the missed epoch").await;
+    alice2.drain().await;
+    assert_eq!(
+        alice2.resync_status(chat_id).await.unwrap(),
+        Some(ResyncStatus::Pending)
+    );
+
+    alice2.outbound_service().run_once().await;
+    assert!(
+        alice2.resync_status(chat_id).await.unwrap().is_none(),
+        "resync should have completed"
+    );
+    send_and_receive(&alice, &[&alice2], chat_id, "after resync").await;
+    send_and_receive(&alice2, &[&alice], chat_id, "and back").await;
+}
+
 /// A malicious DS forges an external commit that gives a new leaf the
 /// self-group credential of a sibling with a fresh signature key and removes
 /// the sibling's leaf. The other devices must reject it with `expected_error`.
@@ -334,13 +374,14 @@ async fn external_delete_commit_is_rejected() {
 
     // Alice's own device stands in for the DS. It sends nothing.
     let (group_id, pq_group_id, ear_key) = alice.self_group_ds_keys().await.unwrap();
-    let signer = LeafSigningKey::SelfGroup(SelfGroupSigningKey::generate(Uuid::new_v4()).unwrap());
+    let signer =
+        SelfGroupSigningKey::generate(Uuid::new_v4(), alice.signing_key_for_test()).unwrap();
     let commit = alice
         .forge_external_commit(
             group_id,
             pq_group_id,
             &ear_key,
-            &signer,
+            LeafSigningKeyRef::SelfGroup(&signer),
             AadPayload::DeleteGroup,
         )
         .await
@@ -379,12 +420,12 @@ async fn connection_group_close_into_the_self_group_is_rejected() {
     // Mallory stands in for the DS, which can register an account of its own.
     // She sends nothing.
     let (group_id, pq_group_id, ear_key) = alice.self_group_ds_keys().await.unwrap();
-    let signer = LeafSigningKey::User(mallory.signing_key_for_test().clone());
+    let signer = LeafSigningKeyRef::User(mallory.signing_key_for_test());
     let aad = AadPayload::CloseConnectionGroup(CloseConnectionGroupParamsAad {
         encrypted_user_profile_key: EncryptedUserProfileKey::random(),
     });
     let commit = mallory
-        .forge_external_commit(group_id, pq_group_id, &ear_key, &signer, aad)
+        .forge_external_commit(group_id, pq_group_id, &ear_key, signer, aad)
         .await
         .unwrap();
 

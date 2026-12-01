@@ -6,6 +6,7 @@ use aircommon::{
     crypto::{
         self,
         aead::AEAD_KEY_SIZE,
+        hpke::HPKE_PUBLIC_KEY_SIZE,
         signatures::{self, private_keys::SIGNATURE_PUBLIC_KEY_SIZE},
     },
     identifiers,
@@ -235,9 +236,16 @@ impl From<KeyPackageEarKeyError> for Status {
     }
 }
 
-impl From<ClientIdEncryptionKey> for crypto::hpke::ClientIdEncryptionKey {
-    fn from(proto: ClientIdEncryptionKey) -> Self {
-        Self::from_bytes(proto.bytes)
+impl TryFrom<ClientIdEncryptionKey> for crypto::hpke::ClientIdEncryptionKey {
+    type Error = InvalidFieldLength;
+
+    fn try_from(proto: ClientIdEncryptionKey) -> Result<Self, Self::Error> {
+        InvalidFieldLength::check(
+            "client ID encryption key",
+            &proto.bytes,
+            HPKE_PUBLIC_KEY_SIZE,
+        )?;
+        Ok(Self::from_bytes(proto.bytes))
     }
 }
 
@@ -295,6 +303,13 @@ mod tests {
     fn qs_client_verifying_key_requires_exact_size() {
         assert_exact_size(SIGNATURE_PUBLIC_KEY_SIZE, |bytes| {
             signatures::keys::QsClientVerifyingKey::try_from(QsClientVerifyingKey { bytes })
+        });
+    }
+
+    #[test]
+    fn client_id_encryption_key_requires_exact_size() {
+        assert_exact_size(HPKE_PUBLIC_KEY_SIZE, |bytes| {
+            crypto::hpke::ClientIdEncryptionKey::try_from(ClientIdEncryptionKey { bytes })
         });
     }
 

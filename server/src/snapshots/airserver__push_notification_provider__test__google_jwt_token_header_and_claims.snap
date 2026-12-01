@@ -1,0 +1,17 @@
+---
+source: server/src/push_notification_provider.rs
+expression: "decode_jwt(&token, Algorithm::RS256, &key)"
+---
+{
+  "claims": {
+    "aud": "https://oauth2.googleapis.com/token",
+    "exp": 1700003600,
+    "iat": 1700000000,
+    "iss": "test@example.com",
+    "scope": "https://www.googleapis.com/auth/firebase.messaging"
+  },
+  "header": {
+    "alg": "RS256",
+    "typ": "JWT"
+  }
+}
