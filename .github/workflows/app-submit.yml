@@ -31,7 +31,7 @@ on:
 jobs:
   app-submit:
     # The Apple lanes are only tested on macOS.
-    runs-on: ${{ inputs.platform == 'android' && 'ubuntu-24.04' || 'macos-26' }}
+    runs-on: ${{ inputs.platform == 'android' && 'ubuntu-24.04' || 'xcode-27' }}
     permissions:
       contents: read
 
