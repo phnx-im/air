@@ -591,6 +591,12 @@ impl PendingChatOperation {
             **leave_params = restaged;
         }
 
+        let own_client_reference = || {
+            key_store
+                .create_own_client_reference(qs_client_id)
+                .map_err(JobError::fatal)
+        };
+
         let encrypt_user_profile_key =
             async |connection: JobContextReadConnection| -> Result<_, JobError<ChatOperationError>> {
                 let own_user_id = key_store.signing_key.credential().user_id();
@@ -627,7 +633,7 @@ impl PendingChatOperation {
                 new_chat_picture: chat_picture,
             } => {
                 new_chat_picture = chat_picture;
-                let own_qs_client_reference = key_store.create_own_client_reference(qs_client_id);
+                let own_qs_client_reference = own_client_reference()?;
                 let own_encrypted_user_profile_key =
                     encrypt_user_profile_key(db.read().await?).await?;
                 // In the self group, this is the daily self-update of the T leg only. See
@@ -651,7 +657,7 @@ impl PendingChatOperation {
                 new_chat_picture: chat_picture,
             } => {
                 new_chat_picture = chat_picture;
-                let own_qs_client_reference = key_store.create_own_client_reference(qs_client_id);
+                let own_qs_client_reference = own_client_reference()?;
                 let own_encrypted_user_profile_key =
                     encrypt_user_profile_key(db.read().await?).await?;
                 // In the self group, this is the daily self-update when the PQ leg is due as well.
@@ -676,7 +682,7 @@ impl PendingChatOperation {
             | OperationType::SelfGroupRemove { params }
             | OperationType::SelfGroupAdd { params, .. }
             | OperationType::SelfGroupKeyPackageUpload { params, .. } => {
-                let own_qs_client_reference = key_store.create_own_client_reference(qs_client_id);
+                let own_qs_client_reference = own_client_reference()?;
                 let own_encrypted_user_profile_key =
                     encrypt_user_profile_key(db.read().await?).await?;
                 let client_references_signature =
@@ -2462,7 +2468,7 @@ pub(crate) mod tests {
                 ClientIdDecryptionKey::generate()?.encryption_key(),
                 &[],
                 &[],
-            ),
+            )?,
         };
         let mut leaf_node_extensions = ClientAppData::current().leaf_node_extensions();
         leaf_node_extensions.add(client_reference_extension(&client_reference)?)?;

@@ -1313,7 +1313,7 @@ impl CoreUser {
         };
 
         let mut leaf_node_extensions = ClientAppData::current().leaf_node_extensions();
-        let client_reference = self.create_own_client_reference();
+        let client_reference = self.create_own_client_reference()?;
         leaf_node_extensions.add(client_reference_extension(&client_reference)?)?;
         // add two fields AirComponent Option<QsClientId> and Option<QsUserId>
         let key_package_extensions = ClientAppData::current().key_package_extensions();
