@@ -2,24 +2,14 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! SQLx traits for signing keys.
+//! SQLx traits for verifying keys.
 //!
-//! The `Type` derive macro couldn't be used because the sqlx(type_name) macro doesn't
-//! support generic types.
+//! The derive macros can't be used because `#[sqlx(transparent)]` requires
+//! exactly one field, and `VerifyingKey` also has a `PhantomData` field.
 
-use sqlx::{
-    Database, Decode, Encode, Postgres, Type,
-    encode::IsNull,
-    error::BoxDynError,
-    postgres::{
-        PgArgumentBuffer, PgHasArrayType, PgTypeInfo, PgValueRef,
-        types::{PgRecordDecoder, PgRecordEncoder},
-    },
-};
+use sqlx::{Database, Decode, Encode, Type, encode::IsNull, error::BoxDynError};
 
-use crate::crypto::secrets::SecretBytes;
-
-use super::private_keys::{SigningKey, VerifyingKey};
+use super::private_keys::VerifyingKey;
 
 impl<KT, DB: Database> Type<DB> for VerifyingKey<KT>
 where
@@ -48,40 +38,6 @@ where
 {
     fn decode(value: <DB as Database>::ValueRef<'r>) -> Result<Self, BoxDynError> {
         <Vec<u8> as Decode<DB>>::decode(value).map(Self::new)
-    }
-}
-
-impl<KT> Encode<'_, Postgres> for SigningKey<KT> {
-    fn encode_by_ref(&self, buf: &mut PgArgumentBuffer) -> Result<IsNull, BoxDynError> {
-        let mut encoder = PgRecordEncoder::new(buf);
-        encoder.encode(&self.signing_key)?;
-        encoder.encode(&self.verifying_key)?;
-        encoder.finish();
-        Result::Ok(IsNull::No)
-    }
-}
-
-impl<'r, KT> Decode<'r, Postgres> for SigningKey<KT> {
-    fn decode(value: PgValueRef<'r>) -> Result<Self, BoxDynError> {
-        let mut decoder = PgRecordDecoder::new(value)?;
-        let signing_key = decoder.try_decode::<SecretBytes>()?;
-        let verifying_key = decoder.try_decode::<VerifyingKey<KT>>()?;
-        Result::Ok(SigningKey {
-            signing_key,
-            verifying_key,
-        })
-    }
-}
-
-impl<KT> Type<Postgres> for SigningKey<KT> {
-    fn type_info() -> PgTypeInfo {
-        PgTypeInfo::with_name("signing_key_data")
-    }
-}
-
-impl<KT> PgHasArrayType for SigningKey<KT> {
-    fn array_type_info() -> PgTypeInfo {
-        PgTypeInfo::array_of("signing_key_data")
     }
 }
 
