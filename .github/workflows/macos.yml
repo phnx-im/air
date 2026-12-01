@@ -25,7 +25,7 @@ env:
 
 jobs:
   macos-build:
-    runs-on: macOS-26
+    runs-on: xcode-27
 
     steps:
       - name: Checkout code
