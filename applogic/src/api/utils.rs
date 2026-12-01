@@ -8,7 +8,7 @@ use aircoreclient::clients::CoreUser;
 use flutter_rust_bridge::frb;
 use uuid::Uuid;
 
-use crate::api::user::User;
+use crate::api::{bytes_port::BytesPort, user::User};
 
 /// Version of the app: `{major}.{minor}.{patch}[-dev]+[{build_number}.]{commit_hash}`.
 ///
@@ -81,12 +81,16 @@ pub fn read_clipboard_file_paths() -> Option<Vec<String>> {
     }
 }
 
-/// Reads an image from the system clipboard and returns it as PNG bytes. Only
-/// supported on desktop platforms (Linux, Windows, macOS).
+/// Sends an image from the system clipboard as PNG bytes to `sink`.
 ///
-/// Returns `None` if the clipboard does not contain image data, or when called
+/// Only supported on desktop platforms (Linux, Windows, macOS). Returns whether
+/// it sent an image, `false` if the clipboard does not contain image data, or
 /// on unsupported platforms.
-pub fn read_clipboard_image() -> Option<Vec<u8>> {
+pub fn read_clipboard_image(sink: BytesPort) -> bool {
+    sink.send_vec_opt(clipboard_image_png())
+}
+
+fn clipboard_image_png() -> Option<Vec<u8>> {
     // arboard is only supported on desktop platforms
     #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
     {

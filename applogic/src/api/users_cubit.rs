@@ -25,7 +25,8 @@ use crate::{
 };
 
 use super::{
-    types::{ImageData, UiUserId, UiUserProfile},
+    pictures_repository::PictureRef,
+    types::{UiUserId, UiUserProfile},
     user_cubit::UserCubitBase,
 };
 
@@ -93,7 +94,7 @@ impl UsersState {
     /// If the profile is not yet loaded, `null` is returned and loading of the profile is spawned
     /// in the background.
     #[frb(sync)]
-    pub fn profile_picture(&self, user_id: Option<UiUserId>) -> Option<ImageData> {
+    pub fn profile_picture(&self, user_id: Option<UiUserId>) -> Option<PictureRef> {
         let user_id = user_id
             .map(From::from)
             .unwrap_or_else(|| self.inner.own_user_id.clone());

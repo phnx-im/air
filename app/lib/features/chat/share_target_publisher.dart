@@ -18,7 +18,11 @@ final _log = Logger('ShareTargetPublisher');
 /// donations), keeps them in sync with the chats and withdraws them on
 /// [dispose].
 class ShareTargetPublisher {
-  ShareTargetPublisher({required this._chatsRepository, required this._loc}) {
+  ShareTargetPublisher({
+    required this._chatsRepository,
+    required this._picturesRepository,
+    required this._loc,
+  }) {
     _changes = _chatsRepository.watchChanges().listen(_onChatsChanged);
     if (Platform.isAndroid) {
       unawaited(_enqueue('reconcile share targets', _reconcile));
@@ -26,6 +30,7 @@ class ShareTargetPublisher {
   }
 
   final ChatsRepository _chatsRepository;
+  final PicturesRepository _picturesRepository;
 
   /// Localizations at session start. Only needed for the self-chat title, so
   /// a mid-session language change is picked up on the next login.
@@ -122,7 +127,7 @@ class ShareTargetPublisher {
     // Publishing also reports the shortcut as used.
     await platform.invokeMethod(
       'publishShareShortcut',
-      _encodeTarget(chatId, target),
+      await _encodeTarget(chatId, target),
     );
     _published[chatId] = target;
   }
@@ -168,8 +173,23 @@ class ShareTargetPublisher {
     if (chat == null || !chat.canShareInto) return;
     await platform.invokeMethod(
       'donateShareTarget',
-      _encodeTarget(chatId, _shareTarget(chat)),
+      await _encodeTarget(chatId, _shareTarget(chat)),
     );
+  }
+
+  Future<Map<String, dynamic>> _encodeTarget(
+    ChatId chatId,
+    _ShareTarget target,
+  ) async {
+    final picture = target.picture;
+    return {
+      'chatId': chatId.uuid.toString(),
+      'title': target.title,
+      'isGroup': target.isGroup,
+      'picture': picture != null
+          ? await _picturesRepository.loadBytes(picture)
+          : null,
+    };
   }
 
   _ShareTarget _shareTarget(UiChatDetails chat) => (
@@ -180,11 +200,4 @@ class ShareTargetPublisher {
 }
 
 /// What the OS shows for a chat as a share target.
-typedef _ShareTarget = ({String title, bool isGroup, ImageData? picture});
-
-Map<String, dynamic> _encodeTarget(ChatId chatId, _ShareTarget target) => {
-  'chatId': chatId.uuid.toString(),
-  'title': target.title,
-  'isGroup': target.isGroup,
-  'picture': target.picture?.data,
-};
+typedef _ShareTarget = ({String title, bool isGroup, PictureRef? picture});

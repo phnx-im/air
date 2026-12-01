@@ -112,6 +112,7 @@ dependencies = [
  "blake3",
  "bytes",
  "chrono",
+ "dart-sys",
  "dashmap 6.2.1",
  "derive_more",
  "deunicode",

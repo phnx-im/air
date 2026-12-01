@@ -27,8 +27,8 @@ Future<void> saveAttachment(
     // Android uses platform-specific code to write data directly into a
     // provided URI
     final attachmentsRepository = context.read<AttachmentsRepository>();
-    final data = await attachmentsRepository.loadAttachment(
-      attachmentId: attachment.attachmentId,
+    final data = await attachmentsRepository.attachmentBytes(
+      attachment.attachmentId,
     );
     if (data == null) {
       _log.severe("Missing attachment data");
@@ -83,8 +83,8 @@ Future<void> shareAttachments(
   final attachmentsRepository = context.read<AttachmentsRepository>();
 
   final futures = attachments.map((attachment) async {
-    final data = await attachmentsRepository.loadAttachment(
-      attachmentId: attachment.attachmentId,
+    final data = await attachmentsRepository.attachmentBytes(
+      attachment.attachmentId,
     );
     if (data == null) return null;
     return XFile.fromData(data);

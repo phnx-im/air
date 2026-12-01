@@ -19,7 +19,6 @@ import 'package:air/features/user/user_session_cubit.dart';
 import 'package:air/features/user/user_settings_cubit.dart';
 import 'package:air/l10n/l10n.dart';
 import 'package:air/platform/notification_permissions.dart';
-import 'package:air/util/image_providers.dart';
 import 'package:air/util/scaffold_messenger.dart';
 import 'package:air/util/username_input_formatter.dart';
 import 'package:flutter/gestures.dart';
@@ -651,7 +650,7 @@ class _AccountCreationFlowState extends State<AccountCreationFlow> {
       imageQuality: 99,
     );
     final bytes = await image?.readAsBytes();
-    registrationCubit.setAvatar(bytes?.toImageData());
+    registrationCubit.setAvatar(bytes);
   }
 }
 
@@ -757,7 +756,7 @@ class _AvatarPicker extends StatelessWidget {
         width: _size,
         height: _size,
         fit: .cover,
-        image: TaggedMemoryImage.fromImageData(avatar),
+        image: MemoryImage(avatar.bytes),
       ),
     );
   }

@@ -17,6 +17,7 @@
 //! without the `Base` suffix.
 
 pub mod attachments_repository;
+pub mod bytes_port;
 pub mod chat_details_cubit;
 pub mod chats_data_source;
 pub mod executor;
@@ -32,6 +33,7 @@ pub mod message_list_cubit;
 pub mod multi_device;
 pub mod notification_context;
 pub mod notifications;
+pub mod pictures_repository;
 pub mod qr_code;
 pub mod registration;
 pub mod share_cubit;

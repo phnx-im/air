@@ -43,8 +43,8 @@ class AttachmentThumbnailProvider extends ImageProvider<AttachmentId> {
   ) async {
     final Uint8List? bytes;
     try {
-      bytes = await attachmentsRepository.loadThumbnail(
-        attachmentId: key,
+      bytes = await attachmentsRepository.thumbnailBytes(
+        key,
         retryDownloadIfFailed: false,
       );
     } catch (_) {

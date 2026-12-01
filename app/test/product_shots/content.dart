@@ -49,6 +49,7 @@ ShotCopy shotCopy(String shot) => _content.shotCopy(shot);
 
 final userProfiles = _content.userProfiles;
 final chats = _content.chats;
+final pictureBytes = _content.pictureBytes;
 
 final _privateChatKey = _content.shotChatKey('private_chat');
 final privateChat = _content.chat(_privateChatKey);
@@ -66,14 +67,19 @@ final groupChatAttachmentImages = _content.attachmentImages(_groupChatKey);
 
 class ImageDataWithSize {
   ImageDataWithSize({
-    required this.imageData,
+    required this.bytes,
+    required this.hash,
     required this.width,
     required this.height,
   });
 
-  final ImageData imageData;
+  final Uint8List bytes;
+  final String hash;
   final int width;
   final int height;
+
+  PictureRef picture(PictureSource source) =>
+      PictureRef(hash: hash, source: source);
 }
 
 /// Loads the persona, contacts, chats, and message transcripts described in
@@ -113,7 +119,7 @@ class _Content {
   final Map<String, List<UiUserId>> _members = {};
   final Map<String, ImageDataWithSize> _images = {};
   final Map<String, AttachmentId> _attachmentIds = {};
-  final Map<String, Map<AttachmentId, ImageData>> _attachmentImagesByChat = {};
+  final Map<String, Map<AttachmentId, Uint8List>> _attachmentImagesByChat = {};
   final Map<String, UiChatDetails> _chatsByKey = {};
 
   int _nextUserId = 2;
@@ -134,6 +140,11 @@ class _Content {
   ImageDataWithSize image(String filename) =>
       _images.putIfAbsent(filename, () => _loadImage('$_imagesDir/$filename'));
 
+  /// Bytes of every loaded image, keyed by hash.
+  Map<String, Uint8List> get pictureBytes => {
+    for (final image in _images.values) image.hash: image.bytes,
+  };
+
   AttachmentId attachmentId(String filename) => _attachmentIds.putIfAbsent(
     filename,
     () => (_nextAttachmentId++).attachmentId(),
@@ -143,7 +154,7 @@ class _Content {
 
   List<UiChatMessage> transcript(String chatKey) => _transcripts[chatKey]!;
 
-  Map<AttachmentId, ImageData> attachmentImages(String chatKey) =>
+  Map<AttachmentId, Uint8List> attachmentImages(String chatKey) =>
       _attachmentImagesByChat[chatKey] ?? const {};
 
   UiChatDetails chat(String key) => _chatsByKey[key]!;
@@ -184,7 +195,7 @@ class _Content {
   UiUserProfile _profile(YamlMap map, {required UiUserId id}) => UiUserProfile(
     userId: id,
     displayName: map['name'] as String,
-    profilePicture: image('${map['key']}.jpg').imageData,
+    profilePicture: image('${map['key']}.jpg').picture(PictureSource.user(id)),
   );
 
   List<UiChatDetails> _loadChats() {
@@ -208,7 +219,7 @@ class _Content {
         status: const UiChatStatus.active(),
         isApq: false,
         isSelfChat: false,
-        chatType: _chatType(map),
+        chatType: _chatType(map, chatId),
         unreadMessages: map['unread'] as int,
         unreadMentions: 0,
         lastUsed: now.subtract(_duration(map['lastUsed'] as YamlMap)),
@@ -228,7 +239,7 @@ class _Content {
     return result;
   }
 
-  UiChatType _chatType(YamlMap map) {
+  UiChatType _chatType(YamlMap map, ChatId chatId) {
     switch (map['type'] as String) {
       case 'direct':
         return UiChatType_Connection(_profiles[map['contact']]!);
@@ -236,7 +247,8 @@ class _Content {
         return UiChatType_Group(
           UiChatAttributes(
             title: map['title'] as String,
-            picture: image(map['avatar'] as String).imageData,
+            picture: image(map['avatar'] as String)
+                .picture(PictureSource.chat(chatId)),
           ),
         );
       default:
@@ -251,13 +263,13 @@ class _Content {
       final chatKey = rawKey as String;
       final chatId = _chatId(chatKey);
       final messages = <UiChatMessage>[];
-      final attachmentImages = <AttachmentId, ImageData>{};
+      final attachmentImages = <AttachmentId, Uint8List>{};
       for (final rawEntry in transcripts[chatKey] as YamlList) {
         final entry = rawEntry as YamlMap;
         messages.add(_message(chatId, entry, contentNow));
         final filename = entry['image'] as String?;
         if (filename != null) {
-          attachmentImages[attachmentId(filename)] = image(filename).imageData;
+          attachmentImages[attachmentId(filename)] = image(filename).bytes;
         }
       }
       result[chatKey] = messages;
@@ -393,7 +405,7 @@ class _Content {
               attachmentId: attachmentId,
               filename: filename,
               contentType: "image/jpeg",
-              size: image.imageData.data.length,
+              size: image.bytes.length,
               description: filename,
               imageMetadata: UiImageMetadata(
                 blurhash: "LGDv.p%L00kC~qjF4nWCIARjIVj[",
@@ -436,7 +448,8 @@ ImageDataWithSize _loadImage(String path) {
   final (width: width, height: height) = _jpegDimensions(bytes);
 
   return ImageDataWithSize(
-    imageData: ImageData(data: bytes, hash: hash),
+    bytes: bytes,
+    hash: hash,
     width: width,
     height: height,
   );

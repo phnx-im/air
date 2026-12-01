@@ -9,6 +9,7 @@ import 'package:convert/convert.dart';
 import '../frb_generated.dart';
 import '../lib.dart';
 import 'attachments_repository.dart';
+import 'bytes_port.dart';
 import 'markdown.dart';
 import 'message_content.dart';
 
@@ -16,6 +17,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 import 'package:uuid/uuid.dart';
 
+import 'pictures_repository.dart';
 import 'types.dart';
 import 'user_cubit.dart';
 import 'user_settings_cubit.dart';
@@ -35,7 +37,13 @@ abstract class ChatDetailsCubitBase implements RustOpaqueInterface {
 
   Future<void> close();
 
-  Future<Uint8List?> composerLinkPreviewImage({required String url});
+  /// Sends the image of the composer's link preview of `url` to `sink`.
+  ///
+  /// Returns whether it sent an image.
+  Future<bool> composerLinkPreviewImage({
+    required String url,
+    required BytesPort sink,
+  });
 
   Future<void> deleteMessage({
     required MessageId messageId,

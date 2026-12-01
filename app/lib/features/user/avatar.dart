@@ -144,7 +144,7 @@ class _Avatar extends StatelessWidget {
   });
 
   final String displayName;
-  final ImageData? image;
+  final PictureRef? image;
   final double size;
   final VoidCallback? onPressed;
   final UuidValue? gradientKey;
@@ -161,8 +161,9 @@ class _Avatar extends StatelessWidget {
       displayName: displayName,
       size: size,
       image: image != null
-          ? TaggedMemoryImage.fromImageData(
+          ? TaggedImage.picture(
               image,
+              context.read<PicturesRepository>(),
               targetWidth: targetSize,
               targetHeight: targetSize,
             )

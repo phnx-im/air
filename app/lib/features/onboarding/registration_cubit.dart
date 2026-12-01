@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:air/core/core.dart';
 import 'package:air/platform/method_channel.dart';
@@ -31,6 +32,13 @@ const _challengeTimeout = Duration(seconds: 8);
 /// and the registration itself takes time to land.
 const _admissionExpiryMargin = Duration(seconds: 30);
 
+/// Picture picked for the new profile, compared by identity.
+final class PickedAvatar {
+  const PickedAvatar(this.bytes);
+
+  final Uint8List bytes;
+}
+
 @freezed
 sealed class RegistrationState with _$RegistrationState {
   const RegistrationState._();
@@ -40,7 +48,7 @@ sealed class RegistrationState with _$RegistrationState {
     @Default('air.ms') String domain,
 
     // Display name/avatar screen data
-    ImageData? avatar,
+    PickedAvatar? avatar,
     @Default('') String displayName,
     @Default(false) bool isSigningUp,
     @Default(false) bool isCheckingInvitationCode,
@@ -128,8 +136,8 @@ class RegistrationCubit extends Cubit<RegistrationState> {
     _domainSettleTimer = Timer(_domainSettleDelay, loadRegistrationInfo);
   }
 
-  void setAvatar(ImageData? bytes) {
-    emit(state.copyWith(avatar: bytes));
+  void setAvatar(Uint8List? bytes) {
+    emit(state.copyWith(avatar: bytes != null ? PickedAvatar(bytes) : null));
   }
 
   void setDisplayName(String value) {
@@ -277,7 +285,7 @@ class RegistrationCubit extends Cubit<RegistrationState> {
       await _coreClient.createUser(
         state.domain,
         state.displayName,
-        state.avatar?.data,
+        state.avatar?.bytes,
         challenge,
       );
     } on CreateUserError catch (e) {

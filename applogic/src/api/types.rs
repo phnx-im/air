@@ -7,8 +7,6 @@
 //! Some types are mirrored, especially identifiers. All types that are not mirrored are prefixed
 //! with `Ui`.
 
-use std::fmt;
-
 // Re-export for FRB-reasons
 pub(crate) use aircommon::identifiers::{Username, UsernameValidationError};
 pub(crate) use aircoreclient::{AddUsernameContactError, ChatId, MessageId};
@@ -30,6 +28,7 @@ use uuid::Uuid;
 use crate::api::{
     markdown::MessageContent,
     message_content::{UiMimiContent, UiMimiId, UnresolvedMimiContent},
+    pictures_repository::{PictureRef, PictureSource},
 };
 
 /// Mode for deleting a message
@@ -300,7 +299,11 @@ impl UiChatType {
     /// If the user profile cannot be loaded, or is not set, a minimal user profile is returned
     /// with the display name derived from the client id.
     #[frb(ignore)]
-    pub(crate) async fn load_from_chat_type(core_user: &CoreUser, chat_type: ChatType) -> Self {
+    pub(crate) async fn load_from_chat_type(
+        core_user: &CoreUser,
+        chat_id: ChatId,
+        chat_type: ChatType,
+    ) -> Self {
         match chat_type {
             ChatType::HandleConnection(handle) => Self::HandleConnection(UiUsername::from(handle)),
             ChatType::Connection(user_id) => {
@@ -313,7 +316,7 @@ impl UiChatType {
                 let profile = UiUserProfile::from_profile(user_profile);
                 Self::TargetedMessageConnection(profile)
             }
-            ChatType::Group(attributes) => Self::Group(attributes.into()),
+            ChatType::Group(attributes) => Self::Group(UiChatAttributes::new(chat_id, attributes)),
             ChatType::PendingConnection(user_id) => {
                 let user_profile = core_user.user_profile(&user_id).await;
                 let profile = UiUserProfile::from_profile(user_profile);
@@ -329,14 +332,14 @@ pub struct UiChatAttributes {
     /// Title of the chat
     pub title: String,
     /// Optional picture of the chat
-    pub picture: Option<ImageData>,
+    pub picture: Option<PictureRef>,
 }
 
-impl From<ChatAttributes> for UiChatAttributes {
-    fn from(ChatAttributes { title, picture }: ChatAttributes) -> Self {
+impl UiChatAttributes {
+    pub(crate) fn new(chat_id: ChatId, ChatAttributes { title, picture }: ChatAttributes) -> Self {
         Self {
             title,
-            picture: picture.map(ImageData::from_bytes),
+            picture: picture.map(|bytes| PictureRef::new(PictureSource::Chat(chat_id), &bytes)),
         }
     }
 }
@@ -859,15 +862,19 @@ pub struct UiUserProfile {
     /// Display name
     pub display_name: String,
     /// Optional profile picture
-    pub profile_picture: Option<ImageData>,
+    pub profile_picture: Option<PictureRef>,
 }
 
 impl UiUserProfile {
     pub(crate) fn from_profile(user_profile: UserProfile) -> Self {
+        let user_id: UiUserId = user_profile.user_id.into();
+        let profile_picture = user_profile.profile_picture.map(|Asset::Value(bytes)| {
+            PictureRef::new(PictureSource::User(user_id.clone()), &bytes)
+        });
         Self {
-            user_id: user_profile.user_id.into(),
+            user_id,
             display_name: user_profile.display_name.into_string(),
-            profile_picture: user_profile.profile_picture.map(ImageData::from_asset),
+            profile_picture,
         }
     }
 
@@ -878,64 +885,6 @@ impl UiUserProfile {
             display_name: display_name.into_string(),
             profile_picture: None,
         }
-    }
-}
-
-/// Image binary data together with its hashsum
-///
-/// Two images are considered equal in Dart if they have the same hashsum.
-#[derive(Clone, PartialEq, Eq, Hash)]
-#[frb(
-    non_hash,
-    non_eq,
-    dart_code = "
-    @override
-    String toString() => 'ImageData(hash: $hash, len: ${data.length})';
-
-    @override
-    int get hashCode => hash.hashCode;
-
-    @override
-    bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is ImageData &&
-          runtimeType == other.runtimeType &&
-          hash == other.hash;
-"
-)]
-pub struct ImageData {
-    /// The image data
-    pub(crate) data: Vec<u8>,
-    /// Opaque hash of the image data as hex string
-    pub(crate) hash: String,
-}
-
-impl fmt::Debug for ImageData {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("ImageData")
-            .field("data", &self.data.len())
-            .field("hash", &self.hash)
-            .finish()
-    }
-}
-
-impl ImageData {
-    pub(crate) fn from_bytes(data: Vec<u8>) -> Self {
-        let hash = Self::compute_hash(&data);
-        Self { data, hash }
-    }
-
-    pub(crate) fn from_asset(asset: Asset) -> Self {
-        match asset {
-            Asset::Value(bytes) => Self::from_bytes(bytes),
-        }
-    }
-
-    /// Computes opaque hashsum of the data and returns it as a hex string.
-    #[frb(sync, positional)]
-    pub fn compute_hash(bytes: &[u8]) -> String {
-        let hash = blake3::hash(bytes);
-        hash.to_hex().to_string()
     }
 }
 

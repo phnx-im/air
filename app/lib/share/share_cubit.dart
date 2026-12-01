@@ -17,6 +17,8 @@ class IOSShareCubit implements StateStreamableSource<ShareState> {
 
   final ShareCubitBase _impl;
 
+  ShareCubitBase get impl => _impl;
+
   @override
   FutureOr<void> close() {
     _impl.close();

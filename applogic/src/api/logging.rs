@@ -19,6 +19,7 @@ use regex::Regex;
 
 use crate::{
     StreamSink,
+    api::bytes_port::BytesPort,
     logging::{
         LOG_FILE_RING_BUFFER_SIZE, LogKind, app_log_buffer, background_log_buffer, init_logger,
     },
@@ -69,8 +70,15 @@ pub fn clear_background_logs(cache_dir: String) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Creates a Zlib compressed tar archive of the logs
-pub fn tar_logs(cache_dir: String) -> anyhow::Result<Vec<u8>> {
+/// Sends a Zlib compressed tar archive of the logs to `sink`.
+///
+/// Returns whether it sent the archive.
+pub fn tar_logs(cache_dir: String, sink: BytesPort) -> anyhow::Result<bool> {
+    Ok(sink.send_vec(logs_archive(cache_dir)?))
+}
+
+/// Creates a Zlib compressed tar archive of the logs.
+pub(crate) fn logs_archive(cache_dir: String) -> anyhow::Result<Vec<u8>> {
     let app_buffer = app_log_buffer().context("No application buffer found")?;
     let background_buffer = open_background_logs_file(cache_dir)?;
     tar_logs_impl(&app_buffer, &background_buffer)

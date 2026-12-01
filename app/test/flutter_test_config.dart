@@ -7,8 +7,10 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:air/core/core.dart';
 import 'package:air/ds/foundations/foundations.dart';
 
+import 'bytes_port.dart';
 import 'helpers.dart';
 
 /// The threshold for golden file comparisons to pass (between 0 and 1 as percent)
@@ -24,6 +26,7 @@ const pixel8ScreenSize = Size(1080, 2400);
 const pixel8DevicePixelRatio = 2.625;
 
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
+  debugWithBytesOverride = fakeWithBytes;
   setUpAll(() async {
     final binding = TestWidgetsFlutterBinding.ensureInitialized();
     _checkTimeZoneIsUtc();

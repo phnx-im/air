@@ -7,10 +7,11 @@ import 'package:convert/convert.dart';
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'bytes_port.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `open_background_logs_file`, `read_logs_from_buffer`, `tar_logs_impl`
+// These functions are ignored because they are not marked as `pub`: `logs_archive`, `open_background_logs_file`, `read_logs_from_buffer`, `tar_logs_impl`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`
 
 /// Initializes the Rust logging system
@@ -43,9 +44,11 @@ Future<String> readBackgroundLogs({required String cacheDir}) =>
 Future<void> clearBackgroundLogs({required String cacheDir}) =>
     RustLib.instance.api.crateApiLoggingClearBackgroundLogs(cacheDir: cacheDir);
 
-/// Creates a Zlib compressed tar archive of the logs
-Future<Uint8List> tarLogs({required String cacheDir}) =>
-    RustLib.instance.api.crateApiLoggingTarLogs(cacheDir: cacheDir);
+/// Sends a Zlib compressed tar archive of the logs to `sink`.
+///
+/// Returns whether it sent the archive.
+Future<bool> tarLogs({required String cacheDir, required BytesPort sink}) =>
+    RustLib.instance.api.crateApiLoggingTarLogs(cacheDir: cacheDir, sink: sink);
 
 /// Assigns the given sink as the log sink on the Rust side.
 ///

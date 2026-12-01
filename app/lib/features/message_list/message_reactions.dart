@@ -305,8 +305,9 @@ List<ReactionDetailEntry> _reactorEntries(
           displayName: mine ? youLabel : profile.displayName,
           emoji: reaction.emoji,
           image: picture != null
-              ? TaggedMemoryImage.fromImageData(
+              ? TaggedImage.picture(
                   picture,
+                  context.read<PicturesRepository>(),
                   targetWidth: pixels,
                   targetHeight: pixels,
                 )

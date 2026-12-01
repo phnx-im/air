@@ -277,7 +277,9 @@ Future<ClipboardImage?> getClipboardImage() async {
     }
   } else if (Platform.isMacOS || Platform.isWindows || Platform.isLinux) {
     try {
-      final bytes = await rust_utils.readClipboardImage();
+      final bytes = await withBytes(
+        (sink) => rust_utils.readClipboardImage(sink: sink),
+      );
       if (bytes == null) return null;
       // Desktop path re-encodes to PNG (lossless, alpha-preserving).
       return (bytes: bytes, mimeType: 'image/png');

@@ -48,7 +48,7 @@ extension UiChatDetailsExtension on UiChatDetails {
   ///
   /// The picture is either the one from the chat attributes (when this is a group
   /// chat) or the one from the user profile (when this is a 1:1 chat).
-  ImageData? get picture => switch (chatType) {
+  PictureRef? get picture => switch (chatType) {
     UiChatType_Connection(field0: final profile) ||
     UiChatType_TargetedMessageConnection(
       field0: final profile,
@@ -154,9 +154,43 @@ extension DeviceTokenExtension on PlatformPushToken {
   };
 }
 
-extension ImageDataExtension on Uint8List {
-  ImageData toImageData() =>
-      ImageData(data: this, hash: ImageData.computeHash(this));
+extension AttachmentsRepositoryExtension on AttachmentsRepository {
+  /// Loads the attachment's bytes, `null` if it is not on the device.
+  Future<Uint8List?> attachmentBytes(AttachmentId attachmentId) => withBytes(
+    (sink) => loadAttachment(attachmentId: attachmentId, sink: sink),
+  );
+
+  /// Loads the image's bytes, downloading it if needed.
+  Future<Uint8List> imageAttachmentBytes(
+    AttachmentId attachmentId, {
+    required bool retryDownloadIfFailed,
+  }) async =>
+      await withBytes(
+        (sink) => loadImageAttachment(
+          attachmentId: attachmentId,
+          retryDownloadIfFailed: retryDownloadIfFailed,
+          sink: sink,
+        ),
+      ) ??
+      (throw StateError('No bytes for $attachmentId'));
+
+  /// Loads the thumbnail's bytes, `null` if the attachment is not available.
+  Future<Uint8List?> thumbnailBytes(
+    AttachmentId attachmentId, {
+    required bool retryDownloadIfFailed,
+  }) => withBytes(
+    (sink) => loadThumbnail(
+      attachmentId: attachmentId,
+      retryDownloadIfFailed: retryDownloadIfFailed,
+      sink: sink,
+    ),
+  );
+}
+
+extension PicturesRepositoryExtension on PicturesRepository {
+  /// Loads the current bytes of [picture]'s source, `null` if it has none.
+  Future<Uint8List?> loadBytes(PictureRef picture) =>
+      withBytes((sink) => load(picture: picture, sink: sink));
 }
 
 extension DartNotificationServiceExtension on DartNotificationService {

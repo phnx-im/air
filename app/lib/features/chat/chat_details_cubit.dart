@@ -102,7 +102,7 @@ class ChatDetailsCubit extends StateStreamableSource<ChatDetailsState> {
       _impl.dismissLinkPreview(url: url);
 
   Future<Uint8List?> composerLinkPreviewImage(String url) =>
-      _impl.composerLinkPreviewImage(url: url);
+      withBytes((sink) => _impl.composerLinkPreviewImage(url: url, sink: sink));
 
   Future<void> resetDraft() => _impl.resetDraft();
 

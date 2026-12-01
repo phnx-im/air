@@ -7,11 +7,14 @@ import 'package:convert/convert.dart';
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'bytes_port.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:uuid/uuid.dart';
 
 import 'user.dart';
+
+// These functions are ignored because they are not marked as `pub`: `clipboard_image_png`
 
 /// Version of the app: `{major}.{minor}.{patch}[-dev]+[{build_number}.]{commit_hash}`.
 ///
@@ -59,10 +62,10 @@ Future<bool> isImageFile({required String path}) =>
 Future<List<String>?> readClipboardFilePaths() =>
     RustLib.instance.api.crateApiUtilsReadClipboardFilePaths();
 
-/// Reads an image from the system clipboard and returns it as PNG bytes. Only
-/// supported on desktop platforms (Linux, Windows, macOS).
+/// Sends an image from the system clipboard as PNG bytes to `sink`.
 ///
-/// Returns `None` if the clipboard does not contain image data, or when called
+/// Only supported on desktop platforms (Linux, Windows, macOS). Returns whether
+/// it sent an image, `false` if the clipboard does not contain image data, or
 /// on unsupported platforms.
-Future<Uint8List?> readClipboardImage() =>
-    RustLib.instance.api.crateApiUtilsReadClipboardImage();
+Future<bool> readClipboardImage({required BytesPort sink}) =>
+    RustLib.instance.api.crateApiUtilsReadClipboardImage(sink: sink);

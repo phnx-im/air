@@ -7,6 +7,7 @@ import 'package:convert/convert.dart';
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
 import 'api/attachments_repository.dart';
+import 'api/bytes_port.dart';
 import 'api/chat_details_cubit.dart';
 import 'api/chats_data_source.dart';
 import 'api/invitation_code.dart';
@@ -21,6 +22,7 @@ import 'api/message_list_cubit.dart';
 import 'api/multi_device.dart';
 import 'api/notification_context.dart';
 import 'api/notifications.dart';
+import 'api/pictures_repository.dart';
 import 'api/qr_code.dart';
 import 'api/registration.dart';
 import 'api/share_cubit.dart';
@@ -102,6 +104,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_NotificationContextBasePtr => wire
       ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNotificationContextBasePtr;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_PicturesRepositoryPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPicturesRepositoryPtr;
 
   CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_ShareCubitBasePtr => wire
@@ -216,6 +222,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   NotificationContextBase
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNotificationContextBase(
+    dynamic raw,
+  );
+
+  @protected
+  PicturesRepository
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPicturesRepository(
     dynamic raw,
   );
 
@@ -348,6 +360,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   NotificationContextBase
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNotificationContextBase(
+    dynamic raw,
+  );
+
+  @protected
+  PicturesRepository
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPicturesRepository(
     dynamic raw,
   );
 
@@ -527,6 +545,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  PicturesRepository
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPicturesRepository(
+    dynamic raw,
+  );
+
+  @protected
   ShareCubitBase
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerShareCubitBase(
     dynamic raw,
@@ -661,6 +685,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  DartBytesOwner dco_decode_TraitDef_DartBytesOwner(dynamic raw);
+
+  @protected
   UuidValue dco_decode_Uuid(dynamic raw);
 
   @protected
@@ -740,6 +767,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_box_autoadd_bool(dynamic raw);
 
   @protected
+  BytesPort dco_decode_box_autoadd_bytes_port(dynamic raw);
+
+  @protected
   ChatId dco_decode_box_autoadd_chat_id(dynamic raw);
 
   @protected
@@ -762,9 +792,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   GroupDataDebugInfo dco_decode_box_autoadd_group_data_debug_info(dynamic raw);
 
   @protected
-  ImageData dco_decode_box_autoadd_image_data(dynamic raw);
-
-  @protected
   InvitationCode dco_decode_box_autoadd_invitation_code(dynamic raw);
 
   @protected
@@ -784,6 +811,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   NotificationPolicy dco_decode_box_autoadd_notification_policy(dynamic raw);
+
+  @protected
+  PictureRef dco_decode_box_autoadd_picture_ref(dynamic raw);
 
   @protected
   PlatformPushToken dco_decode_box_autoadd_platform_push_token(dynamic raw);
@@ -910,6 +940,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UiContentMessage dco_decode_box_ui_content_message(dynamic raw);
 
   @protected
+  BytesPort dco_decode_bytes_port(dynamic raw);
+
+  @protected
   ChallengeKind dco_decode_challenge_kind(dynamic raw);
 
   @protected
@@ -966,9 +999,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64 dco_decode_i_64(dynamic raw);
-
-  @protected
-  ImageData dco_decode_image_data(dynamic raw);
 
   @protected
   InlineElement dco_decode_inline_element(dynamic raw);
@@ -1229,9 +1259,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  ImageData? dco_decode_opt_box_autoadd_image_data(dynamic raw);
-
-  @protected
   MessageContent? dco_decode_opt_box_autoadd_message_content(dynamic raw);
 
   @protected
@@ -1241,6 +1268,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MessageListCommand? dco_decode_opt_box_autoadd_message_list_command(
     dynamic raw,
   );
+
+  @protected
+  PictureRef? dco_decode_opt_box_autoadd_picture_ref(dynamic raw);
 
   @protected
   PlatformPushToken? dco_decode_opt_box_autoadd_platform_push_token(
@@ -1345,6 +1375,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  PictureRef dco_decode_picture_ref(dynamic raw);
+
+  @protected
+  PictureSource dco_decode_picture_source(dynamic raw);
 
   @protected
   PlatformPushToken dco_decode_platform_push_token(dynamic raw);
@@ -1655,6 +1691,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  PicturesRepository
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPicturesRepository(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ShareCubitBase
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerShareCubitBase(
     SseDeserializer deserializer,
@@ -1783,6 +1825,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   NotificationContextBase
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNotificationContextBase(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PicturesRepository
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPicturesRepository(
     SseDeserializer deserializer,
   );
 
@@ -1942,6 +1990,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   NotificationContextBase
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNotificationContextBase(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PicturesRepository
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPicturesRepository(
     SseDeserializer deserializer,
   );
 
@@ -2183,6 +2237,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
+  BytesPort sse_decode_box_autoadd_bytes_port(SseDeserializer deserializer);
+
+  @protected
   ChatId sse_decode_box_autoadd_chat_id(SseDeserializer deserializer);
 
   @protected
@@ -2209,9 +2266,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   GroupDataDebugInfo sse_decode_box_autoadd_group_data_debug_info(
     SseDeserializer deserializer,
   );
-
-  @protected
-  ImageData sse_decode_box_autoadd_image_data(SseDeserializer deserializer);
 
   @protected
   InvitationCode sse_decode_box_autoadd_invitation_code(
@@ -2243,6 +2297,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NotificationPolicy sse_decode_box_autoadd_notification_policy(
     SseDeserializer deserializer,
   );
+
+  @protected
+  PictureRef sse_decode_box_autoadd_picture_ref(SseDeserializer deserializer);
 
   @protected
   PlatformPushToken sse_decode_box_autoadd_platform_push_token(
@@ -2425,6 +2482,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BytesPort sse_decode_bytes_port(SseDeserializer deserializer);
+
+  @protected
   ChallengeKind sse_decode_challenge_kind(SseDeserializer deserializer);
 
   @protected
@@ -2489,9 +2549,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
-
-  @protected
-  ImageData sse_decode_image_data(SseDeserializer deserializer);
 
   @protected
   InlineElement sse_decode_inline_element(SseDeserializer deserializer);
@@ -2824,11 +2881,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  ImageData? sse_decode_opt_box_autoadd_image_data(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   MessageContent? sse_decode_opt_box_autoadd_message_content(
     SseDeserializer deserializer,
   );
@@ -2840,6 +2892,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MessageListCommand? sse_decode_opt_box_autoadd_message_list_command(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PictureRef? sse_decode_opt_box_autoadd_picture_ref(
     SseDeserializer deserializer,
   );
 
@@ -2978,6 +3035,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  PictureRef sse_decode_picture_ref(SseDeserializer deserializer);
+
+  @protected
+  PictureSource sse_decode_picture_source(SseDeserializer deserializer);
 
   @protected
   PlatformPushToken sse_decode_platform_push_token(
@@ -3345,6 +3408,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPicturesRepository(
+    PicturesRepository self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerShareCubitBase(
     ShareCubitBase self,
     SseSerializer serializer,
@@ -3494,6 +3564,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNotificationContextBase(
     NotificationContextBase self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPicturesRepository(
+    PicturesRepository self,
     SseSerializer serializer,
   );
 
@@ -3698,6 +3775,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNotificationContextBase(
     NotificationContextBase self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPicturesRepository(
+    PicturesRepository self,
     SseSerializer serializer,
   );
 
@@ -3989,6 +4073,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_bytes_port(
+    BytesPort self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_chat_id(ChatId self, SseSerializer serializer);
 
   @protected
@@ -4015,12 +4105,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_group_data_debug_info(
     GroupDataDebugInfo self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_image_data(
-    ImageData self,
     SseSerializer serializer,
   );
 
@@ -4063,6 +4147,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_notification_policy(
     NotificationPolicy self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_picture_ref(
+    PictureRef self,
     SseSerializer serializer,
   );
 
@@ -4286,6 +4376,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bytes_port(BytesPort self, SseSerializer serializer);
+
+  @protected
   void sse_encode_challenge_kind(ChallengeKind self, SseSerializer serializer);
 
   @protected
@@ -4368,9 +4461,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_image_data(ImageData self, SseSerializer serializer);
 
   @protected
   void sse_encode_inline_element(InlineElement self, SseSerializer serializer);
@@ -4790,12 +4880,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_opt_box_autoadd_image_data(
-    ImageData? self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_opt_box_autoadd_message_content(
     MessageContent? self,
     SseSerializer serializer,
@@ -4810,6 +4894,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_message_list_command(
     MessageListCommand? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_picture_ref(
+    PictureRef? self,
     SseSerializer serializer,
   );
 
@@ -4977,6 +5067,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     Uint8List? self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_picture_ref(PictureRef self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_picture_source(PictureSource self, SseSerializer serializer);
 
   @protected
   void sse_encode_platform_push_token(
@@ -5784,6 +5880,40 @@ class RustLibWire implements BaseWire {
       );
   late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNotificationContextBase =
       _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNotificationContextBasePtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPicturesRepository(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPicturesRepository(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPicturesRepositoryPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_air_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPicturesRepository',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPicturesRepository =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPicturesRepositoryPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPicturesRepository(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPicturesRepository(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPicturesRepositoryPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_air_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPicturesRepository',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPicturesRepository =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPicturesRepositoryPtr
           .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
   void

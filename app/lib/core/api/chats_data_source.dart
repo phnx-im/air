@@ -14,6 +14,7 @@ import 'message_content.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:uuid/uuid.dart';
 
+import 'pictures_repository.dart';
 import 'types.dart';
 import 'user_cubit.dart';
 

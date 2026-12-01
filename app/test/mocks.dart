@@ -91,7 +91,7 @@ class MockUsersState implements UsersState {
   String displayName({UiUserId? userId}) => profile(userId: userId).displayName;
 
   @override
-  ImageData? profilePicture({UiUserId? userId}) =>
+  PictureRef? profilePicture({UiUserId? userId}) =>
       profile(userId: userId).profilePicture;
 
   @override
@@ -285,6 +285,8 @@ class MockRegistrationCubit extends MockCubit<RegistrationState>
     implements RegistrationCubit {}
 
 class MockAttachmentsRepository extends Mock implements AttachmentsRepository {}
+
+class MockPicturesRepository extends Mock implements PicturesRepository {}
 
 class MockUserSettingsCubit extends MockCubit<UserSettings>
     implements UserSettingsCubit {}

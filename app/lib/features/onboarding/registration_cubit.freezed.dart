@@ -15,7 +15,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$RegistrationState {
 
- String get domain; ImageData? get avatar; String get displayName; bool get isSigningUp; bool get isCheckingInvitationCode; String? get invitationCode;/// What the server said about signing up with it, once it was asked.
+ String get domain; PickedAvatar? get avatar; String get displayName; bool get isSigningUp; bool get isCheckingInvitationCode; String? get invitationCode;/// What the server said about signing up with it, once it was asked.
  RegistrationInfo? get registrationInfo;/// The admission session this device holds, and when it stops being
 /// spendable.
  AdmissionSession? get admissionSession; DateTime? get admissionExpiresAt;
@@ -54,7 +54,7 @@ abstract mixin class $RegistrationStateCopyWith<$Res>  {
   factory $RegistrationStateCopyWith(RegistrationState value, $Res Function(RegistrationState) _then) = _$RegistrationStateCopyWithImpl;
 @useResult
 $Res call({
- String domain, ImageData? avatar, String displayName, bool isSigningUp, bool isCheckingInvitationCode, String? invitationCode, RegistrationInfo? registrationInfo, AdmissionSession? admissionSession, DateTime? admissionExpiresAt
+ String domain, PickedAvatar? avatar, String displayName, bool isSigningUp, bool isCheckingInvitationCode, String? invitationCode, RegistrationInfo? registrationInfo, AdmissionSession? admissionSession, DateTime? admissionExpiresAt
 });
 
 
@@ -75,7 +75,7 @@ class _$RegistrationStateCopyWithImpl<$Res>
   return _then(RegistrationState(
 domain: null == domain ? _self.domain : domain // ignore: cast_nullable_to_non_nullable
 as String,avatar: freezed == avatar ? _self.avatar : avatar // ignore: cast_nullable_to_non_nullable
-as ImageData?,displayName: null == displayName ? _self.displayName : displayName // ignore: cast_nullable_to_non_nullable
+as PickedAvatar?,displayName: null == displayName ? _self.displayName : displayName // ignore: cast_nullable_to_non_nullable
 as String,isSigningUp: null == isSigningUp ? _self.isSigningUp : isSigningUp // ignore: cast_nullable_to_non_nullable
 as bool,isCheckingInvitationCode: null == isCheckingInvitationCode ? _self.isCheckingInvitationCode : isCheckingInvitationCode // ignore: cast_nullable_to_non_nullable
 as bool,invitationCode: freezed == invitationCode ? _self.invitationCode : invitationCode // ignore: cast_nullable_to_non_nullable
@@ -110,7 +110,7 @@ class _RegistrationState extends RegistrationState {
   
 
 @override@JsonKey() final  String domain;
-@override final  ImageData? avatar;
+@override final  PickedAvatar? avatar;
 @override@JsonKey() final  String displayName;
 @override@JsonKey() final  bool isSigningUp;
 @override@JsonKey() final  bool isCheckingInvitationCode;
@@ -154,7 +154,7 @@ abstract mixin class _$RegistrationStateCopyWith<$Res> implements $RegistrationS
   factory _$RegistrationStateCopyWith(_RegistrationState value, $Res Function(_RegistrationState) _then) = __$RegistrationStateCopyWithImpl;
 @override @useResult
 $Res call({
- String domain, ImageData? avatar, String displayName, bool isSigningUp, bool isCheckingInvitationCode, String? invitationCode, RegistrationInfo? registrationInfo, AdmissionSession? admissionSession, DateTime? admissionExpiresAt
+ String domain, PickedAvatar? avatar, String displayName, bool isSigningUp, bool isCheckingInvitationCode, String? invitationCode, RegistrationInfo? registrationInfo, AdmissionSession? admissionSession, DateTime? admissionExpiresAt
 });
 
 
@@ -175,7 +175,7 @@ class __$RegistrationStateCopyWithImpl<$Res>
   return _then(_RegistrationState(
 domain: null == domain ? _self.domain : domain // ignore: cast_nullable_to_non_nullable
 as String,avatar: freezed == avatar ? _self.avatar : avatar // ignore: cast_nullable_to_non_nullable
-as ImageData?,displayName: null == displayName ? _self.displayName : displayName // ignore: cast_nullable_to_non_nullable
+as PickedAvatar?,displayName: null == displayName ? _self.displayName : displayName // ignore: cast_nullable_to_non_nullable
 as String,isSigningUp: null == isSigningUp ? _self.isSigningUp : isSigningUp // ignore: cast_nullable_to_non_nullable
 as bool,isCheckingInvitationCode: null == isCheckingInvitationCode ? _self.isCheckingInvitationCode : isCheckingInvitationCode // ignore: cast_nullable_to_non_nullable
 as bool,invitationCode: freezed == invitationCode ? _self.invitationCode : invitationCode // ignore: cast_nullable_to_non_nullable
