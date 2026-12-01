@@ -25,13 +25,13 @@ import 'package:air/share/pending_share.dart';
 import 'package:air/util/interface_scale.dart';
 import 'package:air/util/scaffold_messenger.dart';
 import 'package:air/util/time/app_clock.dart';
+import 'package:air/util/time/system_time_patterns.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
 import 'package:provider/provider.dart';
-import 'package:system_date_time_format/system_date_time_format.dart';
 import 'package:uuid/uuid.dart';
 
 final _appRouter = AppRouter();
@@ -169,8 +169,7 @@ class _AppState extends State<App> {
         ),
       ],
       child: InterfaceScale(
-        // SDTFScope exposes date & time formatting system preferences
-        child: SDTFScope(
+        child: SystemTimePatternsScope(
           // One clock for every live timestamp in the app.
           child: AppClock(
             child: Builder(

@@ -50,7 +50,7 @@ dependencies:
   url_launcher: ^6.3.2
   vector_graphics: ^1.1.19
   photo_view: ^0.15.0
-  system_date_time_format: 1.5.1
+  system_date_time_format: 2.0.0
   camera: ^0.12.2
   material_ui: ^1.11.0
   cupertino_ui: ^1.1.6

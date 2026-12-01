@@ -29,7 +29,6 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
-import 'package:system_date_time_format/system_date_time_format.dart';
 
 import '../flutter_test_config.dart';
 import '../helpers.dart';
@@ -167,32 +166,29 @@ Widget _buildProductShotSubject({
   bool frameless = false,
 }) => MultiProvider(
   providers: providers,
-  child: SDTFScope(
-    child: Builder(
-      builder: (context) => MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: testThemeData(.light, withColorEmojis: true),
-        darkTheme: testThemeData(.dark, withColorEmojis: true),
-        themeMode: brightness == Brightness.dark ? .dark : .light,
-        localizationsDelegates: appLocalizationsDelegates,
-        supportedLocales: supportedLocalesWithFallback(
-          AppLocalizations.supportedLocales,
-          const Locale('en', 'US'),
-        ),
-        localeListResolutionCallback: resolveLocaleList,
-        locale: contentLocale,
-        home: Material(
-          color: frameless ? Colors.transparent : null,
-          child: MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(platformBrightness: brightness),
-            // Pinned to content.dart's contentNow, so live time labels don't
-            // drift from the fabricated message/chat timestamps as real time
-            // passes.
-            child: AppClock.fixed(
-              contentNow,
-              child: frameless ? Center(child: shot) : shot,
-            ),
+  child: Builder(
+    builder: (context) => MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: testThemeData(.light, withColorEmojis: true),
+      darkTheme: testThemeData(.dark, withColorEmojis: true),
+      themeMode: brightness == Brightness.dark ? .dark : .light,
+      localizationsDelegates: appLocalizationsDelegates,
+      supportedLocales: supportedLocalesWithFallback(
+        AppLocalizations.supportedLocales,
+        const Locale('en', 'US'),
+      ),
+      localeListResolutionCallback: resolveLocaleList,
+      locale: contentLocale,
+      home: Material(
+        color: frameless ? Colors.transparent : null,
+        child: MediaQuery(
+          data: MediaQuery.of(context).copyWith(platformBrightness: brightness),
+          // Pinned to content.dart's contentNow, so live time labels don't
+          // drift from the fabricated message/chat timestamps as real time
+          // passes.
+          child: AppClock.fixed(
+            contentNow,
+            child: frameless ? Center(child: shot) : shot,
           ),
         ),
       ),

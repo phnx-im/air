@@ -666,9 +666,8 @@ class _LastUpdated extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Resolved here rather than inside [format], which runs on every clock tick
-    // for every live row. TimeFormats.of walks the element tree looking for an
-    // SDTFScope, which is not for free. Both of these change only with the locale
-    // or the platform's patterns, and either rebuilds this widget.
+    // for every live row. Both of these change only with the locale or the
+    // platform's patterns, and either rebuilds this widget.
     final formats = TimeFormats.of(context);
     final loc = AppLocalizations.of(context);
 

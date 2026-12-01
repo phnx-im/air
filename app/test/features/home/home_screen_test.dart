@@ -22,7 +22,6 @@ import 'package:air/features/user/user_cubit.dart';
 import 'package:air/features/you/you_pane.dart';
 import 'package:air/features/user/user_settings_cubit.dart';
 import 'package:air/features/user/users_cubit.dart';
-import 'package:system_date_time_format/system_date_time_format.dart';
 
 import '../chat/chat_screen_view_test.dart';
 import '../chat_list/chat_list_content_test.dart';
@@ -92,24 +91,22 @@ void main() {
                 value: MockShareTargetPublisher(),
               ),
             ],
-            child: SDTFScope(
-              child: Builder(
-                builder: (context) {
-                  return MaterialApp(
-                    debugShowCheckedModeBanner: false,
-                    theme: testThemeData(
-                      MediaQuery.platformBrightnessOf(context),
+            child: Builder(
+              builder: (context) {
+                return MaterialApp(
+                  debugShowCheckedModeBanner: false,
+                  theme: testThemeData(
+                    MediaQuery.platformBrightnessOf(context),
+                  ),
+                  localizationsDelegates: appLocalizationsDelegates,
+                  home: const HomeScreenDesktopLayout(
+                    chatList: ChatListView(),
+                    chat: ChatScreenView(
+                      createMessageCubit: createMockMessageCubit,
                     ),
-                    localizationsDelegates: appLocalizationsDelegates,
-                    home: const HomeScreenDesktopLayout(
-                      chatList: ChatListView(),
-                      chat: ChatScreenView(
-                        createMessageCubit: createMockMessageCubit,
-                      ),
-                    ),
-                  );
-                },
-              ),
+                  ),
+                );
+              },
             ),
           ),
         );

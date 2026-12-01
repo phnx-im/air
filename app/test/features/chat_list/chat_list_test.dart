@@ -13,7 +13,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:system_date_time_format/system_date_time_format.dart';
 
 import '../../helpers.dart';
 import '../../mocks.dart';
@@ -54,19 +53,17 @@ void main() {
           BlocProvider<UsersCubit>.value(value: contactsCubit),
           BlocProvider<UserSettingsCubit>.value(value: userSettingsCubit),
         ],
-        child: SDTFScope(
-          child: Builder(
-            builder: (context) {
-              return MaterialApp(
-                debugShowCheckedModeBanner: false,
-                theme: testThemeData(MediaQuery.platformBrightnessOf(context)),
-                localizationsDelegates: appLocalizationsDelegates,
-                home: shareMode
-                    ? const ChatListView(scaffold: true, shareMode: true)
-                    : const Scaffold(body: ChatListView()),
-              );
-            },
-          ),
+        child: Builder(
+          builder: (context) {
+            return MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: testThemeData(MediaQuery.platformBrightnessOf(context)),
+              localizationsDelegates: appLocalizationsDelegates,
+              home: shareMode
+                  ? const ChatListView(scaffold: true, shareMode: true)
+                  : const Scaffold(body: ChatListView()),
+            );
+          },
         ),
       ),
     );

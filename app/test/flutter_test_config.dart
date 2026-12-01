@@ -27,7 +27,6 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   setUpAll(() async {
     final binding = TestWidgetsFlutterBinding.ensureInitialized();
     _checkTimeZoneIsUtc();
-    _mockSystemDateTimeFormatChannel(binding);
     await loadFonts();
     _setGoldenFileComparatorWithThreshold(goldenThreshold);
     _setPhysicalScreenSize(binding, pixel8ScreenSize, pixel8DevicePixelRatio);
@@ -172,11 +171,4 @@ void _setPhysicalScreenSize(
   addTearDown(() {
     binding.platformDispatcher.views.first.resetPhysicalSize();
   });
-}
-
-void _mockSystemDateTimeFormatChannel(TestWidgetsFlutterBinding binding) {
-  binding.defaultBinaryMessenger.setMockMethodCallHandler(
-    const MethodChannel('system_date_time_format'),
-    (MethodCall methodCall) async => null,
-  );
 }

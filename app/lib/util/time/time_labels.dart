@@ -6,7 +6,7 @@ import 'package:air/l10n/intl_locale.dart';
 import 'package:air/l10n/l10n.dart' show AppLocalizations;
 import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
-import 'package:system_date_time_format/system_date_time_format.dart';
+import 'package:air/util/time/system_time_patterns.dart';
 
 /// The conventions a time label is written in: the locale that names its
 /// weekdays and months, and the clock and date patterns the platform itself is
@@ -25,17 +25,13 @@ class TimeFormats {
 
   /// Resolves the ambient locale and the platform's own patterns.
   ///
-  /// The patterns come from the [SDTFScope] the app installs at its root. The
-  /// locale's own short forms stand in where the scope reports no pattern, and
-  /// equally where there is no scope at all -- a widget test pumping a subtree
-  /// of its own.
+  /// The patterns come from the [SystemTimePatternsScope] the app installs at
+  /// its root. The locale's own short forms stand in where the scope reports no
+  /// pattern, and equally where there is no scope at all -- a widget test
+  /// pumping a subtree of its own.
   factory TimeFormats.of(BuildContext context) {
     final locale = intlLocaleName(Localizations.localeOf(context));
-    // Asked for by widget: the scope's own accessor throws where it is absent,
-    // rather than reporting it, and the widget is the only public way to look.
-    final patterns = context.findAncestorWidgetOfExactType<SDTFScope>() != null
-        ? SystemDateTimeFormat.of(context)
-        : null;
+    final patterns = SystemTimePatterns.maybeOf(context);
     return TimeFormats(
       locale: locale,
       timePattern:
