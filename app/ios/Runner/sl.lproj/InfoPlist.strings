@@ -1,0 +1,3 @@
+CFBundleDisplayName = "Air";
+NSCameraUsageDescription = "Air uporablja fotoaparat, da lahko posnamete fotografije za klepete in preberete kodo QR, ko povezujete napravo.";
+NSPhotoLibraryUsageDescription = "Air uporablja knjižnico fotografij, da lahko v klepetih pošiljate fotografije ter nastavite profilno sliko in slike skupin.";

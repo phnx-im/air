@@ -1,0 +1,3 @@
+CFBundleDisplayName = "Air";
+NSCameraUsageDescription = "„Air“ naudoja fotoaparatą, kad galėtumėte fotografuoti pokalbiams ir nuskaityti QR kodą, kai susiejate įrenginį.";
+NSPhotoLibraryUsageDescription = "„Air“ naudoja jūsų nuotraukų biblioteką, kad galėtumėte siųsti nuotraukas pokalbiuose ir nustatyti profilio bei grupių nuotraukas.";

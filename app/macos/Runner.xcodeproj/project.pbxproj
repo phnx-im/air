@@ -106,6 +106,12 @@
 		AE2234560000000000000112 /* nb */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = nb; path = nb.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		AE2234560000000000000113 /* nl */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = nl; path = nl.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		AE2234560000000000000114 /* pl */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = pl; path = pl.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		AE2234560000000000000115 /* cs */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = cs; path = cs.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		AE2234560000000000000116 /* hu */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = hu; path = hu.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		AE2234560000000000000117 /* lt */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = lt; path = lt.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		AE2234560000000000000118 /* lv */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = lv; path = lv.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		AE2234560000000000000119 /* sk */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = sk; path = sk.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		AE223456000000000000011A /* sl */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = sl; path = sl.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -294,6 +300,7 @@
 			knownRegions = (
 				en,
 				ca,
+				cs,
 				da,
 				de,
 				el,
@@ -301,13 +308,18 @@
 				et,
 				fi,
 				fr,
+				hu,
 				it,
+				lt,
+				lv,
 				nb,
 				nl,
 				pl,
 				pt,
 				"pt-PT",
 				ru,
+				sk,
+				sl,
 				sv,
 				tr,
 				uk,
@@ -442,6 +454,7 @@
 			children = (
 				AE2234560000000000000100 /* en */,
 				AE2234560000000000000101 /* ca */,
+				AE2234560000000000000115 /* cs */,
 				AE223456000000000000010F /* da */,
 				AE2234560000000000000102 /* de */,
 				AE2234560000000000000103 /* el */,
@@ -449,13 +462,18 @@
 				AE2234560000000000000105 /* et */,
 				AE2234560000000000000110 /* fi */,
 				AE2234560000000000000106 /* fr */,
+				AE2234560000000000000116 /* hu */,
 				AE2234560000000000000111 /* it */,
+				AE2234560000000000000117 /* lt */,
+				AE2234560000000000000118 /* lv */,
 				AE2234560000000000000112 /* nb */,
 				AE2234560000000000000113 /* nl */,
 				AE2234560000000000000114 /* pl */,
 				AE2234560000000000000107 /* pt */,
 				AE2234560000000000000108 /* pt-PT */,
 				AE2234560000000000000109 /* ru */,
+				AE2234560000000000000119 /* sk */,
+				AE223456000000000000011A /* sl */,
 				AE223456000000000000010A /* sv */,
 				AE223456000000000000010B /* tr */,
 				AE223456000000000000010C /* uk */,
