@@ -14,6 +14,14 @@ void main() {
     expect(loc.groupDetails_memberCount(12), '12 людей');
     expect(loc.groupDetails_memberCount(31), '31 людина');
     expect(loc.groupDetails_memberCount(34), '34 людини');
+    expect(
+      loc.shareScreen_tooManyAttachments(10),
+      'Забагато файлів. За один раз можна поділитися не більше ніж 10 файлами.',
+    );
+    expect(
+      loc.shareScreen_tooManyAttachments(21),
+      'Забагато файлів. За один раз можна поділитися не більше ніж 21 файлом.',
+    );
   });
 
   test('Russian picks the one, few and many forms by the last digits', () {
@@ -28,6 +36,18 @@ void main() {
     expect(loc.linkedDevicesScreen_deviceCount(11), 'Привязано 11 устройств.');
     expect(loc.linkedDevicesScreen_deviceCount(21), 'Привязано 21 устройство.');
     expect(loc.linkedDevicesScreen_deviceCount(22), 'Привязано 22 устройства.');
+    expect(
+      loc.shareScreen_tooManyAttachments(10),
+      'Слишком много файлов. За один раз можно поделиться не более чем 10 файлами.',
+    );
+    expect(
+      loc.shareScreen_tooManyAttachments(21),
+      'Слишком много файлов. За один раз можно поделиться не более чем 21 файлом.',
+    );
+    expect(
+      loc.shareScreen_tooManyAttachments(22),
+      'Слишком много файлов. За один раз можно поделиться не более чем 22 файлами.',
+    );
   });
 
   test('Estonian uses the singular only for exactly one', () {
@@ -166,6 +186,18 @@ void main() {
     expect(loc.groupDetails_memberCount(21), '21 osób');
     expect(loc.groupDetails_memberCount(22), '22 osoby');
     expect(loc.groupDetails_memberCount(25), '25 osób');
+    expect(
+      loc.shareScreen_tooManyAttachments(1),
+      'Za dużo plików. Naraz możesz udostępnić maksymalnie 1 plik.',
+    );
+    expect(
+      loc.shareScreen_tooManyAttachments(10),
+      'Za dużo plików. Naraz możesz udostępnić maksymalnie 10 plików.',
+    );
+    expect(
+      loc.shareScreen_tooManyAttachments(22),
+      'Za dużo plików. Naraz możesz udostępnić maksymalnie 22 pliki.',
+    );
   });
 
   test('Czech uses the few form only for two to four', () {
@@ -254,6 +286,18 @@ void main() {
     expect(loc.contactRequest_expiresInDays(11), 'Nebegalios po 11 dienų');
     expect(loc.contactRequest_expiresInDays(21), 'Nebegalios po 21 dienos');
     expect(loc.contactRequest_expiresInDays(22), 'Nebegalios po 22 dienų');
+    expect(
+      loc.shareScreen_tooManyAttachments(2),
+      'Per daug failų. Vienu metu galite bendrinti iki 2 failų.',
+    );
+    expect(
+      loc.shareScreen_tooManyAttachments(10),
+      'Per daug failų. Vienu metu galite bendrinti iki 10 failų.',
+    );
+    expect(
+      loc.shareScreen_tooManyAttachments(21),
+      'Per daug failų. Vienu metu galite bendrinti iki 21 failo.',
+    );
   });
 
   test('Latvian uses zero for 0 and 10 to 20, one for 1 and 21', () {
@@ -267,5 +311,17 @@ void main() {
     expect(loc.groupDetails_memberCount(10), '10 cilvēku');
     expect(loc.groupDetails_memberCount(21), '21 cilvēks');
     expect(loc.groupDetails_memberCount(22), '22 cilvēki');
+    expect(
+      loc.shareScreen_tooManyAttachments(10),
+      'Pārāk daudz failu. Vienā reizē varat kopīgot ne vairāk kā 10 failu.',
+    );
+    expect(
+      loc.shareScreen_tooManyAttachments(3),
+      'Pārāk daudz failu. Vienā reizē varat kopīgot ne vairāk kā 3 failus.',
+    );
+    expect(
+      loc.shareScreen_tooManyAttachments(21),
+      'Pārāk daudz failu. Vienā reizē varat kopīgot ne vairāk kā 21 failu.',
+    );
   });
 }

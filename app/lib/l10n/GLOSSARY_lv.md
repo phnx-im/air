@@ -69,7 +69,7 @@ Lietotne vārdus un nosaukumus vietturos nelocī. Tāpēc:
 |-----------|-----------------------|---------|
 | `{displayName}`, `{user}`, `{user1}`, `{user2}`, `{senderName}` | lietotājs | Nom.: “{displayName} pieņēma jūsu kontaktpieprasījumu.” Ģen.: “Jūs nesaņemsiet ziņojumus no lietotāja {displayName}, kamēr to neatbloķēsiet.” Dat.: “Jūs nosūtījāt kontaktpieprasījumu lietotājam {displayName}.” Akuz.: “{user1} pievienoja lietotāju {user2}” |
 | `{displayName}`, kur angliski ir “contact” | kontaktpersona | “Vai tiešām vēlaties dzēst Air kontaktpersonu {displayName}?”, “Jūs atzīmējāt kontaktpersonu {displayName} kā verificētu.” |
-| `{memberNames}` | cilvēki un kols | `Grupa “{groupName}” tika izveidota, taču neizdevās pievienot šos cilvēkus: {memberNames}.` |
+| `{memberNames}` | cilvēki un kols | `Jūsu grupa “{groupName}” tika izveidota, taču neizdevās pievienot šos cilvēkus: {memberNames}.` |
 | `{groupName}`, `{groupTitle}` | grupa, grupas saruna | `{displayName} jums nosūtīja kontaktpieprasījumu, izmantojot grupas sarunu “{groupName}”.` `{displayName} no grupas sarunas “{groupTitle}” nav jūsu Air kontaktpersona.` |
 | `{chatName}` | grupa, nosaukums | `Vai tiešām vēlaties pamest grupu “{chatName}”?` `Neizdevās izveidot jaunu grupas sarunu ar nosaukumu “{chatName}”` |
 | `{old_name}`, `{new_name}` | nosaukums | `{user} nomainīja grupas nosaukumu no “{old_name}” uz “{new_name}”` |
@@ -153,7 +153,7 @@ Ierīču ierobežojums, `linkingDevicesScreen_error_deviceLimit`. Serveris var n
 {maxDevices, plural, zero {Varat saistīt ne vairāk kā {maxDevices} ierīču. Atsaistiet kādu ierīci un pēc tam mēģiniet vēlreiz.} one {Varat saistīt ne vairāk kā {maxDevices} ierīci. Atsaistiet kādu ierīci un pēc tam mēģiniet vēlreiz.} other {Varat saistīt ne vairāk kā {maxDevices} ierīces. Atsaistiet kādu ierīci un pēc tam mēģiniet vēlreiz.}}
 ```
 
-Ja tekstā ir divi skaitļi vai ja teikums neļauj skaitlim saskaņoties ar lietvārdu, lietvārdu liek pirms kola. Tad visas formas ir vienādas, un pietiek ar vienu `other` zaru: `{maxDevices, plural, other {Saistītās ierīces: {count} no {maxDevices}.}}`. Tas pats paņēmiens der tekstiem ar skaitli bez daudzskaitļa sintakses: “Rakstzīmes: {characters}/{remaining}”, “Pārāk daudz failu. Maksimālais failu skaits vienā reizē: {max}.”
+Ja tekstā ir divi skaitļi vai ja teikums neļauj skaitlim saskaņoties ar lietvārdu, lietvārdu liek pirms kola. Tad visas formas ir vienādas, un pietiek ar vienu `other` zaru: `{maxDevices, plural, other {Saistītās ierīces: {count} no {maxDevices}.}}`. Tas pats paņēmiens der tekstiem ar skaitli bez daudzskaitļa sintakses: “Rakstzīmes: {characters}/{remaining}”.
 
 `shareScreen_recipients` aptver tikai 1, 2 un 3 sarunas. Veidnes `=1` tur kļūst par `one`, `=2` paliek. Šajā tekstā `one` zarā skaitļa nav, jo vairāk par trim sarunām tas nekad nerāda, un `zero` nav vajadzīgs:
 
