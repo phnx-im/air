@@ -281,6 +281,29 @@ async fn rejected_creation_is_discarded_at_once() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn expired_reservation_is_discarded_at_once() {
+    let mut setup = TestBackend::single().await;
+    // Only the creation stream has a create deadline
+    if !setup.apq_groups {
+        return;
+    }
+    let alice = setup.add_user().await;
+    let chats_before = alice.ordered_chat_ids().await.unwrap();
+
+    setup
+        .listener_control_handle()
+        .set_expire_next_request_to(create_group_method(setup.apq_groups));
+    alice
+        .create_chat("expired".to_owned(), None, setup.apq_groups)
+        .await
+        .expect_err("the expiry should surface as an error");
+    setup.listener_control_handle().set_normal();
+
+    assert_eq!(alice.pending_group_creations().await.unwrap(), 0);
+    assert_eq!(alice.ordered_chat_ids().await.unwrap(), chats_before);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
 async fn rejected_reservation_leaves_nothing_behind() {
     let mut setup = TestBackend::single().await;
     let alice = setup.add_user().await;

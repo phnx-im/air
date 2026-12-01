@@ -218,6 +218,10 @@ pub(crate) async fn spawn_app(
                 interceptor_control_handle.fired();
                 return Err(Status::internal("failed for interop test"));
             }
+            Mode::ExpireNextRequest if interceptor_control_handle.take_armed(path) => {
+                interceptor_control_handle.fired();
+                return Err(Status::deadline_exceeded("expired for interop test"));
+            }
             _ => {}
         }
         Ok(())

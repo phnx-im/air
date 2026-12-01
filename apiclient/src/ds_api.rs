@@ -94,6 +94,10 @@ pub enum DsRequestError {
     UnexpectedResponse,
     #[error("The DS did not answer within {0:?}")]
     Timeout(Duration),
+    /// The DS closed the group creation stream because the create step missed
+    /// the deadline of the reservation. The DS did not create the group.
+    #[error("The group reservation expired: {0}")]
+    ReservationExpired(tonic::Status),
 }
 
 impl From<LibraryError> for DsRequestError {
@@ -108,9 +112,10 @@ impl ClassifyRequestError for DsRequestError {
             Self::Tonic(status) => classify_status(status),
             // We stopped waiting, the DS may still have received the request
             Self::Timeout(_) => RequestErrorKind::Network,
-            Self::LibraryError | Self::Tls(_) | Self::UnexpectedResponse => {
-                RequestErrorKind::Rejected
-            }
+            Self::LibraryError
+            | Self::Tls(_)
+            | Self::UnexpectedResponse
+            | Self::ReservationExpired(_) => RequestErrorKind::Rejected,
         }
     }
 }
@@ -201,7 +206,27 @@ pub struct DsGroupCreator {
 
 impl DsGroupCreator {
     /// Creates the APQ group. `params` must use both ids of the reservation.
+    ///
+    /// Returns [`DsRequestError::ReservationExpired`] if the DS closed the
+    /// stream before the create step arrived.
     pub async fn create(
+        self,
+        params: CreateGroupParamsOut,
+        group_state_ear_key: &GroupStateEarKey,
+    ) -> Result<(), DsRequestError> {
+        self.send_create_step(params, group_state_ear_key)
+            .await
+            .map_err(|error| match error {
+                // On the stream, only the DS's deadline for the create step
+                // ends with this code
+                DsRequestError::Tonic(status) if status.code() == Code::DeadlineExceeded => {
+                    DsRequestError::ReservationExpired(status)
+                }
+                error => error,
+            })
+    }
+
+    async fn send_create_step(
         mut self,
         params: CreateGroupParamsOut,
         group_state_ear_key: &GroupStateEarKey,
