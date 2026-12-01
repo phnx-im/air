@@ -25,14 +25,12 @@ void main() {
 
   String testUri(UiUserId userId) => 'mimi://${userId.domain}/u/${userId.uuid}';
 
-  MentionAutocompleteStrategy buildStrategy({bool enabled = true}) =>
-      MentionAutocompleteStrategy(
-        getMembers: () => [alice, bob, carol],
-        getProfile: (userId) => profiles[userId]!,
-        getOwnUserId: () => alice,
-        isEnabled: () => enabled,
-        mentionUri: testUri,
-      );
+  MentionAutocompleteStrategy buildStrategy() => MentionAutocompleteStrategy(
+    getMembers: () => [alice, bob, carol],
+    getProfile: (userId) => profiles[userId]!,
+    getOwnUserId: () => alice,
+    mentionUri: testUri,
+  );
 
   TextEditingValue value(String text, [int? caret]) => TextEditingValue(
     text: text,
@@ -47,10 +45,6 @@ void main() {
         expect(trigger!.start, 0);
         expect(trigger.end, 3);
         expect(trigger.query, 'bo');
-      });
-
-      test('never triggers while mentions are off', () {
-        expect(buildStrategy(enabled: false).findTrigger(value('@bo')), isNull);
       });
 
       test('triggers on bare @ with empty query', () {
@@ -145,7 +139,6 @@ void main() {
           getMembers: () => [bob],
           getProfile: (_) => profile(bob, name),
           getOwnUserId: () => alice,
-          isEnabled: () => true,
           mentionUri: testUri,
         );
         final trigger = strategy.findTrigger(value('@sn'))!;
@@ -167,7 +160,6 @@ void main() {
           getMembers: () => [carol],
           getProfile: (_) => tricky,
           getOwnUserId: () => alice,
-          isEnabled: () => true,
           mentionUri: testUri,
         );
         final trigger = strategy.findTrigger(value('@ca'))!;
