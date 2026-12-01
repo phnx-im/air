@@ -1001,9 +1001,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_i_64(dynamic raw);
 
   @protected
-  ImageData dco_decode_image_data(dynamic raw);
-
-  @protected
   InlineElement dco_decode_inline_element(dynamic raw);
 
   @protected
@@ -2555,9 +2552,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
-
-  @protected
-  ImageData sse_decode_image_data(SseDeserializer deserializer);
 
   @protected
   InlineElement sse_decode_inline_element(SseDeserializer deserializer);
@@ -4475,9 +4469,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_image_data(ImageData self, SseSerializer serializer);
 
   @protected
   void sse_encode_inline_element(InlineElement self, SseSerializer serializer);

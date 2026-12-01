@@ -57,7 +57,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 396187063;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1061857322;
 
 // Section: executor
 
@@ -9360,37 +9360,6 @@ fn wire__crate__api__registration__get_registration_info_impl(
         },
     )
 }
-fn wire__crate__api__types__image_data_compute_hash_impl(
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "image_data_compute_hash",
-            port: None,
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_bytes = <Vec<u8>>::sse_decode(&mut deserializer);
-            deserializer.end();
-            transform_result_sse::<_, ()>((move || {
-                let output_ok =
-                    Ok::<_, ()>(crate::api::types::ImageData::compute_hash(&api_bytes))?;
-                std::result::Result::Ok(output_ok)
-            })())
-        },
-    )
-}
 fn wire__crate__api__logging__init_rust_logging_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -11888,18 +11857,6 @@ impl SseDecode for i64 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         deserializer.cursor.read_i64::<NativeEndian>().unwrap()
-    }
-}
-
-impl SseDecode for crate::api::types::ImageData {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_data = <Vec<u8>>::sse_decode(deserializer);
-        let mut var_hash = <String>::sse_decode(deserializer);
-        return crate::api::types::ImageData {
-            data: var_data,
-            hash: var_hash,
-        };
     }
 }
 
@@ -14991,24 +14948,24 @@ fn pde_ffi_dispatcher_primary_impl(
 187 => wire__crate__api__utils__delete_databases_impl(port, ptr, rust_vec_len, data_len),
 188 => wire__crate__api__utils__delete_unloaded_client_database_impl(port, ptr, rust_vec_len, data_len),
 189 => wire__crate__api__registration__get_registration_info_impl(port, ptr, rust_vec_len, data_len),
-192 => wire__crate__api__invitation_codes_cubit__invitation_codes_state_default_impl(port, ptr, rust_vec_len, data_len),
-193 => wire__crate__api__utils__is_image_file_impl(port, ptr, rust_vec_len, data_len),
-194 => wire__crate__api__linked_devices_cubit__linked_devices_state_default_impl(port, ptr, rust_vec_len, data_len),
-195 => wire__crate__api__user_settings_cubit__load_user_settings_impl(port, ptr, rust_vec_len, data_len),
-196 => wire__crate__api__member_details_cubit__member_details_state_default_impl(port, ptr, rust_vec_len, data_len),
-197 => wire__crate__api__markdown__message_content_error_impl(port, ptr, rust_vec_len, data_len),
-198 => wire__crate__api__markdown__message_content_parse_markdown_impl(port, ptr, rust_vec_len, data_len),
-200 => wire__crate__api__message_list_cubit__message_list_state_default_impl(port, ptr, rust_vec_len, data_len),
-201 => wire__crate__api__multi_device__multi_device_link_client_impl(port, ptr, rust_vec_len, data_len),
-202 => wire__crate__api__multi_device__multi_device_provision_client_impl(port, ptr, rust_vec_len, data_len),
-203 => wire__crate__api__notification_context__notification_policy_default_impl(port, ptr, rust_vec_len, data_len),
-204 => wire__crate__api__logging__read_app_logs_impl(port, ptr, rust_vec_len, data_len),
-205 => wire__crate__api__logging__read_background_logs_impl(port, ptr, rust_vec_len, data_len),
-206 => wire__crate__api__utils__read_clipboard_file_paths_impl(port, ptr, rust_vec_len, data_len),
-207 => wire__crate__api__utils__read_clipboard_image_impl(port, ptr, rust_vec_len, data_len),
-208 => wire__crate__api__share_cubit__share_state_default_impl(port, ptr, rust_vec_len, data_len),
-209 => wire__crate__api__logging__tar_logs_impl(port, ptr, rust_vec_len, data_len),
-210 => wire__crate__api__share_cubit__ui_share_send_status_default_impl(port, ptr, rust_vec_len, data_len),
+191 => wire__crate__api__invitation_codes_cubit__invitation_codes_state_default_impl(port, ptr, rust_vec_len, data_len),
+192 => wire__crate__api__utils__is_image_file_impl(port, ptr, rust_vec_len, data_len),
+193 => wire__crate__api__linked_devices_cubit__linked_devices_state_default_impl(port, ptr, rust_vec_len, data_len),
+194 => wire__crate__api__user_settings_cubit__load_user_settings_impl(port, ptr, rust_vec_len, data_len),
+195 => wire__crate__api__member_details_cubit__member_details_state_default_impl(port, ptr, rust_vec_len, data_len),
+196 => wire__crate__api__markdown__message_content_error_impl(port, ptr, rust_vec_len, data_len),
+197 => wire__crate__api__markdown__message_content_parse_markdown_impl(port, ptr, rust_vec_len, data_len),
+199 => wire__crate__api__message_list_cubit__message_list_state_default_impl(port, ptr, rust_vec_len, data_len),
+200 => wire__crate__api__multi_device__multi_device_link_client_impl(port, ptr, rust_vec_len, data_len),
+201 => wire__crate__api__multi_device__multi_device_provision_client_impl(port, ptr, rust_vec_len, data_len),
+202 => wire__crate__api__notification_context__notification_policy_default_impl(port, ptr, rust_vec_len, data_len),
+203 => wire__crate__api__logging__read_app_logs_impl(port, ptr, rust_vec_len, data_len),
+204 => wire__crate__api__logging__read_background_logs_impl(port, ptr, rust_vec_len, data_len),
+205 => wire__crate__api__utils__read_clipboard_file_paths_impl(port, ptr, rust_vec_len, data_len),
+206 => wire__crate__api__utils__read_clipboard_image_impl(port, ptr, rust_vec_len, data_len),
+207 => wire__crate__api__share_cubit__share_state_default_impl(port, ptr, rust_vec_len, data_len),
+208 => wire__crate__api__logging__tar_logs_impl(port, ptr, rust_vec_len, data_len),
+209 => wire__crate__api__share_cubit__ui_share_send_status_default_impl(port, ptr, rust_vec_len, data_len),
                         _ => unreachable!(),
                     }
 }
@@ -15252,18 +15209,17 @@ fn pde_ffi_dispatcher_sync_impl(
             wire__crate__api__users_cubit__UsersState_verification_impl(ptr, rust_vec_len, data_len)
         }
         179 => wire__crate__api__utils__app_version_impl(ptr, rust_vec_len, data_len),
-        190 => wire__crate__api__types__image_data_compute_hash_impl(ptr, rust_vec_len, data_len),
-        191 => wire__crate__api__logging__init_rust_logging_impl(ptr, rust_vec_len, data_len),
-        199 => wire__crate__api__markdown__message_content_parse_markdown_raw_impl(
+        190 => wire__crate__api__logging__init_rust_logging_impl(ptr, rust_vec_len, data_len),
+        198 => wire__crate__api__markdown__message_content_parse_markdown_raw_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        211 => {
+        210 => {
             wire__crate__api__types__ui_username_validation_error_impl(ptr, rust_vec_len, data_len)
         }
-        212 => wire__crate__api__markdown__user_mention_uri_impl(ptr, rust_vec_len, data_len),
-        213 => wire__crate__api__username_suggestions__username_from_display_impl(
+        211 => wire__crate__api__markdown__user_mention_uri_impl(ptr, rust_vec_len, data_len),
+        212 => wire__crate__api__username_suggestions__username_from_display_impl(
             ptr,
             rust_vec_len,
             data_len,
@@ -16277,24 +16233,6 @@ impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<crate::api::chat_details_cubit
 {
     fn into_into_dart(self) -> FrbWrapper<crate::api::chat_details_cubit::GroupDebugInfo> {
         self.into()
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::types::ImageData {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        [
-            self.data.into_into_dart().into_dart(),
-            self.hash.into_into_dart().into_dart(),
-        ]
-        .into_dart()
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::types::ImageData {}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::types::ImageData>
-    for crate::api::types::ImageData
-{
-    fn into_into_dart(self) -> crate::api::types::ImageData {
-        self
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
@@ -19837,14 +19775,6 @@ impl SseEncode for i64 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         serializer.cursor.write_i64::<NativeEndian>(self).unwrap();
-    }
-}
-
-impl SseEncode for crate::api::types::ImageData {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <Vec<u8>>::sse_encode(self.data, serializer);
-        <String>::sse_encode(self.hash, serializer);
     }
 }
 

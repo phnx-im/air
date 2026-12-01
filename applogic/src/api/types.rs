@@ -9,7 +9,7 @@
 
 // Re-export for FRB-reasons
 pub(crate) use aircommon::identifiers::{Username, UsernameValidationError};
-pub(crate) use aircoreclient::{AddUsernameContactError, ChatId, MessageId};
+pub(crate) use aircoreclient::{ChatId, MessageId};
 pub(crate) use airprotos::client::component::AirFeatures;
 
 use aircommon::identifiers::UserId;
@@ -913,64 +913,6 @@ impl From<ContactVerificationStatus> for UiContactVerification {
             ContactVerificationStatus::Unverified => Self::Unverified,
             ContactVerificationStatus::Verified => Self::Verified,
         }
-    }
-}
-
-/// Image binary data together with its hashsum
-///
-/// Two images are considered equal in Dart if they have the same hashsum.
-#[derive(Clone, PartialEq, Eq, Hash)]
-#[frb(
-    non_hash,
-    non_eq,
-    dart_code = "
-    @override
-    String toString() => 'ImageData(hash: $hash, len: ${data.length})';
-
-    @override
-    int get hashCode => hash.hashCode;
-
-    @override
-    bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is ImageData &&
-          runtimeType == other.runtimeType &&
-          hash == other.hash;
-"
-)]
-pub struct ImageData {
-    /// The image data
-    pub(crate) data: Vec<u8>,
-    /// Opaque hash of the image data as hex string
-    pub(crate) hash: String,
-}
-
-impl fmt::Debug for ImageData {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("ImageData")
-            .field("data", &self.data.len())
-            .field("hash", &self.hash)
-            .finish()
-    }
-}
-
-impl ImageData {
-    pub(crate) fn from_bytes(data: Vec<u8>) -> Self {
-        let hash = Self::compute_hash(&data);
-        Self { data, hash }
-    }
-
-    pub(crate) fn from_asset(asset: Asset) -> Self {
-        match asset {
-            Asset::Value(bytes) => Self::from_bytes(bytes),
-        }
-    }
-
-    /// Computes opaque hashsum of the data and returns it as a hex string.
-    #[frb(sync, positional)]
-    pub fn compute_hash(bytes: &[u8]) -> String {
-        let hash = blake3::hash(bytes);
-        hash.to_hex().to_string()
     }
 }
 

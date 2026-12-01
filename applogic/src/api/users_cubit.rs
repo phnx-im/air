@@ -26,7 +26,7 @@ use crate::{
 
 use super::{
     pictures_repository::PictureRef,
-    types::{ImageData, UiContactVerification, UiUserId, UiUserProfile},
+    types::{UiContactVerification, UiUserId, UiUserProfile},
     user_cubit::UserCubitBase,
 };
 
