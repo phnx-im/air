@@ -315,11 +315,16 @@ async fn stream_past_its_deadline_is_closed_and_its_ids_are_unusable() {
         .await
         .unwrap();
     let error = creator.create(params, &ear_key).await.unwrap_err();
-    assert_status(
-        error,
-        Code::DeadlineExceeded,
-        "timed out waiting for create",
-    );
+    match error {
+        DsRequestError::ReservationExpired(status) => {
+            assert_eq!(status.code(), Code::DeadlineExceeded, "{status:?}");
+            assert!(
+                status.message().contains("timed out waiting for create"),
+                "{status:?}"
+            );
+        }
+        error => panic!("expected an expired reservation, got {error:?}"),
+    }
 
     // The old endpoint does not accept stream ids either
     let (params, ear_key) = alice
