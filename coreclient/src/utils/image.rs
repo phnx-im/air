@@ -259,12 +259,12 @@ fn source_still_thumbnail<D: ImageDecoder>(mut decoder: D) -> anyhow::Result<Sou
 
     // Always encoded, even when the image is small enough to fit so
     // we can render it immediately.
-    let mut image = resize(image, THUMBNAIL_MAX_EDGE, THUMBNAIL_MAX_EDGE);
+    let mut thumbnail = resize(image, THUMBNAIL_MAX_EDGE, THUMBNAIL_MAX_EDGE);
     if let Some(orientation) = orientation {
-        image.apply_orientation(orientation);
+        thumbnail.apply_orientation(orientation);
     }
-    let blurhash = compute_blurhash(&image)?;
-    let rgba = image.to_rgba8();
+    let blurhash = compute_blurhash(&thumbnail)?;
+    let rgba = thumbnail.to_rgba8();
     let (width, height) = rgba.dimensions();
     Ok(SourceThumbnail {
         bytes: encode_thumbnail_webp(rgba.as_raw(), width, height)?,
