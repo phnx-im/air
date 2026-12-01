@@ -57,7 +57,7 @@ void main() {
         final trigger = buildStrategy().findTrigger(value('hello @Bo'));
         expect(trigger, isNotNull);
         expect(trigger!.start, 6);
-        expect(trigger.query, 'bo');
+        expect(trigger.query, 'Bo');
       });
 
       test('does not trigger on word-interior @ (email addresses)', () {
@@ -96,6 +96,101 @@ void main() {
       test('matches anywhere in the display name', () async {
         final suggestions = await buildStrategy().suggestionsFor('smith');
         expect(suggestions.map((s) => s.displayName), ['Bob Smith']);
+      });
+
+      Future<List<String>> suggest(List<String> names, String query) async {
+        final profilesById = {alice: profiles[alice]!};
+        for (final (i, name) in names.indexed) {
+          final userId = (i + 2).userId();
+          profilesById[userId] = profile(userId, name);
+        }
+        final strategy = MentionAutocompleteStrategy(
+          getMembers: () => [...profilesById.keys],
+          getProfile: (userId) => profilesById[userId]!,
+          getOwnUserId: () => alice,
+          mentionUri: testUri,
+        );
+        final suggestions = await strategy.suggestionsFor(query);
+        return [for (final s in suggestions) s.displayName];
+      }
+
+      test('groups by name start, word start, then inside', () async {
+        final names = [
+          'Emma',
+          'Tomasz Malinowski',
+          'Matteo',
+          'Jean-Marc',
+          'Tomás',
+          'Anna Marković',
+          'Magnus',
+          'Ingrid',
+        ];
+
+        expect(await suggest(names, 'ma'), [
+          'Magnus',
+          'Matteo',
+          'Anna Marković',
+          'Jean-Marc',
+          'Tomasz Malinowski',
+          'Emma',
+          'Tomás',
+        ]);
+      });
+
+      test('ignores accents in names and in the query', () async {
+        final names = ['Anja Junker', 'Jürgen', 'René', 'Łukasz', 'Søren'];
+
+        expect(await suggest(names, 'ju'), ['Jürgen', 'Anja Junker']);
+        expect(await suggest(names, 'rene'), ['René']);
+        expect(await suggest(['Rene'], 'rené'), ['Rene']);
+        expect(await suggest(names, 'lu'), ['Łukasz']);
+        expect(await suggest(names, 'sor'), ['Søren']);
+        expect(await suggest(['Άννα'], 'αν'), ['Άννα']);
+      });
+
+      test('treats final sigma as sigma', () async {
+        expect(await suggest(['ΓΙΩΡΓΟΣ'], 'γιώργος'), ['ΓΙΩΡΓΟΣ']);
+        expect(await suggest(['Οδυσσέας'], 'ΟΔΥΣΣΕΑΣ'), ['Οδυσσέας']);
+      });
+
+      test('breaks words at underscores but not at digits', () async {
+        expect(await suggest(['Annamaria', 'Sofia_Maria'], 'maria'), [
+          'Sofia_Maria',
+          'Annamaria',
+        ]);
+        expect(await suggest(['Jonas1995', 'Marta 95'], '95'), [
+          'Marta 95',
+          'Jonas1995',
+        ]);
+      });
+
+      test('orders names that fold the same by their spelling', () async {
+        expect(await suggest(['emile', 'Émile', 'Emile'], 'em'), [
+          'Emile',
+          'emile',
+          'Émile',
+        ]);
+      });
+
+      test('ignores combining marks', () async {
+        const decomposed = 'Ju\u0308rgen';
+
+        expect(await suggest([decomposed], 'jur'), [decomposed]);
+      });
+
+      test('lists every member alphabetically for a bare @', () async {
+        expect(await suggest(['Zoe', 'Eva', 'Émile', 'bob'], ''), [
+          'bob',
+          'Émile',
+          'Eva',
+          'Zoe',
+        ]);
+      });
+
+      test('shows every match', () async {
+        final names = [for (var i = 0; i < 12; i++) 'Member $i'];
+
+        expect(await suggest(names, 'mem'), hasLength(12));
       });
     });
 

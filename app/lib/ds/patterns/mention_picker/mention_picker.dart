@@ -9,7 +9,7 @@ import 'package:flutter/widgets.dart';
 /// One member in the mention picker: avatar and name.
 ///
 /// A pure view: the host floats the rows in a card styled by
-/// [MentionPickerTokens], and filters, sorts and caps the members.
+/// [MentionPickerTokens], and filters and sorts the members.
 class MentionPickerRow extends StatelessWidget {
   const MentionPickerRow({
     super.key,
