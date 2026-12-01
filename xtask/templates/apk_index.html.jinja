@@ -1,0 +1,21 @@
+{# SPDX-FileCopyrightText: 2026 Phoenix R&D GmbH <hello@phnx.im>
+
+SPDX-License-Identifier: AGPL-3.0-or-later
+-#}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Air for Android</title>
+</head>
+<body>
+<h1>Air for Android</h1>
+<p>Air without Google Play Services, newest first. Add this page to Obtainium to get updates.</p>
+<ul>
+{%- for apk in apks %}
+<li><a href="{{ base_url }}/{{ apk.file_name() }}">{{ apk.file_name() }}</a></li>
+{%- endfor %}
+</ul>
+</body>
+</html>

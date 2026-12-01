@@ -11,6 +11,7 @@ mod generate_emoji;
 mod generate_licenses;
 mod linux_screenshots;
 mod prune_unused_l10n;
+mod publish_apk;
 mod publish_flatpak;
 mod publish_linux_packages;
 mod publish_release;
@@ -58,6 +59,13 @@ enum Commands {
     /// Copy a published package version from one release track to another.
     #[command(name = "promote-packages")]
     PromoteLinuxPackages(publish_linux_packages::PromoteArgs),
+    /// Upload an Android APK without Google Play Services as a release
+    /// candidate.
+    #[command(name = "publish-apk")]
+    PublishApk(publish_apk::PublishArgs),
+    /// Publish an Android APK release candidate on the page Obtainium reads.
+    #[command(name = "promote-apk")]
+    PromoteApk(publish_apk::PromoteArgs),
     /// Submit a release candidate to the app stores for review.
     #[command(name = "submit-release")]
     SubmitRelease(submit_release::SubmitArgs),
@@ -95,6 +103,8 @@ fn main() -> anyhow::Result<()> {
         Commands::ValidateL10n(args) => validate_l10n::run(args),
         Commands::PublishLinuxPackages(args) => publish_linux_packages::run(args),
         Commands::PromoteLinuxPackages(args) => publish_linux_packages::promote(args),
+        Commands::PublishApk(args) => publish_apk::publish(args),
+        Commands::PromoteApk(args) => publish_apk::promote(args),
         Commands::SubmitRelease(args) => submit_release::run(args),
         Commands::PublishRelease(args) => publish_release::run(args),
         Commands::TagRelease(args) => tag_release::run(args),
