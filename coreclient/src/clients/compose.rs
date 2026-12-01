@@ -374,10 +374,10 @@ impl MessageComposer<'_> {
                     .as_ref()
                     .and_then(|message| message.message().mimi_content());
                 if let Some(original) = original {
-                    let has_attachment = AttachmentPart::collect(original)?
+                    let original_has_attachment = AttachmentPart::collect(original)?
                         .iter()
                         .any(|part| part.role == AttachmentRole::Attachment);
-                    if has_attachment {
+                    if original_has_attachment {
                         ensure!(
                             self.link_preview.is_none(),
                             "link preview and attachments are mutually exclusive"
