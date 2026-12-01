@@ -12,7 +12,7 @@ import 'package:air/ds/patterns/mention_picker/mention_picker_tokens.dart';
 import 'package:air/features/message_list/widgets/suggestion_overlay.dart';
 import 'package:air/features/message_list/widgets/text_autocomplete.dart';
 import 'package:air/features/user/avatar.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Autocompletes `@` mentions of chat members in the composer.
 ///
