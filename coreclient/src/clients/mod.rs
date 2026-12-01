@@ -22,11 +22,11 @@ use aircommon::{
     crypto::{
         RatchetDecryptionKey,
         aead::keys::WelcomeAttributionInfoEarKey,
-        hpke::HpkeEncryptable,
+        errors::EncryptionError,
         kdf::keys::RatchetSecret,
         signatures::keys::{QsClientSigningKey, QsUserSigningKey},
     },
-    identifiers::{ClientConfig, QsClientId, QsReference, QsUserId, UserId},
+    identifiers::{QsClientId, QsReference, QsUserId, UserId},
     limits::MAX_CONNECTION_PACKAGES_PER_REQUEST,
     messages::{FriendshipToken, QueueMessage, push_token::PushToken},
     registration::RegistrationChallenge,
@@ -101,6 +101,7 @@ pub(crate) mod block_contact;
 pub mod chats;
 pub(crate) mod compose;
 pub(crate) mod connection_offer;
+pub(crate) mod contact_verification;
 mod create_user;
 pub mod debug_info;
 mod delete_account;
@@ -735,16 +736,10 @@ impl CoreUser {
         TargetedMessageContact::load_all(self.db().read().await?).await
     }
 
-    pub(crate) fn create_own_client_reference(&self) -> QsReference {
-        let sealed_reference = ClientConfig {
-            client_id: self.inner.qs_client_id,
-            push_token_ear_key: Some(self.inner.key_store.push_token_ear_key.clone()),
-        }
-        .encrypt(&self.inner.key_store.qs_client_id_encryption_key, &[], &[]);
-        QsReference {
-            client_homeserver_domain: self.user_id().domain().clone(),
-            sealed_reference,
-        }
+    pub(crate) fn create_own_client_reference(&self) -> Result<QsReference, EncryptionError> {
+        self.inner
+            .key_store
+            .create_own_client_reference(&self.inner.qs_client_id)
     }
 
     /// Returns None if there is no chat with the given id.

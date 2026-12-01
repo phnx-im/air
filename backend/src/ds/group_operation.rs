@@ -737,7 +737,8 @@ impl DsGroupState {
             let encrypted_joiner_info = DsJoinerInformation {
                 group_state_ear_key: group_state_ear_key.clone(),
             }
-            .encrypt(&encryption_key, info, aad);
+            .encrypt(&encryption_key, info, aad)
+            .map_err(GroupOperationError::InvalidInitKey)?;
             let welcome_bundle = WelcomeBundle {
                 welcome: welcome.clone(),
                 encrypted_attribution_info: attribution_info.clone(),
@@ -790,7 +791,8 @@ impl DsGroupState {
             let encrypted_joiner_info = DsJoinerInformation {
                 group_state_ear_key: ear_key.clone(),
             }
-            .encrypt(&encryption_key, info, aad);
+            .encrypt(&encryption_key, info, aad)
+            .map_err(GroupOperationError::InvalidInitKey)?;
             let welcome = ApqWelcome::new(t_welcome.welcome.clone(), pq_welcome.welcome.clone());
             let welcome_bundle = ApqWelcomeBundle {
                 welcome,

@@ -165,7 +165,7 @@ impl CoreUser {
             pq_group_id,
         };
 
-        let client_reference = self.create_own_client_reference();
+        let client_reference = self.create_own_client_reference()?;
 
         // Create the connection group locally and commit it.
         let local_partial_contact = Box::pin(self.db().with_write_transaction(async |txn| {
@@ -260,7 +260,7 @@ impl CoreUser {
             pq_group_id,
         };
 
-        let client_reference = self.create_own_client_reference();
+        let client_reference = self.create_own_client_reference()?;
 
         // Phase 4: Create the connection group and the targeted message
         // locally.
@@ -474,7 +474,7 @@ impl LocalGroup<AnyConnectionPackage> {
                 username.clone(),
                 verified_connection_package.hash(),
             )?
-            .encrypt(verified_connection_package.encryption_key(), &[], &[]);
+            .encrypt(verified_connection_package.encryption_key(), &[], &[])?;
 
         let connection_offer_hash = connection_offer.hash();
 

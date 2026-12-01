@@ -6,7 +6,7 @@ import 'package:air/core/core.dart';
 import 'package:air/features/chat_list/add_contact_dialog.dart';
 import 'package:air/features/user/user_cubit.dart';
 import 'package:air/l10n/app_localizations.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';

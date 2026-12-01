@@ -30,7 +30,7 @@ import 'package:air/util/debouncer.dart';
 import 'package:air/features/message_list/widgets/text_autocomplete.dart';
 import 'package:air/util/scaffold_messenger.dart';
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:logging/logging.dart';
@@ -142,8 +142,6 @@ class _MessageComposerState extends State<MessageComposer>
         getProfile: (userId) =>
             context.read<UsersCubit>().state.profile(userId: userId),
         getOwnUserId: () => context.read<UserCubit>().state.userId,
-        isEnabled: () =>
-            context.read<UserSettingsCubit>().state.experimentalFeaturesActive,
       ),
       // Profiles load lazily; refresh the open picker when they arrive.
       refreshStream: context.read<UsersCubit>().stream,
@@ -831,18 +829,9 @@ class _MessageComposerState extends State<MessageComposer>
   }
 
   /// Asks Rust to resolve a preview for the first link in [text].
-  ///
-  /// Experimental.
   void _scheduleLinkPreviewUpdate(String text) {
     _linkPreviewDebouncer.run(() {
       if (!mounted) return;
-      final enabled = context
-          .read<UserSettingsCubit>()
-          .state
-          .experimentalFeaturesActive;
-      if (!enabled) {
-        return;
-      }
       _chatDetailsCubit
           .updateLinkPreviews(text)
           .catchError(

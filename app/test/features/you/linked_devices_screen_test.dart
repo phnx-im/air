@@ -2,10 +2,13 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:air/core/core.dart';
 import 'package:air/ds/components/scaffold/app_scaffold.dart';
 import 'package:air/ds/components/icon_badge/app_icon_badge.dart';
 import 'package:air/ds/foundations/foundations.dart';
+import 'package:air/features/qr_scanner/qr_scanner.dart';
 import 'package:air/features/user/user_cubit.dart';
 import 'package:air/features/you/linked_devices_cubit.dart';
 import 'package:air/features/you/linked_devices_screen.dart';
@@ -13,7 +16,7 @@ import 'package:air/features/you/linking_device_dialog.dart';
 import 'package:air/l10n/l10n.dart';
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -140,7 +143,7 @@ void main() {
             return MaterialApp(
               debugShowCheckedModeBanner: false,
               theme: testThemeData(MediaQuery.platformBrightnessOf(context)),
-              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              localizationsDelegates: appLocalizationsDelegates,
               supportedLocales: [locale],
               locale: locale,
               home: Builder(
@@ -182,7 +185,7 @@ void main() {
           builder: (context) => MaterialApp(
             debugShowCheckedModeBanner: false,
             theme: testThemeData(MediaQuery.platformBrightnessOf(context)),
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            localizationsDelegates: appLocalizationsDelegates,
             home: Builder(builder: dialogBuilder),
           ),
         ),
@@ -281,7 +284,13 @@ void main() {
     testWidgets('renders link modal scan QR page', (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       try {
-        await pumpDialog(tester, (_) => const LinkDeviceModal());
+        // The camera never comes up, which keeps the placeholder on screen.
+        await pumpDialog(
+          tester,
+          (_) => LinkDeviceModal(
+            openCamera: () => Completer<ScannerCamera?>().future,
+          ),
+        );
 
         await tester.tap(find.text('Scan QR code'));
         await tester.pumpAndSettle();

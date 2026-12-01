@@ -5,10 +5,15 @@
 use std::{fmt, iter::once, ops::Deref};
 
 use aircommon::{
-    LibraryError,
-    crypto::hpke::{ClientIdEncryptionKey, HpkeEncryptable},
+    crypto::{
+        errors::EncryptionError,
+        hpke::{ClientIdEncryptionKey, HpkeEncryptable},
+    },
     identifiers::{ClientConfig, QsClientId, QsReference},
-    messages::client_references::{ConfirmedTranscriptHash, SealedClientReferencesSignature},
+    messages::client_references::{
+        ConfirmedTranscriptHash, SealClientReferencesSignatureError,
+        SealedClientReferencesSignature,
+    },
     mls_group_config::{APQ_CIPHERSUITE, default_leaf_node_capabilities},
 };
 use airprotos::client::app_data::ClientAppData;
@@ -75,16 +80,19 @@ impl<K> fmt::Debug for MemoryUserKeyStoreBase<K> {
 }
 
 impl MemoryUserKeyStore {
-    pub(crate) fn create_own_client_reference(&self, qs_client_id: &QsClientId) -> QsReference {
+    pub(crate) fn create_own_client_reference(
+        &self,
+        qs_client_id: &QsClientId,
+    ) -> Result<QsReference, EncryptionError> {
         let sealed_reference = ClientConfig {
             client_id: *qs_client_id,
             push_token_ear_key: Some(self.push_token_ear_key.clone()),
         }
-        .encrypt(&self.qs_client_id_encryption_key, &[], &[]);
-        QsReference {
+        .encrypt(&self.qs_client_id_encryption_key, &[], &[])?;
+        Ok(QsReference {
             client_homeserver_domain: self.signing_key.credential().user_id().domain().clone(),
             sealed_reference,
-        }
+        })
     }
 
     /// Signs the client references of a self-group commit with the QS user key
@@ -93,7 +101,7 @@ impl MemoryUserKeyStore {
         &self,
         confirmed_transcript_hash: ConfirmedTranscriptHash,
         client_references: impl IntoIterator<Item = QsReference>,
-    ) -> Result<SealedClientReferencesSignature, LibraryError> {
+    ) -> Result<SealedClientReferencesSignature, SealClientReferencesSignatureError> {
         SealedClientReferencesSignature::seal(
             confirmed_transcript_hash,
             client_references,
@@ -111,7 +119,7 @@ impl MemoryUserKeyStore {
         let mut leaf_node_extensions =
             ClientAppData::current_for(virtual_client).leaf_node_extensions();
 
-        let client_reference = self.create_own_client_reference(qs_client_id);
+        let client_reference = self.create_own_client_reference(qs_client_id)?;
         leaf_node_extensions.add(client_reference_extension(&client_reference)?)?;
 
         let key_package_extensions = if last_resort {
@@ -163,7 +171,7 @@ impl MemoryUserKeyStore {
         let mut leaf_node_extensions =
             ClientAppData::current_for(virtual_client).leaf_node_extensions();
 
-        let client_reference = self.create_own_client_reference(qs_client_id);
+        let client_reference = self.create_own_client_reference(qs_client_id)?;
         leaf_node_extensions.add(client_reference_extension(&client_reference)?)?;
 
         let key_package_extensions = if last_resort {

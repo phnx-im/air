@@ -12,7 +12,7 @@ import 'package:air/ds/patterns/mention_picker/mention_picker_tokens.dart';
 import 'package:air/features/message_list/widgets/suggestion_overlay.dart';
 import 'package:air/features/message_list/widgets/text_autocomplete.dart';
 import 'package:air/features/user/avatar.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Autocompletes `@` mentions of chat members in the composer.
 ///
@@ -25,7 +25,6 @@ class MentionAutocompleteStrategy
     required this.getMembers,
     required this.getProfile,
     required this.getOwnUserId,
-    required this.isEnabled,
     this.mentionUri = _defaultMentionUri,
   });
 
@@ -40,9 +39,6 @@ class MentionAutocompleteStrategy
   /// Returns the local user's id (excluded from suggestions).
   final UiUserId Function() getOwnUserId;
 
-  /// Whether mentions are on. While off, an `@` opens no picker.
-  final bool Function() isEnabled;
-
   /// Formats the mention link destination; injectable for tests.
   final String Function(UiUserId userId) mentionUri;
 
@@ -52,9 +48,6 @@ class MentionAutocompleteStrategy
   /// Returns a trigger when the caret sits after an `@` mention query.
   @override
   AutocompleteTrigger? findTrigger(TextEditingValue value) {
-    if (!isEnabled()) {
-      return null;
-    }
     // Only operate when the caret is collapsed and inside the text.
     if (!value.selection.isValid || !value.selection.isCollapsed) {
       return null;

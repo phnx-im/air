@@ -9,14 +9,21 @@ import 'package:air/ds/patterns/nux/nux_scaffold.dart';
 import 'package:air/ds/patterns/nux/nux_scaffold_tokens.dart';
 import 'package:air/l10n/l10n.dart';
 import 'package:air/platform/app_store.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 class UpdateRequiredView extends StatelessWidget {
-  const UpdateRequiredView({super.key, required this.platform});
+  const UpdateRequiredView({
+    super.key,
+    required this.platform,
+    this.foss = isFossBuild,
+  });
 
   /// Picks the update instruction and whether to offer the Update button.
   final TargetPlatform platform;
+
+  /// Whether this Android build is distributed outside Google Play.
+  final bool foss;
 
   @override
   Widget build(BuildContext context) {
@@ -25,12 +32,15 @@ class UpdateRequiredView extends StatelessWidget {
 
     final description = switch (platform) {
       .iOS || .macOS => loc.appOutdatedScreen_descriptionAppStore,
+      .android ||
+      .fuchsia when foss => loc.appOutdatedScreen_descriptionGeneric,
       .android || .fuchsia => loc.appOutdatedScreen_descriptionGooglePlay,
       .windows => loc.appOutdatedScreen_descriptionMicrosoftStore,
-      .linux => loc.appOutdatedScreen_descriptionLinux,
+      .linux => loc.appOutdatedScreen_descriptionGeneric,
     };
     // Only a store has an update to send us to.
-    final showUpdateButton = platform == .iOS || platform == .android;
+    final showUpdateButton =
+        platform == .iOS || (platform == .android && !foss);
 
     return NuxScaffold(
       tokens: NuxScaffoldTokens.of(context),

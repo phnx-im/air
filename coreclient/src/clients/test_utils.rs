@@ -463,6 +463,15 @@ impl CoreUser {
         Ok(Resync::status_for_chat(connection, &chat_id).await?)
     }
 
+    /// Makes the backed-off resync of the chat due now.
+    pub async fn make_resync_due(&self, chat_id: ChatId) -> anyhow::Result<()> {
+        sqlx::query("UPDATE resync_queue SET not_before = NULL WHERE chat_id = ?")
+            .bind(chat_id)
+            .execute(self.db().write().await?.as_mut())
+            .await?;
+        Ok(())
+    }
+
     /// Whether any setting changes are still waiting to be synchronized.
     pub async fn has_pending_setting_changes(&self) -> anyhow::Result<bool> {
         use crate::clients::user_settings::SettingChanges;
@@ -530,7 +539,7 @@ impl CoreUser {
                     Some(group_data),
                     picture,
                     DerivationEpoch::Keep,
-                    &self.create_own_client_reference(),
+                    &self.create_own_client_reference()?,
                 )
                 .await
             })
@@ -545,7 +554,7 @@ impl CoreUser {
         is_apq: bool,
     ) -> anyhow::Result<ChatId> {
         let chat_attributes = ChatAttributes::new(title, None);
-        let client_reference = self.create_own_client_reference();
+        let client_reference = self.create_own_client_reference()?;
         let job =
             CreateChat::new(chat_attributes, client_reference, is_apq).with_profile_component();
         Ok(self.execute_job(job).await?)
@@ -636,7 +645,7 @@ impl CoreUser {
         context: impl FnOnce(&IdentityLinkWrapperKey) -> anyhow::Result<NewGroupContext>,
     ) -> anyhow::Result<(CreateGroupParamsOut, GroupStateEarKey)> {
         let own_user_id = self.user_id().clone();
-        let client_reference = self.create_own_client_reference();
+        let client_reference = self.create_own_client_reference()?;
         let is_self_group = matches!(signer, LeafSigningKeyRef::SelfGroup(_));
         let identity_link_wrapper_key = IdentityLinkWrapperKey::random()?;
         let context = context(&identity_link_wrapper_key)?;

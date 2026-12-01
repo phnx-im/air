@@ -39,7 +39,21 @@ class MentionPill extends StatelessWidget {
       ),
     );
     final onTap = this.onTap;
-    if (onTap == null) return pill;
-    return GestureDetector(behavior: .opaque, onTap: onTap, child: pill);
+    return Padding(
+      padding: MentionPillTokens.margin,
+      child: onTap == null
+          ? pill
+          : MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: DefaultSelectionStyle.merge(
+                mouseCursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  behavior: .opaque,
+                  onTap: onTap,
+                  child: pill,
+                ),
+              ),
+            ),
+    );
   }
 }

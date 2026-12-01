@@ -11,7 +11,7 @@ import 'package:air/features/user/user_cubit.dart';
 import 'package:air/features/user/users_cubit.dart';
 import 'package:air/l10n/l10n.dart';
 import 'package:flutter/gestures.dart' show kSecondaryButton;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -67,7 +67,7 @@ void main() {
         builder: (context) => MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: testThemeData(MediaQuery.platformBrightnessOf(context)),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: appLocalizationsDelegates,
           home: Scaffold(
             body: DisplayMessageTile(
               UiEventMessage.system(message),
@@ -594,6 +594,26 @@ void main() {
           'The contact request is no longer available.',
           findRichText: true,
         ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('renders a contact marked as verified', (tester) async {
+      await tester.pumpWidget(
+        buildSubject(UiSystemMessage.contactVerified(contact: 1.userId())),
+      );
+      expect(
+        find.text('You marked Alice as verified.', findRichText: true),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('renders a contact marked as unverified', (tester) async {
+      await tester.pumpWidget(
+        buildSubject(UiSystemMessage.contactUnverified(contact: 1.userId())),
+      );
+      expect(
+        find.text('You marked Alice as unverified.', findRichText: true),
         findsOneWidget,
       );
     });

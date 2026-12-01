@@ -5,7 +5,7 @@
 import 'dart:async';
 
 import 'package:bloc_test/bloc_test.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -67,7 +67,7 @@ void main() {
           return MaterialApp(
             debugShowCheckedModeBanner: false,
             theme: testThemeData(MediaQuery.platformBrightnessOf(context)),
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            localizationsDelegates: appLocalizationsDelegates,
             home: YouSectionView(section: section),
           );
         },
@@ -149,19 +149,6 @@ void main() {
         );
       });
 
-      testWidgets('renders correctly (experimental features)', (tester) async {
-        when(() => userSettingsCubit.state).thenReturn(
-          const UserSettings(developerMode: true, experimentalFeatures: true),
-        );
-
-        await pumpSection(tester, YouSection.preferences);
-
-        await expectLater(
-          find.byType(MaterialApp),
-          matchesGoldenFile('goldens/you_preferences_experimental.png'),
-        );
-      });
-
       testWidgets('read receipts toggle debounces into one submit', (
         tester,
       ) async {
@@ -214,9 +201,6 @@ void main() {
       testWidgets('the link previews toggle submits the choice', (
         tester,
       ) async {
-        when(() => userSettingsCubit.state).thenReturn(
-          const UserSettings(developerMode: true, experimentalFeatures: true),
-        );
         when(
           () => userSettingsCubit.setGenerateLinkPreviews(
             value: any(named: 'value'),
@@ -229,13 +213,6 @@ void main() {
 
         verify(() => userSettingsCubit.setGenerateLinkPreviews(value: false))
             .called(1);
-      });
-
-      testWidgets('the link previews toggle is hidden without experimental '
-          'features', (tester) async {
-        await pumpSection(tester, YouSection.preferences);
-
-        expect(find.text('Generate link previews'), findsNothing);
       });
 
       testWidgets('pending toggle is submitted when the screen closes', (

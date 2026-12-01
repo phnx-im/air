@@ -7,7 +7,7 @@ import 'dart:typed_data';
 
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -184,6 +184,8 @@ void main() {
           isCommitted: any(named: "isCommitted"),
         ),
       ).thenAnswer((_) async => Future.value());
+      when(() => chatDetailsCubit.updateLinkPreviews(any()))
+          .thenAnswer((_) async {});
       when(() => userSettingsCubit.state).thenReturn(const UserSettings());
       when(() => navigationCubit.state).thenReturn(_navState);
     });
@@ -205,7 +207,7 @@ void main() {
           return MaterialApp(
             debugShowCheckedModeBanner: false,
             theme: testThemeData(MediaQuery.platformBrightnessOf(context)),
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            localizationsDelegates: appLocalizationsDelegates,
             home: Scaffold(
               body: ChatScreenView(
                 createMessageCubit: createMockMessageCubit,
@@ -858,6 +860,46 @@ void main() {
         find.byType(MaterialApp),
         matchesGoldenFile('goldens/chat_screen_dark.png'),
       );
+    });
+
+    group('header of a 1:1 chat', () {
+      final contactChat = chats[0];
+      final contactId = userProfiles[1].userId;
+
+      setUp(() {
+        when(() => chatDetailsCubit.state).thenReturn(
+          ChatDetailsState(chat: contactChat, members: [1.userId(), contactId]),
+        );
+        when(() => navigationCubit.state).thenReturn(
+          NavigationState.home(
+            home: HomeNavigationState(chatId: contactChat.id),
+          ),
+        );
+        messageListCubit.setState(const []);
+      });
+
+      testWidgets('renders correctly (verified contact)', (tester) async {
+        when(() => contactsCubit.state).thenReturn(
+          MockUsersState(profiles: userProfiles, verified: {contactId}),
+        );
+
+        await tester.pumpWidget(buildSubject());
+        await tester.pump();
+
+        expect(find.text('Verified'), findsOneWidget);
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('goldens/chat_screen_verified_contact.png'),
+        );
+      });
+
+      testWidgets('leaves out an unverified contact', (tester) async {
+        await tester.pumpWidget(buildSubject());
+        await tester.pump();
+
+        expect(find.text('Verified'), findsNothing);
+        expect(find.text('Unverified'), findsNothing);
+      });
     });
   });
 }
