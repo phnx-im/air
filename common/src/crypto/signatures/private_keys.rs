@@ -147,7 +147,7 @@ impl<KT> PartialEq for VerifyingKeyRef<'_, KT> {
 pub struct SigningKey<KT> {
     pub(super) signing_key: SecretBytes,
     #[serde(bound = "")]
-    pub(super) verifying_key: VerifyingKey<KT>,
+    verifying_key: VerifyingKey<KT>,
 }
 
 impl<KT> Clone for SigningKey<KT> {
