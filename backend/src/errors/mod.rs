@@ -25,7 +25,7 @@ use tokio::sync::mpsc;
 use tonic::{Code, Status};
 use tracing::{error, warn};
 
-use aircommon::codec::PersistenceCodec;
+use aircommon::{codec::PersistenceCodec, crypto::errors::EncryptionError};
 
 use crate::ds::{client_references::ClientReferencesError, group_state::SelfRemoveCheckError};
 
@@ -140,6 +140,9 @@ pub(crate) enum GroupOperationError {
     MaxDevicesExceeded { max_devices: u32 },
     #[error(transparent)]
     ClientReferences(#[from] ClientReferencesError),
+    /// Joiner info can't be sealed to a key package's init key.
+    #[error("Invalid key package init key: {0}")]
+    InvalidInitKey(EncryptionError),
 }
 
 /// The DS's classification of an error from processing an assisted message.
@@ -242,7 +245,8 @@ impl From<GroupOperationError> for Status {
             }
             GroupOperationError::MissingQueueConfig
             | GroupOperationError::IncompleteWelcome
-            | GroupOperationError::ClientReferences(_) => Status::invalid_argument(msg),
+            | GroupOperationError::ClientReferences(_)
+            | GroupOperationError::InvalidInitKey(_) => Status::invalid_argument(msg),
             GroupOperationError::ApqMembershipChange => Status::failed_precondition(msg),
             GroupOperationError::SelfRemoveCheck(error) => error.into(),
             GroupOperationError::MergeCommitError(error) => {

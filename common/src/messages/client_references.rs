@@ -28,7 +28,7 @@ use tls_codec::{Serialize as _, TlsDeserializeBytes, TlsSerialize, TlsSize, VLBy
 use crate::{
     LibraryError,
     crypto::{
-        errors::DecryptionError,
+        errors::{DecryptionError, EncryptionError},
         hpke::{
             ClientIdDecryptionKey, ClientIdEncryptionKey, ClientIdKeyType, HpkeDecryptable,
             HpkeEncryptable,
@@ -154,12 +154,12 @@ impl SealedClientReferencesSignature {
         client_references: impl IntoIterator<Item = QsReference>,
         signing_key: &QsUserSigningKey,
         encryption_key: &ClientIdEncryptionKey,
-    ) -> Result<Self, LibraryError> {
+    ) -> Result<Self, SealClientReferencesSignatureError> {
         let tbs = ClientReferencesTbs::new(confirmed_transcript_hash, client_references)
             .map_err(LibraryError::missing_bound_check)?;
         Ok(tbs
             .sign(signing_key)?
-            .encrypt(encryption_key, SEALED_SIGNATURE_INFO, &[]))
+            .encrypt(encryption_key, SEALED_SIGNATURE_INFO, &[])?)
     }
 
     /// Opens the signature and verifies it over `confirmed_transcript_hash` and
@@ -194,6 +194,14 @@ impl AsRef<HpkeCiphertext> for SealedClientReferencesSignature {
     fn as_ref(&self) -> &HpkeCiphertext {
         &self.ciphertext
     }
+}
+
+#[derive(Debug, Error)]
+pub enum SealClientReferencesSignatureError {
+    #[error(transparent)]
+    Library(#[from] LibraryError),
+    #[error("Failed to seal the signature: {0}")]
+    Encryption(#[from] EncryptionError),
 }
 
 #[derive(Debug, Error)]
@@ -316,7 +324,8 @@ mod tests {
             client_id: QsClientId::random(&mut rand::rng()),
             push_token_ear_key: None,
         }
-        .encrypt(encryption_key, &[], &[]);
+        .encrypt(encryption_key, &[], &[])
+        .unwrap();
         QsReference {
             client_homeserver_domain: "example.com".parse().unwrap(),
             sealed_reference,

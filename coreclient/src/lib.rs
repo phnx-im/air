@@ -54,6 +54,7 @@ pub use crate::{
             ComposedLinkPreview, ComposedMessage, MessageComposer, UndecodableAttachment,
             UploadHandle,
         },
+        contact_verification::ContactVerificationStatus,
         debug_info::{TimedTaskDebugInfo, UserDebugInfo},
         invitation_code::{InvitationCode, RequestInvitationCodeError},
         invite_users::InviteUsersResult,
@@ -83,3 +84,6 @@ pub use crate::{
 };
 
 pub use airprotos::client::self_group::LinkedDevice;
+
+#[cfg(feature = "test_utils")]
+pub use crate::groups::self_group::SelfGroup;
