@@ -37,7 +37,6 @@ abstract interface class ChatsRepository {
   Future<ChatId> createGroupChat({
     required String groupName,
     Uint8List? picture,
-    required bool isApq,
   });
 
   Future<void> dispose();
@@ -121,22 +120,13 @@ class RustChatsRepository implements ChatsRepository {
   Future<AddUsernameContactError?> createContactChat({
     required UiUsername username,
     required UsernameHash hash,
-  }) => _dataSource.createContactChat(
-    username: username,
-    hash: hash,
-    preferApq: true,
-  );
+  }) => _dataSource.createContactChat(username: username, hash: hash);
 
   @override
   Future<ChatId> createGroupChat({
     required String groupName,
     Uint8List? picture,
-    required bool isApq,
-  }) => _dataSource.createGroupChat(
-    groupName: groupName,
-    picture: picture,
-    isApq: isApq,
-  );
+  }) => _dataSource.createGroupChat(groupName: groupName, picture: picture);
 
   @override
   Future<void> dispose() async {

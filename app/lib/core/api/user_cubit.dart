@@ -64,7 +64,6 @@ abstract class UserCubitBase implements RustOpaqueInterface {
   Future<ChatId> addContactFromGroup({
     required ChatId chatId,
     required UiUserId userId,
-    required bool preferApq,
   });
 
   /// Registers a new username.
