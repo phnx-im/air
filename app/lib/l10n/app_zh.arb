@@ -377,6 +377,7 @@
   "helpScreen_contactUs": "联系 Air",
   "helpScreen_versionInfo": "版本信息",
   "helpScreen_licenses": "许可证",
+  "helpScreen_checkForUpdates": "检查更新",
   "licensesScreen_title": "许可证",
   "licensesScreen_searchHint": "搜索软件包",
   "licensesScreen_packageCount": "{count, plural, =0 {没有软件包} other {{count} 个软件包}}",

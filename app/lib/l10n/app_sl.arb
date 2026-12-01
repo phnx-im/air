@@ -377,6 +377,7 @@
   "helpScreen_contactUs": "Stik z ekipo Air",
   "helpScreen_versionInfo": "Informacije o različici",
   "helpScreen_licenses": "Licence",
+  "helpScreen_checkForUpdates": "Preveri posodobitve",
   "licensesScreen_title": "Licence",
   "licensesScreen_searchHint": "Iskanje paketov",
   "licensesScreen_packageCount": "{count, plural, =0 {Ni paketov} one {{count} paket} two {{count} paketa} few {{count} paketi} other {{count} paketov}}",

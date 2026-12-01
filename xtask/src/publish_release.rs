@@ -37,13 +37,20 @@ enum Platform {
     Ios,
     Macos,
     Linux,
+    Windows,
     Android,
 }
 
 impl Platform {
     /// Dispatch order. Linux tags the release, and Google Play is done by
     /// hand.
-    const ALL: [Self; 4] = [Self::Ios, Self::Macos, Self::Linux, Self::Android];
+    const ALL: [Self; 5] = [
+        Self::Ios,
+        Self::Macos,
+        Self::Linux,
+        Self::Windows,
+        Self::Android,
+    ];
 
     /// Where the build goes live, as listed before dispatching.
     fn destination(self) -> &'static str {
@@ -51,6 +58,7 @@ impl Platform {
             Self::Ios => "the App Store (iOS)",
             Self::Macos => "the App Store (macOS)",
             Self::Linux => "the stable Linux repositories, with the release tag",
+            Self::Windows => "the stable Windows direct download on packages.air.ms",
             Self::Android => {
                 "the Android APK page on packages.air.ms, and Google Play by hand in \
                  the Play Console"
@@ -64,7 +72,7 @@ impl Platform {
         match self {
             Self::Ios => Some("platform=ios"),
             Self::Macos => Some("platform=macos"),
-            Self::Linux | Self::Android => None,
+            Self::Linux | Self::Windows | Self::Android => None,
         }
     }
 }
@@ -72,8 +80,9 @@ impl Platform {
 /// Publishes an approved release candidate to all users.
 ///
 /// Dispatches `app-store-publish.yml` once per Apple platform,
-/// `linux-promote.yml` for Linux and `android-foss-promote.yml` for the APK
-/// without FCM, all on the release branch of the build. Google Play holds an
+/// `linux-promote.yml` for Linux, `windows-promote.yml` for the Windows
+/// direct download and `android-foss-promote.yml` for the APK without FCM,
+/// all on the release branch of the build. Google Play holds an
 /// approved release through managed publishing, which has no API. Android also
 /// gets a pointer to the Play Console.
 ///
@@ -135,6 +144,7 @@ fn dispatch(
     } else {
         let workflow = match platform {
             Platform::Linux => "linux-promote.yml",
+            Platform::Windows => "windows-promote.yml",
             Platform::Android => "android-foss-promote.yml",
             Platform::Ios | Platform::Macos => unreachable!("dispatched above"),
         };
@@ -161,6 +171,9 @@ fn print_follow_up(platforms: &[Platform]) {
     }
     if platforms.contains(&Platform::Linux) {
         println!("  gh run list --workflow linux-promote.yml --limit 1");
+    }
+    if platforms.contains(&Platform::Windows) {
+        println!("  gh run list --workflow windows-promote.yml --limit 1");
     }
     if platforms.contains(&Platform::Android) {
         println!("  gh run list --workflow android-foss-promote.yml --limit 1");
@@ -296,6 +309,7 @@ mod tests {
         assert_eq!(Platform::Ios.app_store_input(), Some("platform=ios"));
         assert_eq!(Platform::Macos.app_store_input(), Some("platform=macos"));
         assert_eq!(Platform::Linux.app_store_input(), None);
+        assert_eq!(Platform::Windows.app_store_input(), None);
         assert_eq!(Platform::Android.app_store_input(), None);
     }
 

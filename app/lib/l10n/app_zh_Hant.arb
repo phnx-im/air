@@ -377,6 +377,7 @@
   "helpScreen_contactUs": "聯絡 Air",
   "helpScreen_versionInfo": "版本資訊",
   "helpScreen_licenses": "授權條款",
+  "helpScreen_checkForUpdates": "檢查更新",
   "licensesScreen_title": "授權條款",
   "licensesScreen_searchHint": "搜尋套件",
   "licensesScreen_packageCount": "{count, plural, =0 {沒有套件} other {{count} 個套件}}",

@@ -6,6 +6,11 @@ name: Build Windows app
 
 on:
   workflow_call:
+    inputs:
+      upload:
+        description: "Publish the installer to the appcast"
+        type: boolean
+        default: false
 
 env:
   CARGO_TERM_COLOR: always
@@ -50,3 +55,138 @@ jobs:
           # Flutter puts the default flavor from pubspec.yaml into the path.
           path: app/build/windows/x64/staging/runner/Release
           if-no-files-found: error
+
+  # Installer for direct download, updated by WinSparkle. Release branches
+  # feed beta, main nightly. Stable is only reached by promotion, see
+  # linux-promote.yml.
+  windows-direct:
+    if: inputs.upload
+    environment: linux-packages
+    runs-on: windows-latest
+
+    defaults:
+      run:
+        shell: bash
+
+    env:
+      TRACK: ${{ startsWith(github.ref, 'refs/heads/release/') && 'beta' || 'nightly' }}
+      REPOSITORY_BASE_URL: ${{ vars.REPOSITORY_BASE_URL }}
+      RELEASE_DIR: app/build/windows/x64/production/runner/Release
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - id: setup-buildenv
+        name: Setup build environment
+        uses: ./.github/actions/setup-buildenv
+        with:
+          sccache: true
+
+      - name: Build Windows app
+        working-directory: app
+        env:
+          AIR_WINSPARKLE_PUBLIC_KEY: ${{ vars.WINDOWS_SIGNING_WINSPARKLE_PUBLIC_KEY }}
+          BUILD_NUMBER: ${{ steps.setup-buildenv.outputs.build-number }}
+        run: |
+          export AIR_APPCAST_URL="${REPOSITORY_BASE_URL%/}/windows/$TRACK/appcast.xml"
+          flutter build windows -v --flavor production --build-number="$BUILD_NUMBER"
+
+      - name: Show sccache stats
+        if: always()
+        run: sccache --show-stats
+
+      - name: Sign the app
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          azure-tenant-id: ${{ secrets.WINDOWS_SIGNING_AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.WINDOWS_SIGNING_AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.WINDOWS_SIGNING_AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.WINDOWS_SIGNING_AZURE_ENDPOINT }}
+          signing-account-name: ${{ vars.WINDOWS_SIGNING_AZURE_ACCOUNT }}
+          certificate-profile-name: ${{ vars.WINDOWS_SIGNING_AZURE_PROFILE }}
+          files-folder: ${{ github.workspace }}\app\build\windows\x64\production\runner\Release
+          files-folder-filter: exe,dll
+          files-folder-recurse: true
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      # The installer ships the VC++ runtime next to air.exe. We copy it after
+      # signing the app to keep Microsoft's signature on its DLLs.
+      - name: Copy the VC++ runtime
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory |
+            Sort-Object FullName | Select-Object -Last 1
+          if (-not $crt) { throw "No VC++ runtime found under $vs" }
+          Copy-Item "$($crt.FullName)\*.dll" "$env:RELEASE_DIR"
+
+      # We pin our own version of Inno Setup.
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          $installer = "$env:RUNNER_TEMP\innosetup.exe"
+          Invoke-WebRequest -Uri https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe -OutFile $installer
+          $hash = (Get-FileHash $installer -Algorithm SHA256).Hash
+          if ($hash -ne "8A5A6711C3766A6E5FB74F280BA0E3551E719CE94538D901FDBD1F8F9920B3F0") {
+            throw "Unexpected Inno Setup hash: $hash"
+          }
+          Start-Process $installer -Wait -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/DIR=$env:RUNNER_TEMP\inno"
+          if (-not (Test-Path "$env:RUNNER_TEMP\inno\ISCC.exe")) { throw "ISCC.exe was not installed" }
+
+      - name: Build the installer
+        env:
+          BUILD_NUMBER: ${{ steps.setup-buildenv.outputs.build-number }}
+        run: |
+          version=$(sed -n 's/^version: *\([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p' app/pubspec.yaml)
+          "$RUNNER_TEMP/inno/ISCC.exe" \
+            "/DAppVersion=$version" \
+            "/DBuildNumber=$BUILD_NUMBER" \
+            "/DSourceDir=$(cygpath -w "$PWD/$RELEASE_DIR")" \
+            "/DOutputDir=$(cygpath -w "$PWD/app/build/direct")" \
+            app/windows/installer/air.iss
+
+      - name: Sign the installer
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          azure-tenant-id: ${{ secrets.WINDOWS_SIGNING_AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.WINDOWS_SIGNING_AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.WINDOWS_SIGNING_AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.WINDOWS_SIGNING_AZURE_ENDPOINT }}
+          signing-account-name: ${{ vars.WINDOWS_SIGNING_AZURE_ACCOUNT }}
+          certificate-profile-name: ${{ vars.WINDOWS_SIGNING_AZURE_PROFILE }}
+          files-folder: ${{ github.workspace }}\app\build\direct
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      # The artifact allows re-publishing the same installer by hand.
+      - name: Upload installer
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: windows-direct-installer-x64
+          path: app/build/direct/Air-*-x64-Setup.exe
+          if-no-files-found: error
+
+      - name: Publish to the appcast
+        env:
+          WINSPARKLE_PRIVATE_KEY: ${{ secrets.WINDOWS_SIGNING_WINSPARKLE_PRIVATE_KEY }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          S3_BUCKET: ${{ vars.S3_BUCKET }}
+          S3_ENDPOINT: ${{ vars.S3_ENDPOINT }}
+        run: |
+          installer=$(ls app/build/direct/Air-*-x64-Setup.exe)
+          key_file="$RUNNER_TEMP/winsparkle-key"
+          trap 'rm -f "$key_file"' EXIT
+          printf '%s' "$WINSPARKLE_PRIVATE_KEY" > "$key_file"
+          ED_SIGNATURE=$(app/build/windows/x64/winsparkle/WinSparkle-0.9.4/bin/winsparkle-tool.exe sign -f "$key_file" "$installer")
+          export ED_SIGNATURE
+          cargo xtask publish-appcast "$installer"

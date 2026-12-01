@@ -392,6 +392,7 @@
   "helpScreen_contactUs": "Kontakta Air",
   "helpScreen_versionInfo": "Versionsinformation",
   "helpScreen_licenses": "Licenser",
+  "helpScreen_checkForUpdates": "Sök efter uppdateringar",
   "licensesScreen_title": "Licenser",
   "licensesScreen_searchHint": "Sök paket",
   "licensesScreen_packageCount": "{count, plural, =0 {Inga paket} one {{count} paket} other {{count} paket}}",

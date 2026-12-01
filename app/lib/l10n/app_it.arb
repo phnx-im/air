@@ -377,6 +377,7 @@
   "helpScreen_contactUs": "Contatta Air",
   "helpScreen_versionInfo": "Informazioni sulla versione",
   "helpScreen_licenses": "Licenze",
+  "helpScreen_checkForUpdates": "Controlla aggiornamenti",
   "licensesScreen_title": "Licenze",
   "licensesScreen_searchHint": "Cerca pacchetti",
   "licensesScreen_packageCount": "{count, plural, =0 {Nessun pacchetto} one {{count} pacchetto} other {{count} pacchetti}}",

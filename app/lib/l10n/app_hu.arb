@@ -377,6 +377,7 @@
   "helpScreen_contactUs": "Kapcsolatfelvétel az Air csapatával",
   "helpScreen_versionInfo": "Verzióinformáció",
   "helpScreen_licenses": "Licencek",
+  "helpScreen_checkForUpdates": "Frissítések keresése",
   "licensesScreen_title": "Licencek",
   "licensesScreen_searchHint": "Csomagok keresése",
   "licensesScreen_packageCount": "{count, plural, =0 {Nincs csomag} other {{count} csomag}}",
