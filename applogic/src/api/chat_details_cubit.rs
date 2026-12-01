@@ -93,7 +93,7 @@ pub struct ChatDetailsState {
     pub members: Vec<UiUserId>,
     pub link_preview: Option<UiComposerLinkPreview>,
     /// Attachments the next message is sent with, in order.
-    #[frb(default = "const []")]
+    #[frb(default = "[]")]
     pub staged_attachments: Vec<UiStagedAttachment>,
 }
 
