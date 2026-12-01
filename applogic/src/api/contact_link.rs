@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Contact links, `https://air.ms/c/#<username>`
+//! Contact links, `https://air.ms/u/#<username>`
 
 use aircommon::identifiers::Username;
 use flutter_rust_bridge::frb;
@@ -11,7 +11,7 @@ use url::Url;
 use crate::api::types::UiUsername;
 
 const CONTACT_LINK_HOST: &str = "air.ms";
-const CONTACT_LINK_PATH: &str = "/c/";
+const CONTACT_LINK_PATH: &str = "/u/";
 
 /// The link that opens a contact request to `username`.
 #[frb(sync)]
@@ -56,18 +56,18 @@ mod tests {
 
     #[test]
     fn builds_link() {
-        assert_eq!(contact_link(username("alice")), "https://air.ms/c/#alice");
+        assert_eq!(contact_link(username("alice")), "https://air.ms/u/#alice");
     }
 
     #[test]
     fn reads_link() {
-        assert_eq!(parse("https://air.ms/c/#alice"), Some(username("alice")));
+        assert_eq!(parse("https://air.ms/u/#alice"), Some(username("alice")));
     }
 
     #[test]
     fn ignores_query() {
         assert_eq!(
-            parse("https://air.ms/c/?utm_source=chat#alice"),
+            parse("https://air.ms/u/?utm_source=chat#alice"),
             Some(username("alice"))
         );
     }
@@ -76,22 +76,22 @@ mod tests {
     fn rejects_other_urls() {
         let cases = [
             ("not a URL", "alice"),
-            ("http", "http://air.ms/c/#alice"),
-            ("custom scheme", "air://air.ms/c/#alice"),
-            ("another host", "https://example.com/c/#alice"),
-            ("www subdomain", "https://www.air.ms/c/#alice"),
+            ("http", "http://air.ms/u/#alice"),
+            ("custom scheme", "air://air.ms/u/#alice"),
+            ("another host", "https://example.com/u/#alice"),
+            ("www subdomain", "https://www.air.ms/u/#alice"),
             ("root", "https://air.ms"),
             ("root with fragment", "https://air.ms/#alice"),
-            ("mention path", "https://air.ms/u/#alice"),
-            ("no trailing slash", "https://air.ms/c#alice"),
-            ("longer path", "https://air.ms/c/alice#alice"),
-            ("no fragment", "https://air.ms/c/"),
-            ("empty fragment", "https://air.ms/c/#"),
-            ("uppercase", "https://air.ms/c/#Alice"),
-            ("too short", "https://air.ms/c/#alic"),
-            ("consecutive dashes", "https://air.ms/c/#al--ice"),
-            ("leading digit", "https://air.ms/c/#1alice"),
-            ("percent-encoded", "https://air.ms/c/#%61lice"),
+            ("other path", "https://air.ms/c/#alice"),
+            ("no trailing slash", "https://air.ms/u#alice"),
+            ("longer path", "https://air.ms/u/alice#alice"),
+            ("no fragment", "https://air.ms/u/"),
+            ("empty fragment", "https://air.ms/u/#"),
+            ("uppercase", "https://air.ms/u/#Alice"),
+            ("too short", "https://air.ms/u/#alic"),
+            ("consecutive dashes", "https://air.ms/u/#al--ice"),
+            ("leading digit", "https://air.ms/u/#1alice"),
+            ("percent-encoded", "https://air.ms/u/#%61lice"),
         ];
         for (name, url) in cases {
             assert_eq!(parse(url), None, "{name}");
