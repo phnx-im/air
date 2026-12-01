@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::time::Duration;
+
 use aircommon::{
     crypto::{
         self,
@@ -27,8 +29,9 @@ use crate::{
 };
 
 use super::v1::{
-    ClientIdEncryptionKey, EncryptedPushToken, FriendshipToken, KeyPackage, QsClientId,
-    QsClientVerifyingKey, QsUserId, QsUserVerifyingKey, QueueMessage,
+    ClientIdEncryptionKey, EncryptedPushToken, FriendshipToken, Heartbeat, KeyPackage,
+    ListenResponse, QsClientId, QsClientVerifyingKey, QsUserId, QsUserVerifyingKey, QueueMessage,
+    listen_response,
 };
 
 impl From<identifiers::QsUserId> for QsUserId {
@@ -273,6 +276,22 @@ impl From<messages::QueueMessage> for QueueMessage {
         Self {
             sequence_number: value.sequence_number,
             ciphertext: Some(value.ciphertext.into()),
+        }
+    }
+}
+
+impl Heartbeat {
+    pub fn new(interval: Duration) -> Self {
+        Self {
+            interval_secs: interval.as_secs().try_into().unwrap_or(u32::MAX),
+        }
+    }
+}
+
+impl From<Heartbeat> for ListenResponse {
+    fn from(heartbeat: Heartbeat) -> Self {
+        Self {
+            event: Some(listen_response::Event::Heartbeat(heartbeat)),
         }
     }
 }

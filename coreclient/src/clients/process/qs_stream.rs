@@ -137,7 +137,8 @@ impl QsStreamProcessor {
                     .ok();
                 QsProcessEventResult::Ignored
             }
-            Some(listen_response::Event::SiblingClientState(_)) => QsProcessEventResult::Ignored,
+            Some(listen_response::Event::SiblingClientState(_))
+            | Some(listen_response::Event::Heartbeat(_)) => QsProcessEventResult::Ignored,
         }
     }
 }

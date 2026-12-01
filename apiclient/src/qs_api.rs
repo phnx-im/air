@@ -406,6 +406,7 @@ impl ApiClient {
             client_metadata: Some(self.metadata().clone()),
             client_id: Some(client_id.into()),
             sequence_number_start,
+            heartbeat_interval_secs: 0,
         };
         let init_request = init_payload.sign(signing_key)?;
         let init_request = ListenRequest {

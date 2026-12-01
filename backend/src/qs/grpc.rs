@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::pin::Pin;
+use std::{pin::Pin, time::Duration};
 
 use airprotos::{
     common::v1::ClientMetadata,
@@ -44,6 +44,18 @@ const MAX_ENCRYPTED_CLIENT_STATE_SIZE_BYTES: usize = 256;
 
 /// Maximum size in bytes of a staged batch's epoch id. Clients send a hash.
 const MAX_EPOCH_ID_SIZE_BYTES: usize = 64;
+
+/// Bounds of the heartbeat interval of a listen session
+const MIN_HEARTBEAT_INTERVAL: Duration = Duration::from_secs(60);
+const MAX_HEARTBEAT_INTERVAL: Duration = Duration::from_secs(30 * 60);
+
+/// Clamps a requested heartbeat interval, 0 disables heartbeats.
+fn heartbeat_interval(interval_secs: u32) -> Option<Duration> {
+    (interval_secs != 0).then(|| {
+        Duration::from_secs(interval_secs.into())
+            .clamp(MIN_HEARTBEAT_INTERVAL, MAX_HEARTBEAT_INTERVAL)
+    })
+}
 
 /// Rejects a key package upload that exceeds the shared limits. Runs before
 /// any package is parsed, so a rejected request costs no more than the proto
@@ -536,6 +548,7 @@ impl QueueService for GrpcQs {
                 client_metadata: _,
                 client_id,
                 sequence_number_start,
+                heartbeat_interval_secs,
             },
             user_id,
         ) = self
@@ -543,6 +556,7 @@ impl QueueService for GrpcQs {
             .await?;
 
         let client_id = client_id.ok_or_missing_field("client_id")?.try_into()?;
+        let heartbeat_interval = heartbeat_interval(heartbeat_interval_secs);
         let (session, queue_messages) = self
             .qs
             .queues
@@ -551,6 +565,7 @@ impl QueueService for GrpcQs {
                 client_id,
                 verified_client_version.version,
                 sequence_number_start,
+                heartbeat_interval.is_some(),
             )
             .await?;
         let events = queue_messages.map(|message| match message {
@@ -561,7 +576,10 @@ impl QueueService for GrpcQs {
         });
         // Always sent first, so that the client knows its siblings' states.
         let sibling_client_states = self.qs.queues.user_states(user_id, client_id);
+        // Confirms the requested heartbeat interval
+        let heartbeat = heartbeat_interval.map(|interval| Heartbeat::new(interval).into());
         let events = tokio_stream::once(version_status)
+            .chain(tokio_stream::iter(heartbeat))
             .chain(tokio_stream::iter(sibling_client_states))
             .chain(events);
 
@@ -576,6 +594,7 @@ impl QueueService for GrpcQs {
             queues: self.qs.queues.clone(),
             client_id,
             session,
+            heartbeat_interval,
         };
         let qs_client = self.qs.pseudonymizer.client(&client_id);
         let responses = info_span!("qs_listen", %qs_client).in_scope(|| {
@@ -590,9 +609,10 @@ struct QueueSessionHandler {
     queues: Queues,
     client_id: identifiers::QsClientId,
     session: ClientSession,
+    heartbeat_interval: Option<Duration>,
 }
 
-impl ListenRequestHandler<ListenRequest> for QueueSessionHandler {
+impl ListenRequestHandler<ListenRequest, ListenResponse> for QueueSessionHandler {
     async fn handle(&mut self, request: ListenRequest) -> Result<(), Status> {
         match request.request {
             Some(listen_request::Request::Ack(AckListenRequest {
@@ -622,9 +642,23 @@ impl ListenRequestHandler<ListenRequest> for QueueSessionHandler {
                 return Err(ProcessListenQueueRequestError::UnexpectedInitRequest.into());
             }
             Some(listen_request::Request::KeepAlive(_)) => {}
+            Some(listen_request::Request::SetHeartbeat(SetHeartbeatListenRequest {
+                interval_secs,
+            })) => {
+                self.heartbeat_interval = heartbeat_interval(interval_secs);
+            }
             None => {}
         }
         Ok(())
+    }
+
+    fn heartbeat_interval(&self) -> Option<Duration> {
+        self.heartbeat_interval
+    }
+
+    fn heartbeat(&self) -> Option<ListenResponse> {
+        self.heartbeat_interval
+            .map(|interval| Heartbeat::new(interval).into())
     }
 }
 
@@ -653,6 +687,14 @@ mod tests {
     use crate::air_service::BackendService;
 
     use super::*;
+
+    #[test]
+    fn heartbeat_interval_is_clamped() {
+        assert_eq!(heartbeat_interval(0), None);
+        assert_eq!(heartbeat_interval(1), Some(MIN_HEARTBEAT_INTERVAL));
+        assert_eq!(heartbeat_interval(300), Some(Duration::from_secs(300)));
+        assert_eq!(heartbeat_interval(u32::MAX), Some(MAX_HEARTBEAT_INTERVAL));
+    }
 
     fn valid_create_user_request() -> CreateUserRequest {
         CreateUserRequest {

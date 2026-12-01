@@ -836,7 +836,9 @@ struct UsernameSessionHandler {
     queues: UsernameQueues,
 }
 
-impl ListenRequestHandler<ListenUsernameRequest> for UsernameSessionHandler {
+impl ListenRequestHandler<ListenUsernameRequest, ListenUsernameResponse>
+    for UsernameSessionHandler
+{
     async fn handle(&mut self, request: ListenUsernameRequest) -> Result<(), Status> {
         match request.request {
             Some(listen_username_request::Request::KeepAlive(_)) => {}
