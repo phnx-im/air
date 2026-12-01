@@ -116,6 +116,9 @@ class UserCubit implements StateStreamableSource<UiUser> {
   Future<void> unblockContact(UiUserId userId) =>
       _impl.unblockContact(userId: userId);
 
+  Future<void> setContactVerified(UiUserId userId, bool verified) =>
+      _impl.setContactVerified(userId: userId, verified: verified);
+
   Future<void> reportSpam(UiUserId spammerId) =>
       _impl.reportSpam(spammerId: spammerId);
 
@@ -132,11 +135,7 @@ class UserCubit implements StateStreamableSource<UiUser> {
   Future<ChatId> addContactFromGroup({
     required ChatId chatId,
     required UiUserId userId,
-  }) => _impl.addContactFromGroup(
-    chatId: chatId,
-    userId: userId,
-    preferApq: true,
-  );
+  }) => _impl.addContactFromGroup(chatId: chatId, userId: userId);
 
   Future<UsernameHash?> checkUsernameExists({required UiUsername username}) =>
       _impl.checkUsernameExists(username: username);

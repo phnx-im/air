@@ -14,10 +14,10 @@ pub(crate) use airprotos::client::component::AirFeatures;
 
 use aircommon::identifiers::UserId;
 use aircoreclient::{
-    Asset, ChatAttributes, ChatMessage, ChatMuted, ChatStatus, ChatType, Contact, ContentMessage,
-    DisplayName, ErrorMessage, EventMessage, InReplyToMessage, InactiveChat, LastReaction, Message,
-    MessageAttachments, MessageDraft, MessageVersion, SystemMessage, TargetedMessageContact,
-    UserProfile, clients::CoreUser,
+    Asset, ChatAttributes, ChatMessage, ChatMuted, ChatStatus, ChatType, Contact,
+    ContactVerificationStatus, ContentMessage, DisplayName, ErrorMessage, EventMessage,
+    InReplyToMessage, InactiveChat, LastReaction, Message, MessageAttachments, MessageDraft,
+    MessageVersion, SystemMessage, TargetedMessageContact, UserProfile, clients::CoreUser,
 };
 use chrono::{DateTime, Local, Utc};
 use flutter_rust_bridge::frb;
@@ -686,6 +686,12 @@ pub enum UiSystemMessage {
     SentConnectionRequestAlreadyConnected {
         contact: UiUserId,
     },
+    ContactVerified {
+        contact: UiUserId,
+    },
+    ContactUnverified {
+        contact: UiUserId,
+    },
 }
 
 /// The group chat a connection request came through.
@@ -797,6 +803,12 @@ impl From<SystemMessage> for UiSystemMessage {
                     contact: contact.into(),
                 }
             }
+            SystemMessage::ContactVerified { contact } => UiSystemMessage::ContactVerified {
+                contact: contact.into(),
+            },
+            SystemMessage::ContactUnverified { contact } => UiSystemMessage::ContactUnverified {
+                contact: contact.into(),
+            },
         }
     }
 }
@@ -885,6 +897,80 @@ impl UiUserProfile {
             display_name: display_name.into_string(),
             profile_picture: None,
         }
+    }
+}
+
+/// Whether the user marked another user as verified
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+pub enum UiContactVerification {
+    Unverified,
+    Verified,
+}
+
+impl From<ContactVerificationStatus> for UiContactVerification {
+    fn from(status: ContactVerificationStatus) -> Self {
+        match status {
+            ContactVerificationStatus::Unverified => Self::Unverified,
+            ContactVerificationStatus::Verified => Self::Verified,
+        }
+    }
+}
+
+/// Image binary data together with its hashsum
+///
+/// Two images are considered equal in Dart if they have the same hashsum.
+#[derive(Clone, PartialEq, Eq, Hash)]
+#[frb(
+    non_hash,
+    non_eq,
+    dart_code = "
+    @override
+    String toString() => 'ImageData(hash: $hash, len: ${data.length})';
+
+    @override
+    int get hashCode => hash.hashCode;
+
+    @override
+    bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ImageData &&
+          runtimeType == other.runtimeType &&
+          hash == other.hash;
+"
+)]
+pub struct ImageData {
+    /// The image data
+    pub(crate) data: Vec<u8>,
+    /// Opaque hash of the image data as hex string
+    pub(crate) hash: String,
+}
+
+impl fmt::Debug for ImageData {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ImageData")
+            .field("data", &self.data.len())
+            .field("hash", &self.hash)
+            .finish()
+    }
+}
+
+impl ImageData {
+    pub(crate) fn from_bytes(data: Vec<u8>) -> Self {
+        let hash = Self::compute_hash(&data);
+        Self { data, hash }
+    }
+
+    pub(crate) fn from_asset(asset: Asset) -> Self {
+        match asset {
+            Asset::Value(bytes) => Self::from_bytes(bytes),
+        }
+    }
+
+    /// Computes opaque hashsum of the data and returns it as a hex string.
+    #[frb(sync, positional)]
+    pub fn compute_hash(bytes: &[u8]) -> String {
+        let hash = blake3::hash(bytes);
+        hash.to_hex().to_string()
     }
 }
 

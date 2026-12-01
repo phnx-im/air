@@ -1001,6 +1001,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_i_64(dynamic raw);
 
   @protected
+  ImageData dco_decode_image_data(dynamic raw);
+
+  @protected
   InlineElement dco_decode_inline_element(dynamic raw);
 
   @protected
@@ -1497,6 +1500,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   UiContact dco_decode_ui_contact(dynamic raw);
+
+  @protected
+  UiContactVerification dco_decode_ui_contact_verification(dynamic raw);
 
   @protected
   UiContentMessage dco_decode_ui_content_message(dynamic raw);
@@ -2551,6 +2557,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
 
   @protected
+  ImageData sse_decode_image_data(SseDeserializer deserializer);
+
+  @protected
   InlineElement sse_decode_inline_element(SseDeserializer deserializer);
 
   @protected
@@ -3177,6 +3186,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   UiContact sse_decode_ui_contact(SseDeserializer deserializer);
+
+  @protected
+  UiContactVerification sse_decode_ui_contact_verification(
+    SseDeserializer deserializer,
+  );
 
   @protected
   UiContentMessage sse_decode_ui_content_message(SseDeserializer deserializer);
@@ -4463,6 +4477,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
 
   @protected
+  void sse_encode_image_data(ImageData self, SseSerializer serializer);
+
+  @protected
   void sse_encode_inline_element(InlineElement self, SseSerializer serializer);
 
   @protected
@@ -5241,6 +5258,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_ui_contact(UiContact self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_ui_contact_verification(
+    UiContactVerification self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_ui_content_message(

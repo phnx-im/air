@@ -30,13 +30,11 @@ abstract class ChatsDataSource implements RustOpaqueInterface {
   Future<AddUsernameContactError?> createContactChat({
     required UiUsername username,
     required UsernameHash hash,
-    required bool preferApq,
   });
 
   Future<ChatId> createGroupChat({
     required String groupName,
     Uint8List? picture,
-    required bool isApq,
   });
 
   Future<void> mute({required ChatId chatId, UiChatMuted? mutedUntil});

@@ -537,6 +537,18 @@ impl UserCubitBase {
         self.context.core_user.unblock_contact(user_id.into()).await
     }
 
+    /// Marks the user as verified or removes the mark.
+    pub async fn set_contact_verified(
+        &self,
+        user_id: UiUserId,
+        verified: bool,
+    ) -> anyhow::Result<()> {
+        self.context
+            .core_user
+            .set_contact_verified(user_id.into(), verified)
+            .await
+    }
+
     /// Records that the user was told that the account deletion was aborted.
     pub async fn account_deletion_abort_reported(&self) -> anyhow::Result<()> {
         self.context
@@ -564,8 +576,8 @@ impl UserCubitBase {
         &self,
         chat_id: ChatId,
         user_id: UiUserId,
-        prefer_apq: bool,
     ) -> anyhow::Result<ChatId> {
+        let prefer_apq = true;
         self.context
             .core_user
             .add_contact_from_group(chat_id, user_id.into(), prefer_apq)

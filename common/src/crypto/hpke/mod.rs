@@ -55,14 +55,23 @@ impl<KT> EncryptionKey<KT> {
         }
     }
 
-    /// Encrypt the given plaintext using this key.
-    pub(crate) fn encrypt(&self, info: &[u8], aad: &[u8], plain_txt: &[u8]) -> HpkeCiphertext {
+    /// Encrypts `plain_txt` to this key. Returns
+    /// [`EncryptionError::EncryptionError`] if HPKE sealing fails, for example
+    /// because the key isn't a valid public key for [`HPKE_CONFIG`].
+    pub(crate) fn encrypt(
+        &self,
+        info: &[u8],
+        aad: &[u8],
+        plain_txt: &[u8],
+    ) -> Result<HpkeCiphertext, EncryptionError> {
         let rust_crypto = OpenMlsRustCrypto::default();
         rust_crypto
             .crypto()
             .hpke_seal(HPKE_CONFIG, &self.key, info, aad, plain_txt)
-            // TODO: get rid of unwrap
-            .unwrap()
+            .map_err(|error| {
+                error!(%error, "HPKE seal failed");
+                EncryptionError::EncryptionError
+            })
     }
 
     #[cfg(any(test, feature = "test_utils"))]
@@ -147,16 +156,20 @@ impl<KT> DecryptionKey<KT> {
 pub trait HpkeEncryptable<KT, HpkeCiphertextType: From<HpkeCiphertext>>:
     tls_codec::Serialize
 {
-    /// Encrypts the data with the given encryption key.
+    /// Encrypts the data with the given encryption key. Returns
+    /// [`EncryptionError::SerializationError`] if the data can't be
+    /// TLS-serialized and [`EncryptionError::EncryptionError`] if HPKE sealing
+    /// fails.
     fn encrypt(
         &self,
         encryption_key: &EncryptionKey<KT>,
         info: &[u8],
         aad: &[u8],
-    ) -> HpkeCiphertextType {
-        // Hiding a LibraryError behind an empty vec.
-        let plain_txt = self.tls_serialize_detached().unwrap_or_default();
-        encryption_key.encrypt(info, aad, &plain_txt).into()
+    ) -> Result<HpkeCiphertextType, EncryptionError> {
+        let plain_txt = self
+            .tls_serialize_detached()
+            .map_err(|_| EncryptionError::SerializationError)?;
+        Ok(encryption_key.encrypt(info, aad, &plain_txt)?.into())
     }
 }
 
@@ -220,9 +233,54 @@ impl ClientIdEncryptionKey {
         let bytes = client_config
             .tls_serialize_detached()
             .map_err(|_| EncryptionError::SerializationError)?;
-        let ciphertext = self.encrypt(&[], &[], &bytes);
+        let ciphertext = self.encrypt(&[], &[], &bytes)?;
         Ok(SealedClientReference { ciphertext })
     }
 }
 
 pub type ClientIdDecryptionKey = DecryptionKey<ClientIdKeyType>;
+
+#[cfg(test)]
+mod tests {
+    use crate::identifiers::QsClientId;
+
+    use super::*;
+
+    #[test]
+    fn encrypt_to_generated_key_succeeds() {
+        let decryption_key = ClientIdDecryptionKey::generate().unwrap();
+        let ciphertext = decryption_key
+            .encryption_key()
+            .encrypt(&[], &[], b"plaintext")
+            .unwrap();
+        assert_eq!(
+            decryption_key.decrypt(&[], &[], &ciphertext).unwrap(),
+            b"plaintext"
+        );
+    }
+
+    #[test]
+    fn encrypt_to_wrong_length_key_fails() {
+        for len in [0, HPKE_PUBLIC_KEY_SIZE - 1, HPKE_PUBLIC_KEY_SIZE + 1] {
+            let key = ClientIdEncryptionKey::new_for_test(vec![1; len]);
+            assert!(key.encrypt(&[], &[], b"plaintext").is_err(), "length {len}");
+        }
+    }
+
+    #[test]
+    fn encrypt_to_low_order_point_fails() {
+        let key = ClientIdEncryptionKey::new_for_test(vec![0; HPKE_PUBLIC_KEY_SIZE]);
+        assert!(key.encrypt(&[], &[], b"plaintext").is_err());
+    }
+
+    #[test]
+    fn encryptable_to_wrong_length_key_fails() {
+        let key = ClientIdEncryptionKey::new_for_test(vec![1; HPKE_PUBLIC_KEY_SIZE - 1]);
+        let client_config = ClientConfig {
+            client_id: QsClientId::random(&mut rand::rng()),
+            push_token_ear_key: None,
+        };
+        let result: Result<SealedClientReference, _> = client_config.encrypt(&key, &[], &[]);
+        assert!(result.is_err());
+    }
+}

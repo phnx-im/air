@@ -451,7 +451,7 @@ impl ChatOperation {
                     group_data,
                     new_chat_picture,
                     derivation_epoch,
-                    &key_store.create_own_client_reference(qs_client_id),
+                    &key_store.create_own_client_reference(qs_client_id)?,
                 )
                 .await
             })
@@ -480,7 +480,7 @@ impl ChatOperation {
                     &key_store.signing_key,
                     self.chat_id,
                     derivation_epoch,
-                    &key_store.create_own_client_reference(qs_client_id),
+                    &key_store.create_own_client_reference(qs_client_id)?,
                 )
                 .await
             })

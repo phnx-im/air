@@ -136,7 +136,8 @@ impl OutboundServiceContext {
 
         let qs_client_reference = self
             .key_store
-            .create_own_client_reference(&self.qs_client_id);
+            .create_own_client_reference(&self.qs_client_id)
+            .map_err(OutboundServiceError::fatal)?;
         let sent = match commits {
             CloseCommits::T { join, delete } => {
                 api_client
