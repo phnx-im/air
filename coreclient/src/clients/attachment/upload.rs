@@ -54,7 +54,7 @@ use crate::{
     media_type,
     outbound_service::chat_message_queue::ChatMessageQueue,
     utils::image::{
-        ImageProcessingCancellation, ReencodedAttachmentImage, probe_attachment_image,
+        ImageProcessingCancellation, ProbedImage, ReencodedAttachmentImage, probe_attachment_image,
         reencode_attachment_image,
     },
 };
@@ -158,7 +158,7 @@ impl CoreUser {
     ) -> anyhow::Result<Result<(), ProvisionAttachmentError>> {
         let attachment_id = reference.attachment_id;
         // Waiting uploads report `Uploading` with no progress yet
-        let _upload = self.inner.uploads.acquire().await?;
+        let _upload = self.inner.attachment_limits.uploads.acquire().await?;
 
         let mut read = self.db().read().await?;
         let group = Group::load_ref_with_chat_id(&mut read, chat_id)
@@ -170,7 +170,12 @@ impl CoreUser {
         let (content, metadata): (AttachmentBytes, _) = match source {
             AttachmentSource::File { file, spec } => {
                 // Also bounds the source bytes held in memory
-                let processing = self.inner.image_processing.acquire().await?;
+                let processing = self
+                    .inner
+                    .attachment_limits
+                    .image_processing
+                    .acquire()
+                    .await?;
                 let path = file.path();
                 let bytes = tokio::fs::read(path)
                     .await
@@ -562,7 +567,7 @@ pub(crate) struct ProbedAttachment {
     pub(crate) filename: String,
     pub(crate) content_type: String,
     pub(crate) size: u64,
-    pub(crate) image_dimensions: Option<(u32, u32)>,
+    pub(crate) image: Option<ProbedImage>,
 }
 
 impl ProbedAttachment {
@@ -570,8 +575,8 @@ impl ProbedAttachment {
         path: PathBuf,
     ) -> anyhow::Result<Result<Self, ProvisionAttachmentError>> {
         let size = std::fs::metadata(&path)?.len();
-        let image_dimensions = match probe_attachment_image(&path)? {
-            Ok(dimensions) => dimensions,
+        let image = match probe_attachment_image(&path)? {
+            Ok(image) => image,
             Err(error) => {
                 // The file looks like an image but its header does not decode.
                 error!(%error, "failed to probe attachment image");
@@ -579,7 +584,7 @@ impl ProbedAttachment {
             }
         };
 
-        if image_dimensions.is_some() && size > MAX_IMAGE_SOURCE_SIZE {
+        if image.is_some() && size > MAX_IMAGE_SOURCE_SIZE {
             return Ok(Err(ProvisionAttachmentError::TooLarge(
                 AttachmentTooLargeDetail {
                     max_size_bytes: MAX_IMAGE_SOURCE_SIZE,
@@ -603,12 +608,12 @@ impl ProbedAttachment {
             filename,
             content_type,
             size,
-            image_dimensions,
+            image,
         }))
     }
 
     pub(crate) fn is_image(&self) -> bool {
-        self.image_dimensions.is_some()
+        self.image.is_some()
     }
 }
 

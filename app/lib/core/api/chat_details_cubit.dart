@@ -149,14 +149,16 @@ abstract class ChatDetailsCubitBase implements RustOpaqueInterface {
   ///    replaces the oldest.
   /// 5. Staged attachments are not part of the draft. They are gone when
   ///    the chat is left.
-  /// 6. A failed send keeps them staged, except for an image that does not
-  ///    decode.
+  /// 6. A failed send keeps them staged.
+  /// 7. An image is attached as one only with its `pixels`. Without them
+  ///    the file is attached as any other file.
   ///
   /// A temp file is taken over. It is deleted when it is not needed
   /// anymore, also when nothing is staged.
   Future<UploadAttachmentError?> stageAttachment({
     required String path,
     required bool isTempFile,
+    UiImagePixels? pixels,
   });
 
   ChatDetailsState get state;
@@ -597,10 +599,6 @@ sealed class UiSendMessageError
   /// The edited message was edited the maximum number of times.
   const factory UiSendMessageError.editLimitReached() =
       UiSendMessageError_EditLimitReached;
-
-  /// A staged image could not be decoded, so it can never be sent.
-  const factory UiSendMessageError.attachmentDecoding() =
-      UiSendMessageError_AttachmentDecoding;
   const factory UiSendMessageError.other({required String message}) =
       UiSendMessageError_Other;
 }

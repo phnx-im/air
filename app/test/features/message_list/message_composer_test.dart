@@ -785,7 +785,9 @@ void main() {
       // The thumbnail decodes from the file, off the fake clock.
       final thumbnail = find.descendant(
         of: find.byType(MessageInputMedia),
-        matching: find.byType(RawImage),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is RawImage && widget.image != null,
+        ),
       );
       for (var i = 0; i < 100 && thumbnail.evaluate().isEmpty; i++) {
         await tester.runAsync(

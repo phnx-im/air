@@ -10,13 +10,10 @@ use chrono::Utc;
 use mimi_content::{
     Disposition, MessageStatus, MimiContent, NestedPart, content_container::PartSemantics,
 };
-use thiserror::Error;
-use tokio::task::JoinSet;
-use tracing::error;
 
 use crate::{
-    AttachmentContent, AttachmentId, AttachmentProgress, AttachmentStatus, AttachmentThumbnail,
-    BlockedContactError, Chat, ChatId, ChatMessage, MarkChatAsRead, MessageId, UploadTaskError,
+    AttachmentContent, AttachmentId, AttachmentProgress, AttachmentStatus, BlockedContactError,
+    Chat, ChatId, ChatMessage, MarkChatAsRead, MessageId, UploadTaskError,
     chats::messages::content::{MimiContentExt as _, is_caption_slot},
     clients::{
         CoreUser,
@@ -25,7 +22,7 @@ use crate::{
             persistence::{AttachmentRole, TransferFailure},
             process::AttachmentPart,
             stage::StagedAttachment,
-            thumbnail::store_thumbnail,
+            thumbnail::store_ready_thumbnail,
             upload::{
                 AttachmentMetadata, AttachmentSource, AttachmentSpec,
                 hold_message_with_failed_upload,
@@ -35,7 +32,7 @@ use crate::{
     },
     link_preview::{self, CardImage, FetchedLinkPreview},
     media_type,
-    utils::image::{SourceThumbnail, encode_source_thumbnail},
+    utils::image::SourceThumbnail,
 };
 
 impl CoreUser {
@@ -241,12 +238,8 @@ impl MessageComposer<'_> {
         // checked before any image is decoded
         let shape = self.verify_shape()?;
 
-        // one entry per staged attachment, None for a non-image
-        // TODO: Decode during upload processing, this delays the echo
-        let thumbnails = decode_thumbnails(shape.attachments()).await?;
-
         // pure, fails before anything is stored
-        let Layout { content, uploads } = self.build_layout(shape, message_id, thumbnails)?;
+        let Layout { content, uploads } = self.build_layout(shape, message_id)?;
 
         // size and hash of a file are unknown until it is processed
         let is_provisional = uploads
@@ -324,7 +317,7 @@ impl MessageComposer<'_> {
                         }
                     }
                     if let Some(thumbnail) = &upload.thumbnail {
-                        store_thumbnail(&mut *txn, attachment_id, thumbnail).await?;
+                        store_ready_thumbnail(&mut *txn, attachment_id, thumbnail.bytes()).await?;
                     }
                 }
 
@@ -402,12 +395,7 @@ impl MessageComposer<'_> {
         }
     }
 
-    fn build_layout(
-        &self,
-        shape: Shape,
-        message_id: MessageId,
-        thumbnails: Vec<Option<SourceThumbnail>>,
-    ) -> anyhow::Result<Layout> {
+    fn build_layout(&self, shape: Shape, message_id: MessageId) -> anyhow::Result<Layout> {
         let (mut content, uploads) = match shape {
             Shape::Text { text } => build_text_layout(
                 text,
@@ -416,7 +404,7 @@ impl MessageComposer<'_> {
                 message_id,
             )?,
             Shape::Attachments { staged, caption } => {
-                build_attachments_layout(staged, thumbnails, caption, message_id)?
+                build_attachments_layout(staged, caption, message_id)?
             }
             Shape::CaptionEdit { caption } => {
                 let original = self
@@ -496,26 +484,16 @@ fn build_text_layout(
 /// ```
 fn build_attachments_layout(
     staged: Vec<StagedAttachment>,
-    thumbnails: Vec<Option<SourceThumbnail>>,
     caption: Option<String>,
     message_id: MessageId,
 ) -> anyhow::Result<(MimiContent, Vec<PlannedUpload>)> {
-    ensure!(
-        staged.len() == thumbnails.len(),
-        "every attachment needs a thumbnail entry"
-    );
-
     let mut parts = Vec::with_capacity(staged.len() + 1);
     parts.push(caption_slot(caption.unwrap_or_default()));
     let mut attachments = Vec::with_capacity(staged.len());
-    for (staged, thumbnail) in staged.into_iter().zip(thumbnails) {
-        ensure!(
-            staged.is_image() == thumbnail.is_some(),
-            "an image needs its thumbnail"
-        );
+    for staged in staged {
         let mut part = staged.provisional_part();
         AttachmentMetadata::random()?.write_to(&mut part)?;
-        let item = match &thumbnail {
+        let item = match staged.thumbnail() {
             Some(thumbnail) => NestedPart::MultiPart {
                 disposition: Disposition::Inline,
                 part_semantics: PartSemantics::ProcessAll,
@@ -525,7 +503,7 @@ fn build_attachments_layout(
                         disposition: Disposition::Preview,
                         language: String::new(),
                         content_type: media_type::TEXT_BLURHASH.to_owned(),
-                        content: thumbnail.blurhash.clone().into_bytes(),
+                        content: thumbnail.blurhash().as_bytes().to_vec(),
                     },
                 ],
                 language: String::new(),
@@ -533,7 +511,7 @@ fn build_attachments_layout(
             None => part,
         };
         parts.push(item);
-        attachments.push((staged, thumbnail));
+        attachments.push(staged);
     }
     let content = MimiContent {
         salt: Secret::<16>::random()?.secret().to_vec(),
@@ -559,11 +537,12 @@ fn build_attachments_layout(
     let uploads = attachments
         .into_iter()
         .zip(part_indices)
-        .map(|((staged, thumbnail), part_index)| {
+        .map(|(staged, part_index)| {
+            let thumbnail = staged.thumbnail().cloned();
             let blurhash = thumbnail
                 .as_ref()
-                .map(|thumbnail| thumbnail.blurhash.clone());
-            let is_animated = thumbnail.as_ref().map(|thumbnail| thumbnail.is_animated);
+                .map(|thumbnail| thumbnail.blurhash().to_owned());
+            let is_animated = staged.is_animated();
             PlannedUpload {
                 attachment: NewAttachment {
                     attachment_id: staged.id(),
@@ -588,9 +567,7 @@ fn build_attachments_layout(
                     },
                     file: staged.into_file(),
                 },
-                thumbnail: thumbnail.map(|thumbnail| AttachmentThumbnail::Ready {
-                    bytes: thumbnail.bytes,
-                }),
+                thumbnail,
             }
         })
         .collect();
@@ -660,14 +637,6 @@ pub struct UploadHandle {
     pub task: Pin<Box<dyn Future<Output = Result<(), UploadTaskError>> + Send>>,
 }
 
-/// A staged image whose body does not decode.
-#[derive(Debug, Error)]
-#[error("attachment {index} cannot be decoded")]
-pub struct UndecodableAttachment {
-    /// Position among the attachments of the message
-    pub index: usize,
-}
-
 /// What a composer holds, once its parts are known to fit together.
 enum Shape {
     Text {
@@ -682,15 +651,6 @@ enum Shape {
     },
 }
 
-impl Shape {
-    fn attachments(&self) -> &[StagedAttachment] {
-        match self {
-            Self::Text { .. } | Self::CaptionEdit { .. } => &[],
-            Self::Attachments { staged, .. } => staged,
-        }
-    }
-}
-
 /// Content of a message to store and the uploads it depends on.
 struct Layout {
     content: MimiContent,
@@ -701,51 +661,7 @@ struct Layout {
 struct PlannedUpload {
     attachment: NewAttachment,
     source: AttachmentSource,
-    thumbnail: Option<AttachmentThumbnail>,
-}
-
-/// Decode attachments and produce thumbnails concurrently without blocking the runtime.
-///
-/// Fails with [`UndecodableAttachment`] for an image that does not decode.
-///
-/// Also see [`encode_source_thumbnail`].
-async fn decode_thumbnails(
-    attachments: &[StagedAttachment],
-) -> anyhow::Result<Vec<Option<SourceThumbnail>>> {
-    // Bounds the memory of decoded images held at once.
-    const MAX_PARALLEL_THUMBNAIL_DECODES: usize = 2;
-
-    let mut thumbnails = Vec::new();
-    thumbnails.resize_with(attachments.len(), || None);
-
-    let mut images = attachments
-        .iter()
-        .enumerate()
-        .filter(|(_index, staged)| staged.is_image());
-    let mut tasks = JoinSet::new();
-
-    loop {
-        while tasks.len() < MAX_PARALLEL_THUMBNAIL_DECODES
-            && let Some((index, staged)) = images.next()
-        {
-            let path = staged.path().to_owned();
-            tasks.spawn_blocking(move || (index, encode_source_thumbnail(path)));
-        }
-        let Some(joined) = tasks.join_next().await else {
-            break;
-        };
-        let (index, thumbnail) = joined?;
-        match thumbnail {
-            Ok(thumbnail) => {
-                thumbnails[index] = Some(thumbnail);
-            }
-            Err(error) => {
-                error!(%error, index, "failed to decode attachment image");
-                bail!(UndecodableAttachment { index });
-            }
-        }
-    }
-    Ok(thumbnails)
+    thumbnail: Option<SourceThumbnail>,
 }
 
 #[cfg(test)]
@@ -758,10 +674,15 @@ mod tests {
         clients::attachment::stage::AttachmentFile,
     };
 
-    fn staged(directory: &TempDir, name: &str, bytes: &[u8]) -> anyhow::Result<StagedAttachment> {
+    fn staged(
+        directory: &TempDir,
+        name: &str,
+        bytes: &[u8],
+        thumbnail: Option<SourceThumbnail>,
+    ) -> anyhow::Result<StagedAttachment> {
         let path = directory.path().join(name);
         std::fs::write(&path, bytes)?;
-        match StagedAttachment::from_file(AttachmentFile::new(path))? {
+        match StagedAttachment::from_file(AttachmentFile::new(path), thumbnail)? {
             Ok(staged) => Ok(staged),
             Err(_error) => bail!("attachment must be accepted"),
         }
@@ -772,29 +693,20 @@ mod tests {
         let bytes = webpx::Encoder::new_rgba(&rgba, 16, 16)
             .quality(80.0)
             .encode(webpx::Unstoppable)?;
-        staged(directory, "image.webp", &bytes)
+        let thumbnail = SourceThumbnail::from_rgba(16, 16, rgba)?;
+        staged(directory, "image.webp", &bytes, Some(thumbnail))
     }
 
     fn staged_file(directory: &TempDir) -> anyhow::Result<StagedAttachment> {
-        staged(directory, "note.txt", b"plain file content")
-    }
-
-    fn thumbnail_of(staged: &StagedAttachment) -> anyhow::Result<Option<SourceThumbnail>> {
-        if staged.is_image() {
-            Ok(Some(encode_source_thumbnail(staged.path())?))
-        } else {
-            Ok(None)
-        }
+        staged(directory, "note.txt", b"plain file content", None)
     }
 
     fn attachments_layout(
         staged: StagedAttachment,
         caption: Option<&str>,
     ) -> anyhow::Result<(MimiContent, Vec<PlannedUpload>)> {
-        let thumbnail = thumbnail_of(&staged)?;
         build_attachments_layout(
             vec![staged],
-            vec![thumbnail],
             caption.map(str::to_owned),
             MessageId::random(),
         )

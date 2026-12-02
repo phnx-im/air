@@ -19,8 +19,8 @@ import 'types.dart';
 part 'share_cubit.freezed.dart';
 
 // These functions are ignored because they are not marked as `pub`: `all_sent`, `emit_send_status`, `experimental_features_active`, `generate_link_previews`, `link_preview_to_send`, `load_and_emit_state`, `load_share_chat`, `load_share_chats`, `provision_error`, `run_upload`, `send_attachments`, `send_impl`, `send_text_message`, `share_chat_ids`, `store_attachments_message`, `with_link_preview`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `AttachmentSendError`, `ChatSendProgress`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `AttachmentSendError`, `ChatSendProgress`, `StagedShare`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 // These functions are ignored (category: IgnoreBecauseOwnerTyShouldIgnore): `default`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ShareCubitBase>>
@@ -53,9 +53,9 @@ abstract class ShareCubitBase implements RustOpaqueInterface {
 
   /// Sends the shared content to the given chats.
   ///
-  /// All attachments are sent as one message per chat, with the text as
-  /// the caption. Without attachments the text is a message of its own.
-  /// Progress is reported via the state's `send_status`.
+  /// All staged attachments are sent as one message per chat, with the
+  /// text as the caption. Without attachments the text is a message of its
+  /// own. Progress is reported via the state's `send_status`.
   ///
   /// Content a chat already received in an earlier call is skipped, so
   /// that retrying after a failure does not send it twice. A message held
@@ -64,10 +64,16 @@ abstract class ShareCubitBase implements RustOpaqueInterface {
   /// All messages are persisted locally before sending. When delivery
   /// fails they stay queued and the main app's outbound service retries
   /// them, reported as [`UiShareSendStatus::Queued`].
-  Future<void> send({
-    required List<ChatId> chatIds,
-    required List<UiSharedAttachment> attachments,
-    String? message,
+  Future<void> send({required List<ChatId> chatIds, String? message});
+
+  /// Stages a shared attachment for [`Self::send`].
+  ///
+  /// An image is sent as one only with its `pixels`. Without them the file
+  /// is sent as any other file. Only the thumbnail made from the pixels is
+  /// kept.
+  Future<void> stageAttachment({
+    required UiSharedAttachment attachment,
+    UiImagePixels? pixels,
   });
 
   ShareState get state;
@@ -144,6 +150,8 @@ sealed class UiShareSendStatus with _$UiShareSendStatus {
 /// them over as `(path, mime_type)` pairs. The MIME type only selects the
 /// preview on the Dart side. The upload pipeline sniffs the content type
 /// from the file itself.
+///
+/// It is sent once it is staged with [`ShareCubitBase::stage_attachment`].
 class UiSharedAttachment {
   final String path;
   final String? mimeType;

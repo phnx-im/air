@@ -2,9 +2,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'dart:math' as math;
-import 'dart:ui' as ui;
-
 import 'package:air/ds/components/button_icon/button_icon.dart';
 import 'package:air/ds/components/button_icon/button_icon_tokens.dart';
 import 'package:air/ds/foundations/foundations.dart';
@@ -12,18 +9,17 @@ import 'package:air/ds/patterns/message_input/message_input_tokens.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
-/// A staged attachment in the composer: a picture, by the path of its file,
-/// or a file, by its name.
+/// A staged attachment in the composer: a picture, or a file by its name.
 @immutable
 class MessageInputMediaItem {
   const MessageInputMediaItem({
-    this.imagePath,
+    this.image,
     required this.fileName,
     this.fileMeta,
   });
 
-  /// Path of the picture. Null for a file, which stages as a chip.
-  final String? imagePath;
+  /// The picture, shown still. Null for a file, which stages as a chip.
+  final ImageProvider? image;
 
   final String fileName;
 
@@ -31,7 +27,7 @@ class MessageInputMediaItem {
   final String? fileMeta;
 
   bool isSameAs(MessageInputMediaItem other) =>
-      other.imagePath == imagePath &&
+      other.image == image &&
       other.fileName == fileName &&
       other.fileMeta == fileMeta;
 }
@@ -149,17 +145,23 @@ class _MediaItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = SemanticPalette.of(context);
     final radius = BorderRadius.circular(MessageInputMediaTokens.radius);
-    final imagePath = item.imagePath;
+    final image = item.image;
     final onRemove = this.onRemove;
 
-    final content = imagePath != null
+    final content = image != null
         ? ClipRRect(
             borderRadius: radius,
             child: SizedBox.square(
               dimension: MessageInputMediaTokens.thumbnailSize,
-              child: _StillImage(
-                path: imagePath,
-                fallback: palette.fill.tertiary,
+              // The fill shows until the picture loads, and if it fails to.
+              child: Image(
+                image: image,
+                fit: .cover,
+                frameBuilder: (_, child, frame, _) => frame == null
+                    ? ColoredBox(color: palette.fill.tertiary)
+                    : child,
+                errorBuilder: (_, _, _) =>
+                    ColoredBox(color: palette.fill.tertiary),
               ),
             ),
           )
@@ -251,92 +253,5 @@ class _FileChip extends StatelessWidget {
         ],
       ),
     );
-  }
-}
-
-/// The first frame of the picture at [path], decoded once at thumbnail size
-/// and shown still, so a staged GIF does not play in the composer.
-class _StillImage extends StatefulWidget {
-  const _StillImage({required this.path, required this.fallback});
-
-  final String path;
-
-  /// Fill shown until the frame decodes, and if it fails to.
-  final Color fallback;
-
-  @override
-  State<_StillImage> createState() => _StillImageState();
-}
-
-class _StillImageState extends State<_StillImage> {
-  ui.Image? _frame;
-  String? _decodedPath;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_decodedPath != widget.path) _decode();
-  }
-
-  @override
-  void didUpdateWidget(_StillImage old) {
-    super.didUpdateWidget(old);
-    if (old.path != widget.path) _decode();
-  }
-
-  @override
-  void dispose() {
-    _frame?.dispose();
-    super.dispose();
-  }
-
-  Future<void> _decode() async {
-    final path = widget.path;
-    _decodedPath = path;
-    // The frame of another picture must not stand in for this one.
-    _frame?.dispose();
-    _frame = null;
-    final side =
-        MessageInputMediaTokens.thumbnailSize *
-        MediaQuery.devicePixelRatioOf(context);
-    ui.ImmutableBuffer? buffer;
-    ui.ImageDescriptor? descriptor;
-    ui.Codec? codec;
-    try {
-      buffer = await ui.ImmutableBuffer.fromFilePath(path);
-      descriptor = await ui.ImageDescriptor.encoded(buffer);
-      // The shorter side covers the thumbnail, a small picture is not
-      // enlarged.
-      final scale = math.min(
-        1.0,
-        side / math.min(descriptor.width, descriptor.height),
-      );
-      codec = await descriptor.instantiateCodec(
-        targetWidth: math.max(1, (descriptor.width * scale).round()),
-        targetHeight: math.max(1, (descriptor.height * scale).round()),
-      );
-      final frame = await codec.getNextFrame();
-      if (!mounted || path != widget.path) {
-        frame.image.dispose();
-        return;
-      }
-      setState(() {
-        _frame?.dispose();
-        _frame = frame.image;
-      });
-    } catch (_) {
-      // Keeps the fallback fill.
-    } finally {
-      codec?.dispose();
-      descriptor?.dispose();
-      buffer?.dispose();
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final frame = _frame;
-    if (frame == null) return ColoredBox(color: widget.fallback);
-    return RawImage(image: frame, fit: .cover);
   }
 }

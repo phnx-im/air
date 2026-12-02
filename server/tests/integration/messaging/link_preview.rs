@@ -8,7 +8,8 @@ use std::{assert_matches, time::Duration};
 
 use aircoreclient::{
     AttachmentContent, AttachmentFile, AttachmentId, AttachmentStatus, ChatId, ChatMessage,
-    ComposedLinkPreview, ComposedMessage, MessageId, MimiContentExt, UploadTaskError,
+    ComposedLinkPreview, ComposedMessage, MessageId, MimiContentExt, SourceThumbnail,
+    UploadTaskError,
     clients::CoreUser,
     link_preview::{FetchedLinkPreview, LinkPreview},
 };
@@ -136,8 +137,9 @@ async fn card_and_attachment_are_rejected() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("picture.png");
     std::fs::write(&path, test_picture_bytes()).unwrap();
+    let thumbnail = SourceThumbnail::from_file(&path).unwrap();
     let staged = alice
-        .stage_attachment(AttachmentFile::new(path))
+        .stage_attachment(AttachmentFile::new(path), Some(thumbnail))
         .await
         .unwrap()
         .unwrap();
