@@ -799,7 +799,10 @@ impl CubitContext {
 impl CubitContext {
     /// Show OS notifications, as far as the UI's policy and the app state allow.
     async fn show_notifications(&self, mut notifications: Vec<NotificationContent>) {
-        let policy = *self.notification_policy.borrow();
+        let policy = effective_notification_policy(
+            *self.app_state.borrow(),
+            *self.notification_policy.borrow(),
+        );
 
         debug!(?notifications, ?policy, "send_notification");
 
@@ -824,8 +827,40 @@ impl CubitContext {
     }
 }
 
+/// The policy reflects what is on screen, so it does not apply while nothing
+/// is, e.g. when the queue is listened to in the mobile background.
+fn effective_notification_policy(
+    app_state: AppState,
+    policy: NotificationPolicy,
+) -> NotificationPolicy {
+    match app_state {
+        AppState::MobileBackground | AppState::MobileBackgroundListening => {
+            NotificationPolicy::AllowAll
+        }
+        AppState::Foreground | AppState::DesktopBackground => policy,
+    }
+}
+
 #[cfg(all(test, not(target_os = "android")))]
 mod tests {
+    #[test]
+    fn notifications_not_suppressed_in_mobile_background() {
+        let chat_id = ChatId::new(uuid::Uuid::new_v4());
+        for policy in [
+            NotificationPolicy::SuppressAll,
+            NotificationPolicy::SuppressChat { chat_id },
+        ] {
+            assert_eq!(
+                effective_notification_policy(AppState::MobileBackgroundListening, policy),
+                NotificationPolicy::AllowAll
+            );
+            assert_eq!(
+                effective_notification_policy(AppState::Foreground, policy),
+                policy
+            );
+        }
+    }
+
     use std::{sync::atomic::Ordering, time::Duration};
 
     use aircoreclient::{ChatId, MessageId};
