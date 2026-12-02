@@ -13,3 +13,5 @@ CREATE UNLOGGED TABLE allowance_event (
 
 CREATE INDEX allowance_event_key ON allowance_event (key_value, expires_at) INCLUDE (cost);
 CREATE INDEX allowance_event_expires_at ON allowance_event (expires_at);
+
+DROP TABLE allowance_record;

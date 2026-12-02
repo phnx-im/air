@@ -42,8 +42,8 @@ use crate::{
         process::Provider,
     },
     qs::QsConnector,
-    rate_limiter::{RateLimiter, RlConfig, RlKey, RlOperation, provider::RlPostgresStorage},
-    settings::DsSettings,
+    rate_limiter::{RlKey, RlOperation, charge},
+    settings::{DsSettings, WindowLimit},
 };
 
 /// Rejects a new group whose context already carries a tombstone. Only a
@@ -304,13 +304,12 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
             RlOperation::ReserveGroupId,
             &[b"user_uuid", user_id.uuid().as_bytes()],
         );
-        let config = RlConfig {
+        let limit = WindowLimit {
             limit: 100,
-            time_window: TimeDelta::days(1),
+            window: TimeDelta::days(1),
         };
-        let rl_storage = RlPostgresStorage::new(self.ds.db_pool.clone());
-        let rl = RateLimiter::new(config, rl_storage);
-        if !rl.allowed(rl_key, 1, Utc::now()).await.is_allowed() {
+        let decision = charge(&self.ds.db_pool, limit, &rl_key, 1, Utc::now()).await;
+        if !decision.is_allowed() {
             return Err(Status::resource_exhausted(
                 "Too many requests, please try again later",
             ));

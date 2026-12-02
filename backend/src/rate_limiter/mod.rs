@@ -6,37 +6,27 @@
 
 use std::time::Duration;
 
-use chrono::{DateTime, TimeDelta, Utc};
+use chrono::{DateTime, Utc};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use tracing::error;
 
-pub(crate) mod provider;
-pub(crate) mod rolling;
+use crate::settings::WindowLimit;
+
+mod persistence;
 
 pub(crate) const ALLOWANCE_SWEEP_INTERVAL: Duration = Duration::from_hours(1);
 
-/// Deletes expired allowances and rolling-window charges every `period`, so
-/// keys that stop sending requests do not keep their rows forever.
+/// Deletes expired charges every `period`, so keys that stop sending requests do
+/// not keep their rows forever.
 pub(crate) async fn sweep_expired_allowances(pool: PgPool, period: Duration) {
     let mut interval = tokio::time::interval(period);
     loop {
         interval.tick().await;
-        let now = Utc::now();
-        if let Err(error) = provider::persistence::delete_expired(&pool, now).await {
+        if let Err(error) = persistence::delete_expired(&pool, Utc::now()).await {
             error!(%error, "Failed to delete expired allowances");
         }
-        if let Err(error) = rolling::persistence::delete_expired(&pool, now).await {
-            error!(%error, "Failed to delete expired rolling-window charges");
-        }
     }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct RlConfig {
-    /// The allowance per window, in units of cost.
-    pub(crate) limit: u64,
-    pub(crate) time_window: TimeDelta,
 }
 
 /// Whether a charge against an allowance was accepted.
@@ -44,7 +34,7 @@ pub(crate) struct RlConfig {
 pub(crate) enum RlDecision {
     Allowed,
     /// The charge was denied. `retry_at` is the earliest time it would fit
-    /// again, or `None` if that is unknown or it never fits.
+    /// again, or `None` if its cost exceeds the limit, so it never fits.
     Denied {
         retry_at: Option<DateTime<Utc>>,
     },
@@ -113,40 +103,22 @@ impl RlKey {
     }
 }
 
-pub(crate) trait StorageProvider {
-    /// Atomically charges `cost` against the allowance of `key` at `now` if it
-    /// fits, and reports the decision.
-    async fn try_consume(
-        &self,
-        config: &RlConfig,
-        key: &RlKey,
-        cost: u64,
-        now: DateTime<Utc>,
-    ) -> RlDecision;
-}
-
-pub(crate) struct RateLimiter<S: StorageProvider> {
-    config: RlConfig,
-    storage: S,
-}
-
-impl<S: StorageProvider> RateLimiter<S> {
-    pub(crate) fn new(config: RlConfig, storage: S) -> Self {
-        RateLimiter { config, storage }
-    }
-
-    /// Charges `cost` against the allowance of `key` at `now` if it fits. A cost above the limit
-    /// never fits.
-    pub(crate) async fn allowed(&self, key: RlKey, cost: u64, now: DateTime<Utc>) -> RlDecision {
-        if cost > self.config.limit {
-            return RlDecision::Denied { retry_at: None };
-        }
-        self.storage
-            .try_consume(&self.config, &key, cost, now)
-            .await
-    }
-}
-
-fn saturating_i64(value: u64) -> i64 {
-    value.try_into().unwrap_or(i64::MAX)
+/// Charges `cost` against the allowance of `key` at `now` if it fits in
+/// `limit`. A charge counts against its key for `limit.window` after it was
+/// accepted. A cost above `limit.limit` never fits, and a cost of 0 always fits.
+/// Allows the charge when the database fails, so an unreachable database does
+/// not lock users out.
+pub(crate) async fn charge(
+    pool: &PgPool,
+    limit: WindowLimit,
+    key: &RlKey,
+    cost: u64,
+    now: DateTime<Utc>,
+) -> RlDecision {
+    persistence::try_consume(pool, limit, key, cost, now)
+        .await
+        .unwrap_or_else(|error| {
+            error!(%error, "Failed to charge allowance in Postgres");
+            RlDecision::Allowed
+        })
 }
