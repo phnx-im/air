@@ -19,6 +19,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
@@ -67,6 +68,9 @@ class BackgroundConnectionService : Service() {
         // Chat notifications use 0
         private const val NOTIFICATION_ID = 1
         private const val NETWORK_DEBOUNCE_MS = 1_500L
+        // Enough for a reconnect and the username fetch. Dart answers before the
+        // reconnect is done, so it is not released on the answer.
+        private const val WAKE_LOCK_TIMEOUT_MS = 15_000L
 
         @Volatile
         var running = false
@@ -92,11 +96,23 @@ class BackgroundConnectionService : Service() {
         /** Asks Dart to reconnect the stream if it went silent. */
         fun check(context: Context) {
             if (!running) return
-            invokeDart("backgroundWake")
+            invokeDart(context, "backgroundWake")
             scheduleCheck(context)
         }
 
-        private fun invokeDart(method: String) {
+        private var wakeLock: PowerManager.WakeLock? = null
+
+        /**
+         * Calls `method` in Dart, keeping the device awake meanwhile. The alarm
+         * and network callbacks only hold one until they return.
+         */
+        private fun invokeDart(context: Context, method: String) {
+            val lock = wakeLock
+                ?: (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
+                    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "air:background-connection")
+                    .apply { setReferenceCounted(false) }
+                    .also { wakeLock = it }
+            lock.acquire(WAKE_LOCK_TIMEOUT_MS)
             handler.post { AirEngine.channel?.invokeMethod(method, null) }
         }
 
@@ -124,7 +140,7 @@ class BackgroundConnectionService : Service() {
     }
 
     private var network: Network? = null
-    private val restartOnNetworkChange = Runnable { invokeDart("reconnectQueue") }
+    private val restartOnNetworkChange = Runnable { invokeDart(this, "reconnectQueue") }
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
