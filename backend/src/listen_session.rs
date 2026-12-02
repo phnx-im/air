@@ -25,12 +25,12 @@ pub(crate) trait ListenRequestHandler<Req, Resp>: Send + 'static {
     fn handle(&mut self, request: Req) -> impl Future<Output = Result<(), Status>> + Send;
 
     /// Interval after which a keep-alive is sent when nothing else was sent.
-    fn keep_alive_interval(&self) -> Option<Duration> {
+    fn server_keep_alive_interval(&self) -> Option<Duration> {
         None
     }
 
-    /// The keep-alive to send, see [`Self::keep_alive_interval`].
-    fn keep_alive(&self) -> Option<Resp> {
+    /// The keep-alive to send, see [`Self::server_keep_alive_interval`].
+    fn server_keep_alive(&self) -> Option<Resp> {
         None
     }
 }
@@ -38,7 +38,7 @@ pub(crate) trait ListenRequestHandler<Req, Resp>: Send + 'static {
 enum Event<Req, Resp> {
     Incoming(Req),
     Deliver(Resp),
-    KeepAlive,
+    ServerKeepAlive,
     Evicted,
     Aborted,
 }
@@ -84,8 +84,9 @@ where
         let mut requests = pin!(requests);
         let mut responses = pin!(responses);
 
-        let keep_alive_interval = handler.keep_alive_interval();
-        let mut keep_alive_at = keep_alive_interval.map(|interval| Instant::now() + interval);
+        let server_keep_alive_interval = handler.server_keep_alive_interval();
+        let mut server_keep_alive_at =
+            server_keep_alive_interval.map(|interval| Instant::now() + interval);
 
         // Process incoming requests and responses to deliver sequentially
         loop {
@@ -120,8 +121,8 @@ where
                     // The stream ended (e.g. evicted by a newer listener).
                     None => Event::Evicted,
                 },
-                _ = async { sleep_until(keep_alive_at.unwrap()).await }, if keep_alive_at.is_some() => {
-                    Event::KeepAlive
+                _ = async { sleep_until(server_keep_alive_at.unwrap()).await }, if server_keep_alive_at.is_some() => {
+                    Event::ServerKeepAlive
                 }
             };
 
@@ -141,9 +142,9 @@ where
                         return;
                     }
                 }
-                Event::KeepAlive => {
-                    if let Some(keep_alive) = handler.keep_alive() {
-                        match out_tx.try_send(Ok(keep_alive)) {
+                Event::ServerKeepAlive => {
+                    if let Some(server_keep_alive) = handler.server_keep_alive() {
+                        match out_tx.try_send(Ok(server_keep_alive)) {
                             Ok(()) | Err(TrySendError::Full(_)) => {}
                             Err(TrySendError::Closed(_)) => return,
                         }
@@ -161,7 +162,8 @@ where
                 }
             }
             // Something was sent
-            keep_alive_at = keep_alive_interval.map(|interval| Instant::now() + interval);
+            server_keep_alive_at =
+                server_keep_alive_interval.map(|interval| Instant::now() + interval);
         }
     };
     tokio::spawn(session.in_current_span());
@@ -187,12 +189,12 @@ mod tests {
             Ok(())
         }
 
-        fn keep_alive_interval(&self) -> Option<Duration> {
+        fn server_keep_alive_interval(&self) -> Option<Duration> {
             self.interval
         }
 
-        fn keep_alive(&self) -> Option<&'static str> {
-            Some("keep_alive")
+        fn server_keep_alive(&self) -> Option<&'static str> {
+            Some("server_keep_alive")
         }
     }
 
@@ -231,10 +233,10 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn keep_alive_after_idle_interval() {
+    async fn server_keep_alive_after_idle_interval() {
         let mut session = Session::spawn(Some(INTERVAL));
-        assert_eq!(session.next().await, ("keep_alive", INTERVAL));
-        assert_eq!(session.next().await, ("keep_alive", 2 * INTERVAL));
+        assert_eq!(session.next().await, ("server_keep_alive", INTERVAL));
+        assert_eq!(session.next().await, ("server_keep_alive", 2 * INTERVAL));
     }
 
     #[tokio::test(start_paused = true)]
@@ -246,7 +248,7 @@ mod tests {
         assert_eq!(session.next().await, ("message", delivered_at));
         assert_eq!(
             session.next().await,
-            ("keep_alive", delivered_at + INTERVAL)
+            ("server_keep_alive", delivered_at + INTERVAL)
         );
     }
 
@@ -270,6 +272,6 @@ mod tests {
             assert_eq!(session.next().await.0, "message");
         }
         // The skipped keep-alive is not sent late, the next one comes after the next interval
-        assert_eq!(session.next().await, ("keep_alive", 2 * INTERVAL));
+        assert_eq!(session.next().await, ("server_keep_alive", 2 * INTERVAL));
     }
 }
