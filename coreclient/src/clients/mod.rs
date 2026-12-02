@@ -822,11 +822,11 @@ impl CoreUser {
     /// Like [`Self::listen_queue`], but for listening in the background without push
     /// notifications.
     ///
-    /// The server sends a heartbeat after `heartbeat` without other events, and the client sends
-    /// nothing while idle. Every call uses a new connection.
-    pub async fn listen_queue_with_heartbeat(
+    /// The server sends a keep-alive after `server_keep_alive` without other events, and the client
+    /// sends nothing while idle. Every call uses a new connection.
+    pub async fn listen_queue_with_server_keep_alive(
         &self,
-        heartbeat: Duration,
+        server_keep_alive: Duration,
     ) -> Result<
         (
             impl Stream<Item = Result<ListenResponse, Status>> + use<>,
@@ -838,13 +838,14 @@ impl CoreUser {
             .inner
             .api_clients
             .new_default_client_without_keep_alive()?;
-        self.listen_queue_with(api_client, Some(heartbeat)).await
+        self.listen_queue_with(api_client, Some(server_keep_alive))
+            .await
     }
 
     async fn listen_queue_with(
         &self,
         api_client: ApiClient,
-        heartbeat: Option<Duration>,
+        server_keep_alive: Option<Duration>,
     ) -> Result<
         (
             impl Stream<Item = Result<ListenResponse, Status>> + use<>,
@@ -864,7 +865,7 @@ impl CoreUser {
                 self.inner.qs_client_id,
                 sequence_number_start,
                 client_signing_key,
-                heartbeat,
+                server_keep_alive,
             )
             .await?;
         Ok((stream, responder))

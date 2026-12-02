@@ -29,15 +29,15 @@ use crate::{
 
 use super::{AppState, CubitContext};
 
-/// Heartbeat interval of the queue stream in the mobile background
-const BACKGROUND_HEARTBEAT: Duration = Duration::from_secs(5 * 60);
+/// Keep-alive interval of the queue stream in the mobile background
+const BACKGROUND_SERVER_KEEP_ALIVE: Duration = Duration::from_secs(5 * 60);
 
 /// Whether and how to listen to the queue: `None` if not listening, otherwise
-/// the heartbeat interval if any.
+/// the keep-alive interval if any.
 fn stream_mode(app_state: AppState) -> Option<Option<Duration>> {
     match app_state {
         AppState::Foreground | AppState::DesktopBackground => Some(None),
-        AppState::MobileBackgroundListening => Some(Some(BACKGROUND_HEARTBEAT)),
+        AppState::MobileBackgroundListening => Some(Some(BACKGROUND_SERVER_KEEP_ALIVE)),
         AppState::MobileBackground => None,
     }
 }
@@ -48,12 +48,12 @@ impl CubitContext {
     ///
     /// Returns whether it listens in the background.
     pub(super) fn reconnect_queue_if_silent(&self) -> bool {
-        let Some(Some(heartbeat)) = stream_mode(*self.app_state.borrow()) else {
+        let Some(Some(server_keep_alive)) = stream_mode(*self.app_state.borrow()) else {
             return false;
         };
         let silent_for = Utc::now().timestamp() - self.queue_last_event_at.load(Ordering::Relaxed);
-        // A missing heartbeat can just be late
-        if silent_for >= (heartbeat * 5 / 2).as_secs() as i64 {
+        // A missing keep-alive can just be late
+        if silent_for >= (server_keep_alive * 5 / 2).as_secs() as i64 {
             warn!(silent_for, "no event on the queue stream, reconnecting");
             self.queue_restart.notify_one();
         }
@@ -65,8 +65,8 @@ impl CubitContext {
 #[frb(ignore)]
 pub(super) struct QueueContext {
     cubit_context: CubitContext,
-    /// Heartbeat interval of the current stream
-    heartbeat: Option<Duration>,
+    /// Keep-alive interval of the current stream
+    server_keep_alive: Option<Duration>,
     /// Stops publishing the client state over the current stream
     stop_client_state: Option<CancellationToken>,
     /// Sibling client states received over the current stream
@@ -167,11 +167,11 @@ impl BackgroundStreamContext<ListenResponse> for QueueContext {
     async fn create_stream(
         &mut self,
     ) -> anyhow::Result<impl Stream<Item = ListenResponse> + 'static> {
-        self.heartbeat = stream_mode(*self.cubit_context.app_state.borrow()).flatten();
+        self.server_keep_alive = stream_mode(*self.cubit_context.app_state.borrow()).flatten();
         let core_user = &self.cubit_context.core_user;
-        let listen = match self.heartbeat {
-            Some(heartbeat) => core_user
-                .listen_queue_with_heartbeat(heartbeat)
+        let listen = match self.server_keep_alive {
+            Some(server_keep_alive) => core_user
+                .listen_queue_with_server_keep_alive(server_keep_alive)
                 .await
                 .map(|(stream, responder)| (Either::Left(stream), responder)),
             None => core_user
@@ -331,7 +331,7 @@ impl BackgroundStreamContext<ListenResponse> for QueueContext {
     async fn in_background(&self) {
         let mut app_state = self.cubit_context.app_state.clone();
         tokio::select! {
-            _ = app_state.wait_for(|app_state| stream_mode(*app_state) != Some(self.heartbeat)) => {}
+            _ = app_state.wait_for(|app_state| stream_mode(*app_state) != Some(self.server_keep_alive)) => {}
             _ = self.cubit_context.queue_restart.notified() => {}
         }
     }
@@ -341,7 +341,7 @@ impl QueueContext {
     pub(super) fn new(cubit_context: CubitContext) -> Self {
         Self {
             cubit_context,
-            heartbeat: None,
+            server_keep_alive: None,
             stop_client_state: None,
             sibling_client_states: None,
         }

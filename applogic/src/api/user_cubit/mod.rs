@@ -236,7 +236,7 @@ impl UiUser {
 pub enum AppState {
     MobileBackground,
     /// In the mobile background, but still listening to the queue with server
-    /// heartbeats, for devices without push notifications
+    /// keep-alives, for devices without push notifications
     MobileBackgroundListening,
     DesktopBackground,
     Foreground,
