@@ -47,7 +47,7 @@ async fn user_stages() -> anyhow::Result<()> {
     ));
 
     // If we load a user state now, it should be the basic user data state.
-    let loaded_state = UserCreationState::load(&client_db, &user_id)
+    let loaded_state = UserCreationState::load_and_upgrade(client_db.write().await?, &user_id)
         .await?
         .unwrap();
     assert!(matches!(loaded_state, UserCreationState::BasicUserData(_)));
@@ -69,7 +69,7 @@ async fn user_stages() -> anyhow::Result<()> {
         .unwrap();
 
     // If we load a user state now, it should be the initial user state.
-    let loaded_state = UserCreationState::load(&client_db, &user_id)
+    let loaded_state = UserCreationState::load_and_upgrade(client_db.write().await?, &user_id)
         .await?
         .unwrap();
     assert!(matches!(
@@ -94,7 +94,7 @@ async fn user_stages() -> anyhow::Result<()> {
         .unwrap();
 
     // If we load a user state now, it should be the post registration init state.
-    let loaded_state = UserCreationState::load(&client_db, &user_id)
+    let loaded_state = UserCreationState::load_and_upgrade(client_db.write().await?, &user_id)
         .await?
         .unwrap();
     assert!(matches!(
@@ -119,7 +119,7 @@ async fn user_stages() -> anyhow::Result<()> {
         .unwrap();
 
     // If we load a user state now, it should be the unfinalized registration state.
-    let loaded_state = UserCreationState::load(&client_db, &user_id)
+    let loaded_state = UserCreationState::load_and_upgrade(client_db.write().await?, &user_id)
         .await?
         .unwrap();
     assert!(matches!(
@@ -144,7 +144,7 @@ async fn user_stages() -> anyhow::Result<()> {
         .unwrap();
 
     // If we load a user state now, it should be the AS registered user state.
-    let loaded_state = UserCreationState::load(&client_db, &user_id)
+    let loaded_state = UserCreationState::load_and_upgrade(client_db.write().await?, &user_id)
         .await?
         .unwrap();
     assert!(matches!(
@@ -169,7 +169,7 @@ async fn user_stages() -> anyhow::Result<()> {
         .unwrap();
 
     // If we load a user state now, it should be the QS registered user state.
-    let loaded_state = UserCreationState::load(&client_db, &user_id)
+    let loaded_state = UserCreationState::load_and_upgrade(client_db.write().await?, &user_id)
         .await?
         .unwrap();
     assert!(matches!(
@@ -194,7 +194,7 @@ async fn user_stages() -> anyhow::Result<()> {
         .unwrap();
 
     // If we load a user state now, it should be the final user state.
-    let loaded_state = UserCreationState::load(&client_db, &user_id)
+    let loaded_state = UserCreationState::load_and_upgrade(client_db.write().await?, &user_id)
         .await?
         .unwrap();
     assert!(matches!(loaded_state, UserCreationState::FinalUserState(_)));

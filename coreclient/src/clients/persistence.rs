@@ -15,7 +15,7 @@ use sqlx::{
 use uuid::Uuid;
 
 use crate::{
-    db::access::{DbAccess, ReadConnection, WriteConnection},
+    db::access::{ReadConnection, WriteConnection},
     utils::persistence::open_air_db,
 };
 
@@ -185,9 +185,10 @@ impl UserCreationState {
         })
     }
 
-    /// Loads the state of `user_id`.
-    pub(super) async fn load(
-        client_db: &DbAccess,
+    /// Loads the state of `user_id` and stores it again if it was stored in an
+    /// older shape.
+    pub(super) async fn load_and_upgrade(
+        mut connection: impl WriteConnection,
         user_id: &UserId,
     ) -> anyhow::Result<Option<Self>> {
         let uuid = user_id.uuid();
@@ -198,7 +199,7 @@ impl UserCreationState {
             uuid,
             domain
         )
-        .fetch_optional(client_db.read().await?.as_mut())
+        .fetch_optional(connection.as_mut())
         .await?;
         let Some(bytes) = bytes else {
             return Ok(None);
@@ -208,7 +209,7 @@ impl UserCreationState {
         let current =
             PersistenceCodec::to_vec(&StorableUserCreationStateRef::CurrentVersion(&state))?;
         if current != bytes {
-            state.store(client_db.write().await?).await?;
+            state.store(connection).await?;
         }
         Ok(Some(state))
     }
@@ -543,7 +544,7 @@ mod tests {
             .execute(client_db.write().await?.as_mut())
             .await?;
 
-        let state = UserCreationState::load(&client_db, &user_id)
+        let state = UserCreationState::load_and_upgrade(client_db.write().await?, &user_id)
             .await?
             .context("missing user creation state")?;
 
