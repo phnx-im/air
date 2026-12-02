@@ -6,8 +6,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:air/features/attachments/attachment_file.dart';
-import 'package:air/features/attachments/attachment_upload_view.dart';
-import 'package:air/features/chat/share_target_publisher.dart';
 import 'package:air/features/emoji/emoji_data.dart';
 import 'package:air/l10n/app_localizations_extension.dart';
 import 'package:air/features/emoji/emoji_autocomplete.dart';
@@ -38,6 +36,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:logging/logging.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:air/features/chat/chat_details_cubit.dart';
+import 'package:air/features/chat/share_target_publisher.dart';
 import 'package:air/features/navigation/navigation_cubit.dart';
 import 'package:air/core/core.dart';
 import 'package:air/features/message_list/message_list_cubit.dart';
@@ -51,6 +50,9 @@ import 'package:air/platform/method_channel.dart'
 import 'package:air/features/message_list/message_renderer.dart';
 
 final _log = Logger("MessageComposer");
+
+/// Copy of `MAX_ATTACHMENTS` in coreclient.
+const _maxStagedAttachments = 10;
 
 /// Where an attachment comes from. Camera is a phone-only source.
 enum _AttachmentCategory { gallery, camera, file }
@@ -234,14 +236,13 @@ class _MessageComposerState extends State<MessageComposer>
   }
 
   /// Stages the share navigation is holding for this chat: the shared text
-  /// goes into the input field and the shared files run through the regular
-  /// attachment upload preview, one after the other, as if picked in-app.
+  /// goes into the input field and the shared files are staged in the
+  /// attachment strip, as if picked in-app.
   void _maybeApplyPendingShare() {
     final chat = _chatDetailsCubit.state.chat;
     if (chat == null || !mounted) {
       return;
     }
-    final loc = AppLocalizations.of(context);
     final navigationState = _navigationCubit.state;
     final share = navigationState.pendingShare;
     // The share is addressed by navigation, not by this widget: it belongs to
@@ -272,35 +273,31 @@ class _MessageComposerState extends State<MessageComposer>
     }
     if (share.attachments.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        unawaited(_stageSharedAttachments(share.attachments, chat.title(loc)));
+        unawaited(_stageSharedAttachments(share.attachments));
       });
     }
   }
 
-  /// Runs each shared file through the upload preview in turn. Backing out
-  /// of a preview drops that file and the remaining ones.
+  /// Stages each shared file in the attachment strip, in order.
+  ///
+  /// The cubit owns and deletes the shared temp files from there.
   Future<void> _stageSharedAttachments(
     List<UiSharedAttachment> attachments,
-    String chatTitle,
   ) async {
-    for (var index = 0; index < attachments.length; index++) {
-      final attachment = attachments[index];
-      var uploaded = false;
-      if (mounted) {
-        uploaded = await _navigateToUploadPreview(
-          context,
-          XFile(attachment.path, mimeType: attachment.mimeType),
-          isTempFile: true,
-          chatTitle: chatTitle,
+    for (final attachment in attachments) {
+      if (!mounted) {
+        await deleteShareFiles(
+          attachments.sublist(attachments.indexOf(attachment)),
         );
-      }
-      if (!uploaded) {
-        // An uploaded file is deleted by the cubit, a dropped one and the
-        // not yet previewed rest are deleted here.
-        await deleteShareFiles(attachments.sublist(index));
         return;
       }
+      await _stageAttachment(
+        XFile(attachment.path, mimeType: attachment.mimeType),
+        isTempFile: true,
+        requestFocus: false,
+      );
     }
+    if (mounted) _focusNode.requestFocus();
   }
 
   @override
@@ -414,7 +411,7 @@ class _MessageComposerState extends State<MessageComposer>
             onSubmitMessage: () =>
                 _submitMessage(context.read<ChatDetailsCubit>()),
             onImagePasted: _handleImagePaste,
-            onFilePasted: _handleFilePaste,
+            onFilePasted: _handleFilesPaste,
             onContentInserted: _handleContentInserted,
           ),
         ),
@@ -492,7 +489,7 @@ class _MessageComposerState extends State<MessageComposer>
     if (_canAttach) {
       final filePaths = await getClipboardFilePaths();
       if (filePaths != null && filePaths.isNotEmpty) {
-        _handleFilePaste(filePaths.first);
+        _handleFilesPaste(filePaths);
         return;
       }
 
@@ -665,13 +662,18 @@ class _MessageComposerState extends State<MessageComposer>
   ) async {
     // Note: using imageQuality triggers re-encoding, which loses animation
     // properties from GIFs or other animated formats.
-    final XFile? file = switch (category) {
-      .gallery => await ImagePicker().pickImage(source: .gallery),
-      .camera => await ImagePicker().pickImage(source: .camera),
-      .file => await openFile(),
+    final List<XFile> files = switch (category) {
+      .gallery => await ImagePicker().pickMultiImage(
+        limit: _maxStagedAttachments,
+      ),
+      .camera => switch (await ImagePicker().pickImage(source: .camera)) {
+        final file? => [file],
+        null => [],
+      },
+      .file => await openFiles(),
     };
 
-    if (file == null) {
+    if (files.isEmpty) {
       return;
     }
 
@@ -679,17 +681,23 @@ class _MessageComposerState extends State<MessageComposer>
       return;
     }
 
-    await _stageAttachment(file);
+    await _stageAttachments(files);
+  }
+
+  Future<void> _stageAttachments(List<XFile> files) async {
+    for (final file in files) {
+      await _stageAttachment(file, requestFocus: false);
+    }
+    if (mounted) _focusNode.requestFocus();
   }
 
   /// An edit cannot add attachments. Attaching drops the link preview.
   bool get _canAttach => _chatDetailsCubit.state.chat?.draft?.editingId == null;
 
-  void _handleFilePaste(String filePath) {
+  void _handleFilesPaste(List<String> filePaths) {
     if (!_canAttach) return;
 
-    final file = XFile(filePath);
-    unawaited(_stageAttachment(file));
+    unawaited(_stageAttachments([for (final path in filePaths) XFile(path)]));
   }
 
   void _handleImagePaste(ClipboardImage image) async {
@@ -721,7 +729,11 @@ class _MessageComposerState extends State<MessageComposer>
   }
 
   /// Stages the file in the composer.
-  Future<void> _stageAttachment(XFile file, {bool isTempFile = false}) async {
+  Future<void> _stageAttachment(
+    XFile file, {
+    bool isTempFile = false,
+    bool requestFocus = true,
+  }) async {
     final cubit = _chatDetailsCubit;
     try {
       // A temp file is deleted by the cubit from here on.
@@ -737,7 +749,7 @@ class _MessageComposerState extends State<MessageComposer>
         tone: .danger,
       );
     }
-    if (mounted) _focusNode.requestFocus();
+    if (requestFocus && mounted) _focusNode.requestFocus();
   }
 
   void _showAttachmentError(UploadAttachmentError? error) {
@@ -762,69 +774,11 @@ class _MessageComposerState extends State<MessageComposer>
     }
   }
 
-  /// Returns whether the user confirmed the upload, as opposed to backing
-  /// out of the preview.
-  Future<bool> _navigateToUploadPreview(
-    BuildContext context,
-    XFile file, {
-    bool isTempFile = false,
-    required String chatTitle,
-  }) async {
-    final cubit = context.read<ChatDetailsCubit>();
-    final shareTargetPublisher = context.read<ShareTargetPublisher>();
-
-    var uploaded = false;
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => AttachmentUploadView(
-          title: chatTitle,
-          file: file,
-          onUpload: () async {
-            uploaded = true;
-            try {
-              // A temp file is deleted by the cubit from here on.
-              final error = await cubit.uploadAttachment(
-                file.path,
-                isTempFile: isTempFile,
-              );
-              _showAttachmentError(error);
-              if (error == null) {
-                final chatId = cubit.state.chat?.id;
-                if (chatId != null) {
-                  shareTargetPublisher.reportUsed(chatId);
-                }
-              }
-            } catch (e) {
-              _log.severe("Failed to upload attachment: $e", e);
-              showSnackBarStandalone(
-                (loc) => loc.composer_error_attachment,
-                tone: .danger,
-              );
-            }
-          },
-        ),
-      ),
-    );
-
-    if (isTempFile && !uploaded) {
-      await _deleteTempFile(file.path);
-    }
-    return uploaded;
-  }
-
   /// A sent file outlives the preview until it is uploaded, so each one
   /// needs a path of its own.
   String _uniqueTempPath(Directory dir, String prefix, String ext) {
     final suffix = DateTime.now().microsecondsSinceEpoch;
     return '${dir.path}/${prefix}_$suffix.$ext';
-  }
-
-  Future<void> _deleteTempFile(String path) async {
-    try {
-      await File(path).delete();
-    } catch (e) {
-      _log.warning("Failed to delete temp file: $e", e);
-    }
   }
 
   void _onTextChanged() {
@@ -1094,7 +1048,7 @@ class _ComposerField extends StatelessWidget {
   final GlobalKey inputKey;
   final VoidCallback onSubmitMessage;
   final ValueChanged<ClipboardImage> onImagePasted;
-  final ValueChanged<String> onFilePasted;
+  final ValueChanged<List<String>> onFilePasted;
   final ValueChanged<KeyboardInsertedContent> onContentInserted;
 
   @override
@@ -1170,7 +1124,7 @@ class _ComposerField extends StatelessWidget {
             final filePaths = await getClipboardFilePaths();
             if (filePaths != null && filePaths.isNotEmpty) {
               editableTextState.hideToolbar();
-              onFilePasted(filePaths.first);
+              onFilePasted(filePaths);
               return;
             }
             final image = await getClipboardImage();
@@ -1197,7 +1151,7 @@ class _ComposerField extends StatelessWidget {
             final filePaths = await getClipboardFilePaths();
             if (filePaths != null && filePaths.isNotEmpty) {
               editableTextState.hideToolbar();
-              onFilePasted(filePaths.first);
+              onFilePasted(filePaths);
               return;
             }
             final image = await getClipboardImage();

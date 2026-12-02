@@ -9,6 +9,7 @@ import 'package:air/ds/components/button_icon/button_icon.dart';
 import 'package:air/ds/components/button_icon/button_icon_tokens.dart';
 import 'package:air/ds/foundations/foundations.dart';
 import 'package:air/ds/patterns/message_input/message_input_tokens.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
 /// A staged attachment in the composer: a picture, by the path of its file,
@@ -28,10 +29,18 @@ class MessageInputMediaItem {
 
   /// The chip's second line, "{EXT} • {size}".
   final String? fileMeta;
+
+  bool isSameAs(MessageInputMediaItem other) =>
+      other.imagePath == imagePath &&
+      other.fileName == fileName &&
+      other.fileMeta == fileMeta;
 }
 
 /// The strip of staged attachments shown above the field before sending.
-class MessageInputMedia extends StatelessWidget {
+///
+/// Scrolls sideways by touch, trackpad, mouse wheel and mouse drag. An added
+/// item scrolls into view.
+class MessageInputMedia extends StatefulWidget {
   const MessageInputMedia({super.key, required this.items, this.onRemove});
 
   final List<MessageInputMediaItem> items;
@@ -40,31 +49,90 @@ class MessageInputMedia extends StatelessWidget {
   final void Function(int index)? onRemove;
 
   @override
+  State<MessageInputMedia> createState() => _MessageInputMediaState();
+}
+
+class _MessageInputMediaState extends State<MessageInputMedia> {
+  final _scroll = ScrollController();
+
+  @override
+  void didUpdateWidget(MessageInputMedia old) {
+    super.didUpdateWidget(old);
+    // New items join at the end, also when one replaces the oldest
+    final last = widget.items.lastOrNull;
+    if (last != null && !old.items.any(last.isSameAs)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_scroll.hasClients) return;
+        const motion = MessageInputMediaTokens.scrollToNewMotion;
+        _scroll.animateTo(
+          _scroll.position.maxScrollExtent,
+          duration: motion.duration,
+          curve: Effect.easeOutQuart,
+        );
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// Turns a mouse wheel's vertical steps into sideways travel.
+  void _onPointerSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent || !_scroll.hasClients) return;
+    final delta = event.scrollDelta.dx != 0
+        ? event.scrollDelta.dx
+        : event.scrollDelta.dy;
+    if (delta == 0) return;
+    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+      final position = _scroll.position;
+      _scroll.jumpTo(
+        (position.pixels + delta).clamp(
+          position.minScrollExtent,
+          position.maxScrollExtent,
+        ),
+      );
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final onRemove = this.onRemove;
+    final onRemove = widget.onRemove;
+    final behavior = ScrollConfiguration.of(context);
     return Padding(
       padding: const EdgeInsets.only(
         top: MessageInputMediaTokens.gapAbove,
         bottom: MessageInputMediaTokens.gapBelow,
       ),
-      // The scroll runs the full width of the chrome and the side inset lives
-      // inside it, so items scroll out under the edge and are not cropped
-      // short of it.
-      child: SingleChildScrollView(
-        scrollDirection: .horizontal,
-        padding: const EdgeInsets.symmetric(
-          horizontal: MessageInputMediaTokens.gapSide,
-        ),
-        child: Row(
-          mainAxisSize: .min,
-          spacing: MessageInputMediaTokens.gap,
-          children: [
-            for (final (index, item) in items.indexed)
-              _MediaItem(
-                item: item,
-                onRemove: onRemove == null ? null : () => onRemove(index),
-              ),
-          ],
+      child: Listener(
+        onPointerSignal: _onPointerSignal,
+        child: ScrollConfiguration(
+          behavior: behavior.copyWith(
+            dragDevices: {...behavior.dragDevices, PointerDeviceKind.mouse},
+          ),
+          // The scroll runs the full width of the chrome and the side inset
+          // lives inside it, so items scroll out under the edge and are not
+          // cropped short of it.
+          child: SingleChildScrollView(
+            controller: _scroll,
+            scrollDirection: .horizontal,
+            padding: const EdgeInsets.symmetric(
+              horizontal: MessageInputMediaTokens.gapSide,
+            ),
+            child: Row(
+              mainAxisSize: .min,
+              spacing: MessageInputMediaTokens.gap,
+              children: [
+                for (final (index, item) in widget.items.indexed)
+                  _MediaItem(
+                    item: item,
+                    onRemove: onRemove == null ? null : () => onRemove(index),
+                  ),
+              ],
+            ),
+          ),
         ),
       ),
     );

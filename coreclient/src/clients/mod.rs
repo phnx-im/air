@@ -44,7 +44,7 @@ use own_client_info::OwnClientInfo;
 use serde::{Deserialize, Serialize};
 use sqlx::{Row, query};
 use store::ClientRecord;
-use tokio::sync::{Mutex, Notify};
+use tokio::sync::{Mutex, Notify, Semaphore};
 use tokio::task::spawn_blocking;
 use tokio_stream::{Stream, StreamExt};
 use tokio_util::sync::DropGuard;
@@ -149,6 +149,12 @@ pub struct CoreUser {
     pub(crate) inner: Arc<CoreUserInner>,
 }
 
+/// Number of images processed at once for sending.
+pub(crate) const MAX_PARALLEL_IMAGE_PROCESSING: usize = 2;
+
+/// Number of attachments uploaded at once.
+pub(crate) const MAX_PARALLEL_UPLOADS: usize = 5;
+
 #[derive(Debug)]
 pub(crate) struct CoreUserInner {
     db: DbAccess,
@@ -164,6 +170,10 @@ pub(crate) struct CoreUserInner {
     event_loop_sender: EventLoopSender,
     event_loop_cancel: DropGuard,
     pub(crate) self_group_creation: Mutex<()>,
+    /// Limits the images processed at once for sending
+    pub(crate) image_processing: Semaphore,
+    /// Limits the attachments uploaded at once
+    pub(crate) uploads: Semaphore,
 }
 
 impl CoreUserInner {

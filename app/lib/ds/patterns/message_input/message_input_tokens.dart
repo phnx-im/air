@@ -187,6 +187,9 @@ abstract final class MessageInputMediaTokens {
   /// Gap between two items.
   static const double gap = S.s8;
 
+  /// Scrolls to the newest item after one is added.
+  static const MotionPreset scrollToNewMotion = MotionPreset.regular;
+
   /// Side of a picture's thumbnail, and the height of a file chip.
   static const double thumbnailSize = S.s64;
   static const double radius = CornerRadius.px12;
