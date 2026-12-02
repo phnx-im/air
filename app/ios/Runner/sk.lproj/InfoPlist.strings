@@ -1,0 +1,3 @@
+CFBundleDisplayName = "Air";
+NSCameraUsageDescription = "Air používa fotoaparát na snímanie fotiek do vašich konverzácií a na skenovanie QR kódu pri prepájaní zariadenia.";
+NSPhotoLibraryUsageDescription = "Air používa vašu knižnicu fotiek na odosielanie fotiek v konverzáciách a na nastavenie profilových fotiek a fotiek skupín.";

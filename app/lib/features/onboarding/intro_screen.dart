@@ -134,12 +134,7 @@ class IntroScreen extends HookWidget {
                     ),
                   ),
                   const SizedBox(height: S.s8),
-                  _NumberedStep(
-                    1,
-                    isDesktop
-                        ? loc.introScreen_newPhone_step1Desktop
-                        : loc.introScreen_newPhone_step1,
-                  ),
+                  _NumberedStep(1, loc.introScreen_newPhone_step1),
                   const SizedBox(height: S.s4),
                   _NumberedStep(
                     2,
