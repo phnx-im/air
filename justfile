@@ -130,6 +130,7 @@ regenerate-frb:
 [group('regenerate')]
 regenerate-l10n:
     cargo xtask prune-unused-l10n # pass --apply and optionally --safe to prevent data loss
+    cargo xtask generate-sr-latn
     flutter gen-l10n
 
 # Regenerate database query metadata.

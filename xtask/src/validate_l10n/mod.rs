@@ -26,6 +26,7 @@ use crate::util::workspace_root;
 
 mod apple;
 mod icu;
+pub(crate) mod serbian;
 
 const DEFAULT_PROJECT_ROOT: &str = "app";
 const DEFAULT_ARB_DIR: &str = "lib/l10n";
@@ -78,6 +79,52 @@ const HUNGARIAN_FILE: &str = "app_hu.arb";
 const SUFFIXING_LANGUAGES: &[(&str, &[char])] =
     &[(TURKISH_FILE, &['\'', '’']), (HUNGARIAN_FILE, &['-'])];
 
+const BULGARIAN_FILE: &str = "app_bg.arb";
+const BOSNIAN_FILE: &str = "app_bs.arb";
+const CROATIAN_FILE: &str = "app_hr.arb";
+const MACEDONIAN_FILE: &str = "app_mk.arb";
+const ROMANIAN_FILE: &str = "app_ro.arb";
+const ALBANIAN_FILE: &str = "app_sq.arb";
+
+/// The Balkan languages attach the definite article or a case ending to a
+/// noun, which neither a placeholder nor Air can take. A generic noun before
+/// them takes it instead, as in "korisnika {name}" or "aplicația Air". Their
+/// glossaries rule out an ending after a hyphen or an apostrophe too.
+const BALKAN_FILES: &[&str] = &[
+    BULGARIAN_FILE,
+    BOSNIAN_FILE,
+    CROATIAN_FILE,
+    MACEDONIAN_FILE,
+    ROMANIAN_FILE,
+    ALBANIAN_FILE,
+    serbian::CYRILLIC_FILE,
+    serbian::LATIN_FILE,
+];
+const BALKAN_ENDING_MARKS: &[char] = &['-', '\'', '’'];
+
+/// gen-l10n passes the `=0`, `=1` and `=2` arms of a plural to intl as its
+/// zero, one and two forms, and intl shows those forms for every number in the
+/// same CLDR category. Where the category holds more numbers, the arm meant for
+/// one number shows for others too, as 21 written like 1 in Croatian.
+const BANNED_EXPLICIT_ARMS: &[(&str, &[&str])] = &[
+    (BOSNIAN_FILE, &["=1"]),
+    (CROATIAN_FILE, &["=1"]),
+    ("app_lt.arb", &["=1"]),
+    ("app_lv.arb", &["=0", "=1"]),
+    (MACEDONIAN_FILE, &["=1"]),
+    ("app_sl.arb", &["=1", "=2"]),
+    (serbian::CYRILLIC_FILE, &["=1"]),
+    (serbian::LATIN_FILE, &["=1"]),
+];
+
+/// Plurals over at most three items, where no other number shares a CLDR
+/// category with 1 or 2.
+const SMALL_COUNT_KEYS: &[&str] = &["shareScreen_recipients"];
+
+/// Romanian writes ș and ț with a comma below. The cedilla forms are an old
+/// encoding fallback that spell checkers and search treat as other letters.
+const ROMANIAN_CEDILLA_LETTERS: &[(char, char)] = &[('ş', 'ș'), ('ţ', 'ț'), ('Ş', 'Ș'), ('Ţ', 'Ț')];
+
 /// Catalan contracts "de", "el" and "la" before a vowel or an h, as in "d'Anna"
 /// or "l'Oriol", and before numbers such as 1 and 11. The contractions "del",
 /// "al" and "pel" split the same way, as in "de l'Oriol". A placeholder hides
@@ -85,6 +132,63 @@ const SUFFIXING_LANGUAGES: &[(&str, &[char])] =
 const CATALAN_FILE: &str = "app_ca.arb";
 const CATALAN_ELIDING_WORDS: &[&str] = &[
     "de ", "el ", "la ", "del ", "al ", "pel ", "d'", "l'", "d’", "l’",
+];
+
+/// Bulgarian writes "със" and "във" before a word that starts like the
+/// preposition, as in "със Стефан" and "във Варна".
+const BULGARIAN_ALTERNATING_WORDS: &[&str] = &["с ", "със ", "в ", "във "];
+
+/// Serbian, Croatian and Bosnian write "sa" and "ka" before some sounds, as in
+/// "sa Sarom" and "ka Goranu".
+const SERBO_CROATIAN_ALTERNATING_WORDS: &[&str] = &["s ", "sa ", "k ", "ka "];
+const SERBIAN_CYRILLIC_ALTERNATING_WORDS: &[&str] = &["с ", "са ", "к ", "ка "];
+
+/// Words that change their form with the sound after them. A placeholder hides
+/// how its value starts, so none of these may stand right before one.
+struct SoundDependentWords {
+    file: &'static str,
+    language: &'static str,
+    words: &'static [&'static str],
+    generic_noun: &'static str,
+}
+
+const SOUND_DEPENDENT_WORDS: &[SoundDependentWords] = &[
+    SoundDependentWords {
+        file: CATALAN_FILE,
+        language: "Catalan",
+        words: CATALAN_ELIDING_WORDS,
+        generic_noun: "el contacte",
+    },
+    SoundDependentWords {
+        file: BULGARIAN_FILE,
+        language: "Bulgarian",
+        words: BULGARIAN_ALTERNATING_WORDS,
+        generic_noun: "потребителя",
+    },
+    SoundDependentWords {
+        file: BOSNIAN_FILE,
+        language: "Bosnian",
+        words: SERBO_CROATIAN_ALTERNATING_WORDS,
+        generic_noun: "korisnikom",
+    },
+    SoundDependentWords {
+        file: CROATIAN_FILE,
+        language: "Croatian",
+        words: SERBO_CROATIAN_ALTERNATING_WORDS,
+        generic_noun: "korisnikom",
+    },
+    SoundDependentWords {
+        file: serbian::CYRILLIC_FILE,
+        language: "Serbian",
+        words: SERBIAN_CYRILLIC_ALTERNATING_WORDS,
+        generic_noun: "корисником",
+    },
+    SoundDependentWords {
+        file: serbian::LATIN_FILE,
+        language: "Serbian",
+        words: SERBO_CROATIAN_ALTERNATING_WORDS,
+        generic_noun: "korisnikom",
+    },
 ];
 
 #[derive(Args, Debug)]
@@ -128,6 +232,7 @@ pub(crate) fn run(args: ValidateArgs) -> Result<()> {
         let locale = ArbFile::load(path)?;
         check_locale(&locale, &template, &mut report);
     }
+    serbian::check_sync(&project_root, &arb_dir, &mut report);
 
     let arb_names: Vec<&str> = std::iter::once(&template_path)
         .chain(&locale_paths)
@@ -413,6 +518,7 @@ fn check_locale(locale: &ArbFile, template: &ArbFile, report: &mut Report) {
             }
         };
         check_choices(&locale.name, key, &parsed, report);
+        check_explicit_arms(&locale.name, key, &parsed, report);
         let context = KeyContext {
             file: &locale.name,
             key,
@@ -430,12 +536,15 @@ fn check_locale(locale: &ArbFile, template: &ArbFile, report: &mut Report) {
             );
         }
         check_protected_terms(&context, report);
+        check_uninflected_terms(&context, report);
         check_line_breaks(&context, report);
         check_terminal_punctuation(&context, report);
         check_greek_question_marks(&context, report);
         check_placeholder_suffixes(&context, &parsed.placeholders, report);
-        check_catalan_elision(&context, report);
+        check_sound_dependent_words(&context, report);
         check_catalan_middle_dot(&context, report);
+        check_romanian_comma_below(&context, report);
+        serbian::check_script(&context, &parsed.text, report);
     }
 }
 
@@ -514,6 +623,48 @@ fn check_choices(file: &str, key: &str, parsed: &icu::ParsedMessage, report: &mu
     }
 }
 
+fn check_explicit_arms(file: &str, key: &str, parsed: &icu::ParsedMessage, report: &mut Report) {
+    if SMALL_COUNT_KEYS.contains(&key) {
+        return;
+    }
+    let Some((_, banned)) = BANNED_EXPLICIT_ARMS.iter().find(|(name, _)| *name == file) else {
+        return;
+    };
+    for choice in parsed
+        .choices
+        .iter()
+        .filter(|choice| choice.kind == "plural")
+    {
+        for selector in &choice.selectors {
+            if !banned.contains(&selector.as_str()) {
+                continue;
+            }
+            let Some(category) = cldr_category(selector) else {
+                continue;
+            };
+            report.push(
+                file,
+                key,
+                format!(
+                    "has a '{selector}' arm, which intl also shows for other numbers in the \
+                     CLDR '{category}' category of this language. Write a '{category}' arm \
+                     with the number instead"
+                ),
+            );
+        }
+    }
+}
+
+/// The CLDR category gen-l10n passes an explicit arm to intl as.
+fn cldr_category(selector: &str) -> Option<&'static str> {
+    match selector {
+        "=0" => Some("zero"),
+        "=1" => Some("one"),
+        "=2" => Some("two"),
+        _ => None,
+    }
+}
+
 fn check_protected_terms(context: &KeyContext<'_>, report: &mut Report) {
     let endings = match context.file {
         ESTONIAN_FILE => ESTONIAN_CASE_ENDINGS,
@@ -531,6 +682,44 @@ fn check_protected_terms(context: &KeyContext<'_>, report: &mut Report) {
             );
         }
     }
+}
+
+fn check_uninflected_terms(context: &KeyContext<'_>, report: &mut Report) {
+    if !BALKAN_FILES.contains(&context.file) {
+        return;
+    }
+    for term in PROTECTED_TERMS {
+        if term_takes_ending(context.translation, term) {
+            report.push(
+                context.file,
+                context.key,
+                format!(
+                    "gives the product name \"{term}\" an ending. Put a generic noun before \
+                     it to take the case or article, as in \"aplikacija {term}\""
+                ),
+            );
+        }
+    }
+}
+
+/// Whether `term` starts a word and runs into letters, directly or after a
+/// hyphen or an apostrophe, as in "Air-ul" or "Air’i".
+fn term_takes_ending(text: &str, term: &str) -> bool {
+    text.match_indices(term).any(|(offset, _)| {
+        let boundary_before = text[..offset]
+            .chars()
+            .next_back()
+            .is_none_or(|ch| !ch.is_alphanumeric());
+        let mut after = text[offset + term.len()..].chars();
+        let ending = match after.next() {
+            Some(ch) if ch.is_alphabetic() => true,
+            Some(ch) if BALKAN_ENDING_MARKS.contains(&ch) => {
+                after.next().is_some_and(char::is_alphabetic)
+            }
+            Some(_) | None => false,
+        };
+        boundary_before && ending
+    })
 }
 
 /// Match a term only as a whole word so "Air" does not hit inside "Airport",
@@ -638,10 +827,7 @@ fn check_placeholder_suffixes(
     placeholders: &BTreeSet<String>,
     report: &mut Report,
 ) {
-    let Some((_, marks)) = SUFFIXING_LANGUAGES
-        .iter()
-        .find(|(file, _)| *file == context.file)
-    else {
+    let Some(marks) = ending_marks(context.file) else {
         return;
     };
     for name in placeholders {
@@ -650,12 +836,24 @@ fn check_placeholder_suffixes(
                 context.file,
                 context.key,
                 format!(
-                    "attaches a suffix to placeholder '{name}'. Put a noun after the \
-                     placeholder and attach the suffix to the noun"
+                    "attaches a suffix to placeholder '{name}'. Put a generic noun next to \
+                     the placeholder and attach the suffix to the noun"
                 ),
             );
         }
     }
+}
+
+/// The marks a language writes between a word and its ending besides plain
+/// letters, for the languages that must not attach an ending to a placeholder.
+fn ending_marks(file: &str) -> Option<&'static [char]> {
+    if BALKAN_FILES.contains(&file) {
+        return Some(BALKAN_ENDING_MARKS);
+    }
+    SUFFIXING_LANGUAGES
+        .iter()
+        .find(|(name, _)| *name == file)
+        .map(|(_, marks)| *marks)
 }
 
 /// Whether `{name}` is directly followed by a letter or one of `marks`, as in
@@ -670,13 +868,17 @@ fn placeholder_takes_suffix(text: &str, name: &str, marks: &[char]) -> bool {
     })
 }
 
-fn check_catalan_elision(context: &KeyContext<'_>, report: &mut Report) {
-    if context.file != CATALAN_FILE {
+fn check_sound_dependent_words(context: &KeyContext<'_>, report: &mut Report) {
+    let Some(language) = SOUND_DEPENDENT_WORDS
+        .iter()
+        .find(|language| language.file == context.file)
+    else {
         return;
-    }
+    };
     for (offset, _) in context.translation.match_indices('{') {
         let before = context.translation[..offset].to_lowercase();
-        let Some(word) = CATALAN_ELIDING_WORDS
+        let Some(word) = language
+            .words
             .iter()
             .find(|word| ends_with_word(&before, word))
         else {
@@ -686,9 +888,12 @@ fn check_catalan_elision(context: &KeyContext<'_>, report: &mut Report) {
             context.file,
             context.key,
             format!(
-                "puts '{}' before a placeholder, but Catalan changes its form before a vowel. \
-                 Put a generic noun such as 'el contacte' before the placeholder or reword",
-                word.trim_end()
+                "puts '{}' before a placeholder, but {} changes this word with the sound \
+                 that follows. Put a generic noun such as '{}' before the placeholder or \
+                 reword",
+                word.trim_end(),
+                language.language,
+                language.generic_noun
             ),
         );
     }
@@ -715,6 +920,21 @@ fn check_catalan_middle_dot(context: &KeyContext<'_>, report: &mut Report) {
     }
 }
 
+fn check_romanian_comma_below(context: &KeyContext<'_>, report: &mut Report) {
+    if context.file != ROMANIAN_FILE {
+        return;
+    }
+    for (cedilla, comma) in ROMANIAN_CEDILLA_LETTERS {
+        if context.translation.contains(*cedilla) {
+            report.push(
+                context.file,
+                context.key,
+                format!("writes '{cedilla}' with a cedilla, Romanian takes '{comma}'"),
+            );
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -729,8 +949,17 @@ mod tests {
         let mut report = Report::default();
         check_terminal_punctuation(&context, &mut report);
         check_greek_question_marks(&context, &mut report);
-        check_catalan_elision(&context, &mut report);
+        check_uninflected_terms(&context, &mut report);
+        check_sound_dependent_words(&context, &mut report);
         check_catalan_middle_dot(&context, &mut report);
+        check_romanian_comma_below(&context, &mut report);
+        report.findings.len()
+    }
+
+    fn arm_findings(file: &str, key: &str, translation: &str) -> usize {
+        let parsed = icu::parse(translation).expect("should parse");
+        let mut report = Report::default();
+        check_explicit_arms(file, key, &parsed, &mut report);
         report.findings.len()
     }
 
@@ -782,8 +1011,82 @@ mod tests {
     }
 
     #[test]
-    fn suffixes_on_placeholders_pass_outside_turkish_and_hungarian() {
+    fn balkan_endings_go_on_a_generic_noun() {
+        assert_eq!(
+            suffix_findings(CROATIAN_FILE, "Blokiraj korisnika {name}?"),
+            0
+        );
+        assert_eq!(suffix_findings(ROMANIAN_FILE, "{name}-ul"), 1);
+        assert_eq!(suffix_findings(ALBANIAN_FILE, "{name}’i"), 1);
+        assert_eq!(suffix_findings(BULGARIAN_FILE, "{name}-а"), 1);
+        assert_eq!(suffix_findings(serbian::LATIN_FILE, "{name}a"), 1);
+    }
+
+    #[test]
+    fn suffixes_on_placeholders_pass_outside_the_listed_languages() {
         assert_eq!(suffix_findings("app_de.arb", "{name}s Kontakt"), 0);
+    }
+
+    #[test]
+    fn balkan_files_keep_air_without_an_ending() {
+        let source = "Open Air";
+        assert_eq!(
+            findings_for(CROATIAN_FILE, source, "Otvori aplikaciju Air"),
+            0
+        );
+        assert_eq!(findings_for(ROMANIAN_FILE, source, "Deschideți Air-ul"), 1);
+        assert_eq!(findings_for(ALBANIAN_FILE, source, "Hap Air’in"), 1);
+        assert_eq!(findings_for(MACEDONIAN_FILE, source, "Отвори го Airот"), 1);
+        assert_eq!(findings_for(BULGARIAN_FILE, source, "„Air“ е отворен"), 0);
+        assert_eq!(findings_for("app_de.arb", source, "Air-Konto öffnen"), 0);
+    }
+
+    #[test]
+    fn explicit_arms_are_banned_where_the_category_holds_more_numbers() {
+        let one = "{count, plural, =1 {Jedan uređaj} other {{count} uređaja}}";
+        assert_eq!(arm_findings(CROATIAN_FILE, "key", one), 1);
+        assert_eq!(arm_findings(serbian::LATIN_FILE, "key", one), 1);
+        assert_eq!(arm_findings("app_de.arb", "key", one), 0);
+        assert_eq!(
+            arm_findings(CROATIAN_FILE, "shareScreen_recipients", one),
+            0
+        );
+        let zero = "{count, plural, =0 {Nema uređaja} other {{count} uređaja}}";
+        assert_eq!(arm_findings(CROATIAN_FILE, "key", zero), 0);
+        assert_eq!(arm_findings("app_lv.arb", "key", zero), 1);
+        let two = "{count, plural, =2 {Dve napravi} other {{count} naprav}}";
+        assert_eq!(arm_findings("app_sl.arb", "key", two), 1);
+    }
+
+    #[test]
+    fn sound_dependent_words_stay_away_from_placeholders() {
+        let source = "Chat with {name}";
+        assert_eq!(findings_for(CROATIAN_FILE, source, "Razgovor s {name}"), 1);
+        assert_eq!(findings_for(BOSNIAN_FILE, source, "Razgovor sa {name}"), 1);
+        assert_eq!(
+            findings_for(CROATIAN_FILE, source, "Razgovor s korisnikom {name}"),
+            0
+        );
+        assert_eq!(
+            findings_for(serbian::CYRILLIC_FILE, source, "Ћаскање са {name}"),
+            1
+        );
+        assert_eq!(findings_for(BULGARIAN_FILE, source, "Чат със {name}"), 1);
+        assert_eq!(
+            findings_for(BULGARIAN_FILE, source, "Чат с потребителя {name}"),
+            0
+        );
+        assert_eq!(
+            findings_for(MACEDONIAN_FILE, source, "Разговор со {name}"),
+            0
+        );
+    }
+
+    #[test]
+    fn romanian_takes_the_comma_below() {
+        assert_eq!(findings_for(ROMANIAN_FILE, "Delete", "Ștergeți"), 0);
+        assert_eq!(findings_for(ROMANIAN_FILE, "Delete", "Ştergeţi"), 2);
+        assert_eq!(findings_for("app_tr.arb", "Delete", "Şimdi sil"), 0);
     }
 
     #[test]

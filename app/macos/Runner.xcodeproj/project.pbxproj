@@ -112,6 +112,14 @@
 		AE2234560000000000000118 /* lv */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = lv; path = lv.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		AE2234560000000000000119 /* sk */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = sk; path = sk.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		AE223456000000000000011A /* sl */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = sl; path = sl.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		AE223456000000000000011B /* bg */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = bg; path = bg.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		AE223456000000000000011C /* bs */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = bs; path = bs.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		AE223456000000000000011D /* hr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = hr; path = hr.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		AE223456000000000000011E /* mk */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = mk; path = mk.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		AE223456000000000000011F /* ro */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ro; path = ro.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		AE2234560000000000000120 /* sq */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = sq; path = sq.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		AE2234560000000000000121 /* sr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = sr; path = sr.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		AE2234560000000000000122 /* sr-Latn */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "sr-Latn"; path = "sr-Latn.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -299,6 +307,8 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
+				bg,
+				bs,
 				ca,
 				cs,
 				da,
@@ -308,18 +318,24 @@
 				et,
 				fi,
 				fr,
+				hr,
 				hu,
 				it,
 				lt,
 				lv,
+				mk,
 				nb,
 				nl,
 				pl,
 				pt,
 				"pt-PT",
+				ro,
 				ru,
 				sk,
 				sl,
+				sq,
+				sr,
+				"sr-Latn",
 				sv,
 				tr,
 				uk,
@@ -453,6 +469,8 @@
 			isa = PBXVariantGroup;
 			children = (
 				AE2234560000000000000100 /* en */,
+				AE223456000000000000011B /* bg */,
+				AE223456000000000000011C /* bs */,
 				AE2234560000000000000101 /* ca */,
 				AE2234560000000000000115 /* cs */,
 				AE223456000000000000010F /* da */,
@@ -462,18 +480,24 @@
 				AE2234560000000000000105 /* et */,
 				AE2234560000000000000110 /* fi */,
 				AE2234560000000000000106 /* fr */,
+				AE223456000000000000011D /* hr */,
 				AE2234560000000000000116 /* hu */,
 				AE2234560000000000000111 /* it */,
 				AE2234560000000000000117 /* lt */,
 				AE2234560000000000000118 /* lv */,
+				AE223456000000000000011E /* mk */,
 				AE2234560000000000000112 /* nb */,
 				AE2234560000000000000113 /* nl */,
 				AE2234560000000000000114 /* pl */,
 				AE2234560000000000000107 /* pt */,
 				AE2234560000000000000108 /* pt-PT */,
+				AE223456000000000000011F /* ro */,
 				AE2234560000000000000109 /* ru */,
 				AE2234560000000000000119 /* sk */,
 				AE223456000000000000011A /* sl */,
+				AE2234560000000000000120 /* sq */,
+				AE2234560000000000000121 /* sr */,
+				AE2234560000000000000122 /* sr-Latn */,
 				AE223456000000000000010A /* sv */,
 				AE223456000000000000010B /* tr */,
 				AE223456000000000000010C /* uk */,
