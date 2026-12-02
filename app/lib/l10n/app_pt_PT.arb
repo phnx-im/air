@@ -346,6 +346,8 @@
   "attachment_camera": "Câmara",
   "attachment_otherFiles": "Outros ficheiros",
   "attachment_notFound": "O anexo já não está disponível.",
+  "attachment_moreCount": "{count, plural, other {+{count} mais}}",
+  "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Editada",
   "textMessage_hiddenPlaceholder": "Utilizador bloqueado, toca para veres a mensagem",
   "textMessage_hiddenPlaceholder_desktop": "Utilizador bloqueado, clica para veres a mensagem",

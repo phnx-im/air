@@ -335,6 +335,8 @@
   "attachment_camera": "Камера",
   "attachment_otherFiles": "Другие файлы",
   "attachment_notFound": "Вложение больше недоступно.",
+  "attachment_moreCount": "{count, plural, other {ещё {count}}}",
+  "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Изменено",
   "textMessage_hiddenPlaceholder": "Заблокированный пользователь, нажмите, чтобы показать сообщение",
   "textMessage_hiddenPlaceholder_desktop": "Заблокированный пользователь, нажмите, чтобы показать сообщение",

@@ -346,6 +346,8 @@
   "attachment_camera": "Kamera",
   "attachment_otherFiles": "Andra filer",
   "attachment_notFound": "Bilagan är inte längre tillgänglig.",
+  "attachment_moreCount": "{count, plural, other {+{count} till}}",
+  "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Redigerad",
   "textMessage_hiddenPlaceholder": "Blockerad användare, tryck för att visa meddelandet",
   "textMessage_hiddenPlaceholder_desktop": "Blockerad användare, klicka för att visa meddelandet",

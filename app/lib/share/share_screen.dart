@@ -12,7 +12,8 @@ import 'package:air/ds/patterns/message_bubble/message_bubble.dart';
 import 'package:air/ds/patterns/modal/modal.dart';
 import 'package:air/ds/patterns/modal/modal_stack.dart';
 import 'package:air/ds/patterns/modal/modal_tokens.dart';
-import 'package:air/features/attachments/attachment_file_view.dart';
+import 'package:air/ds/patterns/media_message/file_message.dart';
+import 'package:air/features/attachments/attachment_file.dart';
 import 'package:air/features/chat_details/member_search_field.dart';
 import 'package:air/features/user/avatar.dart';
 import 'package:air/l10n/l10n.dart';
@@ -485,7 +486,6 @@ class _FileBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = SemanticPalette.of(context);
     final file = File(attachment.path);
     final int fileSize;
     try {
@@ -493,6 +493,7 @@ class _FileBubble extends StatelessWidget {
     } on FileSystemException {
       return const SizedBox.shrink();
     }
+    final filename = file.uri.pathSegments.lastOrNull ?? attachment.path;
 
     // The strip is as tall as a thumbnail, which leaves the bubble room over.
     // A width factor keeps the alignment from claiming the unbounded width the
@@ -503,15 +504,15 @@ class _FileBubble extends StatelessWidget {
         constraints: BoxConstraints(maxWidth: maxWidth),
         child: MessageBubble(
           isSelf: true,
-          child: AttachmentFileView(
-            leading: AppIcon.paperclip(
-              size: S.s32,
-              color: palette.message.selfText,
+          child: FileMessage(
+            leading: const AttachmentFileGlyph(),
+            filename: filename,
+            meta: attachmentFileMeta(
+              AppLocalizations.of(context),
+              filename,
+              fileSize,
             ),
-            filename: file.uri.pathSegments.lastOrNull ?? attachment.path,
-            size: fileSize,
-            color: palette.message.selfText,
-            maxLines: 1,
+            tile: false,
           ),
         ),
       ),

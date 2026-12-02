@@ -335,6 +335,8 @@
   "attachment_camera": "Kamera",
   "attachment_otherFiles": "Andre filer",
   "attachment_notFound": "Den vedhæftede fil er ikke længere tilgængelig.",
+  "attachment_moreCount": "{count, plural, other {+{count} mere}}",
+  "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Redigeret",
   "textMessage_hiddenPlaceholder": "Blokeret bruger, tryk for at vise beskeden",
   "textMessage_hiddenPlaceholder_desktop": "Blokeret bruger, klik for at vise beskeden",

@@ -335,6 +335,8 @@
   "attachment_camera": "相机",
   "attachment_otherFiles": "其他文件",
   "attachment_notFound": "附件已不可用。",
+  "attachment_moreCount": "{count, plural, other {还有 {count} 张}}",
+  "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "已编辑",
   "textMessage_hiddenPlaceholder": "已屏蔽的用户，点击显示消息",
   "textMessage_hiddenPlaceholder_desktop": "已屏蔽的用户，点击显示消息",

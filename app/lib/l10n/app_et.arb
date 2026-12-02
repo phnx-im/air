@@ -335,6 +335,8 @@
   "attachment_camera": "Kaamera",
   "attachment_otherFiles": "Muud failid",
   "attachment_notFound": "Manus ei ole enam saadaval.",
+  "attachment_moreCount": "{count, plural, other {+{count} veel}}",
+  "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Muudetud",
   "textMessage_hiddenPlaceholder": "Blokeeritud kasutaja, puuduta sõnumi nägemiseks",
   "textMessage_hiddenPlaceholder_desktop": "Blokeeritud kasutaja, klõpsa sõnumi nägemiseks",

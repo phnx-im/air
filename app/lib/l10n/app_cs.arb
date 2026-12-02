@@ -335,6 +335,8 @@
   "attachment_camera": "Fotoaparát",
   "attachment_otherFiles": "Jiné soubory",
   "attachment_notFound": "Příloha už není k dispozici.",
+  "attachment_moreCount": "{count, plural, one {+{count} další} few {+{count} další} many {+{count} dalšího} other {+{count} dalších}}",
+  "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Upraveno",
   "textMessage_hiddenPlaceholder": "Zablokovaný uživatel, klepnutím zobrazíte zprávu",
   "textMessage_hiddenPlaceholder_desktop": "Zablokovaný uživatel, kliknutím zobrazíte zprávu",

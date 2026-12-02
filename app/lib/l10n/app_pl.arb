@@ -335,6 +335,8 @@
   "attachment_camera": "Aparat",
   "attachment_otherFiles": "Inne pliki",
   "attachment_notFound": "Załącznik nie jest już dostępny.",
+  "attachment_moreCount": "{count, plural, other {+{count} więcej}}",
+  "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Edytowano",
   "textMessage_hiddenPlaceholder": "Zablokowany użytkownik – dotknij, aby wyświetlić wiadomość",
   "textMessage_hiddenPlaceholder_desktop": "Zablokowany użytkownik – kliknij, aby wyświetlić wiadomość",

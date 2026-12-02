@@ -6,135 +6,96 @@ import 'dart:math' as math;
 
 import 'package:air/ds/foundations/foundations.dart';
 import 'package:air/ds/patterns/media_message/media_message_tokens.dart';
-import 'package:air/ds/patterns/message_bubble/message_bubble.dart';
 import 'package:flutter/widgets.dart';
 
-/// A picture in a message bubble, sized by the rules the design gives it:
+/// A picture of a [MediaMessage].
+@immutable
+class MediaItem {
+  const MediaItem({required this.size, required this.builder, this.blurred});
+
+  /// Pixel size of the picture, known before it is decoded.
+  final Size size;
+
+  /// Builds the picture with the fit the layout chose.
+  final Widget Function(BoxFit fit) builder;
+
+  /// The picture blurred, e.g. its blurhash, drawn behind the "more" pill.
+  final Widget? blurred;
+}
+
+/// The pictures of a message bubble: one framed picture or a gallery grid.
 ///
-///   * thumbnail -- both natural dimensions under
-///     [MediaMessageTokens.thumbnailMin]: a fixed square bubble with the
-///     picture inset inside it, so a sticker-sized image isn't blown up.
+/// One item is sized by these rules:
+///
+///   * thumbnail -- both dimensions under [MediaMessageTokens.thumbnailMin]:
+///     a fixed square frame with the picture inset inside it.
 ///   * skyscraper -- so tall that fitting it to [MediaMessageTokens.maxHeight]
-///     would leave it narrower than [MediaMessageTokens.minScaleWidth]: cropped
-///     to cover a frame of that width instead.
-///   * default -- the bubble takes the picture's own aspect ratio, scaled down
-///     to the available width and the height cap, never up, so it hugs the
-///     picture rather than letterboxing it.
+///     would leave it narrower than [MediaMessageTokens.minScaleWidth]:
+///     cropped to cover a frame of that width.
+///   * default -- the picture's own aspect ratio, scaled down to the width and
+///     height cap, never up.
 ///
-/// Without natural dimensions the bubble hugs whatever the picture decodes to,
-/// under the same height cap.
+/// 2 to [MediaMessageTokens.maxCells] items form a grid of cropped cells, two
+/// per row, an odd last cell spans the row. With [hidden] pictures, the last
+/// cell carries a "more" pill.
 ///
-/// A pure view: the pixels, the stand-in shown while they load, and any status
-/// affordance on top all arrive as slots, so the host owns the transfer and the
-/// pattern owns the geometry.
+/// Corners are square, the bubble clips them. A pure view: it has no tap
+/// handling, the pictures own theirs.
 class MediaMessage extends StatelessWidget {
   const MediaMessage({
     super.key,
-    required ImageProvider this.image,
-    this.naturalWidth,
-    this.naturalHeight,
-    this.isSelf = false,
-    this.square = false,
-    this.placeholder,
-    this.error,
+    required this.items,
+    this.hidden = 0,
+    this.moreLabel,
     this.overlay,
-    this.onTap,
-  }) : builder = null;
+  }) : assert(items.length >= 1 && items.length <= MediaMessageTokens.maxCells),
+       assert(hidden >= 0),
+       assert(hidden == 0 || items.length == MediaMessageTokens.maxCells),
+       assert(hidden == 0 || moreLabel != null);
 
-  /// Pixels the host decodes itself, an animation it steps frame by frame being
-  /// the case that needs it. [builder] receives the [BoxFit] the chosen branch
-  /// needs, so host-driven frames land in exactly the same frame a provider
-  /// would.
-  const MediaMessage.builder({
-    super.key,
-    required Widget Function(BoxFit fit) this.builder,
-    this.naturalWidth,
-    this.naturalHeight,
-    this.isSelf = false,
-    this.square = false,
-    this.placeholder,
-    this.overlay,
-    this.onTap,
-  }) : image = null,
-       error = null;
+  final List<MediaItem> items;
 
-  /// The picture. Null exactly when [builder] is set.
-  final ImageProvider? image;
+  /// Pictures beyond the shown ones.
+  final int hidden;
 
-  /// Renders the picture from pixels the host holds. Null exactly when [image]
-  /// is set.
-  final Widget Function(BoxFit fit)? builder;
+  /// Text of the "more" pill. Required with [hidden].
+  final String Function(int hidden)? moreLabel;
 
-  /// The picture's own pixel size, where the host knows it ahead of the decode.
-  /// Both or neither: one alone leaves the aspect ratio unknown, which is what
-  /// the rules turn on.
-  final double? naturalWidth;
-  final double? naturalHeight;
+  /// Centered over the whole block, stays hittable.
+  final Widget? overlay;
 
-  /// Whether the bubble is the local user's. Picks the bubble fill.
-  final bool isSelf;
-
-  /// Draws the frame without corners of its own, for a picture that sits edge
-  /// to edge in a bubble with other blocks. The bubble clips it.
-  final bool square;
-
-  /// Width of the frame the rules give a picture of this size under
-  /// [maxWidth], so a host can size its bubble to the picture.
-  static double frameWidth({
-    required double naturalWidth,
-    required double naturalHeight,
-    required double maxWidth,
-  }) {
-    if (isThumbnail(naturalWidth: naturalWidth, naturalHeight: naturalHeight)) {
-      return MediaMessageTokens.thumbnailMin;
-    }
-    if (naturalWidth / naturalHeight * MediaMessageTokens.maxHeight <
-        MediaMessageTokens.minScaleWidth) {
-      return MediaMessageTokens.minScaleWidth;
-    }
-    final scale = math.min(
-      1.0,
-      math.min(
-        maxWidth / naturalWidth,
-        MediaMessageTokens.maxHeight / naturalHeight,
-      ),
-    );
-    return naturalWidth * scale;
+  /// Width the block takes under [maxWidth], capped at
+  /// [MediaMessageTokens.maxWidth].
+  static double widthFor(List<MediaItem> items, {required double maxWidth}) {
+    final cap = math.min(maxWidth, MediaMessageTokens.maxWidth);
+    if (items.length != 1) return cap;
+    final size = items.single.size;
+    if (isThumbnail(size)) return MediaMessageTokens.thumbnailMin;
+    if (_isSkyscraper(size)) return MediaMessageTokens.minScaleWidth;
+    return size.width * _scale(size, cap);
   }
 
   /// Whether a picture of this size keeps its own size in the fixed thumbnail
   /// frame.
-  static bool isThumbnail({
-    required double naturalWidth,
-    required double naturalHeight,
-  }) =>
-      naturalWidth < MediaMessageTokens.thumbnailMin &&
-      naturalHeight < MediaMessageTokens.thumbnailMin;
+  static bool isThumbnail(Size size) =>
+      size.width < MediaMessageTokens.thumbnailMin &&
+      size.height < MediaMessageTokens.thumbnailMin;
 
-  /// Painted behind the picture, inside the bubble: a blurhash or another cheap
-  /// stand-in that holds the frame while the full picture decodes.
-  final Widget? placeholder;
+  static bool _isSkyscraper(Size size) =>
+      size.width / size.height * MediaMessageTokens.maxHeight <
+      MediaMessageTokens.minScaleWidth;
 
-  /// Replaces the picture when it fails to decode. Defaults to a broken-image
-  /// glyph on a flat fill.
-  final Widget? error;
-
-  /// Centered on the bubble, over the picture: transfer progress, a retry
-  /// affordance, a paused-animation badge. It rides on the frame because only
-  /// the frame knows the size the rules settled on.
-  final Widget? overlay;
-
-  final VoidCallback? onTap;
+  static double _scale(Size size, double width) => math.min(
+    1.0,
+    math.min(width / size.width, MediaMessageTokens.maxHeight / size.height),
+  );
 
   @override
   Widget build(BuildContext context) {
-    Widget content = _MediaFrame(
-      fill: MessageBubble.fillOf(context, isSelf: isSelf),
-      radius: square ? 0 : MediaMessageTokens.radius,
-      naturalWidth: naturalWidth,
-      naturalHeight: naturalHeight,
-      buildImage: _buildImage,
-    );
+    // An animated picture repaints only its own frame or cell.
+    Widget content = items.length == 1
+        ? RepaintBoundary(child: _SingleFrame(item: items.single))
+        : _Grid(items: items, hidden: hidden, moreLabel: moreLabel);
 
     if (overlay != null) {
       content = Stack(
@@ -142,201 +103,196 @@ class MediaMessage extends StatelessWidget {
         children: [content, overlay!],
       );
     }
+    return content;
+  }
+}
 
-    return onTap == null
-        ? content
-        : GestureDetector(onTap: onTap, child: content);
+class _SingleFrame extends StatelessWidget {
+  const _SingleFrame({required this.item});
+
+  final MediaItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = item.size;
+
+    if (MediaMessage.isThumbnail(size)) {
+      // Concentric with the frame: the inner radius drops by the inset.
+      const inner =
+          MediaMessageTokens.radius - MediaMessageTokens.thumbnailPadding;
+      return SizedBox.square(
+        dimension: MediaMessageTokens.thumbnailMin,
+        child: Padding(
+          padding: const EdgeInsets.all(MediaMessageTokens.thumbnailPadding),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(inner),
+            child: item.builder(.cover),
+          ),
+        ),
+      );
+    }
+
+    if (MediaMessage._isSkyscraper(size)) {
+      return ClipRect(
+        child: SizedBox(
+          width: MediaMessageTokens.minScaleWidth,
+          height: MediaMessageTokens.maxHeight,
+          child: item.builder(.cover),
+        ),
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cap = math.min(
+          constraints.maxWidth.isFinite ? constraints.maxWidth : size.width,
+          MediaMessageTokens.maxWidth,
+        );
+        final scale = MediaMessage._scale(size, cap);
+        return ClipRect(
+          child: SizedBox(
+            width: size.width * scale,
+            height: size.height * scale,
+            child: item.builder(.cover),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _Grid extends StatelessWidget {
+  const _Grid({
+    required this.items,
+    required this.hidden,
+    required this.moreLabel,
+  });
+
+  final List<MediaItem> items;
+  final int hidden;
+  final String Function(int hidden)? moreLabel;
+
+  Widget _cell(int index) {
+    final item = items[index];
+    final isLast = index == items.length - 1;
+    return RepaintBoundary(
+      child: SizedBox(
+        height: MediaMessageTokens.galleryCellHeight,
+        child: ClipRect(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              item.builder(.cover),
+              if (isLast && hidden > 0)
+                IgnorePointer(
+                  child: _MorePill(
+                    label: moreLabel!(hidden),
+                    blurred: item.blurred,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
-  Widget _buildImage(BoxFit fit) {
-    final picture =
-        builder?.call(fit) ??
-        _ProviderImage(
-          image: image!,
-          fit: fit,
-          error: error ?? const _MediaError(),
-        );
+  @override
+  Widget build(BuildContext context) {
+    const gap = SizedBox.square(dimension: MediaMessageTokens.galleryGap);
 
-    if (placeholder == null) return picture;
-    // The picture sizes the stack and the stand-in stretches to it, so this
-    // holds in the branch where the frame has no size of its own either.
-    return Stack(
+    Widget row(List<int> cells) => Row(
       children: [
-        Positioned.fill(child: placeholder!),
-        picture,
+        for (final (i, cell) in cells.indexed) ...[
+          if (i > 0) gap,
+          Expanded(child: _cell(cell)),
+        ],
+      ],
+    );
+
+    final rows = switch (items.length) {
+      2 => [
+        [0, 1],
+      ],
+      3 => [
+        [0, 1],
+        [2],
+      ],
+      4 => [
+        [0, 1],
+        [2, 3],
+      ],
+      _ => [
+        [0, 1],
+        [2, 3],
+        [4],
+      ],
+    };
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (i, cells) in rows.indexed) ...[if (i > 0) gap, row(cells)],
       ],
     );
   }
 }
 
-/// The bubble around the picture, and the rules that size it. Split out so both
-/// [MediaMessage] constructors reach the same geometry.
-class _MediaFrame extends StatelessWidget {
-  const _MediaFrame({
-    required this.fill,
-    required this.radius,
-    required this.naturalWidth,
-    required this.naturalHeight,
-    required this.buildImage,
-  });
+class _MorePill extends StatelessWidget {
+  const _MorePill({required this.label, required this.blurred});
 
-  final Color fill;
-  final double radius;
-  final double? naturalWidth;
-  final double? naturalHeight;
-  final Widget Function(BoxFit fit) buildImage;
+  final String label;
 
-  @override
-  Widget build(BuildContext context) {
-    final width = naturalWidth;
-    final height = naturalHeight;
-
-    if (width == null || height == null) {
-      return _bubble(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            maxHeight: MediaMessageTokens.maxHeight,
-          ),
-          child: buildImage(.contain),
-        ),
-      );
-    }
-
-    if (MediaMessage.isThumbnail(naturalWidth: width, naturalHeight: height)) {
-      return _thumbnail();
-    }
-
-    if (width / height * MediaMessageTokens.maxHeight <
-        MediaMessageTokens.minScaleWidth) {
-      return _bubble(
-        width: MediaMessageTokens.minScaleWidth,
-        height: MediaMessageTokens.maxHeight,
-        child: buildImage(.cover),
-      );
-    }
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final available = constraints.maxWidth.isFinite
-            ? constraints.maxWidth
-            : width;
-        final scale = math.min(
-          1.0,
-          math.min(available / width, MediaMessageTokens.maxHeight / height),
-        );
-        return _bubble(
-          width: width * scale,
-          height: height * scale,
-          child: buildImage(.cover),
-        );
-      },
-    );
-  }
-
-  Widget _bubble({double? width, double? height, required Widget child}) =>
-      Container(
-        width: width,
-        height: height,
-        decoration: BoxDecoration(
-          color: fill,
-          borderRadius: BorderRadius.circular(radius),
-        ),
-        clipBehavior: .antiAlias,
-        child: child,
-      );
-
-  Widget _thumbnail() {
-    // Concentric with the bubble: the inner radius drops by the inset, so the
-    // two curves stay parallel instead of the picture's corners fighting the
-    // frame's.
-    final inner =
-        (MediaMessageTokens.radius - MediaMessageTokens.thumbnailPadding).clamp(
-          0.0,
-          MediaMessageTokens.radius,
-        );
-    // The picture inside keeps its corners, only the frame goes square.
-    return Container(
-      width: MediaMessageTokens.thumbnailMin,
-      height: MediaMessageTokens.thumbnailMin,
-      padding: const EdgeInsets.all(MediaMessageTokens.thumbnailPadding),
-      decoration: BoxDecoration(
-        color: fill,
-        borderRadius: BorderRadius.circular(radius),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(inner),
-        child: buildImage(.cover),
-      ),
-    );
-  }
-}
-
-/// The picture, decoded no larger than the box it paints into.
-class _ProviderImage extends StatelessWidget {
-  const _ProviderImage({
-    required this.image,
-    required this.fit,
-    required this.error,
-  });
-
-  final ImageProvider image;
-  final BoxFit fit;
-  final Widget error;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final dpr = MediaQuery.devicePixelRatioOf(context);
-        final width = constraints.maxWidth.isFinite
-            ? (constraints.maxWidth * dpr).round()
-            : null;
-        final height = constraints.maxHeight.isFinite
-            ? (constraints.maxHeight * dpr).round()
-            : null;
-        return Image(
-          // The box comes from the sender-declared size, which may not match
-          // the actual pixels. `exact` would decode to the box like
-          // .fill and distort the picture, so constrain the decode
-          // instead of reshaping it.
-          image: width == null && height == null
-              ? image
-              : ResizeImage(
-                  image,
-                  width: width,
-                  height: height,
-                  policy: .fit,
-                  allowUpscaling: false,
-                ),
-          fit: fit,
-          alignment: Alignment.center,
-          errorBuilder: (context, error, stackTrace) => this.error,
-        );
-      },
-    );
-  }
-}
-
-/// Stand-in for a picture that won't decode. Square at the thumbnail size
-/// where the frame has no size of its own, stretched to the frame where it has.
-class _MediaError extends StatelessWidget {
-  const _MediaError();
+  /// The cell's picture blurred, sized to the cell.
+  final Widget? blurred;
 
   @override
   Widget build(BuildContext context) {
     final palette = SemanticPalette.of(context);
-    return SizedBox.square(
-      dimension: MediaMessageTokens.thumbnailMin,
-      child: ColoredBox(
-        color: palette.fill.tertiary,
-        child: Center(
-          child: AppIcon(
-            type: AppIconType.imageOff,
-            size: MediaMessageTokens.errorIconSize,
-            color: palette.text.quaternary,
+    return LayoutBuilder(
+      builder: (context, cell) {
+        final blurred = this.blurred;
+        return Center(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(
+              MediaMessageTokens.galleryMoreRadius,
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                // Simulates a backdrop blur. The pill only ever sits centered
+                // over this cell's picture, so the picture's blurred version
+                // laid out at cell size and clipped to the pill shows what a
+                // BackdropFilter would, without reading back and blurring the
+                // backdrop on every frame.
+                if (blurred != null)
+                  Positioned.fill(
+                    child: OverflowBox(
+                      minWidth: cell.maxWidth,
+                      maxWidth: cell.maxWidth,
+                      minHeight: cell.maxHeight,
+                      maxHeight: cell.maxHeight,
+                      child: blurred,
+                    ),
+                  ),
+                ColoredBox(
+                  color: palette.backgroundMaterial.quaternary,
+                  child: Padding(
+                    padding: MediaMessageTokens.galleryMorePadding,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      style: typeScale.body.mini.style(
+                        color: palette.text.primary,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

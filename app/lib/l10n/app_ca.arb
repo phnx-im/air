@@ -335,6 +335,8 @@
   "attachment_camera": "Càmera",
   "attachment_otherFiles": "Altres fitxers",
   "attachment_notFound": "L'adjunt ja no és disponible.",
+  "attachment_moreCount": "{count, plural, other {+{count} més}}",
+  "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Editat",
   "textMessage_hiddenPlaceholder": "Usuari blocat, toqueu per a mostrar el missatge",
   "textMessage_hiddenPlaceholder_desktop": "Usuari blocat, feu clic per a mostrar el missatge",

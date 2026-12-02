@@ -335,6 +335,8 @@
   "attachment_camera": "Kamera",
   "attachment_otherFiles": "Diğer dosyalar",
   "attachment_notFound": "Ek artık mevcut değil.",
+  "attachment_moreCount": "{count, plural, other {+{count} daha}}",
+  "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Düzenlendi",
   "textMessage_hiddenPlaceholder": "Engellenen kullanıcı, mesajı görmek için dokunun",
   "textMessage_hiddenPlaceholder_desktop": "Engellenen kullanıcı, mesajı görmek için tıklayın",

@@ -335,6 +335,8 @@
   "attachment_camera": "Camera",
   "attachment_otherFiles": "Andere bestanden",
   "attachment_notFound": "De bijlage is niet meer beschikbaar.",
+  "attachment_moreCount": "{count, plural, other {+{count} meer}}",
+  "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Bewerkt",
   "textMessage_hiddenPlaceholder": "Geblokkeerde gebruiker, tik om het bericht te tonen",
   "textMessage_hiddenPlaceholder_desktop": "Geblokkeerde gebruiker, klik om het bericht te tonen",
