@@ -29,11 +29,17 @@ class AppLifecycleHandler with WidgetsBindingObserver {
   int? _backgroundTaskId;
   AppState _appState;
 
-  /// Starts with the current state.
-  Stream<AppState> get appStateStream async* {
-    yield _appState;
-    yield* _appStateController.stream;
-  }
+  /// Starts with the current state. Can be listened to more than once, e.g.
+  /// by the user cubit of each signed in user.
+  Stream<AppState> get appStateStream => Stream.multi((controller) {
+    controller.add(_appState);
+    final subscription = _appStateController.stream.listen(
+      controller.add,
+      onError: controller.addError,
+      onDone: controller.close,
+    );
+    controller.onCancel = subscription.cancel;
+  }, isBroadcast: true);
 
   void _setAppState(AppState appState) {
     _appState = appState;
