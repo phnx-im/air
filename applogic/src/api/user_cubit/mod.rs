@@ -24,7 +24,7 @@ use tracing::{debug, error};
 use url::Url;
 use username::{UsernameBackgroundTasks, UsernameContext};
 
-use crate::api::logging::tar_logs;
+use crate::api::logging::logs_archive;
 use crate::api::multi_device::linking_code_from_url;
 use crate::api::qr_code::{LumaFrame, decode_qr_code};
 use crate::api::types::UiContact;
@@ -618,7 +618,7 @@ impl UserCubitBase {
     }
 
     pub async fn upload_logs(&self, cache_dir: String) -> anyhow::Result<String> {
-        let compressed_logs = tar_logs(cache_dir)?;
+        let compressed_logs = logs_archive(cache_dir)?;
 
         let (attachment_metadata, download_url) = self
             .core_user()

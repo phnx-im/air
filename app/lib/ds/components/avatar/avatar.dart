@@ -5,13 +5,15 @@
 import 'package:air/ds/components/avatar/avatar_tokens.dart';
 import 'package:air/ds/foundations/foundations.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 
 /// A round avatar: an [image] once it decodes, otherwise the first letter of
-/// [displayName] on a coloured circle.
+/// [displayName] on a coloured circle. An image that fails to load also falls
+/// back to the letter.
 ///
 /// The fallback colour is a hash of [gradientSeed], so an account keeps the
 /// same circle across every screen and two people sharing a name still differ.
-class Avatar extends StatelessWidget {
+class Avatar extends HookWidget {
   const Avatar({
     super.key,
     required this.displayName,
@@ -44,8 +46,10 @@ class Avatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The image that failed to load, shown as the fallback until it changes
+    final failed = useState<ImageProvider?>(null);
     final palette = SemanticPalette.of(context);
-    final image = this.image;
+    final image = this.image == failed.value ? null : this.image;
     final icon = this.icon;
     final showIcon = image == null && icon != null;
 
@@ -68,7 +72,13 @@ class Avatar extends StatelessWidget {
             : null,
         image: image == null
             ? null
-            : DecorationImage(image: image, fit: .cover),
+            : DecorationImage(
+                image: image,
+                fit: .cover,
+                onError: (_, _) {
+                  if (context.mounted) failed.value = image;
+                },
+              ),
       ),
       child: SizedBox.square(
         dimension: size,

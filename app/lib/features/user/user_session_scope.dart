@@ -85,9 +85,15 @@ class UserSessionScope extends StatelessWidget {
                       // immediately hydrate chats
                       lazy: false,
                     ),
+                    RepositoryProvider<PicturesRepository>(
+                      create: (context) => PicturesRepository(
+                        userCubit: context.read<UserCubit>().impl,
+                      ),
+                    ),
                     RepositoryProvider<ShareTargetPublisher>(
                       create: (context) => ShareTargetPublisher(
                         chatsRepository: context.read<ChatsRepository>(),
+                        picturesRepository: context.read<PicturesRepository>(),
                         loc: loc,
                       ),
                       dispose: (publisher) => unawaited(publisher.dispose()),

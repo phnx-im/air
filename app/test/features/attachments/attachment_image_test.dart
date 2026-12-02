@@ -14,6 +14,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
+import '../../bytes_port.dart';
 import '../../helpers.dart';
 import '../../mocks.dart';
 
@@ -68,6 +69,7 @@ class _ImageTestBubble extends StatelessWidget {
 void main() {
   setUpAll(() {
     registerFallbackValue(0.attachmentId());
+    registerFallbackValue(const BytesPort(port: 0));
   });
 
   late MockAttachmentsRepository attachmentsRepository;
@@ -202,8 +204,9 @@ void main() {
         () => attachmentsRepository.loadThumbnail(
           attachmentId: any(named: 'attachmentId'),
           retryDownloadIfFailed: any(named: 'retryDownloadIfFailed'),
+          sink: any(named: 'sink'),
         ),
-      ).thenAnswer((_) async => null);
+      ).thenAnswer(answerBytes(null));
       await tester.pumpWidget(
         RepositoryProvider<AttachmentsRepository>.value(
           value: attachmentsRepository,

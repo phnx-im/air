@@ -11,6 +11,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:uuid/uuid.dart';
 
+import 'pictures_repository.dart';
 import 'types.dart';
 import 'user_cubit.dart';
 
@@ -58,7 +59,7 @@ abstract class UsersState implements RustOpaqueInterface {
   ///
   /// If the profile is not yet loaded, `null` is returned and loading of the profile is spawned
   /// in the background.
-  ImageData? profilePicture({UiUserId? userId});
+  PictureRef? profilePicture({UiUserId? userId});
 
   /// Returns whether the given user is marked as verified.
   ///

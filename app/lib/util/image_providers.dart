@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -9,50 +10,69 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:air/core/core.dart';
 
-/// Same as [MemoryImage] but caches the result in memory under the given [tag]
+/// Image cached in memory under the given [tag]
+///
+/// The bytes are either given ([TaggedImage.memory]) or loaded on a cache miss
+/// ([TaggedImage.lazy], [TaggedImage.picture]). Images with the same tag and
+/// target size share one cache entry.
 ///
 /// If [targetWidth] and/or [targetHeight] are provided, the image is resized to
 /// those dimensions while decoding (before caching).
-class TaggedMemoryImage extends ImageProvider<TaggedMemoryImage> {
-  const TaggedMemoryImage(
+class TaggedImage extends ImageProvider<TaggedImage> {
+  TaggedImage.memory(
     this.tag,
-    this.bytes, {
+    Uint8List bytes, {
     this.targetWidth,
     this.targetHeight,
-  });
+  }) : _load = (() async => bytes);
 
-  factory TaggedMemoryImage.fromImageData(
-    ImageData imageData, {
+  const TaggedImage.lazy(
+    this.tag,
+    Future<Uint8List> Function() load, {
+    this.targetWidth,
+    this.targetHeight,
+  }) : _load = load;
+
+  /// Loads [picture] from [repository] on a cache miss.
+  factory TaggedImage.picture(
+    PictureRef picture,
+    PicturesRepository repository, {
     int? targetWidth,
     int? targetHeight,
-  }) => TaggedMemoryImage(
-    imageData.hash,
-    imageData.data,
+  }) => TaggedImage.lazy(
+    picture.hash,
+    () async =>
+        await repository.loadBytes(picture) ??
+        (throw StateError('Picture ${picture.hash} is gone')),
     targetWidth: targetWidth,
     targetHeight: targetHeight,
   );
 
   final String tag;
-  final Uint8List bytes;
+  final Future<Uint8List> Function() _load;
   final int? targetWidth;
   final int? targetHeight;
 
   @override
-  ImageStreamCompleter loadImage(
-    TaggedMemoryImage key,
-    ImageDecoderCallback decode,
-  ) {
+  ImageStreamCompleter loadImage(TaggedImage key, ImageDecoderCallback decode) {
     return MultiFrameImageStreamCompleter(
       codec: _loadAsync(key, decode: decode),
       scale: 1.0,
-      debugLabel: 'CachedMemoryImage($tag)',
+      debugLabel: 'TaggedImage($tag)',
     );
   }
 
   Future<ui.Codec> _loadAsync(
-    TaggedMemoryImage key, {
+    TaggedImage key, {
     required ImageDecoderCallback decode,
   }) async {
+    final Uint8List bytes;
+    try {
+      bytes = await _load();
+    } catch (_) {
+      scheduleMicrotask(() => PaintingBinding.instance.imageCache.evict(key));
+      rethrow;
+    }
     final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
     if (targetWidth == null && targetHeight == null) {
       return decode(buffer);
@@ -82,14 +102,14 @@ class TaggedMemoryImage extends ImageProvider<TaggedMemoryImage> {
   }
 
   @override
-  Future<TaggedMemoryImage> obtainKey(ImageConfiguration configuration) {
-    return SynchronousFuture<TaggedMemoryImage>(this);
+  Future<TaggedImage> obtainKey(ImageConfiguration configuration) {
+    return SynchronousFuture<TaggedImage>(this);
   }
 
   @override
   bool operator ==(Object other) =>
       other.runtimeType == runtimeType &&
-      other is TaggedMemoryImage &&
+      other is TaggedImage &&
       other.tag == tag &&
       other.targetWidth == targetWidth &&
       other.targetHeight == targetHeight;
@@ -99,7 +119,7 @@ class TaggedMemoryImage extends ImageProvider<TaggedMemoryImage> {
 
   @override
   String toString() =>
-      '${objectRuntimeType(this, 'CachedMemoryImage')}($tag, '
+      '${objectRuntimeType(this, 'TaggedImage')}($tag, '
       'targetWidth: $targetWidth, targetHeight: $targetHeight)';
 }
 

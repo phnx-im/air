@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:air/features/chat/chat_details_cubit.dart';
 import 'package:air/features/chat/chat_screen.dart';
@@ -32,6 +33,7 @@ import 'package:provider/single_child_widget.dart';
 import 'package:system_date_time_format/system_date_time_format.dart';
 
 import '../flutter_test_config.dart';
+import '../bytes_port.dart';
 import '../helpers.dart';
 import '../features/message_list/message_list_test.dart';
 import '../mocks.dart';
@@ -405,6 +407,9 @@ _ProductShotSpec _chatListSpec() => _ProductShotSpec(
       RepositoryProvider<AttachmentsRepository>.value(
         value: attachmentsRepository,
       ),
+      RepositoryProvider<PicturesRepository>.value(
+        value: _picturesRepository(),
+      ),
       RepositoryProvider<chats_repository.ChatsRepository>.value(
         value: FakeChatsRepository(chats),
       ),
@@ -443,7 +448,7 @@ List<SingleChildWidget> _openChatProviders({
   required UiChatDetails chat,
   required List<UiUserId> members,
   required List<UiChatMessage> messages,
-  required Map<AttachmentId, ImageData> attachmentImages,
+  required Map<AttachmentId, Uint8List> attachmentImages,
   required MockAttachmentsRepository attachmentsRepository,
 }) {
   final chatDetailsCubit = MockChatDetailsCubit();
@@ -489,7 +494,7 @@ _ProductShotSpec _chatSpec({
   required UiChatDetails chat,
   required List<UiUserId> members,
   required List<UiChatMessage> messages,
-  required Map<AttachmentId, ImageData> attachmentImages,
+  required Map<AttachmentId, Uint8List> attachmentImages,
 }) => _ProductShotSpec(
   goldenPrefix: goldenPrefix,
   lightPalette: lightPalette,
@@ -518,6 +523,9 @@ _ProductShotSpec _chatSpec({
     return [
       RepositoryProvider<AttachmentsRepository>.value(
         value: attachmentsRepository,
+      ),
+      RepositoryProvider<PicturesRepository>.value(
+        value: _picturesRepository(),
       ),
       RepositoryProvider<chats_repository.ChatsRepository>.value(
         value: FakeChatsRepository(chats),
@@ -587,6 +595,10 @@ void main() {
     registerFallbackValue(0.messageId());
     registerFallbackValue(0.userId());
     registerFallbackValue(0.attachmentId());
+    registerFallbackValue(const BytesPort(port: 0));
+    registerFallbackValue(
+      PictureRef(hash: '', source: PictureSource.user(0.userId())),
+    );
 
     final base = goldenFileComparator as LocalFileComparatorWithThreshold;
     goldenFileComparator = LocalFileComparatorWithThreshold(
@@ -608,7 +620,7 @@ void main() {
 /// painted at all, otherwise [AttachmentImage] stays on the download overlay.
 void _stubAttachments(
   MockAttachmentsRepository attachmentsRepository,
-  Map<AttachmentId, ImageData> images,
+  Map<AttachmentId, Uint8List> images,
 ) {
   when(
     () => attachmentsRepository.isAttachmentAnimated(
@@ -622,15 +634,32 @@ void _stubAttachments(
       () => attachmentsRepository.loadThumbnail(
         attachmentId: entry.key,
         retryDownloadIfFailed: any(named: "retryDownloadIfFailed"),
+        sink: any(named: "sink"),
       ),
-    ).thenAnswer((_) async => entry.value.data);
+    ).thenAnswer(answerBytes(entry.value));
     when(
       () => attachmentsRepository.loadImageAttachment(
         attachmentId: entry.key,
         retryDownloadIfFailed: any(named: "retryDownloadIfFailed"),
+        sink: any(named: "sink"),
       ),
-    ).thenAnswer((_) async => entry.value.data);
+    ).thenAnswer(answerBytes(entry.value));
   }
+}
+
+/// Serves the fixture pictures by hash.
+MockPicturesRepository _picturesRepository() {
+  final repository = MockPicturesRepository();
+  when(
+    () => repository.load(
+      picture: any(named: "picture"),
+      sink: any(named: "sink"),
+    ),
+  ).thenAnswer((invocation) async {
+    final picture = invocation.namedArguments[#picture] as PictureRef;
+    return answerBytes(pictureBytes[picture.hash])(invocation);
+  });
+  return repository;
 }
 
 /// [productShotInfo.hostPlatform] is the OS that records the shot, not the

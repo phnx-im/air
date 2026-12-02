@@ -15,10 +15,11 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 import 'package:uuid/uuid.dart';
 
+import 'pictures_repository.dart';
 import 'types.dart';
 part 'share_cubit.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `all_sent`, `emit_send_status`, `load_and_emit_state`, `load_share_chat`, `load_share_chats`, `provision_error`, `run_upload`, `send_attachment`, `send_impl`, `send_text_message`, `share_chat_ids`, `store_attachment_message`
+// These functions are ignored because they are not marked as `pub`: `all_sent`, `core_user`, `emit_send_status`, `load_and_emit_state`, `load_share_chat`, `load_share_chats`, `provision_error`, `run_upload`, `send_attachment`, `send_impl`, `send_text_message`, `share_chat_ids`, `store_attachment_message`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `AttachmentSendError`, `ChatSendProgress`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 // These functions are ignored (category: IgnoreBecauseOwnerTyShouldIgnore): `default`

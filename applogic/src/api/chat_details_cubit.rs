@@ -42,6 +42,7 @@ use crate::{api::types::UiMessageDraft, message_content::MimiContentExt};
 use crate::{
     api::{
         attachments_repository::{AttachmentsRepository, InProgressMap, spawn_upload},
+        bytes_port::BytesPort,
         types::{DeleteMode, UiChatType, UiUserId},
         user_settings_cubit::{UserSettings, UserSettingsCubitBase},
     },
@@ -1156,8 +1157,12 @@ impl ChatDetailsCubitBase {
         result
     }
 
-    pub fn composer_link_preview_image(&self, url: String) -> Option<Vec<u8>> {
-        self.link_preview.lock().image_for(&url)
+    /// Sends the image of the composer's link preview of `url` to `sink`.
+    ///
+    /// Returns whether it sent an image.
+    pub fn composer_link_preview_image(&self, url: String, sink: BytesPort) -> bool {
+        let image = self.link_preview.lock().image_for(&url);
+        sink.send_vec_opt(image)
     }
 }
 
@@ -1315,7 +1320,7 @@ pub(super) async fn load_chat_details(core_user: &CoreUser, chat: Chat) -> UiCha
         .flatten();
 
     let group_id = chat.group_id;
-    let chat_type = UiChatType::load_from_chat_type(core_user, chat.chat_type).await;
+    let chat_type = UiChatType::load_from_chat_type(core_user, chat.id, chat.chat_type).await;
 
     let draft = core_user
         .message_draft(chat.id)

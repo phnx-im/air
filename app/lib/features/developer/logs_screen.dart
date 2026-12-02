@@ -26,7 +26,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:intl/intl.dart';
+import 'package:logging/logging.dart' show Logger;
 import 'package:share_plus/share_plus.dart';
+
+final _log = Logger('LogsScreen');
 
 /// Pushes the log viewer.
 ///
@@ -776,23 +779,41 @@ class _LogsMenuButton extends StatelessWidget {
   }
 
   void _shareLogs() async {
-    final data = await tarLogs(cacheDir: await getCacheDirectory());
-    final file = XFile.fromData(data, mimeType: 'application/gzip');
-    SharePlus.instance.share(
-      ShareParams(files: [file], fileNameOverrides: ['logs.tar.gz']),
-    );
+    try {
+      final file = XFile.fromData(
+        await _archiveLogs(),
+        mimeType: 'application/gzip',
+      );
+      SharePlus.instance.share(
+        ShareParams(files: [file], fileNameOverrides: ['logs.tar.gz']),
+      );
+    } catch (e, stacktrace) {
+      _log.severe('Failed to share logs', e, stacktrace);
+    }
   }
 
   void _saveLogs() async {
-    final data = await tarLogs(cacheDir: await getCacheDirectory());
-    final result = await getSaveLocation(suggestedName: 'logs.tar.gz');
-    if (result == null) {
-      return;
+    try {
+      final data = await _archiveLogs();
+      final result = await getSaveLocation(suggestedName: 'logs.tar.gz');
+      if (result == null) {
+        return;
+      }
+      await XFile.fromData(
+        data,
+        mimeType: 'application/gzip',
+      ).saveTo(result.path);
+    } catch (e, stacktrace) {
+      _log.severe('Failed to save logs', e, stacktrace);
     }
-    await XFile.fromData(
-      data,
-      mimeType: 'application/gzip',
-    ).saveTo(result.path);
+  }
+
+  Future<Uint8List> _archiveLogs() async {
+    final cacheDir = await getCacheDirectory();
+    final data = await withBytes(
+      (sink) => tarLogs(cacheDir: cacheDir, sink: sink),
+    );
+    return data ?? (throw StateError('Logs archive was not sent'));
   }
 }
 

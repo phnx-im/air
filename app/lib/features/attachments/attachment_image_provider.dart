@@ -48,10 +48,10 @@ class AttachmentImageProvider extends ImageProvider<UiAttachment> {
     ImageDecoderCallback decode,
     StreamController<ImageChunkEvent> chunkEvents,
   ) async {
-    Uint8List? bytes;
+    Uint8List bytes;
     try {
-      bytes = await attachmentsRepository.loadImageAttachment(
-        attachmentId: key.attachmentId,
+      bytes = await attachmentsRepository.imageAttachmentBytes(
+        key.attachmentId,
         retryDownloadIfFailed: false,
       );
     } catch (e) {

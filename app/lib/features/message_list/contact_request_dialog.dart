@@ -151,7 +151,10 @@ class ContactRequestDialog extends HookWidget {
 }
 
 /// The other person's picture on a contact request card.
-ImageProvider? contactRequestPicture(BuildContext context, ImageData? picture) {
+ImageProvider? contactRequestPicture(
+  BuildContext context,
+  PictureRef? picture,
+) {
   if (picture == null) return null;
   // Decode straight to the circle's pixel size: profile pictures arrive far
   // larger than any avatar renders them.
@@ -159,8 +162,9 @@ ImageProvider? contactRequestPicture(BuildContext context, ImageData? picture) {
       (ContactRequestCardTokens.avatarSize *
               MediaQuery.devicePixelRatioOf(context))
           .round();
-  return TaggedMemoryImage.fromImageData(
+  return TaggedImage.picture(
     picture,
+    context.read<PicturesRepository>(),
     targetWidth: targetSize,
     targetHeight: targetSize,
   );

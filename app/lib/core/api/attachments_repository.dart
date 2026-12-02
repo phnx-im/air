@@ -7,6 +7,7 @@ import 'package:convert/convert.dart';
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'bytes_port.dart';
 import 'message_content.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -16,7 +17,7 @@ import 'package:uuid/uuid.dart';
 import 'user_cubit.dart';
 part 'attachments_repository.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `attachment_bytes`, `attachment_changed`, `attachment_downloads_loop`, `cancellation_token`, `ensure_attachment_content`, `follow_progress`, `follow_status`, `in_progress`, `is_cancelled`, `is_failed`, `loaded`, `new`, `resume_uploads`, `spawn_attachment_downloads`, `spawn_download_task`, `spawn_upload`, `track_attachment_download`, `with_cancellation`
+// These functions are ignored because they are not marked as `pub`: `attachment_bytes`, `attachment_changed`, `attachment_downloads_loop`, `cancellation_token`, `ensure_attachment_content`, `follow_progress`, `follow_status`, `in_progress`, `is_cancelled`, `is_failed`, `loaded`, `new`, `resume_uploads`, `spawn_attachment_downloads`, `spawn_download_task`, `spawn_upload`, `stored_attachment`, `thumbnail`, `track_attachment_download`, `with_cancellation`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `AttachmentTaskHandle`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `eq`, `fmt`, `fmt`
 
@@ -39,20 +40,31 @@ abstract class AttachmentsRepository implements RustOpaqueInterface {
     required bool retryDownloadIfFailed,
   });
 
-  /// Load attachment's data from database
-  Future<Uint8List?> loadAttachment({required AttachmentId attachmentId});
-
-  Future<Uint8List> loadImageAttachment({
+  /// Sends the attachment's data from the database to `sink`.
+  ///
+  /// Returns whether it sent the data, `false` if the attachment is not on the device.
+  Future<bool> loadAttachment({
     required AttachmentId attachmentId,
-    required bool retryDownloadIfFailed,
+    required BytesPort sink,
   });
 
-  /// Load thumbnail from the database.
+  /// Sends the image's data to `sink`, downloading it if needed.
   ///
-  /// If the thumbnail is not yet generated, it is regenerated, and then the data is returned.
-  Future<Uint8List?> loadThumbnail({
+  /// Returns whether it sent the data.
+  Future<bool> loadImageAttachment({
     required AttachmentId attachmentId,
     required bool retryDownloadIfFailed,
+    required BytesPort sink,
+  });
+
+  /// Sends the thumbnail to `sink`.
+  ///
+  /// If the thumbnail is not yet generated, it is regenerated. Returns whether it sent the
+  /// thumbnail, `false` if the attachment is not available.
+  Future<bool> loadThumbnail({
+    required AttachmentId attachmentId,
+    required bool retryDownloadIfFailed,
+    required BytesPort sink,
   });
 
   factory AttachmentsRepository({required UserCubitBase userCubit}) => RustLib

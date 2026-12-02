@@ -157,6 +157,11 @@ impl ShareCubitBase {
         }
     }
 
+    #[frb(ignore)]
+    pub(crate) fn core_user(&self) -> &Arc<OnceLock<CoreUser>> {
+        &self.core_user
+    }
+
     // Cubit interface
 
     pub fn close(&self) {

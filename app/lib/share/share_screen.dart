@@ -42,7 +42,12 @@ class ShareScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocProvider<IOSShareCubit>(
       create: (context) => IOSShareCubit(dbPath: dbPath),
-      child: ShareScreenView(payload: payload),
+      child: RepositoryProvider<PicturesRepository>(
+        create: (context) => PicturesRepository.forShare(
+          shareCubit: context.read<IOSShareCubit>().impl,
+        ),
+        child: ShareScreenView(payload: payload),
+      ),
     );
   }
 }

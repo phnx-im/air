@@ -91,8 +91,8 @@ class _AnimatedAttachmentImageState extends State<AnimatedAttachmentImage> {
     try {
       // Classification only reports animated once the attachment is on
       // device, so this is a plain database read.
-      final original = await repository.loadImageAttachment(
-        attachmentId: widget.attachment.attachmentId,
+      final original = await repository.imageAttachmentBytes(
+        widget.attachment.attachmentId,
         retryDownloadIfFailed: false,
       );
       if (gen != _playGeneration || !mounted) return;

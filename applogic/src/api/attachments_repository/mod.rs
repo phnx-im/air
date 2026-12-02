@@ -20,7 +20,11 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio_util::sync::{CancellationToken, DropGuard};
 use tracing::{debug, error, info, instrument};
 
-use crate::{StreamSink, api::user_cubit::UserCubitBase, util::spawn_from_sync};
+use crate::{
+    StreamSink,
+    api::{bytes_port::BytesPort, user_cubit::UserCubitBase},
+    util::spawn_from_sync,
+};
 
 use thumbnail_queue::ThumbnailQueue;
 
@@ -109,36 +113,54 @@ impl AttachmentsRepository {
         self.core_user.attachment_is_animated(attachment_id).await
     }
 
-    /// Load attachment's data from database
-    #[instrument(level = "debug", skip(self))]
+    /// Sends the attachment's data from the database to `sink`.
+    ///
+    /// Returns whether it sent the data, `false` if the attachment is not on the device.
+    #[instrument(level = "debug", skip(self, sink))]
     pub async fn load_attachment(
         &self,
         attachment_id: AttachmentId,
-    ) -> anyhow::Result<Option<Vec<u8>>> {
-        match self.core_user.load_attachment(attachment_id).await? {
-            AttachmentContent::Ready(data)
-            | AttachmentContent::Uploading(data)
-            | AttachmentContent::UploadFailed(data) => Ok(Some(data)),
-            _ => Ok(None),
-        }
+        sink: BytesPort,
+    ) -> anyhow::Result<bool> {
+        let data = self.stored_attachment(attachment_id).await?;
+        Ok(sink.send_vec_opt(data))
     }
 
-    #[instrument(level = "debug", skip(self))]
+    /// Sends the image's data to `sink`, downloading it if needed.
+    ///
+    /// Returns whether it sent the data.
+    #[instrument(level = "debug", skip(self, sink))]
     pub async fn load_image_attachment(
         &self,
         attachment_id: AttachmentId,
         retry_download_if_failed: bool,
-    ) -> anyhow::Result<Vec<u8>> {
-        self.attachment_bytes(attachment_id, retry_download_if_failed)
+        sink: BytesPort,
+    ) -> anyhow::Result<bool> {
+        let data = self
+            .attachment_bytes(attachment_id, retry_download_if_failed)
             .await?
-            .context("Attachment not found")
+            .context("Attachment not found")?;
+        Ok(sink.send_vec(data))
     }
 
-    /// Load thumbnail from the database.
+    /// Sends the thumbnail to `sink`.
     ///
-    /// If the thumbnail is not yet generated, it is regenerated, and then the data is returned.
-    #[instrument(level = "debug", skip(self))]
+    /// If the thumbnail is not yet generated, it is regenerated. Returns whether it sent the
+    /// thumbnail, `false` if the attachment is not available.
+    #[instrument(level = "debug", skip(self, sink))]
     pub async fn load_thumbnail(
+        &self,
+        attachment_id: AttachmentId,
+        retry_download_if_failed: bool,
+        sink: BytesPort,
+    ) -> anyhow::Result<bool> {
+        let data = self
+            .thumbnail(attachment_id, retry_download_if_failed)
+            .await?;
+        Ok(sink.send_vec_opt(data))
+    }
+
+    async fn thumbnail(
         &self,
         attachment_id: AttachmentId,
         retry_download_if_failed: bool,
@@ -148,7 +170,7 @@ impl AttachmentsRepository {
             Some(AttachmentThumbnail::Ready { bytes }) => Ok(Some(bytes)),
             // Terminal outcomes: serve the original, never regenerate
             Some(thumbnail) => {
-                let Some(original) = self.load_attachment(attachment_id).await? else {
+                let Some(original) = self.stored_attachment(attachment_id).await? else {
                     return Ok(None);
                 };
                 Ok(Some(loaded(thumbnail, original)))
@@ -166,6 +188,19 @@ impl AttachmentsRepository {
         }
     }
 
+    /// Loads the attachment's data from the database.
+    async fn stored_attachment(
+        &self,
+        attachment_id: AttachmentId,
+    ) -> anyhow::Result<Option<Vec<u8>>> {
+        match self.core_user.load_attachment(attachment_id).await? {
+            AttachmentContent::Ready(data)
+            | AttachmentContent::Uploading(data)
+            | AttachmentContent::UploadFailed(data) => Ok(Some(data)),
+            _ => Ok(None),
+        }
+    }
+
     async fn attachment_bytes(
         &self,
         attachment_id: AttachmentId,
@@ -177,7 +212,7 @@ impl AttachmentsRepository {
         {
             return Ok(None);
         }
-        self.load_attachment(attachment_id).await
+        self.stored_attachment(attachment_id).await
     }
 
     /// Starts downloading the attachment unless it is on the device or already
@@ -224,7 +259,7 @@ impl AttachmentsRepository {
         path: String,
     ) -> anyhow::Result<()> {
         let data = self
-            .load_attachment(attachment_id)
+            .stored_attachment(attachment_id)
             .await?
             .context("Attachment is not present on the device")?;
         let mut file = fs::File::create(&path)

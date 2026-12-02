@@ -53,6 +53,8 @@ clap = { version = "4.5", features = ["derive", "env"] }
 config = { version = "0.15", default-features = false, features = ["yaml"] }
 cpace = { git = "https://github.com/phnx-im/cpace", rev = "e05504ed42d89985f2b8d4ad24c567d8118e217a" }
 criterion = { version = "0.8.2", features = ["html_reports", "async", "async_tokio"] }
+# Must match the dart-sys version of flutter_rust_bridge, whose init sets up its DL table
+dart-sys = "4.1.5"
 dashmap = "6.1.0"
 derive_more = { version = "2.1.1", features = ["from", "display"] }
 deunicode = "1.6.2"
