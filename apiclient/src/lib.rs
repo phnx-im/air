@@ -92,19 +92,38 @@ struct ApiClientInner {
     rs_grpc_client: RelayServiceClient<Channel>,
 }
 
+/// Interval of HTTP/2 PINGs on the connection.
+const HTTP2_KEEP_ALIVE_INTERVAL: Duration = Duration::from_secs(30);
+
 impl ApiClient {
     pub fn with_endpoint(url: &Url) -> Result<Self, ApiClientInitError> {
-        info!(%url, "Connecting lazily to GRPC server");
+        Self::with_endpoint_and_keep_alive(url, Some(HTTP2_KEEP_ALIVE_INTERVAL))
+    }
+
+    /// Creates a client whose connection sends no HTTP/2 PINGs.
+    ///
+    /// For a phone listening in the background, where every packet it sends wakes the radio.
+    pub fn without_keep_alive(url: &Url) -> Result<Self, ApiClientInitError> {
+        Self::with_endpoint_and_keep_alive(url, None)
+    }
+
+    fn with_endpoint_and_keep_alive(
+        url: &Url,
+        keep_alive: Option<Duration>,
+    ) -> Result<Self, ApiClientInitError> {
+        info!(%url, ?keep_alive, "Connecting lazily to GRPC server");
         let uri: Uri = url
             .as_str()
             .parse()
             .map_err(|_| ApiClientInitError::InvalidUrl(url.to_string()))?;
-        let channel = Endpoint::from(uri)
+        let mut endpoint = Endpoint::from(uri)
             .tls_config(ClientTlsConfig::new().with_webpki_roots())?
             .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(30))
-            .http2_keep_alive_interval(Duration::from_secs(30))
-            .connect_lazy();
+            .timeout(Duration::from_secs(30));
+        if let Some(interval) = keep_alive {
+            endpoint = endpoint.http2_keep_alive_interval(interval);
+        }
+        let channel = endpoint.connect_lazy();
         let as_grpc_client = AuthServiceClient::new(channel.clone());
         let ds_grpc_client = DeliveryServiceClient::new(channel.clone());
         let qs_grpc_client = QueueServiceClient::new(channel.clone());
@@ -121,21 +140,7 @@ impl ApiClient {
     }
 
     pub fn with_domain(domain: &Fqdn) -> Result<Self, ApiClientInitError> {
-        let domain_str = if domain.is_localhost() {
-            format!("http://localhost:{LOCALHOST_PORT}")
-        } else if domain == &Fqdn::from(Host::Domain("air.ms".to_string())) {
-            // Rewrite the domain to the production endpoint.
-            //
-            // At somepoint, we will discover the production endpoint e.g. via DNS or a .well-known
-            // endpoint.
-            "https://prod.air.ms".to_string()
-        } else {
-            format!("https://{domain}")
-        };
-        let url: Url = domain_str
-            .parse()
-            .map_err(|_| ApiClientInitError::InvalidUrl(domain_str))?;
-        Self::with_endpoint(&url)
+        Self::with_endpoint(&domain_url(domain)?)
     }
 
     pub(crate) fn as_grpc_client(&self) -> AuthServiceClient<Channel> {
@@ -255,4 +260,22 @@ pub(crate) fn classify_status(status: &Status) -> RequestErrorKind {
 fn retry_after(status: &Status) -> Option<Duration> {
     let secs = status.metadata().get("retry-after")?.to_str().ok()?;
     secs.trim().parse().ok().map(Duration::from_secs)
+}
+
+/// The gRPC endpoint of `domain`
+pub fn domain_url(domain: &Fqdn) -> Result<Url, ApiClientInitError> {
+    let domain_str = if domain.is_localhost() {
+        format!("http://localhost:{LOCALHOST_PORT}")
+    } else if domain == &Fqdn::from(Host::Domain("air.ms".to_string())) {
+        // Rewrite the domain to the production endpoint.
+        //
+        // At somepoint, we will discover the production endpoint e.g. via DNS or a .well-known
+        // endpoint.
+        "https://prod.air.ms".to_string()
+    } else {
+        format!("https://{domain}")
+    };
+    domain_str
+        .parse()
+        .map_err(|_| ApiClientInitError::InvalidUrl(domain_str))
 }

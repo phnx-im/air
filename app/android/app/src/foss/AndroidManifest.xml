@@ -1,0 +1,23 @@
+<!-- Merged into the main manifest when building with -Pfoss=true -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Background connection, instead of using FCM -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <application>
+        <service
+            android:name=".BackgroundConnectionService"
+            android:exported="false"
+            android:foregroundServiceType="remoteMessaging" />
+        <receiver
+            android:name=".BackgroundConnectionBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name=".BackgroundConnectionAlarmReceiver"
+            android:exported="false" />
+    </application>
+</manifest>

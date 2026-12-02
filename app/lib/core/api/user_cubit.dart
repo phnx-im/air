@@ -132,6 +132,13 @@ abstract class UserCubitBase implements RustOpaqueInterface {
     notificationContext: notificationContext,
   );
 
+  /// Reconnects the queue stream if it went silent, and fetches the username
+  /// messages when listening in the background.
+  Future<void> onBackgroundWake();
+
+  /// Reconnects the queue stream, e.g. after a network change.
+  Future<void> reconnectQueue();
+
   Future<void> removeUserFromChat(ChatId chatId, UiUserId userId);
 
   Future<void> removeUsername({required UiUsername username});
@@ -167,7 +174,15 @@ abstract class UserCubitBase implements RustOpaqueInterface {
   Future<String> uploadLogs({required String cacheDir});
 }
 
-enum AppState { mobileBackground, desktopBackground, foreground }
+enum AppState {
+  mobileBackground,
+
+  /// In the mobile background, but still listening to the queue with server
+  /// heartbeats, for devices without push notifications
+  mobileBackgroundListening,
+  desktopBackground,
+  foreground,
+}
 
 /// Whether the account deletion finished.
 enum UiAccountDeletionStatus {

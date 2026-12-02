@@ -173,7 +173,12 @@ impl BackgroundStreamContext<UsernameQueueMessage> for UsernameContext {
             .cubit_context
             .app_state
             .clone()
-            .wait_for(|app_state| matches!(app_state, AppState::MobileBackground))
+            .wait_for(|app_state| {
+                matches!(
+                    app_state,
+                    AppState::MobileBackground | AppState::MobileBackgroundListening
+                )
+            })
             .await;
     }
 
