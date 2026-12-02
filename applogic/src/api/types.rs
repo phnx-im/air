@@ -9,7 +9,7 @@
 
 // Re-export for FRB-reasons
 pub(crate) use aircommon::identifiers::{Username, UsernameValidationError};
-pub(crate) use aircoreclient::{ChatId, MessageId};
+pub(crate) use aircoreclient::{AddUsernameContactError, ChatId, MessageId};
 pub(crate) use airprotos::client::component::AirFeatures;
 
 use aircommon::identifiers::UserId;
