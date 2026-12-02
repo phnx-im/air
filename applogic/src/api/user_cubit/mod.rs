@@ -823,3 +823,109 @@ impl CubitContext {
         }
     }
 }
+
+#[cfg(all(test, not(target_os = "android")))]
+mod tests {
+    use std::{sync::atomic::Ordering, time::Duration};
+
+    use aircoreclient::{ChatId, MessageId};
+    use airserver_test_harness::utils::{core_user_ext::CoreUserExt, setup::TestBackend};
+    use flutter_rust_bridge::DartFnFuture;
+    use tokio::time::{sleep, timeout};
+
+    use crate::api::notifications::DartNotificationService;
+
+    use super::*;
+
+    fn ready<T: Send + 'static>(value: T) -> DartFnFuture<T> {
+        Box::pin(async move { value })
+    }
+
+    fn cubit(user: &CoreUser) -> UserCubitBase {
+        let service =
+            DartNotificationService::new(|_| ready(()), || ready(Vec::new()), |_| ready(()));
+        let context = NotificationContextBase::new(&service);
+        UserCubitBase::new(&User::from_core_user(user.clone()), &context)
+    }
+
+    /// Lets the queue stream follow an app state change.
+    async fn settle() {
+        sleep(Duration::from_secs(1)).await;
+    }
+
+    async fn last_message_id(user: &CoreUser, chat_id: ChatId) -> Option<MessageId> {
+        user.last_message(chat_id)
+            .await
+            .unwrap()
+            .map(|message| message.id())
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn listens_in_mobile_background_only_when_asked() {
+        let mut setup = TestBackend::single().await;
+        let [alice, bob] = Box::pin(setup.add_users()).await;
+        let chat_id = setup.connected_group(&alice, &[&bob]).await;
+        let cubit = cubit(&bob);
+
+        cubit.set_app_state(AppState::MobileBackground);
+        settle().await;
+        let before = last_message_id(&bob, chat_id).await;
+
+        alice.send_text(chat_id, "while not listening").await;
+        alice.outbound_service().run_once().await;
+        sleep(Duration::from_secs(2)).await;
+        assert_eq!(
+            last_message_id(&bob, chat_id).await,
+            before,
+            "received without listening"
+        );
+
+        cubit.set_app_state(AppState::MobileBackgroundListening);
+        timeout(Duration::from_secs(10), async {
+            while last_message_id(&bob, chat_id).await == before {
+                sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await
+        .expect("not received while listening in the background");
+
+        cubit.close();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn reconnects_silent_background_stream() {
+        let mut setup = TestBackend::single().await;
+        let alice = setup.add_user().await;
+        let cubit = cubit(&alice);
+        let context = &cubit.context;
+        let last_event_at = &context.queue_last_event_at;
+
+        // Not listening in the background
+        assert!(!context.reconnect_queue_if_silent());
+        cubit.set_app_state(AppState::MobileBackground);
+        assert!(!context.reconnect_queue_if_silent());
+
+        cubit.set_app_state(AppState::MobileBackgroundListening);
+        settle().await;
+
+        // A recent event: no reconnect, which would store the time again
+        let recent = Utc::now().timestamp() - 10;
+        last_event_at.store(recent, Ordering::Relaxed);
+        assert!(context.reconnect_queue_if_silent());
+        settle().await;
+        assert_eq!(last_event_at.load(Ordering::Relaxed), recent);
+
+        // Silent for long: reconnects
+        last_event_at.store(1, Ordering::Relaxed);
+        assert!(context.reconnect_queue_if_silent());
+        timeout(Duration::from_secs(10), async {
+            while last_event_at.load(Ordering::Relaxed) == 1 {
+                sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await
+        .expect("did not reconnect");
+
+        cubit.close();
+    }
+}
