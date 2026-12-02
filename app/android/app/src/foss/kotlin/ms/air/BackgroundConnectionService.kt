@@ -175,7 +175,6 @@ class BackgroundConnectionService : Service() {
 
     private fun notification(): android.app.Notification {
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(getString(R.string.app_name))
             .setContentText("Receiving messages in the background")
             .setSmallIcon(R.drawable.ic_notification)
             .setPriority(NotificationCompat.PRIORITY_MIN)
