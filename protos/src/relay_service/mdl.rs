@@ -9,6 +9,8 @@
 //! [`ProvisionRequest`] and produces [`SessionAssigned`]. Every other
 //! message is opaque to it.
 
+use std::ops::RangeInclusive;
+
 use aircommon::padme::padme_padding_len;
 use tls_codec::{
     DeserializeBytes, Serialize, TlsDeserializeBytes, TlsSerialize, TlsSize, VLByteSlice,
@@ -17,7 +19,12 @@ use tls_codec::{
 use super::v1::RelayFrame;
 
 /// The protocol version this implementation speaks.
-pub const MDL_PROTOCOL_VERSION: u16 = 1;
+///
+/// Version 2 added the sibling secret to the provisioning package.
+pub const MDL_PROTOCOL_VERSION: u16 = 2;
+
+/// The protocol versions whose frames the relay forwards.
+pub const MDL_RELAYED_VERSIONS: RangeInclusive<u16> = 1..=MDL_PROTOCOL_VERSION;
 
 /// CPace ciphersuite bound into [`MdlContext`]: CPACE-RISTR255-SHA512.
 pub const MDL_PAKE_CIPHER_SUITE: u16 = 1;
