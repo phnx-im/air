@@ -55,13 +55,13 @@ object BackgroundConnectionPrefs {
  * place of push notifications.
  *
  * The stream itself is the UI's, see `QueueContext` in applogic, which listens
- * with server heartbeats while in the background. This service keeps the
+ * with server keep-alives while in the background. This service keeps the
  * process and the Flutter engine running, see [AirEngine], and tells Dart to
  * check the stream, since timers don't run while the device sleeps.
  */
 class BackgroundConnectionService : Service() {
     companion object {
-        /** 2.5 heartbeats, see `BACKGROUND_HEARTBEAT` in applogic */
+        /** 2.5 keep-alive intervals, see `BACKGROUND_SERVER_KEEP_ALIVE` in applogic */
         private const val CHECK_INTERVAL_MS = 5 * 60 * 1000L * 5 / 2
         private const val CHANNEL_ID = "background_connection"
         // Chat notifications use 0

@@ -394,14 +394,14 @@ impl ApiClient {
     /// The connection to server is bound to the lifetime of the stream. When the stream has ended
     /// or is dropped, the connection is closed. In this case, the [`QsListenResponder`] is closed.
     ///
-    /// With a `heartbeat`, the server sends a heartbeat after that long without other responses,
-    /// and the client sends nothing while idle. Otherwise, the client sends keep-alives.
+    /// With a `server_keep_alive`, the server sends a keep-alive after that long without other
+    /// responses, and the client sends nothing while idle. Otherwise, the client sends keep-alives.
     pub async fn qs_listen_queue(
         &self,
         client_id: QsClientId,
         sequence_number_start: u64,
         signing_key: &QsClientSigningKey,
-        heartbeat: Option<Duration>,
+        server_keep_alive: Option<Duration>,
     ) -> Result<
         (
             impl Stream<Item = Result<ListenResponse, Status>> + use<>,
@@ -413,7 +413,7 @@ impl ApiClient {
             client_metadata: Some(self.metadata().clone()),
             client_id: Some(client_id.into()),
             sequence_number_start,
-            keep_alive_interval_secs: heartbeat.map_or(0, |interval| {
+            keep_alive_interval_secs: server_keep_alive.map_or(0, |interval| {
                 interval.as_secs().try_into().unwrap_or(u32::MAX)
             }),
         };
@@ -430,8 +430,8 @@ impl ApiClient {
         let cancel = CancellationToken::new();
 
         let requests = tokio_stream::once(init_request).chain(ReceiverStream::new(rx));
-        // With heartbeats, the server keeps the stream alive.
-        let requests = if heartbeat.is_some() {
+        // The server keeps the stream alive instead
+        let requests = if server_keep_alive.is_some() {
             Either::Left(requests)
         } else {
             Either::Right(KeepAliveStream::new(
