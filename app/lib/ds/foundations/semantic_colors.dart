@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:air/ds/foundations/primitives.dart';
 
 class AccentBrand {
@@ -406,9 +406,11 @@ extension SemanticColorAlias on SemanticColor {
       light: NeutralRef(NeutralShade.s1000, 0.90),
       dark: NeutralRef(NeutralShade.s1000, 0.90),
     ),
+    // Dark takes a lighter shade than light. Links sit on dark bubbles, where
+    // blue-500 dropped to 2:1 contrast and blue-200 looked too pale.
     SemanticColor.functionLinkPrimary => const SemanticAlias(
       light: ChromaticRef(Hue.blue, Shade.s400),
-      dark: ChromaticRef(Hue.blue, Shade.s500),
+      dark: ChromaticRef(Hue.blue, Shade.s300),
     ),
     SemanticColor.functionDangerPrimary => const SemanticAlias(
       light: ChromaticRef(Hue.red, Shade.s400),

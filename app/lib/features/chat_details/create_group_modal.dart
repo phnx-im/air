@@ -22,7 +22,7 @@ import 'package:air/features/user/users_cubit.dart';
 import 'package:air/util/scaffold_messenger.dart';
 import 'package:air/features/user/avatar.dart';
 import 'package:collection/collection.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:image_picker/image_picker.dart';
@@ -394,11 +394,15 @@ class _CreateGroupDetailsPane extends HookWidget {
       context: context,
       builder: (context) => ConfirmDialog(
         title: loc.groupCreationDetails_membersNotAddedTitle,
-        message: loc.groupCreationDetails_membersNotAddedMessage(
-          names.length,
-          groupName,
-          memberNames,
-        ),
+        message: names.length == 1
+            ? loc.groupCreationDetails_oneMemberNotAddedMessage(
+                groupName,
+                names.single,
+              )
+            : loc.groupCreationDetails_membersNotAddedMessage(
+                groupName,
+                memberNames,
+              ),
         confirm: loc.groupCreationDetails_membersNotAddedConfirm,
       ),
     );

@@ -14,6 +14,14 @@ void main() {
     expect(loc.groupDetails_memberCount(12), '12 людей');
     expect(loc.groupDetails_memberCount(31), '31 людина');
     expect(loc.groupDetails_memberCount(34), '34 людини');
+    expect(
+      loc.shareScreen_tooManyAttachments(10),
+      'Забагато файлів. За один раз можна поділитися не більше ніж 10 файлами.',
+    );
+    expect(
+      loc.shareScreen_tooManyAttachments(21),
+      'Забагато файлів. За один раз можна поділитися не більше ніж 21 файлом.',
+    );
   });
 
   test('Russian picks the one, few and many forms by the last digits', () {
@@ -28,6 +36,18 @@ void main() {
     expect(loc.linkedDevicesScreen_deviceCount(11), 'Привязано 11 устройств.');
     expect(loc.linkedDevicesScreen_deviceCount(21), 'Привязано 21 устройство.');
     expect(loc.linkedDevicesScreen_deviceCount(22), 'Привязано 22 устройства.');
+    expect(
+      loc.shareScreen_tooManyAttachments(10),
+      'Слишком много файлов. За один раз можно поделиться не более чем 10 файлами.',
+    );
+    expect(
+      loc.shareScreen_tooManyAttachments(21),
+      'Слишком много файлов. За один раз можно поделиться не более чем 21 файлом.',
+    );
+    expect(
+      loc.shareScreen_tooManyAttachments(22),
+      'Слишком много файлов. За один раз можно поделиться не более чем 22 файлами.',
+    );
   });
 
   test('Estonian uses the singular only for exactly one', () {
@@ -166,5 +186,142 @@ void main() {
     expect(loc.groupDetails_memberCount(21), '21 osób');
     expect(loc.groupDetails_memberCount(22), '22 osoby');
     expect(loc.groupDetails_memberCount(25), '25 osób');
+    expect(
+      loc.shareScreen_tooManyAttachments(1),
+      'Za dużo plików. Naraz możesz udostępnić maksymalnie 1 plik.',
+    );
+    expect(
+      loc.shareScreen_tooManyAttachments(10),
+      'Za dużo plików. Naraz możesz udostępnić maksymalnie 10 plików.',
+    );
+    expect(
+      loc.shareScreen_tooManyAttachments(22),
+      'Za dużo plików. Naraz możesz udostępnić maksymalnie 22 pliki.',
+    );
+  });
+
+  test('Czech uses the few form only for two to four', () {
+    final loc = lookupAppLocalizations(const Locale('cs'));
+    expect(loc.groupDetails_memberCount(1), '1 osoba');
+    expect(loc.groupDetails_memberCount(2), '2 osoby');
+    expect(loc.groupDetails_memberCount(5), '5 osob');
+    expect(loc.groupDetails_memberCount(21), '21 osob');
+    expect(loc.groupDetails_memberCount(22), '22 osob');
+    expect(
+      loc.linkedDevicesScreen_deviceCount(0),
+      'Není propojeno žádné zařízení.',
+    );
+    expect(loc.linkedDevicesScreen_deviceCount(1), '1 propojené zařízení.');
+    expect(loc.linkedDevicesScreen_deviceCount(2), '2 propojená zařízení.');
+    expect(loc.linkedDevicesScreen_deviceCount(5), '5 propojených zařízení.');
+    expect(loc.linkedDevicesScreen_deviceCount(21), '21 propojených zařízení.');
+    expect(loc.linkedDevicesScreen_deviceCount(22), '22 propojených zařízení.');
+  });
+
+  test('Slovak uses the few form only for 2 to 4, not by the last digits', () {
+    final loc = lookupAppLocalizations(const Locale('sk'));
+    expect(
+      loc.linkedDevicesScreen_deviceCount(0),
+      'Nie je prepojené žiadne zariadenie.',
+    );
+    expect(loc.linkedDevicesScreen_deviceCount(1), '1 prepojené zariadenie.');
+    expect(loc.linkedDevicesScreen_deviceCount(2), '2 prepojené zariadenia.');
+    expect(loc.linkedDevicesScreen_deviceCount(4), '4 prepojené zariadenia.');
+    expect(loc.linkedDevicesScreen_deviceCount(5), '5 prepojených zariadení.');
+    expect(
+      loc.linkedDevicesScreen_deviceCount(21),
+      '21 prepojených zariadení.',
+    );
+    expect(
+      loc.linkedDevicesScreen_deviceCount(22),
+      '22 prepojených zariadení.',
+    );
+    expect(loc.groupDetails_memberCount(1), '1 osoba');
+    expect(loc.groupDetails_memberCount(2), '2 osoby');
+    expect(loc.groupDetails_memberCount(5), '5 osôb');
+    expect(loc.groupDetails_memberCount(22), '22 osôb');
+  });
+
+  test('Slovenian picks one, two, few and other by the last two digits', () {
+    final loc = lookupAppLocalizations(const Locale('sl'));
+    expect(loc.linkedDevicesScreen_deviceCount(0), 'Ni povezanih naprav.');
+    expect(loc.linkedDevicesScreen_deviceCount(1), '1 povezana naprava.');
+    expect(loc.linkedDevicesScreen_deviceCount(2), '2 povezani napravi.');
+    expect(loc.linkedDevicesScreen_deviceCount(3), '3 povezane naprave.');
+    expect(loc.linkedDevicesScreen_deviceCount(5), '5 povezanih naprav.');
+    expect(loc.linkedDevicesScreen_deviceCount(101), '101 povezana naprava.');
+    expect(loc.linkedDevicesScreen_deviceCount(102), '102 povezani napravi.');
+    expect(loc.linkedDevicesScreen_deviceCount(105), '105 povezanih naprav.');
+    expect(loc.shareScreen_recipients(1, 'Maja', '', ''), 'Za: Maja');
+    expect(
+      loc.shareScreen_recipients(2, 'Maja', 'Jure', ''),
+      'Za: Maja in Jure',
+    );
+    expect(
+      loc.shareScreen_recipients(3, 'Maja', 'Jure', 'Nika'),
+      'Za: Maja, Jure in Nika',
+    );
+  });
+
+  test('Hungarian keeps the noun singular after every number', () {
+    final loc = lookupAppLocalizations(const Locale('hu'));
+    expect(loc.linkedDevicesScreen_deviceCount(0), 'Nincs társított eszköz.');
+    expect(loc.linkedDevicesScreen_deviceCount(1), '1 eszköz társítva.');
+    expect(loc.linkedDevicesScreen_deviceCount(5), '5 eszköz társítva.');
+    expect(loc.groupDetails_memberCount(1), '1 személy');
+    expect(loc.groupDetails_memberCount(5), '5 személy');
+  });
+
+  test('Lithuanian picks the one, few and other forms by the last digits', () {
+    final loc = lookupAppLocalizations(const Locale('lt'));
+    expect(loc.linkedDevicesScreen_deviceCount(0), 'Susietų įrenginių nėra.');
+    expect(loc.linkedDevicesScreen_deviceCount(1), 'Susietas 1 įrenginys.');
+    expect(loc.linkedDevicesScreen_deviceCount(2), 'Susieti 2 įrenginiai.');
+    expect(loc.linkedDevicesScreen_deviceCount(9), 'Susieti 9 įrenginiai.');
+    expect(loc.linkedDevicesScreen_deviceCount(10), 'Susieta 10 įrenginių.');
+    expect(loc.linkedDevicesScreen_deviceCount(11), 'Susieta 11 įrenginių.');
+    expect(loc.linkedDevicesScreen_deviceCount(21), 'Susietas 21 įrenginys.');
+    expect(loc.linkedDevicesScreen_deviceCount(22), 'Susieti 22 įrenginiai.');
+    expect(loc.contactRequest_expiresInDays(1), 'Nebegalios po 1 dienos');
+    expect(loc.contactRequest_expiresInDays(11), 'Nebegalios po 11 dienų');
+    expect(loc.contactRequest_expiresInDays(21), 'Nebegalios po 21 dienos');
+    expect(loc.contactRequest_expiresInDays(22), 'Nebegalios po 22 dienų');
+    expect(
+      loc.shareScreen_tooManyAttachments(2),
+      'Per daug failų. Vienu metu galite bendrinti iki 2 failų.',
+    );
+    expect(
+      loc.shareScreen_tooManyAttachments(10),
+      'Per daug failų. Vienu metu galite bendrinti iki 10 failų.',
+    );
+    expect(
+      loc.shareScreen_tooManyAttachments(21),
+      'Per daug failų. Vienu metu galite bendrinti iki 21 failo.',
+    );
+  });
+
+  test('Latvian uses zero for 0 and 10 to 20, one for 1 and 21', () {
+    final loc = lookupAppLocalizations(const Locale('lv'));
+    expect(loc.linkedDevicesScreen_deviceCount(0), '0 saistītu ierīču.');
+    expect(loc.linkedDevicesScreen_deviceCount(1), '1 saistīta ierīce.');
+    expect(loc.linkedDevicesScreen_deviceCount(3), '3 saistītas ierīces.');
+    expect(loc.linkedDevicesScreen_deviceCount(10), '10 saistītu ierīču.');
+    expect(loc.linkedDevicesScreen_deviceCount(11), '11 saistītu ierīču.');
+    expect(loc.linkedDevicesScreen_deviceCount(21), '21 saistīta ierīce.');
+    expect(loc.groupDetails_memberCount(10), '10 cilvēku');
+    expect(loc.groupDetails_memberCount(21), '21 cilvēks');
+    expect(loc.groupDetails_memberCount(22), '22 cilvēki');
+    expect(
+      loc.shareScreen_tooManyAttachments(10),
+      'Pārāk daudz failu. Vienā reizē varat kopīgot ne vairāk kā 10 failu.',
+    );
+    expect(
+      loc.shareScreen_tooManyAttachments(3),
+      'Pārāk daudz failu. Vienā reizē varat kopīgot ne vairāk kā 3 failus.',
+    );
+    expect(
+      loc.shareScreen_tooManyAttachments(21),
+      'Pārāk daudz failu. Vienā reizē varat kopīgot ne vairāk kā 21 failu.',
+    );
   });
 }

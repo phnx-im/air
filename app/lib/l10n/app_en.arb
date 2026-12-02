@@ -144,11 +144,6 @@
     "description": "Placeholder in the username row shown before the user has added a username."
   },
 
-  "addMembersScreen_addMembers": "Add member(s)",
-  "@addMembersScreen_addMembers": {
-    "description": "Title of the pane for adding members to an existing group."
-  },
-
   "contactDetailsScreen_title": "Profile",
   "@contactDetailsScreen_title": {
     "description": "Title of the pane showing another person's profile."
@@ -462,11 +457,7 @@
   },
   "introScreen_newPhone_step1": "Open Air on your old device, go to You > Devices, then tap Link a device.",
   "@introScreen_newPhone_step1": {
-    "description": "First numbered step of the new-phone notice, done on the old device. The navigation names must match this locale's labels for the You tab (homeTab_profile), the Devices row (userSettingsScreen_devices) and the Link a device button (linkedDevicesScreen_linkDevice)."
-  },
-  "introScreen_newPhone_step1Desktop": "Open Air on your old device, go to You > Devices, then click Link a device.",
-  "@introScreen_newPhone_step1Desktop": {
-    "description": "Desktop variant of introScreen_newPhone_step1 that says click instead of tap. The same label rules apply."
+    "description": "First numbered step of the new-phone notice, done on the old device. This step says tap on every platform, because the old device may be a phone. The navigation names must match this locale's labels for the You tab (homeTab_profile), the Devices row (userSettingsScreen_devices) and the Link a device button (linkedDevicesScreen_linkDevice)."
   },
   "introScreen_newPhone_step2": "On this device, tap Link to an existing account, then follow the instructions on the next page.",
   "@introScreen_newPhone_step2": {
@@ -2180,13 +2171,22 @@
   "@groupCreationDetails_membersNotAddedTitle": {
     "description": "Title of the dialog shown when the group was created but some picked members could not be added."
   },
-  "groupCreationDetails_membersNotAddedMessage": "{count, plural, one {Your group {groupName} was created, but {memberNames} couldn't be added.} other {Your group {groupName} was created, but {memberNames} couldn't be added.}}",
-  "@groupCreationDetails_membersNotAddedMessage": {
-    "description": "Body of that dialog, naming the group and the members that were left out.",
+  "groupCreationDetails_oneMemberNotAddedMessage": "Your group {groupName} was created, but {memberName} couldn't be added.",
+  "@groupCreationDetails_oneMemberNotAddedMessage": {
+    "description": "Body of that dialog when exactly one member was left out, naming the group and that member.",
     "placeholders": {
-      "count": {
-        "type": "int"
+      "groupName": {
+        "type": "String"
       },
+      "memberName": {
+        "type": "String"
+      }
+    }
+  },
+  "groupCreationDetails_membersNotAddedMessage": "Your group {groupName} was created, but {memberNames} couldn't be added.",
+  "@groupCreationDetails_membersNotAddedMessage": {
+    "description": "Body of that dialog when two or more members were left out, naming the group and the members. Past three names, memberNames is groupCreationDetails_membersNotAddedOthers. This text is always plural, because exactly one member uses groupCreationDetails_oneMemberNotAddedMessage.",
+    "placeholders": {
       "groupName": {
         "type": "String"
       },
@@ -2556,9 +2556,9 @@
       }
     }
   },
-  "shareScreen_recipientsMore": "To: {first}, {second} and {rest} more",
+  "shareScreen_recipientsMore": "{rest, plural, other {To: {first}, {second} and {rest} more}}",
   "@shareScreen_recipientsMore": {
-    "description": "The same line for more than three chats, naming two of them and counting the rest. The count is always two or more.",
+    "description": "The same line for more than three chats, naming two of them and counting the rest. The count is always two or more, which is why English needs only the other arm. Provide the plural forms your language needs.",
     "placeholders": {
       "first": {
         "type": "String"
@@ -2611,9 +2611,9 @@
   "@shareScreen_sendFailed": {
     "description": "Shown when sharing failed and the person can retry."
   },
-  "shareScreen_tooManyAttachments": "Too many files. You can share up to {max} files at once.",
+  "shareScreen_tooManyAttachments": "{max, plural, one {Too many files. You can share up to {max} file at once.} other {Too many files. You can share up to {max} files at once.}}",
   "@shareScreen_tooManyAttachments": {
-    "description": "Shown when more files were shared than one message can carry.",
+    "description": "Shown when more files were shared than one message can carry. The limit is currently 10. Provide the plural forms your language needs.",
     "placeholders": {
       "max": {
         "type": "int"

@@ -7,11 +7,11 @@ import 'dart:async';
 import 'package:air/core/core.dart';
 import 'package:air/ds/components/button/button.dart';
 import 'package:air/ds/foundations/foundations.dart';
-import 'package:air/l10n/app_localizations.dart';
+import 'package:air/l10n/l10n.dart';
 import 'package:camera/camera.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:logging/logging.dart';
 
 final _log = Logger('QrScanner');

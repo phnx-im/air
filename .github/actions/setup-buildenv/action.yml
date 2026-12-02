@@ -155,11 +155,12 @@ runs:
 
     ## Xcode
 
+    # Only the `xcode-27` runner image has Xcode 27, every macOS job runs there.
     - if: runner.os == 'macOS'
       name: Setup Xcode
       uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
       with:
-        xcode-version: 26.4.1
+        xcode-version: 27.2
 
     ## JDK
 
@@ -168,7 +169,7 @@ runs:
       uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
       with:
         distribution: "temurin"
-        java-version: "17"
+        java-version: "21"
 
     - if: inputs.jdk == 'true'
       name: Setup Gradle

@@ -14,7 +14,7 @@ import 'package:air/features/developer/developer_unlock.dart';
 import 'package:air/features/onboarding/registration_cubit.dart';
 import 'package:air/features/user/user_session_cubit.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:air/l10n/language_picker_menu.dart';
 import 'package:air/l10n/l10n.dart';
@@ -134,12 +134,7 @@ class IntroScreen extends HookWidget {
                     ),
                   ),
                   const SizedBox(height: S.s8),
-                  _NumberedStep(
-                    1,
-                    isDesktop
-                        ? loc.introScreen_newPhone_step1Desktop
-                        : loc.introScreen_newPhone_step1,
-                  ),
+                  _NumberedStep(1, loc.introScreen_newPhone_step1),
                   const SizedBox(height: S.s4),
                   _NumberedStep(
                     2,

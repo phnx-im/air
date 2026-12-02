@@ -1,0 +1,3 @@
+CFBundleDisplayName = "Air";
+NSCameraUsageDescription = "Air izmanto kameru, lai uzņemtu fotoattēlus jūsu sarunām un skenētu kvadrātkodu, kad saistāt ierīci.";
+NSPhotoLibraryUsageDescription = "Air izmanto jūsu fotoattēlu bibliotēku, lai sūtītu fotoattēlus sarunās un iestatītu profila un grupu attēlus.";
