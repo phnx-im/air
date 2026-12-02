@@ -10,6 +10,7 @@ import 'package:logging/logging.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 import 'package:air/core/core.dart';
+import 'package:air/platform/background_connection.dart';
 import 'package:air/platform/method_channel.dart';
 
 final _log = Logger('CoreClient');
@@ -52,6 +53,7 @@ class CoreClient {
   set user(User? user) {
     _userController.add(user);
     _user = user;
+    unawaited(setBackgroundConnectionUser(hasUser: user != null));
   }
 
   void logout() {
@@ -63,6 +65,7 @@ class CoreClient {
     await deleteDatabases(dbPath: await dbPath());
     _userController.add(null);
     _user = null;
+    unawaited(setBackgroundConnectionUser(hasUser: false));
   }
 
   /// Tears this device down, stopping the outbound service first.
@@ -74,6 +77,7 @@ class CoreClient {
     );
     _userController.add(null);
     _user = null;
+    unawaited(setBackgroundConnectionUser(hasUser: false));
   }
 
   /// Deletes the database of an account other than the loaded one.

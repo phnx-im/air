@@ -37,7 +37,7 @@ import java.lang.ref.WeakReference
 
 class MainActivity : FlutterFragmentActivity() {
     companion object {
-        private const val CHANNEL_NAME: String = "ms.air/channel"
+        const val CHANNEL_NAME: String = "ms.air/channel"
         private const val APP_DIR_NAME: String = "Air"
 
         const val SHARE_INTO_CHAT: String = "SHARE_INTO_CHAT"
@@ -47,7 +47,11 @@ class MainActivity : FlutterFragmentActivity() {
         @Volatile
         private var activeChannelRef: WeakReference<MethodChannel>? = null
 
-        fun activeChannel(): MethodChannel? = activeChannelRef?.get()
+        fun activeChannel(): MethodChannel? = activeChannelRef?.get() ?: AirEngine.channel
+
+        /** Whether the engine outlives this activity, see [AirEngine] */
+        private val cachedEngine: Boolean
+            get() = BackgroundConnection.SUPPORTED
     }
 
     private var channel: MethodChannel? = null
@@ -64,6 +68,10 @@ class MainActivity : FlutterFragmentActivity() {
 
     // Whether Dart listens for notification taps
     private var dartListening = false
+        get() = if (cachedEngine) AirEngine.dartListeningForNotifications else field
+        set(value) {
+            if (cachedEngine) AirEngine.dartListeningForNotifications = value else field = value
+        }
 
     private var pendingInitialShare: Map<String, Any?>? = null
 
@@ -71,9 +79,14 @@ class MainActivity : FlutterFragmentActivity() {
 
     // Whether Dart listens for opened links
     private var dartListeningForLinks = false
+        get() = if (cachedEngine) AirEngine.dartListeningForLinks else field
+        set(value) {
+            if (cachedEngine) AirEngine.dartListeningForLinks = value else field = value
+        }
 
+    // Dart dismisses it once per engine
     @Volatile
-    private var keepSplashScreenOn = true
+    private var keepSplashScreenOn = !(cachedEngine && AirEngine.splashScreenDismissed)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
@@ -148,94 +161,22 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
 
-    // Decodes the optional `conversation` argument of the `sendNotification`
-    // method channel call.
-    //
-    // Decoding is defensive: any missing or wrongly-typed field falls back to
-    // no conversation (plain notification) rather then falling the whole call.
-    private fun decodeConversationArgument(raw: Any?): ConversationNotification? {
-        val map = raw as? Map<*, *> ?: return null
-        return try {
-            val chatTitle = map["chatTitle"] as? String ?: return null
-            val isGroup = map["isGroup"] as? Boolean ?: return null
-            val ownDisplayName = map["ownDisplayName"] as? String ?: return null
-            val alert = map["alert"] as? Boolean ?: return null
-            val newestTimestamp = map["newestTimestamp"] as? String ?: return null
-            val participants = (map["participants"] as? List<*>)
-                ?.mapNotNull { decodeParticipantsArgument(it) } ?: return null
-            val messages = (map["messages"] as? List<*>)
-                ?.mapNotNull { decodeMessageArgument(it) } ?: return null
-            val chatAvatar =
-                (map["chatAvatar"] as? ByteArray)?.let { Base64.encodeToString(it, Base64.NO_WRAP) }
-
-            ConversationNotification(
-                chatTitle = chatTitle,
-                isGroup = isGroup,
-                ownDisplayName = ownDisplayName,
-                participants = participants,
-                messages = messages,
-                alert = alert,
-                newestTimestamp = newestTimestamp,
-                chatAvatar = chatAvatar
-            )
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to decode conversation notification argument", e)
-            null
-        }
-    }
-
-    private fun decodeParticipantsArgument(raw: Any?): ConversationParticipant? {
-        val map = raw as? Map<*, *> ?: return null
-        val uuid = map["uuid"] as? String ?: return null
-        val displayName = map["displayName"] as? String ?: return null
-        val avatar =
-            (map["avatar"] as? ByteArray)?.let { Base64.encodeToString(it, Base64.NO_WRAP) }
-        return ConversationParticipant(uuid = uuid, displayName = displayName, avatar = avatar)
-    }
-
-    private fun decodeMessageArgument(raw: Any?): ConversationMessage? {
-        val map = raw as? Map<*, *> ?: return null
-        // Absent for system messages
-        val senderUuid = map["senderUuid"] as? String
-        val text = map["text"] as? String ?: return null
-        val isReaction = map["isReaction"] as? Boolean ?: return null
-        val timestamp = (map["timestamp"] as? Number)?.toLong() ?: return null
-        return ConversationMessage(
-            senderUuid = senderUuid,
-            text = text,
-            isReaction = isReaction,
-            timestamp = timestamp
-        )
-    }
-
-    private fun decodeShareTargetArgument(raw: Any?): ShareTarget? {
-        val map = raw as? Map<*, *> ?: return null
-        val chatId = map["chatId"] as? String ?: return null
-        val title = map["title"] as? String ?: return null
-        val avatar = map["picture"] as? ByteArray
-        return ShareTarget(chatId = chatId, title = title, avatar = avatar)
-    }
-
-    private val mainHandler = Handler(Looper.getMainLooper())
-
-    // Runs a shortcut or notification operation in the background and
-    // answers Dart once it is done. Always answers, so the Dart update chain
-    // never stalls.
-    private fun <T> backgroundCall(result: MethodChannel.Result, op: () -> T) {
-        Notifications.runInBackground {
-            val outcome = runCatching(op)
-            mainHandler.post {
-                outcome.fold(
-                    onSuccess = { result.success(if (it is Unit) null else it) },
-                    onFailure = { result.error("BackgroundOpError", it.message, null) },
-                )
-            }
-        }
+    override fun getCachedEngineId(): String? {
+        if (!cachedEngine) return super.getCachedEngineId()
+        AirEngine.ensure(this, headless = false)
+        return AirEngine.ID
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         super.cleanUpFlutterEngine(flutterEngine)
 
+        if (cachedEngine) {
+            // Dart keeps running without this activity
+            channel = null
+            activeChannelRef = null
+            AirEngine.useHeadlessHandler(applicationContext)
+            return
+        }
         channel?.setMethodCallHandler(null)
         channel = null
         activeChannelRef = null
@@ -247,20 +188,11 @@ class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
-        channel = MethodChannel(
-            flutterEngine.dartExecutor.binaryMessenger, CHANNEL_NAME
-        )
+        channel = AirEngine.channel.takeIf { cachedEngine }
+            ?: MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL_NAME)
         activeChannelRef = WeakReference(channel)
         channel?.setMethodCallHandler { call, result ->
             when (call.method) {
-                "getDeviceToken" -> {
-                    PushToken.fetch { result.success(it) }
-                }
-
-                "getPendingAdmissionChallenge" -> {
-                    result.success(AdmissionChallenges.take())
-                }
-
                 "getInitialNotification" -> {
                     dartListening = true
                     val payload = pendingInitialNotification
@@ -269,6 +201,7 @@ class MainActivity : FlutterFragmentActivity() {
                 }
 
                 "getInitialShare" -> {
+                    AirEngine.dartAskedForShare = true
                     val payload = pendingInitialShare
                     pendingInitialShare = null
                     result.success(payload)
@@ -279,100 +212,6 @@ class MainActivity : FlutterFragmentActivity() {
                     val link = pendingInitialLink
                     pendingInitialLink = null
                     result.success(link)
-                }
-
-                "getDatabasesDirectory" -> {
-                    val databasePath = filesDir.absolutePath
-                    Log.d(TAG, "Application database path: $databasePath")
-                    result.success(databasePath)
-                }
-
-                "sendNotification" -> {
-                    val identifier: String? = call.argument("identifier")
-                    val title: String? = call.argument("title")
-                    val body: String? = call.argument("body")
-                    val chatId: ChatId? =
-                        call.argument<String>("chatId")?.let { ChatId(it) }
-                    val conversation: ConversationNotification? =
-                        decodeConversationArgument(call.argument("conversation"))
-
-                    if (identifier != null && title != null && body != null) {
-                        val notification =
-                            NotificationContent(identifier, title, body, chatId, conversation)
-                        // Decodes avatars and pushes the conversation shortcut,
-                        // so off the main thread and in order with the other
-                        // shortcut operations.
-                        val context = applicationContext
-                        backgroundCall(result) { Notifications.showNotification(context, notification) }
-                    } else {
-                        result.error(
-                            "DeserializeError",
-                            "Failed to decode notification arguments ${call.arguments}",
-                            ""
-                        )
-                    }
-                }
-
-                "getActiveNotifications" -> {
-                    val notifications = Notifications.getActiveNotifications(this)
-                    val res: ArrayList<Map<String, Any?>> = ArrayList(notifications.map { handle ->
-                        mapOf<String, Any?>(
-                            "identifier" to handle.notificationId,
-                            "chatId" to handle.chatId
-                        )
-                    })
-                    result.success(res)
-                }
-
-                "cancelNotifications" -> {
-                    val identifiers: ArrayList<String>? = call.argument("identifiers")
-                    if (identifiers != null) {
-                        Notifications.cancelNotifications(this, identifiers)
-                    } else {
-                        result.error(
-                            "DeserializeError", "Failed to decode 'identifiers' arguments", ""
-                        )
-                    }
-                }
-
-                "publishShareShortcut" -> {
-                    val target = decodeShareTargetArgument(call.arguments)
-                    if (target == null) {
-                        result.error(
-                            "DeserializeError",
-                            "Failed to decode share target ${call.arguments}",
-                            ""
-                        )
-                        return@setMethodCallHandler
-                    }
-                    val context = applicationContext
-                    backgroundCall(result) { Notifications.publishShareShortcut(context, target) }
-                }
-
-                "reportShareShortcutUsed" -> {
-                    val chatId = call.argument<String>("chatId")
-                    if (chatId == null) {
-                        result.error("DeserializeError", "Missing 'chatId' argument", "")
-                        return@setMethodCallHandler
-                    }
-                    val context = applicationContext
-                    backgroundCall(result) { Notifications.reportShareShortcutUsed(context, chatId) }
-                }
-
-                "clearShareTargets" -> {
-                    val context = applicationContext
-                    backgroundCall(result) { Notifications.clearShareShortcuts(context) }
-                }
-
-                "getShareShortcutIds" -> {
-                    val context = applicationContext
-                    backgroundCall(result) { Notifications.shareShortcutIds(context) }
-                }
-
-                "removeShareShortcuts" -> {
-                    val ids = call.argument<List<String>>("ids").orEmpty()
-                    val context = applicationContext
-                    backgroundCall(result) { Notifications.removeShareShortcuts(context, ids) }
                 }
 
                 "saveFile" -> {
@@ -401,6 +240,7 @@ class MainActivity : FlutterFragmentActivity() {
                 }
 
                 "dismissSplashScreen" -> {
+                    AirEngine.splashScreenDismissed = true
                     keepSplashScreenOn = false
                     result.success(null)
                 }
@@ -455,9 +295,33 @@ class MainActivity : FlutterFragmentActivity() {
                 }
 
                 else -> {
-                    result.notImplemented()
+                    if (
+                        !AppChannel.handle(applicationContext, call, result) &&
+                        !BackgroundConnection.handleMethodCall(applicationContext, call, result)
+                    ) {
+                        result.notImplemented()
+                    }
                 }
             }
+        }
+        if (cachedEngine) deliverToRunningDart()
+    }
+
+    // Dart asks for these once per engine, so an engine it already runs on
+    // gets them directly.
+    private fun deliverToRunningDart() {
+        val channel = channel ?: return
+        if (dartListening) {
+            pendingInitialNotification?.let { channel.invokeMethod("openedNotification", it) }
+            pendingInitialNotification = null
+        }
+        if (dartListeningForLinks) {
+            pendingInitialLink?.let { channel.invokeMethod("openedLink", it) }
+            pendingInitialLink = null
+        }
+        if (AirEngine.dartAskedForShare) {
+            pendingInitialShare?.let { channel.invokeMethod("sharedIntoChat", it) }
+            pendingInitialShare = null
         }
     }
 
@@ -473,12 +337,6 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private fun handleNotificationPermissionRequest(result: MethodChannel.Result) {
-        // Not asked without push notifications
-        if (!PushToken.SUPPORTED) {
-            result.success(false)
-            return
-        }
-
         // Pre-Android 13 grants the permission at install time.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             result.success(true)

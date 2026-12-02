@@ -6,6 +6,7 @@ use std::{
     collections::HashSet,
     mem,
     sync::{Arc, Weak},
+    time::Duration,
 };
 
 pub use airapiclient::as_api::AsListenUsernameResponder;
@@ -814,19 +815,56 @@ impl CoreUser {
         ),
         ListenQueueError,
     > {
+        let api_client = self.inner.api_clients.default_client()?;
+        self.listen_queue_with(api_client, None).await
+    }
+
+    /// Like [`Self::listen_queue`], but for listening in the background without push
+    /// notifications.
+    ///
+    /// The server sends a heartbeat after `heartbeat` without other events, and the client sends
+    /// nothing while idle. Every call uses a new connection.
+    pub async fn listen_queue_with_heartbeat(
+        &self,
+        heartbeat: Duration,
+    ) -> Result<
+        (
+            impl Stream<Item = Result<ListenResponse, Status>> + use<>,
+            QsListenResponder,
+        ),
+        ListenQueueError,
+    > {
+        let api_client = self
+            .inner
+            .api_clients
+            .new_default_client_without_keep_alive()?;
+        self.listen_queue_with(api_client, Some(heartbeat)).await
+    }
+
+    async fn listen_queue_with(
+        &self,
+        api_client: ApiClient,
+        heartbeat: Option<Duration>,
+    ) -> Result<
+        (
+            impl Stream<Item = Result<ListenResponse, Status>> + use<>,
+            QsListenResponder,
+        ),
+        ListenQueueError,
+    > {
         let queue_ratchet = StorableQsQueueRatchet::load(self.db().read().await?).await?;
         let sequence_number_start = queue_ratchet.sequence_number();
         debug!(
             sequence_number_start,
             "listening to QS queue from sequence number"
         );
-        let api_client = self.inner.api_clients.default_client()?;
         let client_signing_key = &self.inner.key_store.qs_client_signing_key;
         let (stream, responder) = api_client
             .qs_listen_queue(
                 self.inner.qs_client_id,
                 sequence_number_start,
                 client_signing_key,
+                heartbeat,
             )
             .await?;
         Ok((stream, responder))

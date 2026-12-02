@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:air/core/core.dart';
 import 'package:air/ds/foundations/foundations.dart';
+import 'package:air/platform/background_connection.dart';
 import 'package:air/platform/method_channel.dart';
 import 'package:flutter/widgets.dart';
 import 'package:logging/logging.dart';
@@ -18,14 +19,32 @@ final _log = Logger('AppLifecycle');
 /// On iOS, entering the background also requests additional background time
 /// to stop the outbound service gracefully.
 class AppLifecycleHandler with WidgetsBindingObserver {
-  AppLifecycleHandler({required this._coreClient});
+  /// With [headless], the app started without UI, see `AirEngine.kt`.
+  AppLifecycleHandler({required this._coreClient, bool headless = false})
+    : _appState = headless ? _mobileBackground() : AppState.foreground;
 
   final CoreClient _coreClient;
   final StreamController<AppState> _appStateController =
       StreamController<AppState>.broadcast();
   int? _backgroundTaskId;
+  AppState _appState;
 
-  Stream<AppState> get appStateStream => _appStateController.stream;
+  /// Starts with the current state.
+  Stream<AppState> get appStateStream async* {
+    yield _appState;
+    yield* _appStateController.stream;
+  }
+
+  void _setAppState(AppState appState) {
+    _appState = appState;
+    _appStateController.sink.add(appState);
+  }
+
+  /// Keeps listening to the queue where the background connection is on.
+  static AppState _mobileBackground() =>
+      backgroundConnectionSupported && backgroundConnectionEnabled
+      ? AppState.mobileBackgroundListening
+      : AppState.mobileBackground;
 
   void start() {
     WidgetsBinding.instance.addObserver(this);
@@ -49,13 +68,13 @@ class AppLifecycleHandler with WidgetsBindingObserver {
       // On desktop platforms, the inactive state is entered when the user
       // switches to another app. In that case, we want to treat it as
       // background state.
-      _appStateController.sink.add(AppState.desktopBackground);
+      _setAppState(AppState.desktopBackground);
       return;
     }
     if (DeviceType.isPhone && state == AppLifecycleState.paused) {
       // On mobile platforms, the paused state is entered when the app
       // is closed. In that case, we want to treat it as background state.
-      _appStateController.sink.add(AppState.mobileBackground);
+      _setAppState(_mobileBackground());
 
       if (Platform.isAndroid) {
         // Drop the keyboard focus. Otherwise Android tries to restore the
@@ -77,7 +96,7 @@ class AppLifecycleHandler with WidgetsBindingObserver {
     // Detect foreground transitions
 
     if (state == AppLifecycleState.resumed) {
-      _appStateController.sink.add(AppState.foreground);
+      _setAppState(AppState.foreground);
       unawaited(_coreClient.refreshPushToken());
     }
   }
