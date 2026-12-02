@@ -1,0 +1,3 @@
+CFBundleDisplayName = "Air";
+NSCameraUsageDescription = "Air tətbiqi söhbətləriniz üçün şəkil çəkmək və cihaz əlaqələndirdiyiniz zaman QR kodunu skan etmək üçün kameradan istifadə edir.";
+NSPhotoLibraryUsageDescription = "Air tətbiqi söhbətlərdə şəkil göndərmək, profil və qrup şəkillərini təyin etmək üçün foto kitabxananızdan istifadə edir.";
