@@ -224,7 +224,7 @@ pub async fn run<
 
     tonic::transport::Server::builder()
         // Rare, since a PING wakes the radio of a phone that is connected directly. Listen
-        // heartbeats keep idle connections alive.
+        // keep-alives hold idle connections open.
         .http2_keepalive_interval(Some(Duration::from_secs(300)))
         .http2_keepalive_timeout(Some(Duration::from_secs(20)))
         .layer(grpc_method_alias::layer())

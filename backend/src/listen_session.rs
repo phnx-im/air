@@ -24,15 +24,13 @@ pub(crate) trait ListenRequestHandler<Req, Resp>: Send + 'static {
     /// of the response stream.
     fn handle(&mut self, request: Req) -> impl Future<Output = Result<(), Status>> + Send;
 
-    /// Interval after which a heartbeat is sent when nothing else was sent.
-    ///
-    /// Read again after each handled request.
-    fn heartbeat_interval(&self) -> Option<Duration> {
+    /// Interval after which a keep-alive is sent when nothing else was sent.
+    fn keep_alive_interval(&self) -> Option<Duration> {
         None
     }
 
-    /// The heartbeat to send, see [`Self::heartbeat_interval`].
-    fn heartbeat(&self) -> Option<Resp> {
+    /// The keep-alive to send, see [`Self::keep_alive_interval`].
+    fn keep_alive(&self) -> Option<Resp> {
         None
     }
 }
@@ -40,7 +38,7 @@ pub(crate) trait ListenRequestHandler<Req, Resp>: Send + 'static {
 enum Event<Req, Resp> {
     Incoming(Req),
     Deliver(Resp),
-    Heartbeat,
+    KeepAlive,
     Evicted,
     Aborted,
 }
@@ -63,8 +61,8 @@ enum Event<Req, Resp> {
 /// - `stop` is cancelled: the client is told an UNAVAILABLE status.
 /// - `handler` fails: its error is terminal status.
 ///
-/// If `handler` has a heartbeat interval, a heartbeat is sent whenever nothing was sent for that
-/// long. A heartbeat is skipped if the response buffer is full, since the client then receives
+/// If `handler` has a keep-alive interval, a keep-alive is sent whenever nothing was sent for that
+/// long. A keep-alive is skipped if the response buffer is full, since the client then receives
 /// data anyway.
 ///
 /// `name` identifies the session in logs. `handler` is dropped when the session ends.
@@ -86,8 +84,8 @@ where
         let mut requests = pin!(requests);
         let mut responses = pin!(responses);
 
-        let mut heartbeat_interval = handler.heartbeat_interval();
-        let mut heartbeat_at = heartbeat_interval.map(|interval| Instant::now() + interval);
+        let keep_alive_interval = handler.keep_alive_interval();
+        let mut keep_alive_at = keep_alive_interval.map(|interval| Instant::now() + interval);
 
         // Process incoming requests and responses to deliver sequentially
         loop {
@@ -122,8 +120,8 @@ where
                     // The stream ended (e.g. evicted by a newer listener).
                     None => Event::Evicted,
                 },
-                _ = async { sleep_until(heartbeat_at.unwrap()).await }, if heartbeat_at.is_some() => {
-                    Event::Heartbeat
+                _ = async { sleep_until(keep_alive_at.unwrap()).await }, if keep_alive_at.is_some() => {
+                    Event::KeepAlive
                 }
             };
 
@@ -135,20 +133,17 @@ where
                         let _ = out_tx.send(Err(error)).await;
                         return;
                     }
-                    let interval = handler.heartbeat_interval();
-                    if interval == heartbeat_interval {
-                        continue;
-                    }
-                    heartbeat_interval = interval;
+                    // Nothing was sent
+                    continue;
                 }
                 Event::Deliver(response) => {
                     if out_tx.send(Ok(response)).await.is_err() {
                         return;
                     }
                 }
-                Event::Heartbeat => {
-                    if let Some(heartbeat) = handler.heartbeat() {
-                        match out_tx.try_send(Ok(heartbeat)) {
+                Event::KeepAlive => {
+                    if let Some(keep_alive) = handler.keep_alive() {
+                        match out_tx.try_send(Ok(keep_alive)) {
                             Ok(()) | Err(TrySendError::Full(_)) => {}
                             Err(TrySendError::Closed(_)) => return,
                         }
@@ -165,8 +160,8 @@ where
                     return;
                 }
             }
-            // Something was sent or the interval changed
-            heartbeat_at = heartbeat_interval.map(|interval| Instant::now() + interval);
+            // Something was sent
+            keep_alive_at = keep_alive_interval.map(|interval| Instant::now() + interval);
         }
     };
     tokio::spawn(session.in_current_span());
@@ -183,28 +178,27 @@ mod tests {
 
     const INTERVAL: Duration = Duration::from_secs(60);
 
-    /// Sets the heartbeat interval in seconds on each request.
     struct Handler {
         interval: Option<Duration>,
     }
 
     impl ListenRequestHandler<u64, &'static str> for Handler {
-        async fn handle(&mut self, secs: u64) -> Result<(), Status> {
-            self.interval = (secs != 0).then(|| Duration::from_secs(secs));
+        async fn handle(&mut self, _request: u64) -> Result<(), Status> {
             Ok(())
         }
 
-        fn heartbeat_interval(&self) -> Option<Duration> {
+        fn keep_alive_interval(&self) -> Option<Duration> {
             self.interval
         }
 
-        fn heartbeat(&self) -> Option<&'static str> {
-            Some("heartbeat")
+        fn keep_alive(&self) -> Option<&'static str> {
+            Some("keep_alive")
         }
     }
 
     struct Session {
-        requests: mpsc::Sender<Result<u64, Status>>,
+        /// Kept open, dropping it ends the session
+        _requests: mpsc::Sender<Result<u64, Status>>,
         responses: mpsc::Sender<&'static str>,
         out: BoxStream<'static, Result<&'static str, Status>>,
         start: Instant,
@@ -222,7 +216,7 @@ mod tests {
                 "test",
             );
             Self {
-                requests,
+                _requests: requests,
                 responses,
                 out,
                 start: Instant::now(),
@@ -237,38 +231,35 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn heartbeat_after_idle_interval() {
+    async fn keep_alive_after_idle_interval() {
         let mut session = Session::spawn(Some(INTERVAL));
-        assert_eq!(session.next().await, ("heartbeat", INTERVAL));
-        assert_eq!(session.next().await, ("heartbeat", 2 * INTERVAL));
+        assert_eq!(session.next().await, ("keep_alive", INTERVAL));
+        assert_eq!(session.next().await, ("keep_alive", 2 * INTERVAL));
     }
 
     #[tokio::test(start_paused = true)]
-    async fn delivery_resets_heartbeat() {
+    async fn delivery_resets_keep_alive() {
         let mut session = Session::spawn(Some(INTERVAL));
         tokio::time::sleep(Duration::from_secs(30)).await;
         session.responses.send("message").await.unwrap();
         let delivered_at = Duration::from_secs(30);
         assert_eq!(session.next().await, ("message", delivered_at));
-        assert_eq!(session.next().await, ("heartbeat", delivered_at + INTERVAL));
+        assert_eq!(
+            session.next().await,
+            ("keep_alive", delivered_at + INTERVAL)
+        );
     }
 
     #[tokio::test(start_paused = true)]
-    async fn request_changes_interval() {
+    async fn no_keep_alive_without_interval() {
         let mut session = Session::spawn(None);
-        session.requests.send(Ok(120)).await.unwrap();
-        let interval = Duration::from_secs(120);
-        assert_eq!(session.next().await, ("heartbeat", interval));
-
-        // Disabling stops the heartbeats
-        session.requests.send(Ok(0)).await.unwrap();
-        tokio::time::sleep(10 * interval).await;
+        tokio::time::sleep(10 * INTERVAL).await;
         session.responses.send("message").await.unwrap();
-        assert_eq!(session.next().await.0, "message");
+        assert_eq!(session.next().await, ("message", 10 * INTERVAL));
     }
 
     #[tokio::test(start_paused = true)]
-    async fn no_heartbeat_when_buffer_full() {
+    async fn no_keep_alive_when_buffer_full() {
         let mut session = Session::spawn(Some(INTERVAL));
         // Fills the response buffer of the session
         for _ in 0..16 {
@@ -278,7 +269,7 @@ mod tests {
         for _ in 0..16 {
             assert_eq!(session.next().await.0, "message");
         }
-        // The skipped heartbeat is not sent late, the next one comes after the next interval
-        assert_eq!(session.next().await, ("heartbeat", 2 * INTERVAL));
+        // The skipped keep-alive is not sent late, the next one comes after the next interval
+        assert_eq!(session.next().await, ("keep_alive", 2 * INTERVAL));
     }
 }

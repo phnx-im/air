@@ -29,9 +29,9 @@ use crate::{
 };
 
 use super::v1::{
-    ClientIdEncryptionKey, EncryptedPushToken, FriendshipToken, Heartbeat, KeyPackage,
-    ListenResponse, QsClientId, QsClientVerifyingKey, QsUserId, QsUserVerifyingKey, QueueMessage,
-    listen_response,
+    ClientIdEncryptionKey, EncryptedPushToken, FriendshipToken, KeepAliveListenResponse,
+    KeyPackage, ListenResponse, QsClientId, QsClientVerifyingKey, QsUserId, QsUserVerifyingKey,
+    QueueMessage, listen_response,
 };
 
 impl From<identifiers::QsUserId> for QsUserId {
@@ -280,7 +280,7 @@ impl From<messages::QueueMessage> for QueueMessage {
     }
 }
 
-impl Heartbeat {
+impl KeepAliveListenResponse {
     pub fn new(interval: Duration) -> Self {
         Self {
             interval_secs: interval.as_secs().try_into().unwrap_or(u32::MAX),
@@ -288,10 +288,10 @@ impl Heartbeat {
     }
 }
 
-impl From<Heartbeat> for ListenResponse {
-    fn from(heartbeat: Heartbeat) -> Self {
+impl From<KeepAliveListenResponse> for ListenResponse {
+    fn from(keep_alive: KeepAliveListenResponse) -> Self {
         Self {
-            event: Some(listen_response::Event::Heartbeat(heartbeat)),
+            event: Some(listen_response::Event::KeepAlive(keep_alive)),
         }
     }
 }

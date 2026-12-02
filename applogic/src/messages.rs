@@ -70,7 +70,7 @@ impl User {
                     }
                     Some(listen_response::Event::Payload(_))
                     | Some(listen_response::Event::VersionStatus(_))
-                    | Some(listen_response::Event::Heartbeat(_))
+                    | Some(listen_response::Event::KeepAlive(_))
                     | None => {}
                 },
                 // Terminal status => stream is over, acks cannot be confirmed

@@ -65,7 +65,7 @@ impl ListenerContext {
         session_id: SessionId,
         cancel: CancellationToken,
         client_version: Option<&Version>,
-        heartbeat: bool,
+        keep_alive: bool,
         payload_tx: mpsc::Sender<ListenResponse>,
         user_clients: Arc<UserClients>,
     ) -> Self {
@@ -73,7 +73,7 @@ impl ListenerContext {
         gauge!(
             METRIC_AIR_ACTIVE_USERS,
             "client_version" => client_version_label,
-            "heartbeat" => heartbeat.to_string(),
+            "keep_alive" => keep_alive.to_string(),
         )
         .increment(1);
         Self {
@@ -106,7 +106,7 @@ impl Queues {
 
     /// Starts a listen session of `client_id`, replacing a previous one.
     ///
-    /// `heartbeat` labels metrics, it tells whether heartbeats were requested at the start of the
+    /// `keep_alive` labels metrics, it tells whether keep-alives were requested at the start of the
     /// session. Returns the session, ended when dropped, and its events.
     pub(crate) async fn listen(
         &self,
@@ -114,7 +114,7 @@ impl Queues {
         client_id: QsClientId,
         client_version: Option<Version>,
         sequence_number_start: u64,
-        heartbeat: bool,
+        keep_alive: bool,
     ) -> Result<
         (
             ClientSession,
@@ -129,7 +129,7 @@ impl Queues {
             user_id,
             client_id,
             client_version.as_ref(),
-            heartbeat,
+            keep_alive,
             payload_tx,
         );
         let context = QueueStreamContext {
@@ -137,7 +137,7 @@ impl Queues {
             notifications,
             client_id,
             client_version,
-            heartbeat,
+            keep_alive,
             sequence_number: sequence_number_start,
             cancel,
             listeners: self.listeners.clone(),
@@ -246,7 +246,7 @@ impl Queues {
         user_id: QsUserId,
         client_id: QsClientId,
         client_version: Option<&Version>,
-        heartbeat: bool,
+        keep_alive: bool,
         payload_tx: mpsc::Sender<ListenResponse>,
     ) -> (ClientSession, CancellationToken) {
         // FIXME(gabriel): Cleanup in a different place (not on new connections)
@@ -265,7 +265,7 @@ impl Queues {
             session.session_id,
             cancel.clone(),
             client_version,
-            heartbeat,
+            keep_alive,
             payload_tx,
             user_clients,
         );
@@ -309,7 +309,7 @@ struct QueueStreamContext<S> {
     notifications: S,
     client_id: QsClientId,
     client_version: Option<Version>,
-    heartbeat: bool,
+    keep_alive: bool,
     sequence_number: u64,
     cancel: CancellationToken,
     listeners: Arc<DashMap<QsClientId, ListenerContext>>,
@@ -330,7 +330,7 @@ impl<S> Drop for QueueStreamContext<S> {
         gauge!(
             METRIC_AIR_ACTIVE_USERS,
             "client_version" => client_version_label,
-            "heartbeat" => self.heartbeat.to_string(),
+            "keep_alive" => self.keep_alive.to_string(),
         )
         .decrement(1);
         debug!(queue_id =? self.client_id, "QS queue stream stopped");

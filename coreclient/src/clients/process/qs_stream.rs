@@ -138,7 +138,7 @@ impl QsStreamProcessor {
                 QsProcessEventResult::Ignored
             }
             Some(listen_response::Event::SiblingClientState(_))
-            | Some(listen_response::Event::Heartbeat(_)) => QsProcessEventResult::Ignored,
+            | Some(listen_response::Event::KeepAlive(_)) => QsProcessEventResult::Ignored,
         }
     }
 }

@@ -99,7 +99,7 @@ impl CoreUserExt for CoreUser {
                     | Event::Payload(_)
                     | Event::VersionStatus(_)
                     | Event::SiblingClientState(_)
-                    | Event::Heartbeat(_),
+                    | Event::KeepAlive(_),
                 )
                 | None => None,
             })

@@ -294,7 +294,6 @@ message ListenRequest {
     FetchListenRequest fetch = 3;
     ReportClientStateListenRequest client_state = 4;
     KeepAliveListenRequest keep_alive = 5;
-    SetHeartbeatListenRequest set_heartbeat = 6;
   }
 }
 
@@ -311,10 +310,10 @@ message InitListenPayload {
   QsClientId client_id = 2;
   // Sequence number to start listening from (inclusive)
   uint64 sequence_number_start = 3;
-  // Interval in seconds after which the server sends a heartbeat when it had
-  // nothing else to send. 0 disables heartbeats. The server clamps the value
-  // and confirms the effective interval with a heartbeat right away.
-  uint32 heartbeat_interval_secs = 4;
+  // Interval in seconds after which the server sends a keep-alive when it had
+  // nothing else to send. 0 disables keep-alives. The server clamps the value
+  // and confirms the effective interval with a keep-alive right away.
+  uint32 keep_alive_interval_secs = 4;
 }
 
 message AckListenRequest {
@@ -330,13 +329,6 @@ message ReportClientStateListenRequest {
 
 message KeepAliveListenRequest {}
 
-// Changes the heartbeat interval of the session, see `InitListenPayload`. The
-// next heartbeat carries the effective interval.
-message SetHeartbeatListenRequest {
-  // 0 disables heartbeats
-  uint32 interval_secs = 1;
-}
-
 message ListenResponse {
   oneof event {
     QueueEmpty empty = 1;
@@ -344,16 +336,16 @@ message ListenResponse {
     QueueEventPayload payload = 3;
     VersionStatus version_status = 4;
     SiblingClientState sibling_client_state = 5;
-    Heartbeat heartbeat = 6;
+    KeepAliveListenResponse keep_alive = 6;
   }
 }
 
-// Sent after the heartbeat interval without any other response, and right after
+// Sent after the keep-alive interval without any other response, and right after
 // `InitListenPayload` to confirm the requested interval.
 //
 // Lets a client that sends nothing detect a dead connection, and keeps proxies
 // and NATs from closing an idle one.
-message Heartbeat {
+message KeepAliveListenResponse {
   // The effective interval in seconds
   uint32 interval_secs = 1;
 }
