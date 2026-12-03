@@ -524,50 +524,47 @@ class _MessageShell extends StatelessWidget {
   double get _hoverSlot =>
       isMobilePlatform ? 0.0 : 2 * (_hoverTokens.size + _hoverTokens.gap);
 
+  /// Built when a menu opens at [position], so it acts on the attachment there.
+  List<MessageAction> _actions(BuildContext context, Offset position) =>
+      _messageActions(
+        context,
+        commands: commands,
+        pressedAttachment: attachmentAt(context, position),
+        content: contentMessage.content,
+        editableUntil: contentMessage.editableUntil,
+        isSender: isSender,
+        isDeleted: isDeleted,
+        isReplyable: isReplyable,
+        isSent: isSent,
+      );
+
   @override
   Widget build(BuildContext context) {
-    final actions = _messageActions(
-      context,
-      commands: commands,
-      content: contentMessage.content,
-      editableUntil: contentMessage.editableUntil,
-      isSender: isSender,
-      isDeleted: isDeleted,
-      isReplyable: isReplyable,
-      isSent: isSent,
-    );
-
     return LayoutBuilder(
       builder: (_, constraints) {
         // The row's column already stops short of the far edge. The hover
         // buttons share it with the bubble, so they come off it first.
         final bubbleMaxWidth = constraints.maxWidth - _hoverSlot;
         return isMobilePlatform
-            ? _mobileTile(context, actions, bubbleMaxWidth)
-            : _desktopTile(context, actions, bubbleMaxWidth);
+            ? _mobileTile(context, bubbleMaxWidth)
+            : _desktopTile(context, bubbleMaxWidth);
       },
     );
   }
 
-  Widget _mobileTile(
-    BuildContext context,
-    List<MessageAction> actions,
-    double bubbleMaxWidth,
-  ) {
+  Widget _mobileTile(BuildContext context, double bubbleMaxWidth) {
     final tile = _spanRow(
       _unit(
         context,
         bubbleMaxWidth: bubbleMaxWidth,
-        onLongPress: actions.isEmpty
-            ? null
-            : () => _openMobileActions(
-                context,
-                actions: actions,
-                overlayContent: _content(
-                  bubbleMaxWidth: bubbleMaxWidth,
-                  enableSelection: false,
-                ),
-              ),
+        onLongPressStart: (details) => _openMobileActions(
+          context,
+          actions: _actions(context, details.globalPosition),
+          overlayContent: _content(
+            bubbleMaxWidth: bubbleMaxWidth,
+            enableSelection: false,
+          ),
+        ),
         onSecondaryTapDown: null,
         enableSelection: false,
         detached: isDetached.value,
@@ -578,11 +575,7 @@ class _MessageShell extends StatelessWidget {
         : tile;
   }
 
-  Widget _desktopTile(
-    BuildContext context,
-    List<MessageAction> actions,
-    double bubbleMaxWidth,
-  ) {
+  Widget _desktopTile(BuildContext context, double bubbleMaxWidth) {
     return MouseRegion(
       onEnter: (_) => isHovered.value = true,
       onExit: (_) => isHovered.value = false,
@@ -590,10 +583,12 @@ class _MessageShell extends StatelessWidget {
         _unit(
           context,
           bubbleMaxWidth: bubbleMaxWidth,
-          onLongPress: null,
-          onSecondaryTapDown: actions.isEmpty
-              ? null
-              : (details) => _openContextMenu(context, details, actions),
+          onLongPressStart: null,
+          onSecondaryTapDown: (details) => _openContextMenu(
+            context,
+            details,
+            _actions(context, details.globalPosition),
+          ),
           enableSelection: isDesktopPlatform,
           detached: false,
           // Always hung on a desktop row: a message nobody can reply to still
@@ -651,7 +646,7 @@ class _MessageShell extends StatelessWidget {
   Widget _unit(
     BuildContext context, {
     required double bubbleMaxWidth,
-    required VoidCallback? onLongPress,
+    required GestureLongPressStartCallback? onLongPressStart,
     required GestureTapDownCallback? onSecondaryTapDown,
     required bool enableSelection,
     required bool detached,
@@ -720,7 +715,7 @@ class _MessageShell extends StatelessWidget {
             child: GestureDetector(
               behavior: .deferToChild,
               onTap: isHidden ? () => isRevealed.value = true : null,
-              onLongPress: onLongPress,
+              onLongPressStart: onLongPressStart,
               child: band,
             ),
           ),
@@ -953,6 +948,7 @@ const double _menuIconSize = 16;
 List<MessageAction> _messageActions(
   BuildContext context, {
   required _MessageCommands commands,
+  required UiAttachment? pressedAttachment,
   required UiMimiContent content,
   required DateTime? editableUntil,
   required bool isSender,
@@ -964,6 +960,10 @@ List<MessageAction> _messageActions(
   final palette = SemanticPalette.of(context);
   final plainBody = content.plainBody?.trim();
   final attachments = content.attachments;
+  // The attachment pressed, or the only one.
+  final menuAttachment =
+      pressedAttachment ??
+      (attachments.length == 1 ? attachments.single : null);
   final messageId = commands.messageId;
   final now = AppClock.maybeOf(context)?.value ?? DateTime.now();
   final isEditable = editableUntil != null && now.isBefore(editableUntil);
@@ -1012,17 +1012,22 @@ List<MessageAction> _messageActions(
         }
       },
     ),
-    if (attachments.isNotEmpty && !Platform.isIOS)
+    if (menuAttachment != null && !Platform.isIOS)
       MessageAction(
         label: loc.messageContextMenu_save,
         leading: const AppIcon.download(size: _menuIconSize),
-        onSelected: () => unawaited(saveAttachment(context, attachments.first)),
+        onSelected: () => unawaited(saveAttachment(context, menuAttachment)),
       ),
     if (attachments.isNotEmpty && Platform.isIOS)
       MessageAction(
         label: loc.messageContextMenu_share,
         leading: const AppIcon.share(size: _menuIconSize),
-        onSelected: () => unawaited(shareAttachments(context, attachments)),
+        onSelected: () => unawaited(
+          shareAttachments(
+            context,
+            menuAttachment != null ? [menuAttachment] : attachments,
+          ),
+        ),
       ),
   ];
 }

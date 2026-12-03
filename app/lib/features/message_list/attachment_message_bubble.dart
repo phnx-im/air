@@ -11,6 +11,7 @@ import 'package:air/ds/patterns/media_message/media_message.dart';
 import 'package:air/ds/patterns/media_message/media_message_tokens.dart';
 import 'package:air/ds/patterns/message_bubble/message_bubble.dart';
 import 'package:air/ds/patterns/message_bubble/message_bubble_tokens.dart';
+import 'package:air/features/attachments/attachment_actions.dart';
 import 'package:air/features/attachments/attachment_file.dart';
 import 'package:air/features/attachments/attachment_image.dart';
 import 'package:air/features/attachments/attachment_transfer.dart';
@@ -81,10 +82,13 @@ class AttachmentMessageBubble extends HookWidget {
           child: Padding(
             padding: p,
             child: SelectionContainer.disabled(
-              child: AttachmentFile(
+              child: AttachmentHitTarget(
                 attachment: files.single,
-                isSender: isSender,
-                tile: false,
+                child: AttachmentFile(
+                  attachment: files.single,
+                  isSender: isSender,
+                  tile: false,
+                ),
               ),
             ),
           ),
@@ -125,24 +129,27 @@ class AttachmentMessageBubble extends HookWidget {
             final hash? => BlurHash(hash: hash),
             null => null,
           },
-          builder: (fit) => Hero(
-            tag: imageViewerHeroTag(picture),
-            transitionOnUserGestures: true,
-            flightShuttleBuilder: attachmentFlightShuttle(
-              attachment: picture,
-              imageMetadata: picture.imageMetadata!,
-              fit: fit,
-            ),
-            child: AttachmentImageView(
-              attachment: picture,
-              imageMetadata: picture.imageMetadata!,
-              isSender: isSender,
-              fit: fit,
-              status: statuses[picture.attachmentId],
-              onTap: (thumbnail) => openViewer(i, thumbnail),
-              onTransferTap: grid.status == null
-                  ? (phase) => onTransferTap(phase, [picture.attachmentId])
-                  : null,
+          builder: (fit) => AttachmentHitTarget(
+            attachment: picture,
+            child: Hero(
+              tag: imageViewerHeroTag(picture),
+              transitionOnUserGestures: true,
+              flightShuttleBuilder: attachmentFlightShuttle(
+                attachment: picture,
+                imageMetadata: picture.imageMetadata!,
+                fit: fit,
+              ),
+              child: AttachmentImageView(
+                attachment: picture,
+                imageMetadata: picture.imageMetadata!,
+                isSender: isSender,
+                fit: fit,
+                status: statuses[picture.attachmentId],
+                onTap: (thumbnail) => openViewer(i, thumbnail),
+                onTransferTap: grid.status == null
+                    ? (phase) => onTransferTap(phase, [picture.attachmentId])
+                    : null,
+              ),
             ),
           ),
         ),
@@ -215,10 +222,13 @@ class AttachmentMessageBubble extends HookWidget {
                   : 0,
             ),
             child: SelectionContainer.disabled(
-              child: AttachmentFile(
+              child: AttachmentHitTarget(
                 attachment: file,
-                isSender: isSender,
-                tile: true,
+                child: AttachmentFile(
+                  attachment: file,
+                  isSender: isSender,
+                  tile: true,
+                ),
               ),
             ),
           ),
