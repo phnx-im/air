@@ -151,7 +151,9 @@ async fn expired_client_version_is_rejected() {
     let client_id = QsClientId::random(&mut rand::rng());
     let signing_key = QsClientSigningKey::generate().unwrap();
     // Signing key does not have to be valid, because the client version is checked first.
-    let res = client.qs_listen_queue(client_id, 0, &signing_key).await;
+    let res = client
+        .qs_listen_queue(client_id, 0, &signing_key, None)
+        .await;
     match res {
         Err(QsRequestError::Tonic(status)) => status,
         Err(error) => panic!("Unexpected error type: {error:?}"),

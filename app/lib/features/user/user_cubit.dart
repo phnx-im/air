@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:air/platform/background_connection.dart';
 import 'package:air/core/core.dart';
 import 'package:air/features/navigation/navigation_cubit.dart';
 import 'package:air/platform/method_channel.dart';
@@ -31,6 +32,8 @@ class UserCubit implements StateStreamableSource<UiUser> {
       _appState = appState;
       _impl.setAppState(appState: appState);
     });
+    onBackgroundWake = _impl.onBackgroundWake;
+    reconnectQueue = _impl.reconnectQueue;
     if (Platform.isIOS || Platform.isMacOS) {
       _badgeCountSubscription = _impl.badgeCountStream().listen(
         setBadgeCount,
@@ -52,6 +55,8 @@ class UserCubit implements StateStreamableSource<UiUser> {
   @override
   FutureOr<void> close() {
     _appStateSubscription.cancel();
+    onBackgroundWake = null;
+    reconnectQueue = null;
     if (_badgeCountSubscription case final subscription?) {
       subscription.cancel();
       unawaited(setBadgeCount(0));

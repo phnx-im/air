@@ -4,7 +4,7 @@
 
 //! Logged-in user feature
 
-use std::sync::Arc;
+use std::sync::{Arc, atomic::AtomicI64};
 
 pub(crate) use aircommon::identifiers::UsernameHash;
 use aircommon::identifiers::{UserId, Username};
@@ -17,7 +17,7 @@ use anyhow::ensure;
 use chrono::{DateTime, Utc};
 use flutter_rust_bridge::frb;
 use qs::QueueContext;
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 use tokio_stream::StreamExt;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error};
@@ -235,6 +235,9 @@ impl UiUser {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AppState {
     MobileBackground,
+    /// In the mobile background, but still listening to the queue with server
+    /// keep-alives, for devices without push notifications
+    MobileBackgroundListening,
     DesktopBackground,
     Foreground,
 }
@@ -288,6 +291,8 @@ impl UserCubitBase {
             app_state,
             notification_policy,
             notification_service,
+            queue_restart: Default::default(),
+            queue_last_event_at: Default::default(),
         };
 
         // emit persisted store notifications
@@ -509,6 +514,56 @@ impl UserCubitBase {
         let _no_receivers = self.app_state_tx.send(app_state);
     }
 
+    /// Reconnects the queue stream, e.g. after a network change.
+    pub fn reconnect_queue(&self) {
+        self.context.queue_restart.notify_one();
+    }
+
+    /// Reconnects the queue stream if it went silent, and fetches the username
+    /// messages when listening in the background.
+    pub async fn on_background_wake(&self) {
+        if !self.context.reconnect_queue_if_silent() {
+            return;
+        }
+        // On a blocking thread, since the future is not `Send`
+        let core_user = self.context.core_user.clone();
+        let runtime = tokio::runtime::Handle::current();
+        let fetched = tokio::task::spawn_blocking(move || {
+            runtime.block_on(core_user.fetch_and_process_username_messages())
+        })
+        .await;
+        let stored_requests = match fetched {
+            Ok(Ok(stored_requests)) => stored_requests,
+            Ok(Err(error)) => {
+                error!(%error, "failed to fetch username messages");
+                return;
+            }
+            Err(error) => {
+                error!(%error, "username messages fetch panicked");
+                return;
+            }
+        };
+        let user = User::from_core_user(self.context.core_user.clone());
+        let mut notifications = Vec::with_capacity(stored_requests.len());
+        let chat_ids: Vec<_> = stored_requests
+            .iter()
+            .map(|stored| stored.chat_id)
+            .collect();
+        user.new_connection_request_notifications(&chat_ids, &mut notifications)
+            .await;
+        self.context.show_notifications(notifications).await;
+        let moved_from: Vec<_> = stored_requests
+            .into_iter()
+            .filter_map(|stored| stored.moved_from)
+            .collect();
+        if !moved_from.is_empty() {
+            self.context
+                .notification_service
+                .cancel_chat_notifications(moved_from)
+                .await;
+        }
+    }
+
     /// Registers a new username.
     ///
     /// Returns `false` if the username is taken.
@@ -658,6 +713,11 @@ struct CubitContext {
     app_state: watch::Receiver<AppState>,
     notification_policy: watch::Receiver<NotificationPolicy>,
     notification_service: NotificationService,
+    /// Reconnects the queue stream
+    queue_restart: Arc<Notify>,
+    /// Unix time of the last event on the queue stream. Wall clock, which keeps
+    /// running while the device sleeps.
+    queue_last_event_at: Arc<AtomicI64>,
 }
 
 impl CubitContext {
@@ -739,7 +799,10 @@ impl CubitContext {
 impl CubitContext {
     /// Show OS notifications, as far as the UI's policy and the app state allow.
     async fn show_notifications(&self, mut notifications: Vec<NotificationContent>) {
-        let policy = *self.notification_policy.borrow();
+        let policy = effective_notification_policy(
+            *self.app_state.borrow(),
+            *self.notification_policy.borrow(),
+        );
 
         debug!(?notifications, ?policy, "send_notification");
 
@@ -761,5 +824,143 @@ impl CubitContext {
                 .show_notification(notification)
                 .await;
         }
+    }
+}
+
+/// The policy reflects what is on screen, so it does not apply while nothing
+/// is, e.g. when the queue is listened to in the mobile background.
+fn effective_notification_policy(
+    app_state: AppState,
+    policy: NotificationPolicy,
+) -> NotificationPolicy {
+    match app_state {
+        AppState::MobileBackground | AppState::MobileBackgroundListening => {
+            NotificationPolicy::AllowAll
+        }
+        AppState::Foreground | AppState::DesktopBackground => policy,
+    }
+}
+
+#[cfg(all(test, not(target_os = "android")))]
+mod tests {
+    #[test]
+    fn notifications_not_suppressed_in_mobile_background() {
+        let chat_id = ChatId::new(uuid::Uuid::new_v4());
+        for policy in [
+            NotificationPolicy::SuppressAll,
+            NotificationPolicy::SuppressChat { chat_id },
+        ] {
+            assert_eq!(
+                effective_notification_policy(AppState::MobileBackgroundListening, policy),
+                NotificationPolicy::AllowAll
+            );
+            assert_eq!(
+                effective_notification_policy(AppState::Foreground, policy),
+                policy
+            );
+        }
+    }
+
+    use std::{sync::atomic::Ordering, time::Duration};
+
+    use aircoreclient::{ChatId, MessageId};
+    use airserver_test_harness::utils::{core_user_ext::CoreUserExt, setup::TestBackend};
+    use flutter_rust_bridge::DartFnFuture;
+    use tokio::time::{sleep, timeout};
+
+    use crate::api::notifications::DartNotificationService;
+
+    use super::*;
+
+    fn ready<T: Send + 'static>(value: T) -> DartFnFuture<T> {
+        Box::pin(async move { value })
+    }
+
+    fn cubit(user: &CoreUser) -> UserCubitBase {
+        let service =
+            DartNotificationService::new(|_| ready(()), || ready(Vec::new()), |_| ready(()));
+        let context = NotificationContextBase::new(&service);
+        UserCubitBase::new(&User::from_core_user(user.clone()), &context)
+    }
+
+    /// Lets the queue stream follow an app state change.
+    async fn settle() {
+        sleep(Duration::from_secs(1)).await;
+    }
+
+    async fn last_message_id(user: &CoreUser, chat_id: ChatId) -> Option<MessageId> {
+        user.last_message(chat_id)
+            .await
+            .unwrap()
+            .map(|message| message.id())
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn listens_in_mobile_background_only_when_asked() {
+        let mut setup = TestBackend::single().await;
+        let [alice, bob] = Box::pin(setup.add_users()).await;
+        let chat_id = setup.connected_group(&alice, &[&bob]).await;
+        let cubit = cubit(&bob);
+
+        cubit.set_app_state(AppState::MobileBackground);
+        settle().await;
+        let before = last_message_id(&bob, chat_id).await;
+
+        alice.send_text(chat_id, "while not listening").await;
+        alice.outbound_service().run_once().await;
+        sleep(Duration::from_secs(2)).await;
+        assert_eq!(
+            last_message_id(&bob, chat_id).await,
+            before,
+            "received without listening"
+        );
+
+        cubit.set_app_state(AppState::MobileBackgroundListening);
+        timeout(Duration::from_secs(10), async {
+            while last_message_id(&bob, chat_id).await == before {
+                sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await
+        .expect("not received while listening in the background");
+
+        cubit.close();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn reconnects_silent_background_stream() {
+        let mut setup = TestBackend::single().await;
+        let alice = setup.add_user().await;
+        let cubit = cubit(&alice);
+        let context = &cubit.context;
+        let last_event_at = &context.queue_last_event_at;
+
+        // Not listening in the background
+        assert!(!context.reconnect_queue_if_silent());
+        cubit.set_app_state(AppState::MobileBackground);
+        assert!(!context.reconnect_queue_if_silent());
+
+        cubit.set_app_state(AppState::MobileBackgroundListening);
+        settle().await;
+
+        // A recent event: no reconnect, which would store the time again
+        let recent = Utc::now().timestamp() - 10;
+        last_event_at.store(recent, Ordering::Relaxed);
+        assert!(context.reconnect_queue_if_silent());
+        settle().await;
+        assert_eq!(last_event_at.load(Ordering::Relaxed), recent);
+
+        // Silent for long: reconnects
+        last_event_at.store(1, Ordering::Relaxed);
+        assert!(context.reconnect_queue_if_silent());
+        timeout(Duration::from_secs(10), async {
+            while last_event_at.load(Ordering::Relaxed) == 1 {
+                sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await
+        .expect("did not reconnect");
+
+        cubit.close();
     }
 }

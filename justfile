@@ -13,7 +13,7 @@ set shell := ['C:\Program Files\Git\bin\sh.exe', '-c']
 [windows]
 set script-interpreter := ['C:\Program Files\Git\bin\bash.exe', '-eu']
 
-export RUST_BACKTRACE := "1"
+export RUST_BACKTRACE := "0"
 export RUSTFLAGS := "-D warnings"
 
 ci := env("CI", "false")
@@ -288,11 +288,10 @@ build-flatpak flavor="production" *args:
         "$@" target/flatpak/build-dir "target/flatpak/$id.yml"
 
 # Build the Android APK without Google Play Services and FCM, further arguments
-# go to `flutter build apk`. Only arm64 is built, add `--target-platform
-# android-x64` for the emulator.
+# go to `flutter build apk`. Builds arm64 for devices and x64 for emulators.
 [working-directory('app')]
 build-apk-foss flavor="production" *args: && (check-apk-foss flavor)
-    flutter build apk --flavor {{ flavor }} --release --target-platform android-arm64 \
+    flutter build apk --flavor {{ flavor }} --release --target-platform android-arm64,android-x64 \
         --android-project-arg=foss=true --dart-define=AIR_FOSS=true {{ args }}
 
 # Check that the release APK built by build-apk-foss contains no Firebase or
