@@ -51,8 +51,8 @@ pub use crate::{
         },
         block_contact::BlockedContactError,
         compose::{
-            ComposedLinkPreview, ComposedMessage, MessageComposer, UndecodableAttachment,
-            UploadHandle,
+            ComposedLinkPreview, ComposedMessage, MAX_ATTACHMENTS, MessageComposer,
+            UndecodableAttachment, UploadHandle,
         },
         contact_verification::ContactVerificationStatus,
         debug_info::{TimedTaskDebugInfo, UserDebugInfo},

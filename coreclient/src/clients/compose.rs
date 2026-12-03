@@ -242,6 +242,7 @@ impl MessageComposer<'_> {
         let shape = self.verify_shape()?;
 
         // one entry per staged attachment, None for a non-image
+        // TODO: Decode during upload processing, this delays the echo
         let thumbnails = decode_thumbnails(shape.attachments()).await?;
 
         // pure, fails before anything is stored
@@ -360,10 +361,14 @@ impl MessageComposer<'_> {
             "link preview and attachments are mutually exclusive"
         );
 
-        let mut attachments = std::mem::take(&mut self.attachments).into_iter();
-        match (self.text.take(), attachments.next(), attachments.next()) {
+        let attachments = std::mem::take(&mut self.attachments);
+        ensure!(
+            attachments.len() <= MAX_ATTACHMENTS,
+            "at most {MAX_ATTACHMENTS} attachments are supported"
+        );
+        match (self.text.take(), attachments) {
             // text message with an optional link preview
-            (Some(text), None, _) => {
+            (Some(text), staged) if staged.is_empty() => {
                 let keeps_card = matches!(self.link_preview, Some(ComposedLinkPreview::Original));
                 ensure!(
                     !keeps_card || self.replaces.is_some(),
@@ -392,12 +397,8 @@ impl MessageComposer<'_> {
                 Ok(Shape::Text { text })
             }
             // attachments with a caption text
-            (caption, Some(staged), None) => Ok(Shape::Attachments {
-                staged: vec![staged],
-                caption,
-            }),
-            (None, None, _) => bail!("nothing to send"),
-            _ => bail!("several attachments are not supported yet"),
+            (caption, staged) if !staged.is_empty() => Ok(Shape::Attachments { staged, caption }),
+            _ => bail!("nothing to send"),
         }
     }
 
@@ -646,6 +647,9 @@ pub struct ComposedMessage {
     pub message: ChatMessage,
     pub uploads: Vec<UploadHandle>,
 }
+
+/// Number of attachments a message can have.
+pub const MAX_ATTACHMENTS: usize = 10;
 
 /// Upload of an attachment of a stored message.
 ///

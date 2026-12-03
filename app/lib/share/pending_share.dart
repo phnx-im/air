@@ -23,9 +23,9 @@ const _shareCacheDir = 'share';
 /// Content handed over from the Android share activity, waiting for a chat's
 /// composer to take it, exactly like an in-app attachment pick.
 ///
-/// The shared text goes into the composer's input field and each attachment
-/// runs through the regular upload preview. Where it goes is navigation
-/// state, not part of this: see `HomeNavigationState.pendingShare`.
+/// The shared text goes into the composer's input field and the attachments
+/// are staged in its strip. Where it goes is navigation state, not part of
+/// this: see `HomeNavigationState.pendingShare`.
 @freezed
 abstract class PendingShare with _$PendingShare {
   const PendingShare._();

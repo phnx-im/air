@@ -157,6 +157,8 @@ impl CoreUser {
         progress_tx: AttachmentProgressSender,
     ) -> anyhow::Result<Result<(), ProvisionAttachmentError>> {
         let attachment_id = reference.attachment_id;
+        // Waiting uploads report `Uploading` with no progress yet
+        let _upload = self.inner.uploads.acquire().await?;
 
         let mut read = self.db().read().await?;
         let group = Group::load_ref_with_chat_id(&mut read, chat_id)
@@ -167,6 +169,8 @@ impl CoreUser {
 
         let (content, metadata): (AttachmentBytes, _) = match source {
             AttachmentSource::File { file, spec } => {
+                // Also bounds the source bytes held in memory
+                let processing = self.inner.image_processing.acquire().await?;
                 let path = file.path();
                 let bytes = tokio::fs::read(path)
                     .await
@@ -184,6 +188,7 @@ impl CoreUser {
                         return Ok(Err(ProvisionAttachmentError::DecodingError));
                     }
                 };
+                drop(processing);
                 let Some(metadata) = self
                     .persist_processed_part(reference, &processed, &group.group_id)
                     .await?

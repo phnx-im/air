@@ -15,8 +15,8 @@ use std::{
 
 use aircoreclient::{
     AttachmentFile, AttachmentProgressEvent, ChatId, ComposedLinkPreview, DeveloperModeSetting,
-    ExperimentalFeaturesSetting, GenerateLinkPreviewsSetting, MarkChatAsRead, MessageId,
-    ProvisionAttachmentError, UndecodableAttachment, UploadHandle, UploadTaskError,
+    ExperimentalFeaturesSetting, GenerateLinkPreviewsSetting, MAX_ATTACHMENTS, MarkChatAsRead,
+    MessageId, ProvisionAttachmentError, UndecodableAttachment, UploadHandle, UploadTaskError,
     clients::CoreUser, link_preview::select_links,
 };
 use anyhow::Context as _;
@@ -37,9 +37,6 @@ use crate::{
     composer_link_preview::ComposerLinkPreview,
     util::{Cubit, CubitCore, spawn_from_sync},
 };
-
-/// Maximal number of attachments accepted in a single share.
-const MAX_SHARED_ATTACHMENTS: usize = 10;
 
 /// A single attachment shared into the app from the native share sheet
 ///
@@ -99,9 +96,9 @@ pub enum UiShareSendStatus {
 #[derive(Debug, Default)]
 #[frb(ignore)]
 struct ChatSendProgress {
-    /// Number of leading attachments already sent.
-    attachments: usize,
-    /// Stored message of the next attachment, held by a failed upload.
+    /// Whether the message with the attachments was already sent.
+    attachments: bool,
+    /// Stored attachments message, held by a failed upload.
     held: Option<MessageId>,
     /// Whether the text message was already sent.
     text: bool,
@@ -265,10 +262,9 @@ impl ShareCubitBase {
 
     /// Sends the shared content to the given chats.
     ///
-    /// Each attachment is sent as its own message. The text is the caption of
-    /// the last attachment, or a message of its own without attachments.
-    /// Every chat receives its own copy. Progress is reported via the state's
-    /// `send_status`.
+    /// All attachments are sent as one message per chat, with the text as
+    /// the caption. Without attachments the text is a message of its own.
+    /// Progress is reported via the state's `send_status`.
     ///
     /// Content a chat already received in an earlier call is skipped, so
     /// that retrying after a failure does not send it twice. A message held
@@ -311,10 +307,10 @@ impl ShareCubitBase {
         attachments: Vec<UiSharedAttachment>,
         message: Option<String>,
     ) -> UiShareSendStatus {
-        if attachments.len() > MAX_SHARED_ATTACHMENTS {
+        if attachments.len() > MAX_ATTACHMENTS {
             return UiShareSendStatus::Failed {
                 error: UiShareSendError::TooManyAttachments {
-                    max: MAX_SHARED_ATTACHMENTS as u32,
+                    max: MAX_ATTACHMENTS as u32,
                 },
             };
         }
@@ -325,24 +321,21 @@ impl ShareCubitBase {
         // Each chat uploads its own copy of every attachment, so the work is
         // counted over all chats.
         let total = (attachments.len() * chat_ids.len()) as u32;
-        let mut done: u32 = 0;
         let mut enqueued: Vec<MessageId> = Vec::new();
         let mut failure: Option<UiShareSendError> = None;
 
-        let last_attachment = attachments.len().checked_sub(1);
+        let per_chat = attachments.len() as u32;
 
-        'chats: for chat_id in chat_ids {
+        'chats: for (chat_index, chat_id) in chat_ids.into_iter().enumerate() {
             let progress = chats_progress.entry(chat_id).or_default();
+            let chat_base = chat_index as u32 * per_chat;
 
-            for (index, attachment) in attachments.iter().enumerate() {
-                done += 1;
-                if index < progress.attachments {
-                    continue;
-                }
-                let current = done;
+            if !attachments.is_empty() && !progress.attachments {
                 // Each upload contributes an equal share of the overall
                 // progress, scaled by the byte progress of the running one.
-                let report_progress = |fraction: f64| {
+                // `index` is the 0-based position among the uploads of the chat.
+                let report_progress = |index: u32, fraction: f64| {
+                    let current = chat_base + index + 1;
                     self.emit_send_status(UiShareSendStatus::Uploading {
                         current,
                         total,
@@ -350,15 +343,12 @@ impl ShareCubitBase {
                             / f64::from(total),
                     });
                 };
-                report_progress(0.0);
-                let caption = message
-                    .clone()
-                    .filter(|_text| Some(index) == last_attachment);
-                let sent = send_attachment(
+                report_progress(0, 0.0);
+                let sent = send_attachments(
                     core_user,
                     chat_id,
-                    attachment,
-                    caption,
+                    &attachments,
+                    message.clone(),
                     progress.held.take(),
                     &report_progress,
                 )
@@ -366,7 +356,7 @@ impl ShareCubitBase {
                 match sent {
                     Ok(message_id) => {
                         enqueued.push(message_id);
-                        progress.attachments = index + 1;
+                        progress.attachments = true;
                     }
                     Err(AttachmentSendError { error, held }) => {
                         progress.held = held;
@@ -492,7 +482,7 @@ async fn load_share_chat(core_user: &CoreUser, chat_id: &ChatId) -> Option<UiCha
     (matches!(details.status, UiChatStatus::Active) && is_confirmed).then_some(details)
 }
 
-/// Failure of sending a shared attachment.
+/// Failure of sending the shared attachments.
 struct AttachmentSendError {
     error: UiShareSendError,
     /// Stored message that is held by the failed upload
@@ -505,16 +495,17 @@ impl From<UiShareSendError> for AttachmentSendError {
     }
 }
 
-/// Sends the attachment as a message and waits for its upload.
+/// Sends the attachments as one message and waits for the uploads.
 ///
-/// With `held`, the uploads of that message are retried instead.
-async fn send_attachment(
+/// The uploads run one after another. With `held`, the uploads of that
+/// message are retried instead.
+async fn send_attachments(
     core_user: &CoreUser,
     chat_id: ChatId,
-    attachment: &UiSharedAttachment,
+    attachments: &[UiSharedAttachment],
     caption: Option<String>,
     held: Option<MessageId>,
-    report_progress: impl Fn(f64),
+    report_progress: impl Fn(u32, f64),
 ) -> Result<MessageId, AttachmentSendError> {
     let (message_id, uploads) = match held {
         // The main app may have retried it in the meantime
@@ -527,13 +518,16 @@ async fn send_attachment(
                 return Err(UiShareSendError::Other.into());
             }
         },
-        None => store_attachment_message(core_user, chat_id, attachment, caption).await?,
+        None => store_attachments_message(core_user, chat_id, attachments, caption).await?,
     };
 
     // The message is stored and queued, it is sent once its upload is done.
-    for upload in uploads {
+    // A retry only has the unfinished uploads left, they count as the last ones.
+    let skipped = attachments.len().saturating_sub(uploads.len()) as u32;
+    for (index, upload) in uploads.into_iter().enumerate() {
         let attachment_id = upload.attachment_id;
-        match run_upload(upload, &report_progress).await {
+        let index = skipped + index as u32;
+        match run_upload(upload, |fraction| report_progress(index, fraction)).await {
             Ok(()) => {}
             Err(UploadTaskError::Provision(error)) => return Err(provision_error(error).into()),
             Err(UploadTaskError::Failed {
@@ -552,30 +546,29 @@ async fn send_attachment(
     Ok(message_id)
 }
 
-/// Stores the message of the attachment and returns its uploads.
-async fn store_attachment_message(
+/// Stores the message of the attachments and returns its uploads.
+async fn store_attachments_message(
     core_user: &CoreUser,
     chat_id: ChatId,
-    attachment: &UiSharedAttachment,
+    attachments: &[UiSharedAttachment],
     caption: Option<String>,
 ) -> Result<(MessageId, Vec<UploadHandle>), UiShareSendError> {
-    // The file stays with the native host
-    let file = AttachmentFile::new(&attachment.path);
-    let staged = match core_user.stage_attachment(file).await {
-        Ok(Ok(staged)) => staged,
-        Ok(Err(error)) => return Err(provision_error(error)),
-        Err(error) => {
-            error!(%error, "Failed to stage shared attachment");
-            return Err(UiShareSendError::Other);
-        }
-    };
-
     // Sharing happens without the user looking at the chat, so it must not
     // mark older messages as read.
-    let mut composer = core_user
-        .compose(chat_id)
-        .attachment(staged)
-        .mark_as_read(MarkChatAsRead::No);
+    let mut composer = core_user.compose(chat_id).mark_as_read(MarkChatAsRead::No);
+    for attachment in attachments {
+        // The file stays with the native host
+        let file = AttachmentFile::new(&attachment.path);
+        let staged = match core_user.stage_attachment(file).await {
+            Ok(Ok(staged)) => staged,
+            Ok(Err(error)) => return Err(provision_error(error)),
+            Err(error) => {
+                error!(%error, "Failed to stage shared attachment");
+                return Err(UiShareSendError::Other);
+            }
+        };
+        composer = composer.attachment(staged);
+    }
     if let Some(caption) = caption {
         composer = composer.text(caption);
     }

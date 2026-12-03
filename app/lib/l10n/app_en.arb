@@ -1769,6 +1769,15 @@
       }
     }
   },
+  "composer_error_attachment_limit": "{max, plural, one {Each message can have up to {max} attachment.} other {Each message can have up to {max} attachments.}}",
+  "@composer_error_attachment_limit": {
+    "description": "Danger snack bar in the composer when adding attachments would bring a message over the limit. Nothing of what was added is staged. Provide the plural forms your language needs.",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
 
   "composer_reply_deleted_message_placeholder": "Original message deleted",
   "@composer_reply_deleted_message_placeholder": {

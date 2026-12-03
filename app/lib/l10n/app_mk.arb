@@ -326,6 +326,7 @@
   "composer_error_attachment": "Не успеа да се прикачи прилогот. Обидете се повторно.",
   "composer_error_attachment_decoding": "Не успеа да се декодира сликата. Можеби е оштетена или е во неподдржан формат.",
   "composer_error_attachment_too_large": "Прилогот е преголем. Максималната големина е {maxSize}, а вистинската големина е {actualSize}.",
+  "composer_error_attachment_limit": "{max, plural, one {Секоја порака може да има најмногу {max} прилог.} other {Секоја порака може да има најмногу {max} прилози.}}",
   "composer_reply_deleted_message_placeholder": "Оригиналната порака е избришана",
   "composer_reply_noaccess_message_user": "Непознат корисник",
   "composer_reply_noaccess_message_placeholder": "Немате пристап до оваа порака.",

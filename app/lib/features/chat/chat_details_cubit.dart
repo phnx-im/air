@@ -82,12 +82,6 @@ class ChatDetailsCubit extends StateStreamableSource<ChatDetailsState> {
   void unstageAttachment(AttachmentId attachmentId) =>
       _impl.unstageAttachment(attachmentId: attachmentId);
 
-  /// A temp file is taken over and deleted by the cubit.
-  Future<UploadAttachmentError?> uploadAttachment(
-    String path, {
-    required bool isTempFile,
-  }) => _impl.uploadAttachment(path: path, isTempFile: isTempFile);
-
   Future<UploadAttachmentError?> retryUploadAttachment(
     AttachmentId attachmentId,
   ) => _impl.retryUploadAttachment(attachmentId: attachmentId);
