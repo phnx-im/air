@@ -127,4 +127,69 @@ void main() {
       expect(resolveLocaleList(null, supported), const Locale('en'));
     });
   });
+
+  group('resolveLocaleList for Serbian', () {
+    const cyrillic = Locale('sr');
+    const latin = Locale.fromSubtags(languageCode: 'sr', scriptCode: 'Latn');
+    const supported = <Locale>[Locale('en'), cyrillic, latin];
+    const latinLinux = {'LANG': 'sr_RS.UTF-8@latin'};
+
+    Locale resolve(Locale locale, Map<String, String> environment) =>
+        resolveLocaleList([locale], supported, environment: environment);
+
+    test('matches a scripted Serbian locale on its script', () {
+      const scripted = Locale.fromSubtags(
+        languageCode: 'sr',
+        scriptCode: 'Latn',
+        countryCode: 'RS',
+      );
+      expect(resolve(scripted, const {}), latin);
+      expect(resolve(const Locale('sr', 'RS'), const {}), cyrillic);
+    });
+
+    test('restores Latin from the @latin modifier Linux drops', () {
+      expect(resolve(const Locale('sr', 'RS'), latinLinux), latin);
+      expect(
+        resolve(const Locale('sr', 'ME'), const {'LANG': 'sr_ME@latin'}),
+        latin,
+      );
+    });
+
+    test('keeps Cyrillic without the modifier or in another region', () {
+      expect(
+        resolve(const Locale('sr', 'RS'), const {'LANG': 'sr_RS.UTF-8'}),
+        cyrillic,
+      );
+      expect(resolve(const Locale('sr', 'ME'), latinLinux), cyrillic);
+    });
+
+    test('keeps a bare Serbian locale, which the app picker stores', () {
+      expect(resolve(cyrillic, latinLinux), cyrillic);
+      expect(resolve(cyrillic, const {'LANGUAGE': 'sr@latin'}), cyrillic);
+    });
+
+    test('reads the variable the Linux embedder reads', () {
+      expect(
+        resolve(const Locale('sr', 'RS'), const {
+          'LANGUAGE': 'sr_RS@latin:en_US',
+          'LANG': 'sr_RS.UTF-8',
+        }),
+        latin,
+      );
+      expect(
+        resolve(const Locale('sr', 'RS'), const {
+          'LC_ALL': 'sr_RS.UTF-8',
+          'LANG': 'sr_RS.UTF-8@latin',
+        }),
+        cyrillic,
+      );
+      expect(
+        resolve(const Locale('sr', 'RS'), const {
+          'LANGUAGE': '',
+          'LANG': 'sr_RS.UTF-8@latin',
+        }),
+        latin,
+      );
+    });
+  });
 }

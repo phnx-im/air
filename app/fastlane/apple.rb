@@ -151,8 +151,24 @@ def apple_build(platform, with_signing:, api_key:)
   when :ios
     build_app(xcode_options.merge(skip_package_ipa: skip_signing))
   when :macos
+    apple_use_match_signing_for_mac(target[:app_identifier]) unless skip_signing
     build_mac_app(xcode_options.merge(skip_package_pkg: skip_signing))
   end
+end
+
+# Manual signing on CI. This is needed for domain association. For local builds,
+# Xcode manages the profiles itself.
+def apple_use_match_signing_for_mac(app_identifier)
+  update_code_signing_settings(
+    path: "macos/Runner.xcodeproj",
+    use_automatic_signing: false,
+    sdk: "macosx*",
+    team_id: ENV['TEAM_ID'],
+    targets: ["Runner"],
+    build_configurations: ["Release"],
+    code_sign_identity: "Apple Distribution",
+    profile_name: "match AppStore #{app_identifier} macos",
+  )
 end
 
 # States in which we are willing to modify the editable version.

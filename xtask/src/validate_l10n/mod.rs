@@ -25,7 +25,9 @@ use serde_json::{Map, Value};
 use crate::util::workspace_root;
 
 mod apple;
+mod armenian;
 mod icu;
+pub(crate) mod serbian;
 
 const DEFAULT_PROJECT_ROOT: &str = "app";
 const DEFAULT_ARB_DIR: &str = "lib/l10n";
@@ -75,8 +77,103 @@ const HUNGARIAN_FILE: &str = "app_hu.arb";
 
 /// The languages that must not attach an ending to a placeholder, each with the
 /// marks it writes between a word and its ending besides plain letters.
-const SUFFIXING_LANGUAGES: &[(&str, &[char])] =
-    &[(TURKISH_FILE, &['\'', '’']), (HUNGARIAN_FILE, &['-'])];
+const SUFFIXING_LANGUAGES: &[(&str, &[char])] = &[
+    (TURKISH_FILE, &['\'', '’']),
+    (HUNGARIAN_FILE, &['-']),
+    (BELARUSIAN_FILE, HYPHEN_AND_APOSTROPHES),
+    (armenian::FILE, HYPHEN_AND_APOSTROPHES),
+    (GEORGIAN_FILE, HYPHEN_AND_APOSTROPHES),
+    (AZERBAIJANI_FILE, HYPHEN_AND_APOSTROPHES),
+];
+
+const BULGARIAN_FILE: &str = "app_bg.arb";
+const BOSNIAN_FILE: &str = "app_bs.arb";
+const CROATIAN_FILE: &str = "app_hr.arb";
+const MACEDONIAN_FILE: &str = "app_mk.arb";
+const ROMANIAN_FILE: &str = "app_ro.arb";
+const ALBANIAN_FILE: &str = "app_sq.arb";
+
+/// The Balkan languages attach the definite article or a case ending to a
+/// noun, which neither a placeholder nor Air can take. A generic noun before
+/// them takes it instead, as in "korisnika {name}" or "aplicația Air". Their
+/// glossaries rule out an ending after a hyphen or an apostrophe too.
+const BALKAN_FILES: &[&str] = &[
+    BULGARIAN_FILE,
+    BOSNIAN_FILE,
+    CROATIAN_FILE,
+    MACEDONIAN_FILE,
+    ROMANIAN_FILE,
+    ALBANIAN_FILE,
+    serbian::CYRILLIC_FILE,
+    serbian::LATIN_FILE,
+];
+const HYPHEN_AND_APOSTROPHES: &[char] = &['-', '\'', '’'];
+
+/// Belarusian, Armenian, Georgian and Azerbaijani pick an ending by how a word
+/// sounds, which a placeholder hides. A generic noun next to the placeholder
+/// takes the ending instead, as in "карыстальніка {name}" or "{name}
+/// istifadəçisini". Belarusian and Azerbaijani keep Air bare the same way, as
+/// in "праграма Air" or "Air tətbiqində".
+const BELARUSIAN_FILE: &str = "app_be.arb";
+const GEORGIAN_FILE: &str = "app_ka.arb";
+const AZERBAIJANI_FILE: &str = "app_az.arb";
+
+/// The languages outside the Balkans where Air takes no ending, each with an
+/// example of the generic noun that takes it instead.
+const UNINFLECTED_AIR_EXAMPLES: &[(&str, &str)] = &[
+    (BELARUSIAN_FILE, "праграма Air"),
+    (AZERBAIJANI_FILE, "Air tətbiqində"),
+];
+
+/// Armenian and Georgian attach a case ending to a brand name after a hyphen,
+/// as Android writes "Android-ի" and "Google-ის". Air takes its endings the
+/// same way, in the letters of the language.
+struct HyphenatedEndings {
+    file: &'static str,
+    script: &'static str,
+    example: &'static str,
+    is_native: fn(char) -> bool,
+}
+
+const HYPHENATED_AIR_ENDINGS: &[HyphenatedEndings] = &[
+    HyphenatedEndings {
+        file: armenian::FILE,
+        script: "Armenian",
+        example: "Air-ում",
+        is_native: is_armenian_letter,
+    },
+    HyphenatedEndings {
+        file: GEORGIAN_FILE,
+        script: "Georgian",
+        example: "Air-ში",
+        is_native: is_georgian_letter,
+    },
+];
+
+/// gen-l10n passes the `=0`, `=1` and `=2` arms of a plural to intl as its
+/// zero, one and two forms, and intl shows those forms for every number in the
+/// same CLDR category. Where the category holds more numbers, the arm meant for
+/// one number shows for others too, as 21 written like 1 in Croatian.
+const BANNED_EXPLICIT_ARMS: &[(&str, &[&str])] = &[
+    (BELARUSIAN_FILE, &["=1"]),
+    (BOSNIAN_FILE, &["=1"]),
+    (CROATIAN_FILE, &["=1"]),
+    (armenian::FILE, &["=1"]),
+    ("app_lt.arb", &["=1"]),
+    ("app_lv.arb", &["=0", "=1"]),
+    (MACEDONIAN_FILE, &["=1"]),
+    ("app_sl.arb", &["=1", "=2"]),
+    (serbian::CYRILLIC_FILE, &["=1"]),
+    (serbian::LATIN_FILE, &["=1"]),
+];
+
+/// Plurals over at most three items, where no other number shares a CLDR
+/// category with 1 or 2.
+const SMALL_COUNT_KEYS: &[&str] = &["shareScreen_recipients"];
+
+/// Romanian writes ș and ț with a comma below. The cedilla forms are an old
+/// encoding fallback that spell checkers and search treat as other letters.
+const ROMANIAN_CEDILLA_LETTERS: &[(char, char)] = &[('ş', 'ș'), ('ţ', 'ț'), ('Ş', 'Ș'), ('Ţ', 'Ț')];
 
 /// Catalan contracts "de", "el" and "la" before a vowel or an h, as in "d'Anna"
 /// or "l'Oriol", and before numbers such as 1 and 11. The contractions "del",
@@ -85,6 +182,90 @@ const SUFFIXING_LANGUAGES: &[(&str, &[char])] =
 const CATALAN_FILE: &str = "app_ca.arb";
 const CATALAN_ELIDING_WORDS: &[&str] = &[
     "de ", "el ", "la ", "del ", "al ", "pel ", "d'", "l'", "d’", "l’",
+];
+
+/// Bulgarian writes "със" and "във" before a word that starts like the
+/// preposition, as in "със Стефан" and "във Варна".
+const BULGARIAN_ALTERNATING_WORDS: &[&str] = &["с ", "със ", "в ", "във "];
+
+/// Serbian, Croatian and Bosnian write "sa" and "ka" before some sounds, as in
+/// "sa Sarom" and "ka Goranu".
+const SERBO_CROATIAN_ALTERNATING_WORDS: &[&str] = &["s ", "sa ", "k ", "ka "];
+const SERBIAN_CYRILLIC_ALTERNATING_WORDS: &[&str] = &["с ", "са ", "к ", "ка "];
+
+/// Belarusian writes "са" before some clusters, as in "са спісу". Before a
+/// number "з" stays, since only 100 to 199 start with such a cluster and no
+/// count in the app gets there.
+const BELARUSIAN_ALTERNATING_WORDS: &[&str] = &["з ", "са "];
+
+/// Belarusian writes "у" as "ў" and "і" as "й" after a vowel, as in "яна ўжо
+/// тут". A placeholder hides how its value ends, so no word starting with
+/// either form may follow one. A closing quote between them adds no pause.
+const BELARUSIAN_VOWEL_DEPENDENT_STARTS: &[char] = &['у', 'ў'];
+const BELARUSIAN_VOWEL_DEPENDENT_WORDS: &[&str] = &["й"];
+const BELARUSIAN_CLOSING_QUOTES: &[char] = &['»', '“'];
+
+/// Words that change their form with the sound after them. A placeholder hides
+/// how its value starts, so none of these may stand right before one, except
+/// the `number_safe` ones before a number.
+struct SoundDependentWords {
+    file: &'static str,
+    language: &'static str,
+    words: &'static [&'static str],
+    number_safe: &'static [&'static str],
+    generic_noun: &'static str,
+}
+
+const SOUND_DEPENDENT_WORDS: &[SoundDependentWords] = &[
+    SoundDependentWords {
+        file: CATALAN_FILE,
+        language: "Catalan",
+        words: CATALAN_ELIDING_WORDS,
+        number_safe: &[],
+        generic_noun: "el contacte",
+    },
+    SoundDependentWords {
+        file: BULGARIAN_FILE,
+        language: "Bulgarian",
+        words: BULGARIAN_ALTERNATING_WORDS,
+        number_safe: &[],
+        generic_noun: "потребителя",
+    },
+    SoundDependentWords {
+        file: BOSNIAN_FILE,
+        language: "Bosnian",
+        words: SERBO_CROATIAN_ALTERNATING_WORDS,
+        number_safe: &[],
+        generic_noun: "korisnikom",
+    },
+    SoundDependentWords {
+        file: CROATIAN_FILE,
+        language: "Croatian",
+        words: SERBO_CROATIAN_ALTERNATING_WORDS,
+        number_safe: &[],
+        generic_noun: "korisnikom",
+    },
+    SoundDependentWords {
+        file: serbian::CYRILLIC_FILE,
+        language: "Serbian",
+        words: SERBIAN_CYRILLIC_ALTERNATING_WORDS,
+        number_safe: &[],
+        generic_noun: "корисником",
+    },
+    SoundDependentWords {
+        file: serbian::LATIN_FILE,
+        language: "Serbian",
+        words: SERBO_CROATIAN_ALTERNATING_WORDS,
+        number_safe: &[],
+        generic_noun: "korisnikom",
+    },
+    SoundDependentWords {
+        file: BELARUSIAN_FILE,
+        language: "Belarusian",
+        words: BELARUSIAN_ALTERNATING_WORDS,
+        number_safe: &["з "],
+        generic_noun: "карыстальнікам",
+    },
 ];
 
 #[derive(Args, Debug)]
@@ -128,6 +309,7 @@ pub(crate) fn run(args: ValidateArgs) -> Result<()> {
         let locale = ArbFile::load(path)?;
         check_locale(&locale, &template, &mut report);
     }
+    serbian::check_sync(&project_root, &arb_dir, &mut report);
 
     let arb_names: Vec<&str> = std::iter::once(&template_path)
         .chain(&locale_paths)
@@ -151,6 +333,8 @@ struct ArbFile {
 struct Metadata {
     description: Option<String>,
     placeholders: BTreeSet<String>,
+    /// The placeholders declared with a number type.
+    numbers: BTreeSet<String>,
 }
 
 impl ArbFile {
@@ -158,8 +342,11 @@ impl ArbFile {
         let raw = fs::read_to_string(path).with_context(|| format!("Failed to read {path}"))?;
         let entries: Map<String, Value> =
             serde_json::from_str(&raw).with_context(|| format!("Failed to parse {path}"))?;
-
         let name = path.file_name().unwrap_or(path.as_str()).to_owned();
+        Self::from_entries(name, entries)
+    }
+
+    fn from_entries(name: String, entries: Map<String, Value>) -> Result<Self> {
         let mut messages = BTreeMap::new();
         let mut metadata = BTreeMap::new();
         for (key, value) in entries {
@@ -190,6 +377,13 @@ impl ArbFile {
             .map(|entry| entry.placeholders.clone())
             .unwrap_or_default()
     }
+
+    fn number_placeholders(&self, key: &str) -> BTreeSet<String> {
+        self.metadata
+            .get(key)
+            .map(|entry| entry.numbers.clone())
+            .unwrap_or_default()
+    }
 }
 
 fn parse_metadata(value: &Value) -> Metadata {
@@ -200,14 +394,20 @@ fn parse_metadata(value: &Value) -> Metadata {
         .get("description")
         .and_then(Value::as_str)
         .map(str::to_owned);
-    let placeholders = object
-        .get("placeholders")
-        .and_then(Value::as_object)
-        .map(|entries| entries.keys().cloned().collect())
-        .unwrap_or_default();
+    let mut placeholders = BTreeSet::new();
+    let mut numbers = BTreeSet::new();
+    let declarations = object.get("placeholders").and_then(Value::as_object);
+    for (name, declaration) in declarations.into_iter().flatten() {
+        placeholders.insert(name.clone());
+        let kind = declaration.get("type").and_then(Value::as_str);
+        if matches!(kind, Some("int" | "double" | "num")) {
+            numbers.insert(name.clone());
+        }
+    }
     Metadata {
         description,
         placeholders,
+        numbers,
     }
 }
 
@@ -413,6 +613,7 @@ fn check_locale(locale: &ArbFile, template: &ArbFile, report: &mut Report) {
             }
         };
         check_choices(&locale.name, key, &parsed, report);
+        check_explicit_arms(&locale.name, key, &parsed, report);
         let context = KeyContext {
             file: &locale.name,
             key,
@@ -430,12 +631,20 @@ fn check_locale(locale: &ArbFile, template: &ArbFile, report: &mut Report) {
             );
         }
         check_protected_terms(&context, report);
+        check_uninflected_terms(&context, report);
+        check_hyphenated_terms(&context, report);
         check_line_breaks(&context, report);
         check_terminal_punctuation(&context, report);
+        armenian::check_end_mark(&context, report);
+        armenian::check_ascii_marks(&context, &parsed.text, report);
         check_greek_question_marks(&context, report);
         check_placeholder_suffixes(&context, &parsed.placeholders, report);
-        check_catalan_elision(&context, report);
+        let numbers = template.number_placeholders(key);
+        check_sound_dependent_words(&context, &numbers, report);
+        check_belarusian_words_after_placeholders(&context, report);
         check_catalan_middle_dot(&context, report);
+        check_romanian_comma_below(&context, report);
+        serbian::check_script(&context, &parsed.text, report);
     }
 }
 
@@ -514,6 +723,48 @@ fn check_choices(file: &str, key: &str, parsed: &icu::ParsedMessage, report: &mu
     }
 }
 
+fn check_explicit_arms(file: &str, key: &str, parsed: &icu::ParsedMessage, report: &mut Report) {
+    if SMALL_COUNT_KEYS.contains(&key) {
+        return;
+    }
+    let Some((_, banned)) = BANNED_EXPLICIT_ARMS.iter().find(|(name, _)| *name == file) else {
+        return;
+    };
+    for choice in parsed
+        .choices
+        .iter()
+        .filter(|choice| choice.kind == "plural")
+    {
+        for selector in &choice.selectors {
+            if !banned.contains(&selector.as_str()) {
+                continue;
+            }
+            let Some(category) = cldr_category(selector) else {
+                continue;
+            };
+            report.push(
+                file,
+                key,
+                format!(
+                    "has a '{selector}' arm, which intl also shows for other numbers in the \
+                     CLDR '{category}' category of this language. Write a '{category}' arm \
+                     with the number instead"
+                ),
+            );
+        }
+    }
+}
+
+/// The CLDR category gen-l10n passes an explicit arm to intl as.
+fn cldr_category(selector: &str) -> Option<&'static str> {
+    match selector {
+        "=0" => Some("zero"),
+        "=1" => Some("one"),
+        "=2" => Some("two"),
+        _ => None,
+    }
+}
+
 fn check_protected_terms(context: &KeyContext<'_>, report: &mut Report) {
     let endings = match context.file {
         ESTONIAN_FILE => ESTONIAN_CASE_ENDINGS,
@@ -531,6 +782,105 @@ fn check_protected_terms(context: &KeyContext<'_>, report: &mut Report) {
             );
         }
     }
+}
+
+fn check_uninflected_terms(context: &KeyContext<'_>, report: &mut Report) {
+    let Some(example) = uninflected_air_example(context.file) else {
+        return;
+    };
+    for term in PROTECTED_TERMS {
+        if text_after_term(context.translation, term)
+            .any(|rest| starts_ending(rest, HYPHEN_AND_APOSTROPHES))
+        {
+            report.push(
+                context.file,
+                context.key,
+                format!(
+                    "gives the product name \"{term}\" an ending. Let a generic noun next to \
+                     it take the case or article, as in \"{example}\""
+                ),
+            );
+        }
+    }
+}
+
+fn uninflected_air_example(file: &str) -> Option<&'static str> {
+    if BALKAN_FILES.contains(&file) {
+        return Some("aplikacija Air");
+    }
+    UNINFLECTED_AIR_EXAMPLES
+        .iter()
+        .find(|(name, _)| *name == file)
+        .map(|(_, example)| *example)
+}
+
+fn check_hyphenated_terms(context: &KeyContext<'_>, report: &mut Report) {
+    let Some(language) = HYPHENATED_AIR_ENDINGS
+        .iter()
+        .find(|language| language.file == context.file)
+    else {
+        return;
+    };
+    for term in PROTECTED_TERMS {
+        if text_after_term(context.translation, term)
+            .any(|rest| starts_foreign_ending(rest, language.is_native))
+        {
+            report.push(
+                context.file,
+                context.key,
+                format!(
+                    "gives the product name \"{term}\" an ending that is not a hyphen and {} \
+                     letters. Attach it as in \"{}\"",
+                    language.script, language.example
+                ),
+            );
+        }
+    }
+}
+
+/// The text after each occurrence of `term` that starts a word.
+fn text_after_term<'a>(text: &'a str, term: &'a str) -> impl Iterator<Item = &'a str> {
+    text.match_indices(term).filter_map(move |(offset, _)| {
+        let boundary_before = text[..offset]
+            .chars()
+            .next_back()
+            .is_none_or(|ch| !ch.is_alphanumeric());
+        boundary_before.then(|| &text[offset + term.len()..])
+    })
+}
+
+/// Whether `rest` starts with an ending, directly as in "Airot" or after one of
+/// `marks` as in "Air-ul" or "Air’i".
+fn starts_ending(rest: &str, marks: &[char]) -> bool {
+    let mut chars = rest.chars();
+    match chars.next() {
+        Some(ch) if ch.is_alphabetic() => true,
+        Some(ch) if marks.contains(&ch) => chars.next().is_some_and(char::is_alphabetic),
+        Some(_) | None => false,
+    }
+}
+
+/// Whether `rest` starts with an ending other than a hyphen followed by letters
+/// that `is_native` accepts.
+fn starts_foreign_ending(rest: &str, is_native: fn(char) -> bool) -> bool {
+    match rest.strip_prefix('-') {
+        Some(ending) => ending
+            .chars()
+            .take_while(|ch| ch.is_alphabetic())
+            .any(|ch| !is_native(ch)),
+        None => starts_ending(rest, &['\'', '’']),
+    }
+}
+
+/// The Armenian capital and small letters, the ligature "և" included.
+fn is_armenian_letter(ch: char) -> bool {
+    ('\u{0531}'..='\u{0556}').contains(&ch) || ('\u{0560}'..='\u{0588}').contains(&ch)
+}
+
+/// The Georgian Mkhedruli letters. Georgian has no letter case, and the
+/// Mtavruli capitals are a display style.
+fn is_georgian_letter(ch: char) -> bool {
+    ('\u{10D0}'..='\u{10FF}').contains(&ch)
 }
 
 /// Match a term only as a whole word so "Air" does not hit inside "Airport",
@@ -572,6 +922,10 @@ fn check_line_breaks(context: &KeyContext<'_>, report: &mut Report) {
 /// Gaining or losing sentence-final punctuation usually means a question became
 /// a label, or a title picked up prose punctuation it should not have.
 fn check_terminal_punctuation(context: &KeyContext<'_>, report: &mut Report) {
+    // Armenian replaces the marks, which `armenian::check_end_mark` checks.
+    if context.file == armenian::FILE {
+        return;
+    }
     let source = context.source.trim_end();
     let translation = context.translation.trim_end();
     // A trailing placeholder carries its own punctuation, so skip those.
@@ -638,10 +992,7 @@ fn check_placeholder_suffixes(
     placeholders: &BTreeSet<String>,
     report: &mut Report,
 ) {
-    let Some((_, marks)) = SUFFIXING_LANGUAGES
-        .iter()
-        .find(|(file, _)| *file == context.file)
-    else {
+    let Some(marks) = ending_marks(context.file) else {
         return;
     };
     for name in placeholders {
@@ -650,12 +1001,24 @@ fn check_placeholder_suffixes(
                 context.file,
                 context.key,
                 format!(
-                    "attaches a suffix to placeholder '{name}'. Put a noun after the \
-                     placeholder and attach the suffix to the noun"
+                    "attaches a suffix to placeholder '{name}'. Put a generic noun next to \
+                     the placeholder and attach the suffix to the noun"
                 ),
             );
         }
     }
+}
+
+/// The marks a language writes between a word and its ending besides plain
+/// letters, for the languages that must not attach an ending to a placeholder.
+fn ending_marks(file: &str) -> Option<&'static [char]> {
+    if BALKAN_FILES.contains(&file) {
+        return Some(HYPHEN_AND_APOSTROPHES);
+    }
+    SUFFIXING_LANGUAGES
+        .iter()
+        .find(|(name, _)| *name == file)
+        .map(|(_, marks)| *marks)
 }
 
 /// Whether `{name}` is directly followed by a letter or one of `marks`, as in
@@ -670,25 +1033,45 @@ fn placeholder_takes_suffix(text: &str, name: &str, marks: &[char]) -> bool {
     })
 }
 
-fn check_catalan_elision(context: &KeyContext<'_>, report: &mut Report) {
-    if context.file != CATALAN_FILE {
+/// `numbers` holds the placeholders the template declares as numbers.
+fn check_sound_dependent_words(
+    context: &KeyContext<'_>,
+    numbers: &BTreeSet<String>,
+    report: &mut Report,
+) {
+    let Some(language) = SOUND_DEPENDENT_WORDS
+        .iter()
+        .find(|language| language.file == context.file)
+    else {
         return;
-    }
+    };
     for (offset, _) in context.translation.match_indices('{') {
         let before = context.translation[..offset].to_lowercase();
-        let Some(word) = CATALAN_ELIDING_WORDS
+        let Some(word) = language
+            .words
             .iter()
             .find(|word| ends_with_word(&before, word))
         else {
             continue;
         };
+        let name = context.translation[offset + 1..]
+            .split([',', '}'])
+            .next()
+            .unwrap_or_default()
+            .trim();
+        if language.number_safe.contains(word) && numbers.contains(name) {
+            continue;
+        }
         report.push(
             context.file,
             context.key,
             format!(
-                "puts '{}' before a placeholder, but Catalan changes its form before a vowel. \
-                 Put a generic noun such as 'el contacte' before the placeholder or reword",
-                word.trim_end()
+                "puts '{}' before a placeholder, but {} changes this word with the sound \
+                 that follows. Put a generic noun such as '{}' before the placeholder or \
+                 reword",
+                word.trim_end(),
+                language.language,
+                language.generic_noun
             ),
         );
     }
@@ -703,6 +1086,36 @@ fn ends_with_word(text: &str, word: &str) -> bool {
     })
 }
 
+fn check_belarusian_words_after_placeholders(context: &KeyContext<'_>, report: &mut Report) {
+    if context.file != BELARUSIAN_FILE {
+        return;
+    }
+    for (offset, _) in context.translation.match_indices('}') {
+        let after = context.translation[offset + 1..].trim_start_matches(BELARUSIAN_CLOSING_QUOTES);
+        let Some(rest) = after.strip_prefix(' ') else {
+            continue;
+        };
+        let word = rest
+            .split(|ch: char| !ch.is_alphabetic())
+            .next()
+            .unwrap_or_default();
+        let lower = word.to_lowercase();
+        if lower.starts_with(BELARUSIAN_VOWEL_DEPENDENT_STARTS)
+            || BELARUSIAN_VOWEL_DEPENDENT_WORDS.contains(&lower.as_str())
+        {
+            report.push(
+                context.file,
+                context.key,
+                format!(
+                    "puts '{word}' right after a placeholder, but Belarusian writes 'у' as 'ў' \
+                     and 'і' as 'й' after a vowel. Reword so the word does not follow the \
+                     placeholder, as in 'У вас ужо ёсць кантакт {{displayName}}.'"
+                ),
+            );
+        }
+    }
+}
+
 /// Catalan writes the ela geminada with a middle dot, as in "cancel·la". A
 /// period in its place is a common typing mistake.
 fn check_catalan_middle_dot(context: &KeyContext<'_>, report: &mut Report) {
@@ -712,6 +1125,21 @@ fn check_catalan_middle_dot(context: &KeyContext<'_>, report: &mut Report) {
             context.key,
             "writes 'l.l' but the ela geminada takes the middle dot, as in 'l·l'",
         );
+    }
+}
+
+fn check_romanian_comma_below(context: &KeyContext<'_>, report: &mut Report) {
+    if context.file != ROMANIAN_FILE {
+        return;
+    }
+    for (cedilla, comma) in ROMANIAN_CEDILLA_LETTERS {
+        if context.translation.contains(*cedilla) {
+            report.push(
+                context.file,
+                context.key,
+                format!("writes '{cedilla}' with a cedilla, Romanian takes '{comma}'"),
+            );
+        }
     }
 }
 
@@ -729,8 +1157,32 @@ mod tests {
         let mut report = Report::default();
         check_terminal_punctuation(&context, &mut report);
         check_greek_question_marks(&context, &mut report);
-        check_catalan_elision(&context, &mut report);
+        check_uninflected_terms(&context, &mut report);
+        check_hyphenated_terms(&context, &mut report);
+        check_sound_dependent_words(&context, &BTreeSet::new(), &mut report);
+        check_belarusian_words_after_placeholders(&context, &mut report);
         check_catalan_middle_dot(&context, &mut report);
+        check_romanian_comma_below(&context, &mut report);
+        report.findings.len()
+    }
+
+    fn sound_findings_with_number(file: &str, translation: &str) -> usize {
+        let context = KeyContext {
+            file,
+            key: "key",
+            source: "",
+            translation,
+        };
+        let numbers = BTreeSet::from(["total".to_owned()]);
+        let mut report = Report::default();
+        check_sound_dependent_words(&context, &numbers, &mut report);
+        report.findings.len()
+    }
+
+    fn arm_findings(file: &str, key: &str, translation: &str) -> usize {
+        let parsed = icu::parse(translation).expect("should parse");
+        let mut report = Report::default();
+        check_explicit_arms(file, key, &parsed, &mut report);
         report.findings.len()
     }
 
@@ -782,8 +1234,242 @@ mod tests {
     }
 
     #[test]
-    fn suffixes_on_placeholders_pass_outside_turkish_and_hungarian() {
+    fn balkan_endings_go_on_a_generic_noun() {
+        assert_eq!(
+            suffix_findings(CROATIAN_FILE, "Blokiraj korisnika {name}?"),
+            0
+        );
+        assert_eq!(suffix_findings(ROMANIAN_FILE, "{name}-ul"), 1);
+        assert_eq!(suffix_findings(ALBANIAN_FILE, "{name}’i"), 1);
+        assert_eq!(suffix_findings(BULGARIAN_FILE, "{name}-а"), 1);
+        assert_eq!(suffix_findings(serbian::LATIN_FILE, "{name}a"), 1);
+    }
+
+    #[test]
+    fn caucasus_and_belarusian_endings_go_on_a_generic_noun() {
+        assert_eq!(
+            suffix_findings(BELARUSIAN_FILE, "Заблакіраваць карыстальніка {name}?"),
+            0
+        );
+        assert_eq!(
+            suffix_findings(AZERBAIJANI_FILE, "{name} istifadəçisini"),
+            0
+        );
+        assert_eq!(suffix_findings(armenian::FILE, "{name} օգտատիրոջը"), 0);
+        assert_eq!(suffix_findings(GEORGIAN_FILE, "{name} მომხმარებელმა"), 0);
+        assert_eq!(suffix_findings(BELARUSIAN_FILE, "{name}а"), 1);
+        assert_eq!(suffix_findings(AZERBAIJANI_FILE, "{name}'i"), 1);
+        assert_eq!(suffix_findings(armenian::FILE, "{name}-ին"), 1);
+        assert_eq!(suffix_findings(GEORGIAN_FILE, "{name}-მა"), 1);
+    }
+
+    #[test]
+    fn suffixes_on_placeholders_pass_outside_the_listed_languages() {
         assert_eq!(suffix_findings("app_de.arb", "{name}s Kontakt"), 0);
+    }
+
+    #[test]
+    fn balkan_files_keep_air_without_an_ending() {
+        let source = "Open Air";
+        assert_eq!(
+            findings_for(CROATIAN_FILE, source, "Otvori aplikaciju Air"),
+            0
+        );
+        assert_eq!(findings_for(ROMANIAN_FILE, source, "Deschideți Air-ul"), 1);
+        assert_eq!(findings_for(ALBANIAN_FILE, source, "Hap Air’in"), 1);
+        assert_eq!(findings_for(MACEDONIAN_FILE, source, "Отвори го Airот"), 1);
+        assert_eq!(findings_for(BULGARIAN_FILE, source, "„Air“ е отворен"), 0);
+        assert_eq!(findings_for("app_de.arb", source, "Air-Konto öffnen"), 0);
+    }
+
+    #[test]
+    fn belarusian_and_azerbaijani_keep_air_without_an_ending() {
+        let source = "Open Air";
+        assert_eq!(findings_for(BELARUSIAN_FILE, source, "у Air"), 0);
+        assert_eq!(findings_for(BELARUSIAN_FILE, source, "праграма Air"), 0);
+        assert_eq!(findings_for(BELARUSIAN_FILE, source, "у Air-е"), 1);
+        assert_eq!(findings_for(AZERBAIJANI_FILE, source, "Air tətbiqində"), 0);
+        assert_eq!(findings_for(AZERBAIJANI_FILE, source, "Air'də"), 1);
+        assert_eq!(findings_for(AZERBAIJANI_FILE, source, "Air-da"), 1);
+    }
+
+    #[test]
+    fn armenian_and_georgian_hyphenate_endings_on_air() {
+        let source = "on Air";
+        assert_eq!(findings_for(armenian::FILE, source, "Air-ում"), 0);
+        assert_eq!(findings_for(armenian::FILE, source, "Air հաշիվ"), 0);
+        assert_eq!(findings_for(armenian::FILE, source, "Միանալ Air-ին։"), 0);
+        assert_eq!(findings_for(armenian::FILE, source, "Airում"), 1);
+        assert_eq!(findings_for(armenian::FILE, source, "Air’ում"), 1);
+        assert_eq!(findings_for(armenian::FILE, source, "Air-ში"), 1);
+        assert_eq!(findings_for(armenian::FILE, source, "Air-um"), 1);
+        assert_eq!(findings_for(GEORGIAN_FILE, source, "Air-ში"), 0);
+        assert_eq!(findings_for(GEORGIAN_FILE, source, "Air ანგარიში"), 0);
+        assert_eq!(findings_for(GEORGIAN_FILE, source, "Airში"), 1);
+        assert_eq!(findings_for(GEORGIAN_FILE, source, "Air-ում"), 1);
+        assert_eq!(findings_for("app_de.arb", source, "Air-Konto"), 0);
+    }
+
+    #[test]
+    fn belarusian_vowel_dependent_words_do_not_follow_placeholders() {
+        let source = "{name} already";
+        assert_eq!(findings_for(BELARUSIAN_FILE, source, "{name} ужо"), 1);
+        assert_eq!(findings_for(BELARUSIAN_FILE, source, "{name} ўжо"), 1);
+        assert_eq!(findings_for(BELARUSIAN_FILE, source, "{date} у {time}"), 1);
+        assert_eq!(findings_for(BELARUSIAN_FILE, source, "«{name}» у чаце"), 1);
+        assert_eq!(
+            findings_for(BELARUSIAN_FILE, source, "{first} й {second}"),
+            1
+        );
+        assert_eq!(
+            findings_for(BELARUSIAN_FILE, source, "{first} і {second}"),
+            0
+        );
+        assert_eq!(findings_for(BELARUSIAN_FILE, source, "{date} а {time}"), 0);
+        assert_eq!(findings_for(BELARUSIAN_FILE, source, "{name}, у вас"), 0);
+        assert_eq!(
+            findings_for(BELARUSIAN_FILE, source, "У вас ужо ёсць {name}"),
+            0
+        );
+        assert_eq!(findings_for("app_uk.arb", source, "{name} у чаті"), 0);
+    }
+
+    #[test]
+    fn belarusian_z_stays_before_numbers_only() {
+        let source = "Uploading {current} of {total}";
+        assert_eq!(
+            findings_for(BELARUSIAN_FILE, source, "з карыстальнікам {name}"),
+            0
+        );
+        assert_eq!(findings_for(BELARUSIAN_FILE, source, "з {name}"), 1);
+        assert_eq!(findings_for(BELARUSIAN_FILE, source, "са {name}"), 1);
+        assert_eq!(
+            sound_findings_with_number(BELARUSIAN_FILE, "{current} з {total}"),
+            0
+        );
+        assert_eq!(
+            sound_findings_with_number(BELARUSIAN_FILE, "{current} са {total}"),
+            1
+        );
+        assert_eq!(
+            sound_findings_with_number(BELARUSIAN_FILE, "{current} з {name}"),
+            1
+        );
+    }
+
+    #[test]
+    fn number_placeholders_come_from_the_declared_types() {
+        let metadata = parse_metadata(&serde_json::json!({
+            "description": "Upload progress of a share",
+            "placeholders": {
+                "current": {"type": "int"},
+                "size": {"type": "double"},
+                "name": {"type": "String"},
+                "plain": {}
+            }
+        }));
+        let file = ArbFile {
+            name: "app_en.arb".to_owned(),
+            messages: BTreeMap::new(),
+            metadata: BTreeMap::from([("key".to_owned(), metadata)]),
+        };
+        assert_eq!(
+            file.number_placeholders("key"),
+            BTreeSet::from(["current".to_owned(), "size".to_owned()])
+        );
+        assert_eq!(file.declared_placeholders("key").len(), 4);
+        assert!(file.number_placeholders("missing").is_empty());
+    }
+
+    #[test]
+    fn locale_checks_know_which_placeholders_are_numbers() {
+        let template_json = serde_json::json!({
+            "progress": "Uploading {current} of {total}",
+            "@progress": {
+                "description": "Upload progress of a share",
+                "placeholders": {"current": {"type": "int"}, "total": {"type": "int"}}
+            },
+            "chat": "Chat with {name}",
+            "@chat": {
+                "description": "Title of a chat",
+                "placeholders": {"name": {"type": "String"}}
+            }
+        });
+        let template = arb_file("app_en.arb", &template_json);
+        let locale = arb_file(
+            BELARUSIAN_FILE,
+            &serde_json::json!({
+                "progress": "Запампоўка {current} з {total}",
+                "chat": "Чат з {name}"
+            }),
+        );
+        let mut report = Report::default();
+        check_locale(&locale, &template, &mut report);
+        let keys: Vec<&str> = report
+            .findings
+            .iter()
+            .map(|finding| finding.key.as_str())
+            .collect();
+        assert_eq!(keys, ["chat"]);
+    }
+
+    fn arb_file(name: &str, json: &Value) -> ArbFile {
+        let entries = json.as_object().expect("should be an object").clone();
+        ArbFile::from_entries(name.to_owned(), entries).expect("should load")
+    }
+
+    #[test]
+    fn explicit_arms_are_banned_where_the_category_holds_more_numbers() {
+        let one = "{count, plural, =1 {Jedan uređaj} other {{count} uređaja}}";
+        assert_eq!(arm_findings(CROATIAN_FILE, "key", one), 1);
+        assert_eq!(arm_findings(serbian::LATIN_FILE, "key", one), 1);
+        assert_eq!(arm_findings("app_de.arb", "key", one), 0);
+        assert_eq!(
+            arm_findings(CROATIAN_FILE, "shareScreen_recipients", one),
+            0
+        );
+        let zero = "{count, plural, =0 {Nema uređaja} other {{count} uređaja}}";
+        assert_eq!(arm_findings(CROATIAN_FILE, "key", zero), 0);
+        assert_eq!(arm_findings("app_lv.arb", "key", zero), 1);
+        let two = "{count, plural, =2 {Dve napravi} other {{count} naprav}}";
+        assert_eq!(arm_findings("app_sl.arb", "key", two), 1);
+        let belarusian = "{count, plural, =1 {Адна прылада} other {{count} прылады}}";
+        assert_eq!(arm_findings(BELARUSIAN_FILE, "key", belarusian), 1);
+        let armenian = "{count, plural, =1 {Մեկ սարք} other {{count} սարք}}";
+        assert_eq!(arm_findings(armenian::FILE, "key", armenian), 1);
+        let georgian = "{count, plural, =1 {ერთი მოწყობილობა} other {{count} მოწყობილობა}}";
+        assert_eq!(arm_findings(GEORGIAN_FILE, "key", georgian), 0);
+    }
+
+    #[test]
+    fn sound_dependent_words_stay_away_from_placeholders() {
+        let source = "Chat with {name}";
+        assert_eq!(findings_for(CROATIAN_FILE, source, "Razgovor s {name}"), 1);
+        assert_eq!(findings_for(BOSNIAN_FILE, source, "Razgovor sa {name}"), 1);
+        assert_eq!(
+            findings_for(CROATIAN_FILE, source, "Razgovor s korisnikom {name}"),
+            0
+        );
+        assert_eq!(
+            findings_for(serbian::CYRILLIC_FILE, source, "Ћаскање са {name}"),
+            1
+        );
+        assert_eq!(findings_for(BULGARIAN_FILE, source, "Чат със {name}"), 1);
+        assert_eq!(
+            findings_for(BULGARIAN_FILE, source, "Чат с потребителя {name}"),
+            0
+        );
+        assert_eq!(
+            findings_for(MACEDONIAN_FILE, source, "Разговор со {name}"),
+            0
+        );
+    }
+
+    #[test]
+    fn romanian_takes_the_comma_below() {
+        assert_eq!(findings_for(ROMANIAN_FILE, "Delete", "Ștergeți"), 0);
+        assert_eq!(findings_for(ROMANIAN_FILE, "Delete", "Ştergeţi"), 2);
+        assert_eq!(findings_for("app_tr.arb", "Delete", "Şimdi sil"), 0);
     }
 
     #[test]

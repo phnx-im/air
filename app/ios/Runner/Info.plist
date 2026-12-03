@@ -17,6 +17,10 @@
 	<key>CFBundleLocalizations</key>
 	<array>
 		<string>en</string>
+		<string>az</string>
+		<string>be</string>
+		<string>bg</string>
+		<string>bs</string>
 		<string>ca</string>
 		<string>cs</string>
 		<string>da</string>
@@ -26,18 +30,26 @@
 		<string>et</string>
 		<string>fi</string>
 		<string>fr</string>
+		<string>hr</string>
 		<string>hu</string>
+		<string>hy</string>
 		<string>it</string>
+		<string>ka</string>
 		<string>lt</string>
 		<string>lv</string>
+		<string>mk</string>
 		<string>nb</string>
 		<string>nl</string>
 		<string>pl</string>
 		<string>pt</string>
 		<string>pt-PT</string>
+		<string>ro</string>
 		<string>ru</string>
 		<string>sk</string>
 		<string>sl</string>
+		<string>sq</string>
+		<string>sr</string>
+		<string>sr-Latn</string>
 		<string>sv</string>
 		<string>tr</string>
 		<string>uk</string>

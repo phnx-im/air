@@ -11,6 +11,7 @@ project(runner LANGUAGES CXX)
 #
 # Any new source files that you add to the application should be added here.
 add_executable(${BINARY_NAME}
+  "accessibility_workaround.cc"
   "main.cc"
   "my_application.cc"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
@@ -24,7 +25,12 @@ apply_standard_settings(${BINARY_NAME})
 add_definitions(-DAPPLICATION_ID="${APPLICATION_ID}")
 
 # Add dependency libraries. Add any application-specific dependencies here.
-target_link_libraries(${BINARY_NAME} PRIVATE flutter)
+#
+# libgcc_s goes before flutter: the Flutter 3.50 engine exports its own
+# _Unwind_* symbols, and a Rust backtrace that binds to them segfaults.
+# Remove once the fix (flutter/flutter#196451) is in the pinned Flutter, see
+# flutter/flutter#196402.
+target_link_libraries(${BINARY_NAME} PRIVATE gcc_s flutter)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::GTK)
 
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
