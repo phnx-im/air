@@ -292,6 +292,6 @@ void main() {
         find.byType(MaterialApp),
         matchesGoldenFile('goldens/invite_sheet_desktop.png'),
       );
-    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+    }, variant: desktopPlatform);
   });
 }
