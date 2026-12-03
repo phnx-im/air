@@ -339,6 +339,7 @@
   "composer_error_attachment": "Anhang konnte nicht hochgeladen werden. Bitte versuche es erneut.",
   "composer_error_attachment_decoding": "Das Bild konnte nicht dekodiert werden. Es ist möglicherweise beschädigt oder hat ein nicht unterstütztes Format.",
   "composer_error_attachment_too_large": "Der Anhang ist zu groß. Die maximale Größe beträgt {maxSize}, die tatsächliche Größe beträgt {actualSize}.",
+  "composer_error_attachment_limit": "{max, plural, one {Eine Nachricht kann bis zu {max} Anhang haben.} other {Eine Nachricht kann bis zu {max} Anhänge haben.}}",
 
   "composer_reply_deleted_message_placeholder": "Ursprüngliche Nachricht gelöscht",
   "composer_reply_noaccess_message_user": "Unbekannter Nutzer",

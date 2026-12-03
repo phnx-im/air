@@ -327,6 +327,7 @@
   "composer_error_attachment": "Не удалось загрузить вложение. Попробуйте ещё раз.",
   "composer_error_attachment_decoding": "Не удалось обработать изображение. Возможно, оно повреждено или имеет неподдерживаемый формат.",
   "composer_error_attachment_too_large": "Вложение слишком большое. Максимальный размер {maxSize}, а размер файла {actualSize}.",
+  "composer_error_attachment_limit": "{max, plural, one {В одном сообщении может быть не больше {max} вложения.} few {В одном сообщении может быть не больше {max} вложений.} many {В одном сообщении может быть не больше {max} вложений.} other {В одном сообщении может быть не больше {max} вложения.}}",
   "composer_reply_deleted_message_placeholder": "Исходное сообщение удалено",
   "composer_reply_noaccess_message_user": "Неизвестный пользователь",
   "composer_reply_noaccess_message_placeholder": "У вас нет доступа к этому сообщению.",

@@ -327,6 +327,7 @@
   "composer_error_attachment": "Impossibile caricare l'allegato. Riprova.",
   "composer_error_attachment_decoding": "Impossibile decodificare l'immagine. Potrebbe essere danneggiata o in un formato non supportato.",
   "composer_error_attachment_too_large": "L'allegato è troppo grande. La dimensione massima è {maxSize} e quella effettiva è {actualSize}.",
+  "composer_error_attachment_limit": "{max, plural, one {Ogni messaggio può avere al massimo {max} allegato.} other {Ogni messaggio può avere al massimo {max} allegati.}}",
   "composer_reply_deleted_message_placeholder": "Messaggio originale eliminato",
   "composer_reply_noaccess_message_user": "Utente sconosciuto",
   "composer_reply_noaccess_message_placeholder": "Non hai accesso a questo messaggio.",
