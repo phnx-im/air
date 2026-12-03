@@ -10,11 +10,11 @@
 
 use chrono::Duration;
 
-use crate::settings::RegistrationThreshold;
+use crate::settings::WindowLimit;
 
 /// Whether any window of a counter reached its limit. The counts arrive in the
 /// order the thresholds are configured.
-pub(crate) fn reached(thresholds: &[RegistrationThreshold], counts: &[u64]) -> bool {
+pub(crate) fn reached(thresholds: &[WindowLimit], counts: &[u64]) -> bool {
     debug_assert_eq!(thresholds.len(), counts.len());
     thresholds
         .iter()
@@ -24,7 +24,7 @@ pub(crate) fn reached(thresholds: &[RegistrationThreshold], counts: &[u64]) -> b
 
 /// How long a counter's rows stay relevant to it. A counter without windows
 /// keeps nothing.
-pub(crate) fn longest_window(thresholds: &[RegistrationThreshold]) -> Duration {
+pub(crate) fn longest_window(thresholds: &[WindowLimit]) -> Duration {
     thresholds
         .iter()
         .map(|threshold| threshold.window)
@@ -32,7 +32,7 @@ pub(crate) fn longest_window(thresholds: &[RegistrationThreshold]) -> Duration {
         .unwrap_or_else(Duration::zero)
 }
 
-pub(crate) fn window_seconds(thresholds: &[RegistrationThreshold]) -> Vec<i64> {
+pub(crate) fn window_seconds(thresholds: &[WindowLimit]) -> Vec<i64> {
     thresholds
         .iter()
         .map(|threshold| threshold.window.num_seconds())
@@ -54,8 +54,8 @@ pub(crate) fn bucket_lock_key(bucket: &[u8; 32]) -> i32 {
 mod test {
     use super::*;
 
-    fn threshold(limit: u64, window: Duration) -> RegistrationThreshold {
-        RegistrationThreshold { limit, window }
+    fn threshold(limit: u64, window: Duration) -> WindowLimit {
+        WindowLimit { limit, window }
     }
 
     #[test]

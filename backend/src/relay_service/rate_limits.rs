@@ -14,10 +14,9 @@ use crate::{
     client_ip::IpBucket,
     qs::Qs,
     rate_limiter::{
-        RateLimiter, RlConfig, RlKey, RlOperation,
-        provider::{ALLOWANCE_SWEEP_INTERVAL, RlPostgresStorage, sweep_expired_allowances},
+        ALLOWANCE_SWEEP_INTERVAL, RlKey, RlOperation, charge, sweep_expired_allowances,
     },
-    settings::RelaySettings,
+    settings::{RelaySettings, WindowLimit},
 };
 
 /// Client addresses are never stored, only a keyed name for their bucket.
@@ -83,15 +82,14 @@ impl RelayLimits {
         RlKey::new(operation, &[b"ip", &bucket])
     }
 
-    async fn allow(&self, max_requests: u64, key: RlKey) -> bool {
-        let config = RlConfig {
-            max_requests,
-            time_window: TIME_WINDOW,
+    async fn allow(&self, limit: u64, key: RlKey) -> bool {
+        let limit = WindowLimit {
+            limit,
+            window: TIME_WINDOW,
         };
-        let storage = RlPostgresStorage::new(self.pool.clone());
-        RateLimiter::new(config, storage)
-            .allowed(key, Utc::now())
+        charge(&self.pool, limit, &key, 1, Utc::now())
             .await
+            .is_allowed()
     }
 }
 
@@ -117,7 +115,7 @@ mod test {
     }
 
     async fn stored_keys(pool: &PgPool) -> Vec<Vec<u8>> {
-        sqlx::query_scalar!("SELECT key_value FROM allowance_record")
+        sqlx::query_scalar!("SELECT key_value FROM allowance_event")
             .fetch_all(pool)
             .await
             .unwrap()

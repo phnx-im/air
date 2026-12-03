@@ -4,15 +4,46 @@
 
 //! Rate Limiter
 
-use chrono::{DateTime, TimeDelta, Utc};
+use std::time::Duration;
+
+use chrono::{DateTime, Utc};
 use sha2::{Digest, Sha256};
+use sqlx::PgPool;
+use tracing::error;
 
-pub(crate) mod provider;
+use crate::settings::WindowLimit;
 
-#[derive(Debug, Clone)]
-pub(crate) struct RlConfig {
-    pub(crate) max_requests: u64,
-    pub(crate) time_window: TimeDelta,
+mod persistence;
+
+pub(crate) const ALLOWANCE_SWEEP_INTERVAL: Duration = Duration::from_hours(1);
+
+/// Deletes expired charges every `period`, so keys that stop sending requests do
+/// not keep their rows forever.
+pub(crate) async fn sweep_expired_allowances(pool: PgPool, period: Duration) {
+    let mut interval = tokio::time::interval(period);
+    loop {
+        interval.tick().await;
+        if let Err(error) = persistence::delete_expired(&pool, Utc::now()).await {
+            error!(%error, "Failed to delete expired allowances");
+        }
+    }
+}
+
+/// Whether a charge against an allowance was accepted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RlDecision {
+    Allowed,
+    /// The charge was denied. `retry_at` is the earliest time it would fit
+    /// again, or `None` if its cost exceeds the limit, so it never fits.
+    Denied {
+        retry_at: Option<DateTime<Utc>>,
+    },
+}
+
+impl RlDecision {
+    pub(crate) fn is_allowed(self) -> bool {
+        matches!(self, RlDecision::Allowed)
+    }
 }
 
 /// A rate-limited operation. Operations sharing a variant share an allowance.
@@ -24,12 +55,18 @@ pub(crate) enum RlOperation {
     RelayProvision,
     /// Attaching to a linking session on the relay.
     RelayLink,
+    /// Provisioning an upload of an attachment or a profile, charged by size.
+    ProvisionUpload,
+    /// Provisioning an upload of debug logs, charged by size.
+    ProvisionDebugLogs,
 }
 
 impl RlOperation {
     fn service_name(self) -> &'static [u8] {
         match self {
-            RlOperation::ReserveGroupId => b"ds",
+            RlOperation::ReserveGroupId
+            | RlOperation::ProvisionUpload
+            | RlOperation::ProvisionDebugLogs => b"ds",
             RlOperation::RelayProvision | RlOperation::RelayLink => b"rs",
         }
     }
@@ -39,6 +76,8 @@ impl RlOperation {
             RlOperation::ReserveGroupId => b"reserve_group_id",
             RlOperation::RelayProvision => b"multi_device_provision_client",
             RlOperation::RelayLink => b"multi_device_link_client",
+            RlOperation::ProvisionUpload => b"provision_upload",
+            RlOperation::ProvisionDebugLogs => b"provision_debug_logs",
         }
     }
 }
@@ -72,23 +111,22 @@ impl RlKey {
     }
 }
 
-pub(crate) trait StorageProvider {
-    /// Atomically consumes one request from the allowance of `key` at `now` and
-    /// reports whether it is allowed.
-    async fn try_consume(&self, config: &RlConfig, key: &RlKey, now: DateTime<Utc>) -> bool;
-}
-
-pub(crate) struct RateLimiter<S: StorageProvider> {
-    config: RlConfig,
-    storage: S,
-}
-
-impl<S: StorageProvider> RateLimiter<S> {
-    pub(crate) fn new(config: RlConfig, storage: S) -> Self {
-        RateLimiter { config, storage }
-    }
-
-    pub(crate) async fn allowed(&self, key: RlKey, now: DateTime<Utc>) -> bool {
-        self.storage.try_consume(&self.config, &key, now).await
-    }
+/// Charges `cost` against the allowance of `key` at `now` if it fits in
+/// `limit`. A charge counts against its key for `limit.window` after it was
+/// accepted. A cost above `limit.limit` never fits, and a cost of 0 always fits.
+/// Allows the charge when the database fails, so an unreachable database does
+/// not lock users out.
+pub(crate) async fn charge(
+    pool: &PgPool,
+    limit: WindowLimit,
+    key: &RlKey,
+    cost: u64,
+    now: DateTime<Utc>,
+) -> RlDecision {
+    persistence::try_consume(pool, limit, key, cost, now)
+        .await
+        .unwrap_or_else(|error| {
+            error!(%error, "Failed to charge allowance in Postgres");
+            RlDecision::Allowed
+        })
 }

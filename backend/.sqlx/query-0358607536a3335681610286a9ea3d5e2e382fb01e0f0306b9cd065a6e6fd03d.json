@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT key_value FROM allowance_record",
+  "query": "SELECT key_value FROM allowance_event",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Bytea",
         "origin": {
           "Table": {
-            "table": "allowance_record",
+            "table": "allowance_event",
             "name": "key_value"
           }
         }
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "a72033bcf0911ade432680eecf803345683611458aa5465bbc7a73644ba3ce45"
+  "hash": "0358607536a3335681610286a9ea3d5e2e382fb01e0f0306b9cd065a6e6fd03d"
 }

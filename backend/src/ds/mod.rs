@@ -24,7 +24,7 @@ use crate::{
         storage::Storage,
     },
     pseudonym::Pseudonymizer,
-    rate_limiter::provider::{ALLOWANCE_SWEEP_INTERVAL, sweep_expired_allowances},
+    rate_limiter::{ALLOWANCE_SWEEP_INTERVAL, sweep_expired_allowances},
     settings::DsSettings,
     version::VersionPolicy,
 };
@@ -54,6 +54,7 @@ pub mod storage;
 #[cfg(test)]
 mod test_utils;
 mod update_user_profile_key;
+mod upload_quota;
 mod user_credentials;
 mod welcome_info;
 

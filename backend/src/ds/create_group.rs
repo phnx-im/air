@@ -42,8 +42,8 @@ use crate::{
         process::Provider,
     },
     qs::QsConnector,
-    rate_limiter::{RateLimiter, RlConfig, RlKey, RlOperation, provider::RlPostgresStorage},
-    settings::DsSettings,
+    rate_limiter::{RlKey, RlOperation, charge},
+    settings::{DsSettings, WindowLimit},
 };
 
 /// Rejects a new group whose context already carries a tombstone. Only a
@@ -304,13 +304,12 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
             RlOperation::ReserveGroupId,
             &[b"user_uuid", user_id.uuid().as_bytes()],
         );
-        let config = RlConfig {
-            max_requests: 100,
-            time_window: TimeDelta::days(1),
+        let limit = WindowLimit {
+            limit: 100,
+            window: TimeDelta::days(1),
         };
-        let rl_storage = RlPostgresStorage::new(self.ds.db_pool.clone());
-        let rl = RateLimiter::new(config, rl_storage);
-        if !rl.allowed(rl_key, Utc::now()).await {
+        let decision = charge(&self.ds.db_pool, limit, &rl_key, 1, Utc::now()).await;
+        if !decision.is_allowed() {
             return Err(Status::resource_exhausted(
                 "Too many requests, please try again later",
             ));
@@ -318,26 +317,25 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
         Ok(())
     }
 
-    /// Provisions the upload of a group profile of `size` bytes. Returns `None`
-    /// when no storage is configured.
+    /// Provisions the upload of a group profile of `size` bytes and charges it
+    /// to the quota of `payer`, if any. Returns `None` when no storage is
+    /// configured.
     pub(super) async fn provision_group_profile(
         &self,
         size: i64,
+        payer: Option<&UserId>,
     ) -> Result<Option<ProvisionAttachmentResponse>, Status> {
         let content_length = size
             .try_into()
             .map_err(|_| Status::invalid_argument("invalid group profile size"))?;
         match self
             .ds
-            .provision_object(None, StorageObjectType::GroupProfile, content_length)
+            .provision_object(None, StorageObjectType::GroupProfile, content_length, payer)
             .await
         {
             Ok(response) => Ok(Some(response)),
             Err(ProvisionObjectError::NoStorageConfigured) => Ok(None),
-            Err(error) => {
-                error!(%error, "Failed to provision attachment");
-                Err(Status::internal("Failed to provision attachment"))
-            }
+            Err(error) => Err(error.into()),
         }
     }
 
@@ -560,8 +558,9 @@ impl<Qep: QsConnector, As: AsConnector> CreateGroupStreamBackend for GrpcDs<Qep,
     async fn provision_group_profile(
         &self,
         size: i64,
+        creator: &UserId,
     ) -> Result<Option<ProvisionAttachmentResponse>, Status> {
-        GrpcDs::provision_group_profile(self, size).await
+        GrpcDs::provision_group_profile(self, size, Some(creator)).await
     }
 
     /// Creates an APQ group, a self-group included, from the create step of a
