@@ -11,6 +11,7 @@
 
 #include <errno.h>
 
+#include "accessibility_workaround.h"
 #include "flutter/generated_plugin_registrant.h"
 
 struct _MyApplication
@@ -227,7 +228,9 @@ static void my_application_activate(GApplication *application)
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(project, self->dart_entrypoint_arguments);
 
+  accessibility_workaround_install();
   FlView *view = fl_view_new(project);
+  accessibility_workaround_attach(view);
   // A size request on the view excludes the header bar, unlike geometry hints
   // on the window.
   gtk_widget_set_size_request(GTK_WIDGET(view), kMinContentWidth,
