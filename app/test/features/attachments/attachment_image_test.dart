@@ -2,9 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// SPDX-FileCopyrightText: 2025 Phoenix R&D GmbH <hello@phnx.im>
-//
-// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'package:air/ds/components/transfer_badge/transfer_badge.dart';
 import 'package:air/features/attachments/attachment_image.dart';
 import 'package:air/core/core.dart';
 import 'package:air/l10n/l10n.dart';
@@ -252,6 +250,134 @@ void main() {
       await tester.tap(find.byType(AttachmentImage));
       expect(imageTaps, 1);
       expect(hostTaps, 0);
+    });
+  });
+
+  group('AttachmentImage transfer badge', () {
+    Future<void> pumpImage(
+      WidgetTester tester, {
+      required AttachmentId attachmentId,
+      required bool isSender,
+      bool showTransfer = true,
+    }) async {
+      when(
+        () => attachmentsRepository.loadThumbnail(
+          attachmentId: any(named: 'attachmentId'),
+          retryDownloadIfFailed: any(named: 'retryDownloadIfFailed'),
+        ),
+      ).thenAnswer((_) async => null);
+      await tester.pumpWidget(
+        RepositoryProvider<AttachmentsRepository>.value(
+          value: attachmentsRepository,
+          child: MaterialApp(
+            localizationsDelegates: appLocalizationsDelegates,
+            home: Scaffold(
+              body: SizedBox(
+                width: 200,
+                height: 100,
+                child: AttachmentImage(
+                  attachment: file.copyWith(attachmentId: attachmentId),
+                  imageMetadata: file.imageMetadata!.copyWith(
+                    isAnimated: false,
+                  ),
+                  isSender: isSender,
+                  fit: .cover,
+                  showTransfer: showTransfer,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    TransferPhase? phaseShown(WidgetTester tester) {
+      final badges = tester.widgetList<TransferBadge>(
+        find.byType(TransferBadge),
+      );
+      return badges.isEmpty ? null : badges.single.status.phase;
+    }
+
+    final expectedSender = {
+      1: TransferPhase.uploadFailed,
+      2: TransferPhase.uploading,
+      3: TransferPhase.uploadFailed,
+      4: TransferPhase.expired,
+      5: null,
+    };
+    final expectedReceiver = {
+      1: TransferPhase.notDownloaded,
+      2: TransferPhase.downloading,
+      3: TransferPhase.downloadFailed,
+      4: TransferPhase.expired,
+      5: null,
+    };
+
+    for (final (isSender, expected) in [
+      (true, expectedSender),
+      (false, expectedReceiver),
+    ]) {
+      for (final MapEntry(key: id, value: phase) in expected.entries) {
+        testWidgets('shows $phase for status $id (sender: $isSender)', (
+          tester,
+        ) async {
+          await pumpImage(
+            tester,
+            attachmentId: id.attachmentId(),
+            isSender: isSender,
+          );
+          expect(phaseShown(tester), phase);
+        });
+      }
+    }
+
+    testWidgets('is hidden without showTransfer', (tester) async {
+      await pumpImage(
+        tester,
+        attachmentId: 2.attachmentId(),
+        isSender: true,
+        showTransfer: false,
+      );
+      expect(find.byType(TransferBadge), findsNothing);
+    });
+
+    testWidgets('cancels a transfer in flight', (tester) async {
+      when(
+        () => attachmentsRepository.cancel(
+          attachmentId: any(named: 'attachmentId'),
+        ),
+      ).thenAnswer((_) async {});
+      await pumpImage(tester, attachmentId: 2.attachmentId(), isSender: false);
+
+      await tester.tap(find.byType(TransferBadge));
+      await tester.pumpAndSettle();
+
+      verify(() => attachmentsRepository.cancel(attachmentId: 2.attachmentId()))
+          .called(1);
+    });
+
+    testWidgets('downloads a missing picture', (tester) async {
+      when(
+        () => attachmentsRepository.downloadAttachment(
+          attachmentId: any(named: 'attachmentId'),
+        ),
+      ).thenAnswer((_) async {});
+      await pumpImage(tester, attachmentId: 3.attachmentId(), isSender: false);
+
+      await tester.tap(find.byType(TransferBadge));
+      await tester.pumpAndSettle();
+
+      verify(
+        () => attachmentsRepository.downloadAttachment(
+          attachmentId: 3.attachmentId(),
+        ),
+      ).called(1);
+      // Subscribed again once the download is registered.
+      verify(
+        () =>
+            attachmentsRepository.statusStream(attachmentId: 3.attachmentId()),
+      ).called(2);
     });
   });
 }

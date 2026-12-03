@@ -334,6 +334,8 @@
   "attachment_camera": "Kamera",
   "attachment_otherFiles": "Ostale datoteke",
   "attachment_notFound": "Prilog više nije dostupan.",
+  "attachment_moreCount": "{count, plural, other {još {count}}}",
+  "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Izmenjeno",
   "textMessage_hiddenPlaceholder": "Blokiran korisnik, dodirnite da biste prikazali poruku",
   "textMessage_hiddenPlaceholder_desktop": "Blokiran korisnik, kliknite da biste prikazali poruku",

@@ -1816,6 +1816,27 @@
   "@attachment_notFound": {
     "description": "Shown in place of an attachment that the server no longer holds."
   },
+  "attachment_moreCount": "{count, plural, other {+{count} more}}",
+  "@attachment_moreCount": {
+    "description": "Pill on the last picture of a message with more pictures than its bubble shows, counting the ones not shown. The count is always one or more. Keep it as short as the source, it sits on a small picture. Provide the plural forms your language needs.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "attachment_fileMeta": "{ext} • {size}",
+  "@attachment_fileMeta": {
+    "description": "Second line of a file in a message, under its name. ext is the uppercased file extension, e.g. PDF, size the formatted file size, e.g. 2.4 MB. Keep the bullet between them.",
+    "placeholders": {
+      "ext": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
 
   "textMessage_edited": "Edited",
   "@textMessage_edited": {

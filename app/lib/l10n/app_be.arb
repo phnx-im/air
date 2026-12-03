@@ -334,6 +334,8 @@
   "attachment_camera": "Камера",
   "attachment_otherFiles": "Іншыя файлы",
   "attachment_notFound": "Далучэнне больш недаступнае.",
+  "attachment_moreCount": "{count, plural, other {яшчэ {count}}}",
+  "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Адрэдагавана",
   "textMessage_hiddenPlaceholder": "Заблакіраваны карыстальнік, націсніце, каб паказаць паведамленне",
   "textMessage_hiddenPlaceholder_desktop": "Заблакіраваны карыстальнік, націсніце, каб паказаць паведамленне",

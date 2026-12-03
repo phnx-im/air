@@ -335,6 +335,8 @@
   "attachment_camera": "Kamera",
   "attachment_otherFiles": "Citi faili",
   "attachment_notFound": "Pielikums vairs nav pieejams.",
+  "attachment_moreCount": "{count, plural, other {+{count} vairāk}}",
+  "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Rediģēts",
   "textMessage_hiddenPlaceholder": "Bloķēts lietotājs, pieskarieties, lai parādītu ziņojumu",
   "textMessage_hiddenPlaceholder_desktop": "Bloķēts lietotājs, noklikšķiniet, lai parādītu ziņojumu",

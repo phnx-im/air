@@ -8,6 +8,7 @@ import 'package:air/core/core.dart';
 import 'package:air/platform/method_channel.dart';
 import 'package:air/util/scaffold_messenger.dart';
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
@@ -15,6 +16,38 @@ import 'package:path/path.dart' as p;
 import 'package:share_plus/share_plus.dart';
 
 final _log = Logger('AttachmentActions');
+
+/// Marks [child] as showing [attachment], for [attachmentAt].
+class AttachmentHitTarget extends StatelessWidget {
+  const AttachmentHitTarget({
+    super.key,
+    required this.attachment,
+    required this.child,
+  });
+
+  final UiAttachment attachment;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      MetaData(metaData: attachment, behavior: .translucent, child: child);
+}
+
+/// The attachment shown at [globalPosition] in [context]'s view, if any.
+UiAttachment? attachmentAt(BuildContext context, Offset globalPosition) {
+  final result = HitTestResult();
+  WidgetsBinding.instance.hitTestInView(
+    result,
+    globalPosition,
+    View.of(context).viewId,
+  );
+  for (final entry in result.path) {
+    if (entry.target case RenderMetaData(:final UiAttachment metaData)) {
+      return metaData;
+    }
+  }
+  return null;
+}
 
 /// Writes [attachment] to wherever the platform keeps files the user owns, and
 /// confirms it. iOS has no such place, so it shares instead, see

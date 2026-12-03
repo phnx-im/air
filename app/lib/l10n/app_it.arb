@@ -335,6 +335,8 @@
   "attachment_camera": "Fotocamera",
   "attachment_otherFiles": "Altri file",
   "attachment_notFound": "L'allegato non è più disponibile.",
+  "attachment_moreCount": "{count, plural, one {+{count} altra} other {+{count} altre}}",
+  "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Modificato",
   "textMessage_hiddenPlaceholder": "Utente bloccato, tocca per mostrare il messaggio",
   "textMessage_hiddenPlaceholder_desktop": "Utente bloccato, fai clic per mostrare il messaggio",

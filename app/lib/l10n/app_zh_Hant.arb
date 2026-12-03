@@ -335,6 +335,8 @@
   "attachment_camera": "相機",
   "attachment_otherFiles": "其他檔案",
   "attachment_notFound": "附件已無法使用。",
+  "attachment_moreCount": "{count, plural, other {還有 {count} 張}}",
+  "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "已編輯",
   "textMessage_hiddenPlaceholder": "已封鎖的使用者，點一下顯示訊息",
   "textMessage_hiddenPlaceholder_desktop": "已封鎖的使用者，按一下顯示訊息",

@@ -334,6 +334,8 @@
   "attachment_camera": "Cameră foto",
   "attachment_otherFiles": "Alte fișiere",
   "attachment_notFound": "Atașamentul nu mai este disponibil.",
+  "attachment_moreCount": "{count, plural, other {+{count} în plus}}",
+  "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Editat",
   "textMessage_hiddenPlaceholder": "Utilizator blocat, atingeți pentru a afișa mesajul",
   "textMessage_hiddenPlaceholder_desktop": "Utilizator blocat, faceți clic pentru a afișa mesajul",

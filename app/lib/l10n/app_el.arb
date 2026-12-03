@@ -335,6 +335,8 @@
   "attachment_camera": "Κάμερα",
   "attachment_otherFiles": "Άλλα αρχεία",
   "attachment_notFound": "Το συνημμένο δεν είναι πλέον διαθέσιμο.",
+  "attachment_moreCount": "{count, plural, other {+{count} ακόμη}}",
+  "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Επεξεργασμένο",
   "textMessage_hiddenPlaceholder": "Αποκλεισμένο άτομο, πατήστε για εμφάνιση του μηνύματος",
   "textMessage_hiddenPlaceholder_desktop": "Αποκλεισμένο άτομο, κάντε κλικ για εμφάνιση του μηνύματος",

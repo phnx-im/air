@@ -335,6 +335,8 @@
   "attachment_camera": "Камера",
   "attachment_otherFiles": "Інші файли",
   "attachment_notFound": "Вкладення більше недоступне.",
+  "attachment_moreCount": "{count, plural, other {ще {count}}}",
+  "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Змінено",
   "textMessage_hiddenPlaceholder": "Заблокований користувач, натисніть, щоб показати повідомлення",
   "textMessage_hiddenPlaceholder_desktop": "Заблокований користувач, натисніть, щоб показати повідомлення",

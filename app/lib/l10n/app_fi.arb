@@ -335,6 +335,8 @@
   "attachment_camera": "Kamera",
   "attachment_otherFiles": "Muut tiedostot",
   "attachment_notFound": "Liite ei ole enää saatavilla.",
+  "attachment_moreCount": "{count, plural, other {+{count} lisää}}",
+  "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Muokattu",
   "textMessage_hiddenPlaceholder": "Estetty käyttäjä, näytä viesti napauttamalla",
   "textMessage_hiddenPlaceholder_desktop": "Estetty käyttäjä, näytä viesti napsauttamalla",

@@ -346,6 +346,8 @@
   "attachment_camera": "Appareil photo",
   "attachment_otherFiles": "Autres fichiers",
   "attachment_notFound": "La pièce jointe n'est plus disponible.",
+  "attachment_moreCount": "{count, plural, one {+{count} autre} other {+{count} autres}}",
+  "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Modifié",
   "textMessage_hiddenPlaceholder": "Utilisateur bloqué, appuyez pour afficher le message",
   "textMessage_hiddenPlaceholder_desktop": "Utilisateur bloqué, cliquez pour afficher le message",

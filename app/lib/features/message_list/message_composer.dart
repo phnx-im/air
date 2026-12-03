@@ -5,6 +5,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:air/features/attachments/attachment_file.dart';
 import 'package:air/features/attachments/attachment_upload_view.dart';
 import 'package:air/features/chat/share_target_publisher.dart';
 import 'package:air/features/emoji/emoji_data.dart';
@@ -977,24 +978,17 @@ class _StagedAttachments extends StatelessWidget {
           MessageInputMediaItem(
             imagePath: attachment.isImage ? attachment.path : null,
             fileName: attachment.filename,
-            fileMeta: _fileMeta(loc, attachment),
+            fileMeta: attachmentFileMeta(
+              loc,
+              attachment.filename,
+              attachment.size.toInt(),
+            ),
           ),
       ],
       onRemove: (index) => context.read<ChatDetailsCubit>().unstageAttachment(
         staged[index].attachmentId,
       ),
     );
-  }
-
-  /// "{EXT} • {size}", without the extension when the name has none.
-  String _fileMeta(AppLocalizations loc, UiStagedAttachment attachment) {
-    final name = attachment.filename;
-    final dot = name.lastIndexOf('.');
-    final hasExtension = dot > 0 && dot < name.length - 1;
-    return [
-      if (hasExtension) name.substring(dot + 1).toUpperCase(),
-      loc.bytesToHumanReadable(attachment.size.toInt()),
-    ].join(' • ');
   }
 }
 

@@ -335,6 +335,8 @@
   "attachment_camera": "Kamera",
   "attachment_otherFiles": "Egyéb fájlok",
   "attachment_notFound": "A melléklet már nem érhető el.",
+  "attachment_moreCount": "{count, plural, other {+{count} további}}",
+  "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Szerkesztve",
   "textMessage_hiddenPlaceholder": "Letiltott felhasználó, koppintson az üzenet megjelenítéséhez",
   "textMessage_hiddenPlaceholder_desktop": "Letiltott felhasználó, kattintson az üzenet megjelenítéséhez",

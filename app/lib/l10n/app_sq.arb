@@ -334,6 +334,8 @@
   "attachment_camera": "Kamera",
   "attachment_otherFiles": "Skedarët e tjerë",
   "attachment_notFound": "Bashkëngjitja nuk ofrohet më.",
+  "attachment_moreCount": "{count, plural, other {+{count} të tjera}}",
+  "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Redaktuar",
   "textMessage_hiddenPlaceholder": "Përdorues i bllokuar, trokitni për të shfaqur mesazhin",
   "textMessage_hiddenPlaceholder_desktop": "Përdorues i bllokuar, klikoni për të shfaqur mesazhin",
