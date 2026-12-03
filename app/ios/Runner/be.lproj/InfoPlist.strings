@@ -1,0 +1,3 @@
+CFBundleDisplayName = "Air";
+NSCameraUsageDescription = "Air выкарыстоўвае камеру, каб рабіць фота для чатаў і сканіраваць QR-код пры прывязцы прылады.";
+NSPhotoLibraryUsageDescription = "Air выкарыстоўвае медыятэку, каб адпраўляць фота ў чаты і ўсталёўваць фота профілю і групы.";

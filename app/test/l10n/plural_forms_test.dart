@@ -324,4 +324,222 @@ void main() {
       'Pārāk daudz failu. Vienā reizē varat kopīgot ne vairāk kā 21 failu.',
     );
   });
+
+  test('Bulgarian uses the singular only for exactly one', () {
+    final loc = lookupAppLocalizations(const Locale('bg'));
+    expect(loc.linkedDevicesScreen_deviceCount(0), 'Няма свързани устройства.');
+    expect(loc.linkedDevicesScreen_deviceCount(1), '1 свързано устройство.');
+    expect(loc.linkedDevicesScreen_deviceCount(2), '2 свързани устройства.');
+    expect(loc.linkedDevicesScreen_deviceCount(5), '5 свързани устройства.');
+    expect(loc.linkedDevicesScreen_deviceCount(21), '21 свързани устройства.');
+    expect(loc.groupDetails_memberCount(0), '0 души');
+    expect(loc.groupDetails_memberCount(1), '1 човек');
+    expect(loc.groupDetails_memberCount(2), '2 души');
+    expect(loc.groupDetails_memberCount(5), '5 души');
+  });
+
+  test('Bosnian picks one, few and other by the last two digits', () {
+    final loc = lookupAppLocalizations(const Locale('bs'));
+    expect(loc.linkedDevicesScreen_deviceCount(0), 'Nema povezanih uređaja.');
+    expect(loc.linkedDevicesScreen_deviceCount(1), '1 povezan uređaj.');
+    expect(loc.linkedDevicesScreen_deviceCount(2), '2 povezana uređaja.');
+    expect(loc.linkedDevicesScreen_deviceCount(5), '5 povezanih uređaja.');
+    expect(loc.linkedDevicesScreen_deviceCount(11), '11 povezanih uređaja.');
+    expect(loc.linkedDevicesScreen_deviceCount(12), '12 povezanih uređaja.');
+    expect(loc.linkedDevicesScreen_deviceCount(21), '21 povezan uređaj.');
+    expect(loc.linkedDevicesScreen_deviceCount(22), '22 povezana uređaja.');
+    expect(loc.linkedDevicesScreen_deviceCount(25), '25 povezanih uređaja.');
+    expect(loc.groupDetails_memberCount(1), '1 osoba');
+    expect(loc.groupDetails_memberCount(2), '2 osobe');
+    expect(loc.groupDetails_memberCount(5), '5 osoba');
+    expect(loc.groupDetails_memberCount(11), '11 osoba');
+    expect(loc.groupDetails_memberCount(12), '12 osoba');
+    expect(loc.groupDetails_memberCount(21), '21 osoba');
+    expect(loc.groupDetails_memberCount(22), '22 osobe');
+    expect(loc.groupDetails_memberCount(25), '25 osoba');
+  });
+
+  test('Croatian picks one, few and other by the last two digits', () {
+    final loc = lookupAppLocalizations(const Locale('hr'));
+    expect(loc.linkedDevicesScreen_deviceCount(0), 'Nema povezanih uređaja.');
+    expect(loc.linkedDevicesScreen_deviceCount(1), 'Povezan je 1 uređaj.');
+    expect(loc.linkedDevicesScreen_deviceCount(2), 'Povezana su 2 uređaja.');
+    expect(loc.linkedDevicesScreen_deviceCount(5), 'Povezano je 5 uređaja.');
+    expect(loc.linkedDevicesScreen_deviceCount(11), 'Povezano je 11 uređaja.');
+    expect(loc.linkedDevicesScreen_deviceCount(12), 'Povezano je 12 uređaja.');
+    expect(loc.linkedDevicesScreen_deviceCount(21), 'Povezan je 21 uređaj.');
+    expect(loc.linkedDevicesScreen_deviceCount(22), 'Povezana su 22 uređaja.');
+    expect(loc.linkedDevicesScreen_deviceCount(25), 'Povezano je 25 uređaja.');
+    expect(loc.shareScreen_recipients(1, 'Ivana', '', ''), 'Za: Ivana');
+    expect(
+      loc.shareScreen_recipients(2, 'Ivana', 'Tomislav', ''),
+      'Za: Ivana i Tomislav',
+    );
+    expect(
+      loc.shareScreen_recipients(3, 'Ivana', 'Tomislav', 'Lucija'),
+      'Za: Ivana, Tomislav i Lucija',
+    );
+  });
+
+  test('Macedonian uses the one form for 1 and 21 but not for 11', () {
+    final loc = lookupAppLocalizations(const Locale('mk'));
+    expect(loc.groupDetails_memberCount(1), '1 лице');
+    expect(loc.groupDetails_memberCount(2), '2 лица');
+    expect(loc.groupDetails_memberCount(11), '11 лица');
+    expect(loc.groupDetails_memberCount(21), '21 лице');
+    expect(loc.linkedDevicesScreen_deviceCount(0), 'Нема поврзани уреди.');
+    expect(loc.linkedDevicesScreen_deviceCount(1), '1 поврзан уред.');
+    expect(loc.linkedDevicesScreen_deviceCount(2), '2 поврзани уреди.');
+    expect(loc.linkedDevicesScreen_deviceCount(11), '11 поврзани уреди.');
+    expect(loc.linkedDevicesScreen_deviceCount(21), '21 поврзан уред.');
+  });
+
+  test('Romanian uses few for 0, 2 to 19 and 101 to 119, other adds de', () {
+    final loc = lookupAppLocalizations(const Locale('ro'));
+    expect(loc.groupDetails_memberCount(0), '0 persoane');
+    expect(loc.groupDetails_memberCount(1), '1 persoană');
+    expect(loc.groupDetails_memberCount(2), '2 persoane');
+    expect(loc.groupDetails_memberCount(19), '19 persoane');
+    expect(loc.groupDetails_memberCount(20), '20 de persoane');
+    expect(loc.groupDetails_memberCount(101), '101 persoane');
+    expect(loc.groupDetails_memberCount(120), '120 de persoane');
+    expect(
+      loc.shareScreen_tooManyAttachments(10),
+      'Prea multe fișiere. Puteți distribui până la 10 fișiere simultan.',
+    );
+    expect(
+      loc.shareScreen_tooManyAttachments(20),
+      'Prea multe fișiere. Puteți distribui până la 20 de fișiere simultan.',
+    );
+  });
+
+  test('Albanian uses the singular only for exactly one', () {
+    final loc = lookupAppLocalizations(const Locale('sq'));
+    expect(
+      loc.linkedDevicesScreen_deviceCount(0),
+      'Nuk ka pajisje të lidhura.',
+    );
+    expect(loc.linkedDevicesScreen_deviceCount(1), '1 pajisje e lidhur.');
+    expect(loc.linkedDevicesScreen_deviceCount(2), '2 pajisje të lidhura.');
+    expect(loc.linkedDevicesScreen_deviceCount(5), '5 pajisje të lidhura.');
+    expect(loc.contactRequest_expiresInDays(0), 'Skadon pas 0 ditësh');
+    expect(loc.contactRequest_expiresInDays(1), 'Skadon pas 1 dite');
+    expect(loc.contactRequest_expiresInDays(2), 'Skadon pas 2 ditësh');
+    expect(loc.contactRequest_expiresInDays(5), 'Skadon pas 5 ditësh');
+  });
+
+  test('Serbian picks the one, few and other forms by the last two digits', () {
+    final loc = lookupAppLocalizations(const Locale('sr'));
+    expect(loc.linkedDevicesScreen_deviceCount(0), 'Нема повезаних уређаја.');
+    expect(loc.linkedDevicesScreen_deviceCount(1), '1 повезан уређај.');
+    expect(loc.linkedDevicesScreen_deviceCount(2), '2 повезана уређаја.');
+    expect(loc.linkedDevicesScreen_deviceCount(5), '5 повезаних уређаја.');
+    expect(loc.linkedDevicesScreen_deviceCount(11), '11 повезаних уређаја.');
+    expect(loc.linkedDevicesScreen_deviceCount(12), '12 повезаних уређаја.');
+    expect(loc.linkedDevicesScreen_deviceCount(21), '21 повезан уређај.');
+    expect(loc.linkedDevicesScreen_deviceCount(22), '22 повезана уређаја.');
+    expect(loc.linkedDevicesScreen_deviceCount(25), '25 повезаних уређаја.');
+    expect(
+      loc.shareScreen_tooManyAttachments(2),
+      'Превише датотека. Одједном можете да поделите највише 2 датотеке.',
+    );
+    expect(
+      loc.shareScreen_tooManyAttachments(10),
+      'Превише датотека. Одједном можете да поделите највише 10 датотека.',
+    );
+    expect(
+      loc.shareScreen_tooManyAttachments(21),
+      'Превише датотека. Одједном можете да поделите највише 21 датотеку.',
+    );
+  });
+
+  test('Serbian Latin keeps the Serbian plural forms in Latin letters', () {
+    final loc = lookupAppLocalizations(
+      const Locale.fromSubtags(languageCode: 'sr', scriptCode: 'Latn'),
+    );
+    expect(loc.languageName, 'Srpski');
+    expect(loc.linkedDevicesScreen_deviceCount(0), 'Nema povezanih uređaja.');
+    expect(loc.linkedDevicesScreen_deviceCount(1), '1 povezan uređaj.');
+    expect(loc.linkedDevicesScreen_deviceCount(2), '2 povezana uređaja.');
+    expect(loc.linkedDevicesScreen_deviceCount(11), '11 povezanih uređaja.');
+    expect(loc.linkedDevicesScreen_deviceCount(21), '21 povezan uređaj.');
+    expect(loc.linkedDevicesScreen_deviceCount(22), '22 povezana uređaja.');
+  });
+
+  test('Belarusian picks one, few and many by the last two digits', () {
+    final loc = lookupAppLocalizations(const Locale('be'));
+    expect(loc.linkedDevicesScreen_deviceCount(0), 'Няма прывязаных прылад.');
+    expect(loc.linkedDevicesScreen_deviceCount(1), 'Прывязана 1 прылада.');
+    expect(loc.linkedDevicesScreen_deviceCount(2), 'Прывязаны 2 прылады.');
+    expect(loc.linkedDevicesScreen_deviceCount(5), 'Прывязана 5 прылад.');
+    expect(loc.linkedDevicesScreen_deviceCount(11), 'Прывязана 11 прылад.');
+    expect(loc.linkedDevicesScreen_deviceCount(12), 'Прывязана 12 прылад.');
+    expect(loc.linkedDevicesScreen_deviceCount(21), 'Прывязана 21 прылада.');
+    expect(loc.linkedDevicesScreen_deviceCount(22), 'Прывязаны 22 прылады.');
+    expect(loc.linkedDevicesScreen_deviceCount(25), 'Прывязана 25 прылад.');
+    expect(loc.contactRequest_expiresInDays(0), 'Заканчваецца праз 0 дзён');
+    expect(loc.contactRequest_expiresInDays(1), 'Заканчваецца праз 1 дзень');
+    expect(loc.contactRequest_expiresInDays(11), 'Заканчваецца праз 11 дзён');
+    expect(loc.contactRequest_expiresInDays(21), 'Заканчваецца праз 21 дзень');
+    expect(loc.contactRequest_expiresInDays(22), 'Заканчваецца праз 22 дні');
+  });
+
+  test('Armenian keeps the noun singular and lets =0 win over one for 0', () {
+    final loc = lookupAppLocalizations(const Locale('hy'));
+    expect(loc.linkedDevicesScreen_deviceCount(0), 'Կապված սարքեր չկան։');
+    expect(loc.linkedDevicesScreen_deviceCount(1), 'Կապված սարքեր՝ 1։');
+    expect(loc.linkedDevicesScreen_deviceCount(2), 'Կապված սարքեր՝ 2։');
+    expect(loc.linkedDevicesScreen_deviceCount(5), 'Կապված սարքեր՝ 5։');
+    expect(loc.groupDetails_memberCount(0), '0 մարդ');
+    expect(loc.groupDetails_memberCount(1), '1 մարդ');
+    expect(loc.groupDetails_memberCount(2), '2 մարդ');
+    expect(loc.groupDetails_memberCount(5), '5 մարդ');
+    expect(loc.shareScreen_recipients(1, 'Անի', '', ''), 'Ում՝ Անի');
+    expect(loc.shareScreen_recipients(2, 'Անի', 'Արամ', ''), 'Ում՝ Անի և Արամ');
+    expect(
+      loc.shareScreen_recipients(3, 'Անի', 'Արամ', 'Նարե'),
+      'Ում՝ Անի, Արամ և Նարե',
+    );
+  });
+
+  test('Georgian keeps the noun singular and picks =1 and =2 exactly', () {
+    final loc = lookupAppLocalizations(const Locale('ka'));
+    expect(
+      loc.linkedDevicesScreen_deviceCount(0),
+      'მიბმული მოწყობილობები არ არის.',
+    );
+    expect(loc.linkedDevicesScreen_deviceCount(1), 'მიბმულია 1 მოწყობილობა.');
+    expect(loc.linkedDevicesScreen_deviceCount(2), 'მიბმულია 2 მოწყობილობა.');
+    expect(loc.linkedDevicesScreen_deviceCount(21), 'მიბმულია 21 მოწყობილობა.');
+    expect(loc.shareScreen_recipients(1, 'ნინო', '', ''), 'ვის: ნინო');
+    expect(
+      loc.shareScreen_recipients(2, 'ნინო', 'ლევანი', ''),
+      'ვის: ნინო და ლევანი',
+    );
+    expect(
+      loc.shareScreen_recipients(3, 'ნინო', 'ლევანი', 'თამარი'),
+      'ვის: ნინო, ლევანი და თამარი',
+    );
+  });
+
+  test('Azerbaijani keeps the noun singular after every number', () {
+    final loc = lookupAppLocalizations(const Locale('az'));
+    expect(
+      loc.linkedDevicesScreen_deviceCount(0),
+      'Əlaqələndirilmiş cihaz yoxdur.',
+    );
+    expect(loc.linkedDevicesScreen_deviceCount(1), '1 cihaz əlaqələndirilib.');
+    expect(loc.linkedDevicesScreen_deviceCount(2), '2 cihaz əlaqələndirilib.');
+    expect(loc.groupDetails_memberCount(0), '0 nəfər');
+    expect(loc.groupDetails_memberCount(1), '1 nəfər');
+    expect(loc.groupDetails_memberCount(2), '2 nəfər');
+    expect(
+      loc.groupCreationDetails_membersNotAddedOthers('Leyla, Rəşad', 1),
+      'Leyla, Rəşad və daha 1 nəfər',
+    );
+    expect(
+      loc.groupCreationDetails_membersNotAddedOthers('Leyla, Rəşad', 2),
+      'Leyla, Rəşad və daha 2 nəfər',
+    );
+  });
 }

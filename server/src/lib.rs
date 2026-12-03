@@ -223,7 +223,10 @@ pub async fn run<
     let (rpc_path_layer, fault_layer) = (Identity::new(), Identity::new());
 
     tonic::transport::Server::builder()
-        .http2_keepalive_interval(Some(Duration::from_secs(30)))
+        // Rare, since a PING wakes the radio of a phone that is connected directly. Listen
+        // keep-alives hold idle connections open.
+        .http2_keepalive_interval(Some(Duration::from_secs(300)))
+        .http2_keepalive_timeout(Some(Duration::from_secs(20)))
         .layer(grpc_method_alias::layer())
         .layer(rpc_path_layer)
         .layer(fault_layer)

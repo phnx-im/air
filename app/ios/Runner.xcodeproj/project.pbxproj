@@ -150,6 +150,18 @@
 		AE123456000000000000001B /* lv */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = lv; path = lv.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		AE123456000000000000001C /* sk */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = sk; path = sk.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		AE123456000000000000001D /* sl */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = sl; path = sl.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		AE123456000000000000001E /* bg */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = bg; path = bg.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		AE123456000000000000001F /* bs */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = bs; path = bs.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		AE1234560000000000000020 /* hr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = hr; path = hr.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		AE1234560000000000000021 /* mk */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = mk; path = mk.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		AE1234560000000000000022 /* ro */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ro; path = ro.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		AE1234560000000000000023 /* sq */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = sq; path = sq.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		AE1234560000000000000024 /* sr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = sr; path = sr.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		AE1234560000000000000025 /* sr-Latn */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "sr-Latn"; path = "sr-Latn.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		AE1234560000000000000026 /* az */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = az; path = az.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		AE1234560000000000000027 /* be */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = be; path = be.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		AE1234560000000000000028 /* hy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = hy; path = hy.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		AE1234560000000000000029 /* ka */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ka; path = ka.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		AE975A052C472F0B00007EF7 /* NotificationService.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = NotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		AE975A072C472F0B00007EF7 /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
 		AE975A092C472F0B00007EF7 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -438,6 +450,10 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
+				az,
+				be,
+				bg,
+				bs,
 				ca,
 				cs,
 				da,
@@ -447,18 +463,26 @@
 				et,
 				fi,
 				fr,
+				hr,
 				hu,
+				hy,
 				it,
+				ka,
 				lt,
 				lv,
+				mk,
 				nb,
 				nl,
 				pl,
 				pt,
 				"pt-PT",
+				ro,
 				ru,
 				sk,
 				sl,
+				sq,
+				sr,
+				"sr-Latn",
 				sv,
 				tr,
 				uk,
@@ -690,6 +714,18 @@
 				AE123456000000000000001B /* lv */,
 				AE123456000000000000001C /* sk */,
 				AE123456000000000000001D /* sl */,
+				AE123456000000000000001E /* bg */,
+				AE123456000000000000001F /* bs */,
+				AE1234560000000000000020 /* hr */,
+				AE1234560000000000000021 /* mk */,
+				AE1234560000000000000022 /* ro */,
+				AE1234560000000000000023 /* sq */,
+				AE1234560000000000000024 /* sr */,
+				AE1234560000000000000025 /* sr-Latn */,
+				AE1234560000000000000026 /* az */,
+				AE1234560000000000000027 /* be */,
+				AE1234560000000000000028 /* hy */,
+				AE1234560000000000000029 /* ka */,
 			);
 			name = InfoPlist.strings;
 			sourceTree = "<group>";
