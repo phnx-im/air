@@ -140,14 +140,25 @@ class ShareActivity : ComponentActivity() {
     }
 
     // Whether the URI is one another app may legitimately share with us.
-    private fun isForeignContentUri(uri: Uri): Boolean =
-        uri.scheme == ContentResolver.SCHEME_CONTENT &&
-            uri.authority?.let { it == packageName || it.startsWith("$packageName.") } == false
+    //
+    // Our own providers are refused, so a share cannot make us read our own
+    // private files. The exception is share_plus' provider: it serves only
+    // the files the app itself handed to the share sheet, e.g. the logs.
+    private fun isShareableContentUri(uri: Uri): Boolean {
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) {
+            return false
+        }
+        val authority = uri.authority ?: return false
+        if (authority == "$packageName.flutter.share_provider") {
+            return true
+        }
+        return authority != packageName && !authority.startsWith("$packageName.")
+    }
 
     // Returns the `(path, mimeType)` entry for the handoff, or null when the
     // URI cannot be read.
     private fun copyToCache(uri: Uri): Pair<String, String?>? {
-        if (!isForeignContentUri(uri)) {
+        if (!isShareableContentUri(uri)) {
             Log.w(TAG, "Dropping shared URI '${uri.scheme}://${uri.authority}'")
             return null
         }
