@@ -4,8 +4,8 @@
 
 name: Promote Windows direct download to stable
 
-# Shares the release queue, so a promotion never runs while a release run
-# rewrites the appcasts.
+# Shares the release queue, so a promotion never reads the release
+# candidates while a release run rewrites them.
 concurrency:
   group: app-release
   queue: max
@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Beta release to promote, as <version>-<build number> (e.g. 0.23.0-1490)"
+        description: "Release candidate to promote, as <version>-<build number> (e.g. 0.23.0-1490)"
         required: true
         type: string
 
@@ -42,4 +42,4 @@ jobs:
           S3_BUCKET: ${{ vars.S3_BUCKET }}
           S3_ENDPOINT: ${{ vars.S3_ENDPOINT }}
           VERSION: ${{ inputs.version }}
-        run: cargo xtask promote-appcast --from beta --to stable --version "$VERSION"
+        run: cargo xtask promote-appcast --version "$VERSION"

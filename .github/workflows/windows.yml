@@ -56,9 +56,10 @@ jobs:
           path: app/build/windows/x64/staging/runner/Release
           if-no-files-found: error
 
-  # Installer for direct download, updated by WinSparkle. Release branches
-  # feed beta, main nightly. Stable is only reached by promotion, see
-  # linux-promote.yml.
+  # Installer for direct download, updated by WinSparkle. Main feeds nightly.
+  # Release branches upload release candidates, which check the stable
+  # appcast. Promotion copies one to stable unchanged, see
+  # windows-promote.yml.
   windows-direct:
     if: inputs.upload
     environment: linux-packages
@@ -69,7 +70,8 @@ jobs:
         shell: bash
 
     env:
-      TRACK: ${{ startsWith(github.ref, 'refs/heads/release/') && 'beta' || 'nightly' }}
+      TRACK: ${{ startsWith(github.ref, 'refs/heads/release/') && 'rc' || 'nightly' }}
+      APPCAST_TRACK: ${{ startsWith(github.ref, 'refs/heads/release/') && 'stable' || 'nightly' }}
       REPOSITORY_BASE_URL: ${{ vars.REPOSITORY_BASE_URL }}
       RELEASE_DIR: app/build/windows/x64/production/runner/Release
 
@@ -93,7 +95,7 @@ jobs:
           AIR_WINSPARKLE_PUBLIC_KEY: ${{ vars.WINDOWS_SIGNING_WINSPARKLE_PUBLIC_KEY }}
           BUILD_NUMBER: ${{ steps.setup-buildenv.outputs.build-number }}
         run: |
-          export AIR_APPCAST_URL="${REPOSITORY_BASE_URL%/}/windows/$TRACK/appcast.xml"
+          export AIR_APPCAST_URL="${REPOSITORY_BASE_URL%/}/windows/$APPCAST_TRACK/appcast.xml"
           flutter build windows -v --flavor production --build-number="$BUILD_NUMBER"
 
       - name: Show sccache stats
@@ -175,7 +177,7 @@ jobs:
           path: app/build/direct/Air-*-x64-Setup.exe
           if-no-files-found: error
 
-      - name: Publish to the appcast
+      - name: Publish the installer
         env:
           WINSPARKLE_PRIVATE_KEY: ${{ secrets.WINDOWS_SIGNING_WINSPARKLE_PRIVATE_KEY }}
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}

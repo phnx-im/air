@@ -10,6 +10,10 @@
 //! The appcast is rendered from `releases.json`, which is the only state we
 //! read back. Installers are immutable once uploaded.
 //!
+//! Release candidates wait in `windows/rc/`, which has no appcast. They are
+//! built to check the stable appcast, and promotion copies one to stable
+//! unchanged.
+//!
 //! The installers are signed for the updater in CI before the upload, so
 //! this task never sees a private key.
 
@@ -58,8 +62,17 @@ static RELEASE_ID_REGEX: LazyLock<Regex> =
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub(crate) enum Track {
     Nightly,
-    Beta,
+    Rc,
     Stable,
+}
+
+impl Track {
+    fn has_appcast(self) -> bool {
+        match self {
+            Self::Nightly | Self::Stable => true,
+            Self::Rc => false,
+        }
+    }
 }
 
 impl fmt::Display for Track {
@@ -93,7 +106,8 @@ pub(crate) struct PublishArgs {
     /// Installer to publish, named `Air-<version>-<build>-x64-Setup.exe`.
     file: Utf8PathBuf,
 
-    /// Release track to publish to.
+    /// Release track to publish to. Stable only takes promoted release
+    /// candidates.
     #[arg(long, value_enum, env = "TRACK")]
     track: Track,
 
@@ -108,15 +122,8 @@ pub(crate) struct PublishArgs {
 
 #[derive(Args, Debug)]
 pub(crate) struct PromoteArgs {
-    /// Track to take the release from.
-    #[arg(long, value_enum)]
-    from: Track,
-
-    /// Track to publish the release to.
-    #[arg(long, value_enum)]
-    to: Track,
-
-    /// Release to promote, as <version>-<build number> (e.g. "0.27.0-1567").
+    /// Release candidate to promote, as <version>-<build number> (e.g.
+    /// "0.27.0-1567").
     #[arg(long)]
     version: String,
 
@@ -157,6 +164,11 @@ pub(crate) fn publish(args: PublishArgs) -> Result<()> {
         ed_signature,
         bucket,
     } = args;
+    ensure!(
+        track != Track::Stable,
+        "Stable only takes promoted release candidates. Publish to rc and run \
+         promote-appcast instead."
+    );
     ensure!(file.is_file(), "File not found: {file}");
     let file_name = file
         .file_name()
@@ -180,18 +192,12 @@ pub(crate) fn publish(args: PublishArgs) -> Result<()> {
 }
 
 pub(crate) fn promote(args: PromoteArgs) -> Result<()> {
-    let PromoteArgs {
-        from,
-        to,
-        version,
-        bucket,
-    } = args;
-    ensure!(from != to, "--from and --to must differ, both are {from}");
+    let PromoteArgs { version, bucket } = args;
     let (version, build) = parse_release_id(&version)?;
-    println!("Promote\t: {version} ({build}) from {from} to {to}");
+    println!("Promote\t: {version} ({build}) to stable");
 
     let bucket = Bucket::new(bucket)?;
-    let from_folder = track_folder(from);
+    let from_folder = track_folder(Track::Rc);
     let release = bucket
         .load_releases(&from_folder)?
         .into_iter()
@@ -207,7 +213,7 @@ pub(crate) fn promote(args: PromoteArgs) -> Result<()> {
         pub_date: Utc::now().to_rfc2822(),
         ..release
     };
-    bucket.add_to_track(to, release, &from_uri)
+    bucket.add_to_track(Track::Stable, release, &from_uri)
 }
 
 fn track_folder(track: Track) -> String {
@@ -386,7 +392,7 @@ impl Bucket {
         if add_release(&mut releases, release)? {
             self.cp(source, &key, CONTENT_TYPE, PACKAGES_CACHE_CONTROL)?;
         } else {
-            println!("Build {build} is already published to {track}, rewriting the appcast");
+            println!("Build {build} is already published to {track}, rewriting the track");
         }
         self.write_track(track, &releases)
     }
@@ -406,25 +412,27 @@ impl Bucket {
         Ok(keys.unwrap_or_default())
     }
 
-    /// Uploads `releases` and the appcast rendered from them, then deletes
-    /// the installers they no longer list.
+    /// Uploads `releases` and, if the track has one, the appcast rendered
+    /// from them, then deletes the installers they no longer list.
     ///
     /// The installer of a new release must already be uploaded, and an
     /// installer is only deleted once no appcast refers to it.
     fn write_track(&self, track: Track, releases: &[Release]) -> Result<()> {
         let folder = track_folder(track);
         let folder_url = format!("{}/{folder}", self.base_url);
-        let appcast = render_appcast(track, &folder_url, releases)?;
         self.upload_text(
             serde_json::to_string_pretty(releases)?,
             &format!("{folder}/{RELEASES_FILE}"),
             "application/json",
         )?;
-        self.upload_text(
-            appcast,
-            &format!("{folder}/{APPCAST_FILE}"),
-            "application/xml",
-        )?;
+        if track.has_appcast() {
+            self.upload_text(
+                render_appcast(track, &folder_url, releases)?,
+                &format!("{folder}/{APPCAST_FILE}"),
+                "application/xml",
+            )?;
+            println!("Appcast\t: {folder_url}/{APPCAST_FILE}");
+        }
 
         let listed: Vec<&str> = releases.iter().map(|r| r.file.as_str()).collect();
         for key in self.list(&folder)? {
@@ -436,7 +444,6 @@ impl Bucket {
             let uri = self.uri(&key);
             self.run(cmd!(self.shell, "aws {aws_args...} s3 rm --quiet {uri}"))?;
         }
-        println!("Appcast\t: {folder_url}/{APPCAST_FILE}");
         Ok(())
     }
 }
@@ -454,6 +461,23 @@ mod tests {
             ed_signature: format!("sig{build}"),
             pub_date: "Tue, 3 Nov 2026 12:00:00 +0000".to_owned(),
         }
+    }
+
+    #[test]
+    fn rejects_publishing_to_stable() {
+        let args = PublishArgs {
+            file: "Air-0.25.0-1-x64-Setup.exe".into(),
+            track: Track::Stable,
+            ed_signature: "sig".to_owned(),
+            bucket: BucketArgs {
+                s3_bucket: "bucket".to_owned(),
+                s3_endpoint: None,
+                repository_base_url: "https://x".to_owned(),
+                dry_run: true,
+            },
+        };
+        let error = publish(args).unwrap_err();
+        assert!(error.to_string().contains("promote-appcast"), "{error}");
     }
 
     #[test]
@@ -542,8 +566,8 @@ mod tests {
             ..release(2)
         }];
         let appcast = render_appcast(
-            Track::Beta,
-            "https://packages.air.ms/windows/beta",
+            Track::Nightly,
+            "https://packages.air.ms/windows/nightly",
             &releases,
         )
         .unwrap();
@@ -552,8 +576,8 @@ mod tests {
             r#"<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
   <channel>
-    <title>Air (beta)</title>
-    <link>https://packages.air.ms/windows/beta/appcast.xml</link>
+    <title>Air (nightly)</title>
+    <link>https://packages.air.ms/windows/nightly/appcast.xml</link>
     <item>
       <title>0.25.0 (2)</title>
       <pubDate>Tue, 3 Nov 2026 12:00:00 +0000</pubDate>
@@ -561,7 +585,7 @@ mod tests {
       <sparkle:shortVersionString>0.25.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>10.0</sparkle:minimumSystemVersion>
       <enclosure
-        url="https://packages.air.ms/windows/beta/Air-0.25.0-2-x64-Setup.exe"
+        url="https://packages.air.ms/windows/nightly/Air-0.25.0-2-x64-Setup.exe"
         length="1000"
         type="application/octet-stream"
         sparkle:edSignature="a+b/c=="
@@ -593,7 +617,7 @@ mod tests {
             version: "0.25.0<&\"".to_owned(),
             ..release(1)
         }];
-        let appcast = render_appcast(Track::Beta, "https://x", &releases).unwrap();
+        let appcast = render_appcast(Track::Nightly, "https://x", &releases).unwrap();
         assert!(!appcast.contains("<&\""));
         assert!(appcast.contains("0.25.0&#60;&#38;&#34;"));
     }

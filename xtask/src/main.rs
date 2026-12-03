@@ -76,10 +76,10 @@ enum Commands {
     /// Tag the commit of a promoted build as v<version>.
     #[command(name = "tag-release")]
     TagRelease(tag_release::TagArgs),
-    /// Publish a signed Windows installer to a WinSparkle appcast.
+    /// Publish a signed Windows installer to nightly or the release candidates.
     #[command(name = "publish-appcast")]
     PublishAppcast(publish_appcast::PublishArgs),
-    /// Copy a published Windows release from one appcast track to another.
+    /// Copy a Windows release candidate to the stable appcast.
     #[command(name = "promote-appcast")]
     PromoteAppcast(publish_appcast::PromoteArgs),
     /// Generate the Flatpak manifest and the sources for an offline build.
