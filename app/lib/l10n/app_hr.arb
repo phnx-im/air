@@ -334,6 +334,8 @@
   "attachment_camera": "Kamera",
   "attachment_otherFiles": "Druge datoteke",
   "attachment_notFound": "Privitak više nije dostupan.",
+  "attachment_moreCount": "{count, plural, other {još {count}}}",
+  "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Uređeno",
   "textMessage_hiddenPlaceholder": "Blokirani korisnik, dodirnite za prikaz poruke",
   "textMessage_hiddenPlaceholder_desktop": "Blokirani korisnik, kliknite za prikaz poruke",

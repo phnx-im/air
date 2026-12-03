@@ -334,6 +334,8 @@
   "attachment_camera": "Камера",
   "attachment_otherFiles": "Други файлове",
   "attachment_notFound": "Прикаченият файл вече не е налице.",
+  "attachment_moreCount": "{count, plural, other {още {count}}}",
+  "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Редактирано",
   "textMessage_hiddenPlaceholder": "Блокиран потребител, докоснете, за да покажете съобщението",
   "textMessage_hiddenPlaceholder_desktop": "Блокиран потребител, щракнете, за да покажете съобщението",

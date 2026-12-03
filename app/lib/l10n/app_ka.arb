@@ -334,6 +334,8 @@
   "attachment_camera": "კამერა",
   "attachment_otherFiles": "სხვა ფაილები",
   "attachment_notFound": "დანართი აღარ არის ხელმისაწვდომი.",
+  "attachment_moreCount": "{count, plural, other {კიდევ {count}}}",
+  "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "რედაქტირებულია",
   "textMessage_hiddenPlaceholder": "დაბლოკილი მომხმარებელი, შეეხეთ შეტყობინების სანახავად",
   "textMessage_hiddenPlaceholder_desktop": "დაბლოკილი მომხმარებელი, დააწკაპუნეთ შეტყობინების სანახავად",

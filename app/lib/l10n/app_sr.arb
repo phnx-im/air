@@ -334,6 +334,8 @@
   "attachment_camera": "Камера",
   "attachment_otherFiles": "Остале датотеке",
   "attachment_notFound": "Прилог више није доступан.",
+  "attachment_moreCount": "{count, plural, other {још {count}}}",
+  "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Измењено",
   "textMessage_hiddenPlaceholder": "Блокиран корисник, додирните да бисте приказали поруку",
   "textMessage_hiddenPlaceholder_desktop": "Блокиран корисник, кликните да бисте приказали поруку",

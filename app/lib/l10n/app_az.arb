@@ -334,6 +334,8 @@
   "attachment_camera": "Kamera",
   "attachment_otherFiles": "Digər fayllar",
   "attachment_notFound": "Qoşma artıq əlçatan deyil.",
+  "attachment_moreCount": "{count, plural, other {+{count} daha}}",
+  "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Redaktə edildi",
   "textMessage_hiddenPlaceholder": "Bloklanmış istifadəçi, mesajı göstərmək üçün toxunun",
   "textMessage_hiddenPlaceholder_desktop": "Bloklanmış istifadəçi, mesajı göstərmək üçün klikləyin",
