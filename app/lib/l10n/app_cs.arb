@@ -327,6 +327,7 @@
   "composer_error_attachment": "Přílohu se nepodařilo nahrát. Zkuste to znovu.",
   "composer_error_attachment_decoding": "Obrázek se nepodařilo dekódovat. Může být poškozený nebo v nepodporovaném formátu.",
   "composer_error_attachment_too_large": "Příloha je příliš velká. Maximální velikost je {maxSize} a skutečná velikost je {actualSize}.",
+  "composer_error_attachment_limit": "{max, plural, one {Každá zpráva může mít nejvýše {max} přílohu.} few {Každá zpráva může mít nejvýše {max} přílohy.} many {Každá zpráva může mít nejvýše {max} přílohy.} other {Každá zpráva může mít nejvýše {max} příloh.}}",
   "composer_reply_deleted_message_placeholder": "Původní zpráva byla smazána",
   "composer_reply_noaccess_message_user": "Neznámý uživatel",
   "composer_reply_noaccess_message_placeholder": "K této zprávě nemáte přístup.",

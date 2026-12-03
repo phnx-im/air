@@ -96,6 +96,8 @@ class _MessageComposerState extends State<MessageComposer>
   bool _inputIsEmpty = true;
   // A send keeps the staged attachments until the message is stored.
   bool _isSending = false;
+  // Attachments on their way into the strip, not yet in the cubit state.
+  int _incomingAttachments = 0;
   late final NavigationCubit _navigationCubit;
   StreamSubscription<NavigationState>? _navigationSubscription;
   String _inputTextCache = '';
@@ -284,6 +286,10 @@ class _MessageComposerState extends State<MessageComposer>
   Future<void> _stageSharedAttachments(
     List<UiSharedAttachment> attachments,
   ) async {
+    if (!_reserveAttachments(attachments.length)) {
+      await deleteShareFiles(attachments);
+      return;
+    }
     for (final attachment in attachments) {
       if (!mounted) {
         await deleteShareFiles(
@@ -660,16 +666,25 @@ class _MessageComposerState extends State<MessageComposer>
     BuildContext context,
     _AttachmentCategory category,
   ) async {
+    final room = _attachmentRoom;
+    if (room <= 0) {
+      _showAttachmentLimit();
+      return;
+    }
+
+    Future<List<XFile>> pickImage(ImageSource source) async =>
+        switch (await ImagePicker().pickImage(source: source)) {
+          final file? => [file],
+          null => [],
+        };
+
     // Note: using imageQuality triggers re-encoding, which loses animation
     // properties from GIFs or other animated formats.
     final List<XFile> files = switch (category) {
-      .gallery => await ImagePicker().pickMultiImage(
-        limit: _maxStagedAttachments,
-      ),
-      .camera => switch (await ImagePicker().pickImage(source: .camera)) {
-        final file? => [file],
-        null => [],
-      },
+      // The multi picker takes no limit below 2.
+      .gallery when room == 1 => await pickImage(.gallery),
+      .gallery => await ImagePicker().pickMultiImage(limit: room),
+      .camera => await pickImage(.camera),
       .file => await openFiles(),
     };
 
@@ -684,7 +699,34 @@ class _MessageComposerState extends State<MessageComposer>
     await _stageAttachments(files);
   }
 
+  /// Free slots in the strip.
+  int get _attachmentRoom =>
+      _maxStagedAttachments -
+      _chatDetailsCubit.state.stagedAttachments.length -
+      _incomingAttachments;
+
+  /// Reserves room in the strip for [count] attachments.
+  ///
+  /// When they don't all fit, none is taken and the limit is shown. Each
+  /// reserved attachment must go through [_stageAttachment].
+  bool _reserveAttachments(int count) {
+    if (_attachmentRoom < count) {
+      _showAttachmentLimit();
+      return false;
+    }
+    _incomingAttachments += count;
+    return true;
+  }
+
+  void _showAttachmentLimit() {
+    showSnackBarStandalone(
+      (loc) => loc.composer_error_attachment_limit(_maxStagedAttachments),
+      tone: .danger,
+    );
+  }
+
   Future<void> _stageAttachments(List<XFile> files) async {
+    if (!_reserveAttachments(files.length)) return;
     for (final file in files) {
       await _stageAttachment(file, requestFocus: false);
     }
@@ -702,6 +744,7 @@ class _MessageComposerState extends State<MessageComposer>
 
   void _handleImagePaste(ClipboardImage image) async {
     if (!_canAttach) return;
+    if (!_reserveAttachments(1)) return;
 
     final ext = image.mimeType.split('/').last;
     final tempDir = await getTemporaryDirectory();
@@ -717,6 +760,7 @@ class _MessageComposerState extends State<MessageComposer>
     final data = content.data;
     if (data == null || data.isEmpty) return;
     if (!_canAttach) return;
+    if (!_reserveAttachments(1)) return;
 
     final ext = content.mimeType.split('/').last;
     final tempDir = await getTemporaryDirectory();
@@ -728,7 +772,7 @@ class _MessageComposerState extends State<MessageComposer>
     await _stageAttachment(file, isTempFile: true);
   }
 
-  /// Stages the file in the composer.
+  /// Stages the file in the composer, in the room reserved for it.
   Future<void> _stageAttachment(
     XFile file, {
     bool isTempFile = false,
@@ -748,6 +792,8 @@ class _MessageComposerState extends State<MessageComposer>
         (loc) => loc.composer_error_attachment,
         tone: .danger,
       );
+    } finally {
+      _incomingAttachments--;
     }
     if (requestFocus && mounted) _focusNode.requestFocus();
   }

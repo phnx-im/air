@@ -327,6 +327,7 @@
   "composer_error_attachment": "Nem sikerült feltölteni a mellékletet. Próbálja újra.",
   "composer_error_attachment_decoding": "Nem sikerült dekódolni a képet. Lehet, hogy sérült, vagy nem támogatott formátumú.",
   "composer_error_attachment_too_large": "A melléklet túl nagy. A megengedett legnagyobb méret {maxSize}, a melléklet mérete pedig {actualSize}.",
+  "composer_error_attachment_limit": "{max, plural, one {Egy üzenetnek legfeljebb {max} melléklete lehet.} other {Egy üzenetnek legfeljebb {max} melléklete lehet.}}",
   "composer_reply_deleted_message_placeholder": "Az eredeti üzenet törlődött",
   "composer_reply_noaccess_message_user": "Ismeretlen felhasználó",
   "composer_reply_noaccess_message_placeholder": "Nincs hozzáférése ehhez az üzenethez.",
