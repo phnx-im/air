@@ -38,7 +38,6 @@ abstract final class MediaMessageTokens {
   static const int maxCells = 5;
 
   static const double galleryGap = S.s1;
-  static const double galleryCellHeight = S.s96;
 
   /// The "more" pill over the last gallery cell.
   static const EdgeInsets galleryMorePadding = EdgeInsets.symmetric(

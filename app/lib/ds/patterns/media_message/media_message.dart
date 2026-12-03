@@ -35,9 +35,9 @@ class MediaItem {
 ///   * default -- the picture's own aspect ratio, scaled down to the width and
 ///     height cap, never up.
 ///
-/// 2 to [MediaMessageTokens.maxCells] items form a grid of cropped cells, two
-/// per row, an odd last cell spans the row. With [hidden] pictures, the last
-/// cell carries a "more" pill.
+/// 2 to [MediaMessageTokens.maxCells] items form a grid of square cropped
+/// cells, two or three per row. With [hidden] pictures, the last cell carries a
+/// "more" pill.
 ///
 /// Corners are square, the bubble clips them. A pure view: it has no tap
 /// handling, the pictures own theirs.
@@ -176,8 +176,8 @@ class _Grid extends StatelessWidget {
     final item = items[index];
     final isLast = index == items.length - 1;
     return RepaintBoundary(
-      child: SizedBox(
-        height: MediaMessageTokens.galleryCellHeight,
+      child: AspectRatio(
+        aspectRatio: 1,
         child: ClipRect(
           child: Stack(
             fit: StackFit.expand,
@@ -215,8 +215,7 @@ class _Grid extends StatelessWidget {
         [0, 1],
       ],
       3 => [
-        [0, 1],
-        [2],
+        [0, 1, 2],
       ],
       4 => [
         [0, 1],
@@ -224,8 +223,7 @@ class _Grid extends StatelessWidget {
       ],
       _ => [
         [0, 1],
-        [2, 3],
-        [4],
+        [2, 3, 4],
       ],
     };
 
