@@ -51,6 +51,12 @@ ThemeData themeData(Brightness brightness) {
       // from the old one during the transition
       builders: {
         ...const PageTransitionsTheme().builders,
+        // Disabling snapshotting allows loading of content during of
+        // transition, which is exactly what we want for most of our screens
+        // because the content is almost never available before the transition.
+        TargetPlatform.android: const PredictiveBackPageTransitionsBuilder(
+          allowSnapshotting: false,
+        ),
         TargetPlatform.iOS: const CupertinoScrimPageTransitionsBuilder(),
         TargetPlatform.macOS: const CupertinoScrimPageTransitionsBuilder(),
       },

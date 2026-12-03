@@ -13,12 +13,15 @@ use std::collections::BTreeSet;
 /// position is either an explicit `=N` match or a typo.
 const CLDR_CATEGORIES: &[&str] = &["zero", "one", "two", "few", "many", "other"];
 
-/// What one message uses: the placeholders it interpolates and the plural or
-/// select constructs it opens.
+/// What one message uses: the placeholders it interpolates, the plural or
+/// select constructs it opens and the text a reader sees.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct ParsedMessage {
     pub(crate) placeholders: BTreeSet<String>,
     pub(crate) choices: Vec<Choice>,
+    /// The literal text of the message and of every arm, with a space in
+    /// place of each argument so words on either side stay apart.
+    pub(crate) text: String,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -76,11 +79,15 @@ impl Parser {
             match ch {
                 '{' => {
                     self.index += 1;
+                    self.out.text.push(' ');
                     self.parse_argument()?;
                 }
                 '}' if depth > 0 => return Ok(()),
                 '}' => return Err("unmatched '}'".to_owned()),
-                _ => self.index += 1,
+                _ => {
+                    self.index += 1;
+                    self.out.text.push(ch);
+                }
             }
         }
         if depth > 0 {
@@ -129,6 +136,7 @@ impl Parser {
                 return Err(format!("empty arm selector in '{kind}' for '{name}'"));
             }
             self.index += 1;
+            self.out.text.push(' ');
             self.parse_body(1)?;
             if self.next() != Some('}') {
                 return Err(format!(
@@ -250,6 +258,23 @@ mod tests {
         assert_eq!(choice.selectors, ["=0", "one", "other"]);
         assert!(choice.has_catch_all());
         assert!(choice.unknown_selectors().is_empty());
+    }
+
+    #[test]
+    fn text_keeps_literals_and_arm_bodies_only() {
+        let parsed = parse("Hi {name}! {count, plural, one {{count} file} other {{count} files}}")
+            .expect("should parse");
+        let words: Vec<&str> = parsed.text.split_whitespace().collect();
+        assert_eq!(words, ["Hi", "!", "file", "files"]);
+    }
+
+    #[test]
+    fn text_separates_words_around_arguments() {
+        let parsed = parse("Air{name}Air").expect("should parse");
+        assert_eq!(
+            parsed.text.split_whitespace().collect::<Vec<_>>(),
+            ["Air", "Air"]
+        );
     }
 
     #[test]

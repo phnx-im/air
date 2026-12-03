@@ -72,17 +72,23 @@ void main() {
     });
 
     testWidgets('renders every grid', (tester) async {
-      sizeView(tester, const Size(700, 600));
+      sizeView(tester, const Size(700, 900));
       await tester.pumpWidget(
         buildSubject([
           for (final count in [2, 3, 4, 5]) MediaMessage(items: _items(count)),
           MediaMessage(
             items: [
-              ..._items(4),
+              ..._items(3),
+              // Lighter colors stand in for the blurred pictures behind the
+              // pill.
+              MediaItem(
+                size: const Size(1200, 800),
+                builder: (_) => ColoredBox(color: _colors[3]),
+                blurred: const ColoredBox(color: Color(0xFFFFE0B2)),
+              ),
               MediaItem(
                 size: const Size(1200, 800),
                 builder: (_) => ColoredBox(color: _colors[4]),
-                // Stands in for the blurred picture behind the pill.
                 blurred: const ColoredBox(color: Color(0xFFE1BEE7)),
               ),
             ],
@@ -101,7 +107,7 @@ void main() {
               ),
             ),
           ),
-        ]),
+        ], width: 300),
       );
       await expectLater(
         find.byType(MaterialApp),

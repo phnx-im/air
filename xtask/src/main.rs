@@ -53,6 +53,10 @@ enum Commands {
     /// `gen-l10n` accepts silently.
     #[command(name = "validate-l10n")]
     ValidateL10n(validate_l10n::ValidateArgs),
+    /// Write the Serbian Latin translation and iOS and macOS strings from the
+    /// Cyrillic ones.
+    #[command(name = "generate-sr-latn")]
+    GenerateSrLatn(validate_l10n::serbian::GenerateArgs),
     /// Sign and publish a .deb or .rpm to an S3-hosted package repository.
     #[command(name = "publish-packages")]
     PublishLinuxPackages(publish_linux_packages::PublishArgs),
@@ -101,6 +105,7 @@ fn main() -> anyhow::Result<()> {
         Commands::CheckApkFoss(args) => check_apk_foss::run(args),
         Commands::PruneUnusedL10n(args) => prune_unused_l10n::run(args),
         Commands::ValidateL10n(args) => validate_l10n::run(args),
+        Commands::GenerateSrLatn(args) => validate_l10n::serbian::generate(args),
         Commands::PublishLinuxPackages(args) => publish_linux_packages::run(args),
         Commands::PromoteLinuxPackages(args) => publish_linux_packages::promote(args),
         Commands::PublishApk(args) => publish_apk::publish(args),
