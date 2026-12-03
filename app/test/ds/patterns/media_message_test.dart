@@ -72,7 +72,7 @@ void main() {
     });
 
     testWidgets('renders every grid', (tester) async {
-      sizeView(tester, const Size(700, 850));
+      sizeView(tester, const Size(700, 900));
       await tester.pumpWidget(
         buildSubject([
           for (final count in [2, 3, 4, 5]) MediaMessage(items: _items(count)),

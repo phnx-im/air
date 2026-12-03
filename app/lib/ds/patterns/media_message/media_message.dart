@@ -36,7 +36,8 @@ class MediaItem {
 ///     height cap, never up.
 ///
 /// 2 to [MediaMessageTokens.maxCells] items form a grid of square cropped
-/// cells, two or three per row. With [hidden] pictures, a "more" pill sits
+/// cells, two or three per row. Three items put one large square beside two
+/// small ones stacked. With [hidden] pictures, a "more" pill sits
 /// centered over the last row.
 ///
 /// Corners are square, the bubble clips them. A pure view: it has no tap
@@ -187,10 +188,12 @@ class _Grid extends StatelessWidget {
       ],
     );
 
-    Widget row(List<int> indices) => cells(
-      indices,
-      (item) => RepaintBoundary(child: ClipRect(child: item.builder(.cover))),
-    );
+    Widget cell(MediaItem item) =>
+        RepaintBoundary(child: ClipRect(child: item.builder(.cover)));
+
+    if (items.length == 3) return _threeCells(cell);
+
+    Widget row(List<int> indices) => cells(indices, cell);
 
     // The pill sits centered over the whole last row.
     Widget lastRow(List<int> indices) => Stack(
@@ -213,9 +216,6 @@ class _Grid extends StatelessWidget {
     final rows = switch (items.length) {
       2 => [
         [0, 1],
-      ],
-      3 => [
-        [0, 1, 2],
       ],
       4 => [
         [0, 1],
@@ -240,6 +240,34 @@ class _Grid extends StatelessWidget {
       ],
     );
   }
+
+  /// A square beside two equal squares stacked: a + gap + b = width and
+  /// 2b + gap = a.
+  Widget _threeCells(Widget Function(MediaItem item) cell) => LayoutBuilder(
+    builder: (context, constraints) {
+      const gap = MediaMessageTokens.galleryGap;
+      final b = (constraints.maxWidth - 2 * gap) / 3;
+      final a = 2 * b + gap;
+      Widget square(int index, double side) =>
+          SizedBox.square(dimension: side, child: cell(items[index]));
+      return Row(
+        mainAxisSize: .min,
+        crossAxisAlignment: .start,
+        children: [
+          square(0, a),
+          const SizedBox(width: gap),
+          Column(
+            mainAxisSize: .min,
+            children: [
+              square(1, b),
+              const SizedBox(height: gap),
+              square(2, b),
+            ],
+          ),
+        ],
+      );
+    },
+  );
 }
 
 class _MorePill extends StatelessWidget {
