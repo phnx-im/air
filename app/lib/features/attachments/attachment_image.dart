@@ -9,6 +9,7 @@ import 'package:air/ds/foundations/foundations.dart';
 import 'package:air/features/attachments/animated_attachment_image.dart';
 import 'package:air/ds/components/transfer_badge/transfer_badge.dart';
 import 'package:air/features/attachments/attachment_transfer.dart';
+import 'package:air/features/message_list/held_message_menu.dart';
 import 'package:air/features/attachments/attachment_thumbnail_provider.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -53,7 +54,11 @@ class AttachmentImage extends HookWidget {
       () => context.read<AttachmentsRepository>().statusStream(
         attachmentId: attachment.attachmentId,
       ),
-      [attachment.attachmentId, retries.value],
+      [
+        attachment.attachmentId,
+        retries.value,
+        HeldMessageScope.isHeldOf(context),
+      ],
     );
     final status = useStream<UiAttachmentStatus>(statusStream).data;
     return AttachmentImageView(
@@ -149,7 +154,10 @@ class AttachmentImageView extends StatelessWidget {
 
     final onTransferTap = this.onTransferTap;
     final transfer = onTransferTap != null
-        ? transferStatusOf(status, isSender: isSender, size: attachment.size)
+        ? heldAwareTransfer(
+            context,
+            transferStatusOf(status, isSender: isSender, size: attachment.size),
+          )
         : null;
 
     final blurhash = imageMetadata.blurhash;

@@ -349,11 +349,7 @@ impl CoreUser {
             .context("Processed part has no remote record")?;
         remote.store(&mut *txn, reference.attachment_id).await?;
 
-        // A part without a hash is not processed yet
-        let is_final = parts.iter().all(|part| match part.part {
-            NestedPart::ExternalPart { content_hash, .. } => !content_hash.is_empty(),
-            _ => true,
-        });
+        let is_final = parts.iter().all(AttachmentPart::is_processed);
         drop(parts);
 
         if is_final {

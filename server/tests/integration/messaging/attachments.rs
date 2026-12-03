@@ -778,6 +778,131 @@ async fn failed_upload_is_retried() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn held_message_is_sent_without_the_failed_attachment() {
+    let mut setup = TestBackend::single().await;
+    let [alice, bob] = setup.add_users().await;
+    let chat_id = setup.connect_users(&alice, &bob).await;
+    alice.drain().await;
+    bob.drain().await;
+
+    let contents = [b"first".to_vec(), b"second".to_vec(), b"third".to_vec()];
+    let mut composer = alice.compose(chat_id).text("three files".to_owned());
+    for (index, content) in contents.iter().enumerate() {
+        let path = setup.temp_dir().join(format!("file{index}.bin"));
+        std::fs::write(&path, content).unwrap();
+        let staged = alice
+            .stage_attachment(AttachmentFile::new(path), None)
+            .await
+            .unwrap()
+            .unwrap();
+        composer = composer.attachment(staged);
+    }
+    let ComposedMessage { message, uploads } = Box::pin(composer.send()).await.unwrap();
+    let message_id = message.id();
+    assert_eq!(uploads.len(), 3);
+    // The uploads start when awaited, so only the second one is rejected
+    for (index, upload) in uploads.into_iter().enumerate() {
+        if index == 1 {
+            setup
+                .listener_control_handle()
+                .set_reject_next_request_to("ProvisionAttachment");
+            assert_matches!(upload.task.await, Err(UploadTaskError::Failed { .. }));
+        } else {
+            upload.task.await.unwrap();
+        }
+    }
+    assert_eq!(
+        alice.expect_message(message_id).await.status(),
+        MessageStatus::Error
+    );
+
+    alice
+        .send_without_failed_attachments(message_id)
+        .await
+        .unwrap();
+    alice.outbound_service().run_once().await;
+    assert!(alice.expect_message(message_id).await.is_sent());
+
+    let received = bob.drain().await;
+    let [received] = received.new_messages.as_slice() else {
+        panic!("expected exactly one message");
+    };
+    let content = received.message().mimi_content().unwrap();
+    assert_eq!(content.caption(), Some("three files"));
+    let mut attachment_count = 0;
+    content
+        .visit_parts(|part| {
+            if let VisitedPart::Attachment { .. } = part {
+                attachment_count += 1;
+            }
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(attachment_count, 2);
+
+    let mut received_contents = Vec::new();
+    for attachment_id in bob.pending_attachments().await.unwrap() {
+        let (_progress, download_task) = bob.download_attachment(attachment_id);
+        download_task.await.expect("download failed");
+        let bytes = bob.load_attachment(attachment_id).await.unwrap();
+        received_contents.push(bytes.into_bytes().unwrap());
+    }
+    received_contents.sort();
+    assert_eq!(
+        received_contents,
+        [contents[0].clone(), contents[2].clone()]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn held_message_without_its_only_attachment_is_sent_as_text() {
+    let mut setup = TestBackend::single().await;
+    let [alice, bob] = setup.add_users().await;
+    let chat_id = setup.connect_users(&alice, &bob).await;
+    alice.drain().await;
+    bob.drain().await;
+
+    let path = setup.temp_dir().join("test.bin");
+    std::fs::write(&path, [0x00, 0x01, 0x02, 0x03]).unwrap();
+    let staged = alice
+        .stage_attachment(AttachmentFile::new(path), None)
+        .await
+        .unwrap()
+        .unwrap();
+    let composed = alice
+        .compose(chat_id)
+        .text("a caption".to_owned())
+        .attachment(staged)
+        .send();
+    let ComposedMessage { message, uploads } = Box::pin(composed).await.unwrap();
+    let message_id = message.id();
+    let [upload] = uploads.try_into().ok().expect("one upload");
+    setup
+        .listener_control_handle()
+        .set_reject_next_request_to("ProvisionAttachment");
+    assert_matches!(upload.task.await, Err(UploadTaskError::Failed { .. }));
+    assert_eq!(
+        alice.expect_message(message_id).await.status(),
+        MessageStatus::Error
+    );
+
+    alice
+        .send_without_failed_attachments(message_id)
+        .await
+        .unwrap();
+    alice.outbound_service().run_once().await;
+    assert!(alice.expect_message(message_id).await.is_sent());
+
+    let received = bob.drain().await;
+    let [received] = received.new_messages.as_slice() else {
+        panic!("expected exactly one message");
+    };
+    let content = received.message().mimi_content().unwrap();
+    assert_eq!(content.markdown_text(), Some("a caption"));
+    assert!(bob.pending_attachments().await.unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
 async fn upload_without_declared_size_is_rejected() {
     let mut setup = TestBackend::single().await;
     let [alice, bob] = setup.add_users().await;

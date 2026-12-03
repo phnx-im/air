@@ -7,6 +7,7 @@ import 'package:air/ds/components/transfer_badge/transfer_badge.dart';
 import 'package:air/ds/foundations/foundations.dart';
 import 'package:air/ds/patterns/media_message/file_message.dart';
 import 'package:air/features/attachments/attachment_transfer.dart';
+import 'package:air/features/message_list/held_message_menu.dart';
 import 'package:air/l10n/l10n.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -34,13 +35,16 @@ class AttachmentFile extends HookWidget {
       () => context.read<AttachmentsRepository>().statusStream(
         attachmentId: attachment.attachmentId,
       ),
-      [attachment.attachmentId, retries.value],
+      [
+        attachment.attachmentId,
+        retries.value,
+        HeldMessageScope.isHeldOf(context),
+      ],
     );
     final status = useStream<UiAttachmentStatus>(statusStream).data;
-    final transfer = transferStatusOf(
-      status,
-      isSender: isSender,
-      size: attachment.size,
+    final transfer = heldAwareTransfer(
+      context,
+      transferStatusOf(status, isSender: isSender, size: attachment.size),
     );
 
     return FileMessage(
@@ -52,15 +56,17 @@ class AttachmentFile extends HookWidget {
       ),
       leading: transfer == null
           ? const AttachmentFileGlyph()
-          : TransferBadge(
-              status: transfer,
-              style: TransferBadgeStyle.plain,
-              onTap: () async {
-                await handleTransferTap(context, transfer.phase, [
-                  attachment.attachmentId,
-                ]);
-                if (context.mounted) retries.value++;
-              },
+          : Builder(
+              builder: (badgeContext) => TransferBadge(
+                status: transfer,
+                style: TransferBadgeStyle.plain,
+                onTap: () async {
+                  await handleTransferTap(badgeContext, transfer.phase, [
+                    attachment.attachmentId,
+                  ]);
+                  if (context.mounted) retries.value++;
+                },
+              ),
             ),
       tile: tile,
     );

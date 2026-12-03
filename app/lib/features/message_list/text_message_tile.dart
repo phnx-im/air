@@ -30,6 +30,7 @@ import 'package:air/features/emoji/emoji_repository.dart';
 import 'package:air/features/emoji/jumbo_emoji.dart';
 import 'package:air/features/message_list/attachment_message_bubble.dart';
 import 'package:air/features/message_list/delete_for_me_dialog.dart';
+import 'package:air/features/message_list/held_message_menu.dart';
 import 'package:air/features/message_list/jump_highlight.dart';
 import 'package:air/features/message_list/link_preview_data.dart';
 import 'package:air/features/message_list/message_band.dart';
@@ -141,37 +142,49 @@ class TextMessageTile extends HookWidget {
     // Outside the row rather than around the bubble: the timestamp column hangs
     // off the list's trailing edge, which is the row's own edge and not the
     // bubble's.
-    return TimeRevealRow(
-      timestamp: timestamp,
-      bubbleKey: bubbleKey,
-      child: MessageRow(
-        tokens: tokens,
-        outgoing: isSender,
-        reserveAvatar: withParticipant,
-        avatar: withAvatar && profile != null
-            ? UserAvatar(
-                profile: profile,
-                size: tokens.avatarSize,
-                onPressed: openMemberDetails,
-              )
-            : null,
-        senderName: withName ? profile?.displayName : null,
-        onTapSender: withName && profile != null ? openMemberDetails : null,
-        child: _MessageView(
-          stamp: stamp,
-          messageId: messageId,
-          contentMessage: contentMessage,
-          inReplyToMessage: inReplyToMessage,
-          isSender: isSender,
-          status: status,
-          reactions: reactions,
-          mentions: mentions,
-          ownUserId: ownUserId,
-          timestamp: timestamp,
-          showsTime: showsTime,
-          bubbleKey: bubbleKey,
-          detailsPreview: ({required isHidden}) =>
-              _DetailsPreview(tile: this, isHidden: isHidden),
+    final content = contentMessage.content;
+    final isUnsent =
+        isSender &&
+        (status == UiMessageStatus.sending || status == UiMessageStatus.error);
+
+    return HeldMessageHost(
+      messageId: messageId,
+      attachments: content.attachments,
+      caption: content.plainBody,
+      isUnsent: isUnsent,
+      isHeld: isUnsent && status == UiMessageStatus.error,
+      child: TimeRevealRow(
+        timestamp: timestamp,
+        bubbleKey: bubbleKey,
+        child: MessageRow(
+          tokens: tokens,
+          outgoing: isSender,
+          reserveAvatar: withParticipant,
+          avatar: withAvatar && profile != null
+              ? UserAvatar(
+                  profile: profile,
+                  size: tokens.avatarSize,
+                  onPressed: openMemberDetails,
+                )
+              : null,
+          senderName: withName ? profile?.displayName : null,
+          onTapSender: withName && profile != null ? openMemberDetails : null,
+          child: _MessageView(
+            stamp: stamp,
+            messageId: messageId,
+            contentMessage: contentMessage,
+            inReplyToMessage: inReplyToMessage,
+            isSender: isSender,
+            status: status,
+            reactions: reactions,
+            mentions: mentions,
+            ownUserId: ownUserId,
+            timestamp: timestamp,
+            showsTime: showsTime,
+            bubbleKey: bubbleKey,
+            detailsPreview: ({required isHidden}) =>
+                _DetailsPreview(tile: this, isHidden: isHidden),
+          ),
         ),
       ),
     );
@@ -234,8 +247,18 @@ class TextMessageTile extends HookWidget {
         null => null,
       },
       editedLabel: isEdited ? loc.textMessage_edited : null,
+      retryLabel: delivery == MessageDeliveryStatus.failed
+          ? (_isMobilePlatform(context)
+                ? loc.messageBubble_tapToRetry
+                : loc.messageBubble_clickToRetry)
+          : null,
     );
   }
+}
+
+bool _isMobilePlatform(BuildContext context) {
+  final platform = Theme.of(context).platform;
+  return platform == TargetPlatform.android || platform == TargetPlatform.iOS;
 }
 
 /// The message as its row shows it at the end of the chat, for the message
@@ -327,6 +350,7 @@ class _MessageStamp extends StatelessWidget {
     required this.status,
     required this.statusLabel,
     required this.editedLabel,
+    required this.retryLabel,
   });
 
   final DateTime? timestamp;
@@ -335,14 +359,21 @@ class _MessageStamp extends StatelessWidget {
   final String? statusLabel;
   final String? editedLabel;
 
+  /// The link that opens the held menu, shown only on a held message.
+  final String? retryLabel;
+
   @override
   Widget build(BuildContext context) {
+    final held = HeldMessageScope.maybeOf(context);
+    final withRetry = retryLabel != null && held != null && held.isHeld;
     MessageMeta meta(String? label) => MessageMeta(
       timestamp: label,
       alignEnd: alignEnd,
       status: status,
       statusLabel: statusLabel,
       editedLabel: editedLabel,
+      actionLabel: withRetry ? retryLabel : null,
+      onAction: withRetry ? held.openMenu : null,
     );
 
     final at = timestamp;
@@ -412,8 +443,7 @@ class _MessageView extends HookWidget {
     }, [isHovered]);
 
     final platform = Theme.of(context).platform;
-    final isMobilePlatform =
-        platform == TargetPlatform.android || platform == TargetPlatform.iOS;
+    final isMobilePlatform = _isMobilePlatform(context);
     final isDesktopPlatform =
         platform == TargetPlatform.macOS ||
         platform == TargetPlatform.linux ||
@@ -956,6 +986,9 @@ List<MessageAction> _messageActions(
   required bool isReplyable,
   required bool isSent,
 }) {
+  final held = HeldMessageScope.maybeOf(context);
+  if (held != null && held.isHeld) return held.actions;
+
   final loc = AppLocalizations.of(context);
   final palette = SemanticPalette.of(context);
   final plainBody = content.plainBody?.trim();

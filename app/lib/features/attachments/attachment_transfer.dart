@@ -6,7 +6,7 @@ import 'dart:async';
 
 import 'package:air/core/core.dart';
 import 'package:air/ds/components/transfer_badge/transfer_badge.dart';
-import 'package:air/features/chat/chat_details_cubit.dart';
+import 'package:air/features/message_list/held_message_menu.dart';
 import 'package:air/util/scaffold_messenger.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -140,7 +140,7 @@ double _fraction(BigInt loaded, int size) =>
 /// once its transfer failed.
 Map<AttachmentId, UiAttachmentStatus> useAttachmentStatuses(
   List<UiAttachment> attachments, {
-  int generation = 0,
+  Object? generation,
 }) {
   // FIXME: Most likely this can be simplified by providing a single stream from Rust.
   final context = useContext();
@@ -167,9 +167,10 @@ Map<AttachmentId, UiAttachmentStatus> useAttachmentStatuses(
 
 /// Acts on a tap on a transfer badge in [phase] covering [attachmentIds].
 ///
-/// Cancels a transfer in flight, retries a failed upload, downloads a missing
-/// attachment, or tells that an expired one is gone. Completes once the action
-/// is registered, so a status stream subscribed after that follows it.
+/// Cancels a transfer in flight, opens the held menu at [context] for a failed
+/// upload, downloads a missing attachment, or tells that an expired one is
+/// gone. Completes once the action is registered, so a status stream
+/// subscribed after that follows it.
 Future<void> handleTransferTap(
   BuildContext context,
   TransferPhase phase,
@@ -184,9 +185,11 @@ Future<void> handleTransferTap(
         unawaited(repository.cancel(attachmentId: id));
       }
     case TransferPhase.uploadFailed:
-      // A retry restarts every failed upload of the message
-      if (attachmentIds.firstOrNull case final id?) {
-        unawaited(context.read<ChatDetailsCubit>().retryUploadAttachment(id));
+      // Only a held message offers a way to retry, from its menu
+      final scope = HeldMessageScope.maybeOf(context);
+      final box = context.findRenderObject();
+      if (scope != null && scope.isHeld && box is RenderBox && box.hasSize) {
+        scope.openMenu(box.localToGlobal(Offset.zero) & box.size);
       }
     case TransferPhase.notDownloaded || TransferPhase.downloadFailed:
       final repository = context.read<AttachmentsRepository>();
