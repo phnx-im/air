@@ -39,12 +39,20 @@ object BackgroundConnectionPrefs {
     private const val NAME = "background_connection"
     private const val ENABLED = "enabled"
     private const val HAS_USER = "has_user"
+    private const val DOZE_BANNER_DISMISSED = "doze_banner_dismissed"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
-    // No setting yet to turn it off
     fun enabled(context: Context) = prefs(context).getBoolean(ENABLED, true)
+    fun setEnabled(context: Context, value: Boolean) =
+        prefs(context).edit().putBoolean(ENABLED, value).apply()
+
+    fun dozeBannerDismissed(context: Context) =
+        prefs(context).getBoolean(DOZE_BANNER_DISMISSED, false)
+
+    fun setDozeBannerDismissed(context: Context) =
+        prefs(context).edit().putBoolean(DOZE_BANNER_DISMISSED, true).apply()
 
     fun hasUser(context: Context) = prefs(context).getBoolean(HAS_USER, false)
     fun setHasUser(context: Context, value: Boolean) =
