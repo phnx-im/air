@@ -14,6 +14,7 @@ pub(crate) use persistence::{
 use thiserror::Error;
 pub use thumbnail::AttachmentThumbnail;
 use tls_codec::{TlsDeserializeBytes, TlsSerialize, TlsSize, VLBytes};
+use tokio::sync::Semaphore;
 use tracing::info;
 pub use upload::{ProvisionAttachmentError, UploadTaskError};
 use url::Url;
@@ -30,6 +31,26 @@ pub(crate) mod progress;
 pub(crate) mod stage;
 pub(crate) mod thumbnail;
 pub(crate) mod upload;
+
+/// Limits how much attachment work of a user runs at once.
+#[derive(Debug)]
+pub(crate) struct AttachmentLimits {
+    /// Images processed at once for sending
+    ///
+    /// Also bounds the source bytes held in memory.
+    pub(crate) image_processing: Semaphore,
+    /// Attachments uploaded at once
+    pub(crate) uploads: Semaphore,
+}
+
+impl Default for AttachmentLimits {
+    fn default() -> Self {
+        Self {
+            image_processing: Semaphore::new(2),
+            uploads: Semaphore::new(5),
+        }
+    }
+}
 
 impl CoreUser {
     pub async fn pending_attachments(&self) -> anyhow::Result<Vec<AttachmentId>> {

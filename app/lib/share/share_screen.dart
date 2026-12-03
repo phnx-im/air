@@ -15,6 +15,7 @@ import 'package:air/ds/patterns/modal/modal_stack.dart';
 import 'package:air/ds/patterns/modal/modal_tokens.dart';
 import 'package:air/ds/patterns/media_message/file_message.dart';
 import 'package:air/features/attachments/attachment_file.dart';
+import 'package:air/features/attachments/still_picture.dart';
 import 'package:air/features/chat_details/member_search_field.dart';
 import 'package:air/features/message_list/link_preview_data.dart';
 import 'package:air/features/user/avatar.dart';
@@ -97,6 +98,7 @@ class _ShareScreenViewState extends State<ShareScreenView> {
     _captionController.addListener(
       () => _linkPreviewDebouncer.run(_updateLinkPreview),
     );
+    context.read<IOSShareCubit>().stageAttachments(widget.payload.attachments);
   }
 
   @override
@@ -166,7 +168,6 @@ class _ShareScreenViewState extends State<ShareScreenView> {
     // hands over the full selection again.
     cubit.send(
       chatIds: _selectedChatIds.toList(),
-      attachments: widget.payload.attachments,
       message: message.isEmpty ? null : message,
     );
   }
@@ -500,12 +501,12 @@ class _AttachmentPreview extends StatelessWidget {
       return ClipRRect(
         borderRadius: BorderRadius.circular(CornerRadius.px12),
         child: Image(
-          image: ResizeImage(
-            FileImage(File(attachment.path)),
-            width: pixels,
-            height: pixels,
-            policy: .fit,
-            allowUpscaling: false,
+          // One at a time: a picture that cannot be decoded at a reduced
+          // size takes its full size in memory while it is decoded.
+          image: StillFileImage(
+            attachment.path,
+            shortEdge: pixels,
+            sequential: true,
           ),
           width: _stripHeight,
           height: _stripHeight,

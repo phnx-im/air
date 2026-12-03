@@ -9,7 +9,7 @@ use std::{assert_matches, io::Cursor};
 use airapiclient::ds_api::DsRequestError;
 use aircoreclient::{
     AttachmentFile, AttachmentProgressEvent, AttachmentStatus, ChatMessage, ComposedMessage,
-    MimiContentExt, ProvisionAttachmentError, UploadTaskError, VisitedPart,
+    MimiContentExt, ProvisionAttachmentError, SourceThumbnail, UploadTaskError, VisitedPart,
     clients::MarkChatAsRead,
 };
 use airserver_test_harness::utils::{
@@ -129,10 +129,11 @@ async fn attachment_and_caption_are_one_message() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("picture.png");
     std::fs::write(&path, test_picture_bytes()).unwrap();
+    let thumbnail = SourceThumbnail::from_file(&path).unwrap();
 
     alice.drain().await;
     let staged = alice
-        .stage_attachment(AttachmentFile::new(path))
+        .stage_attachment(AttachmentFile::new(path), Some(thumbnail))
         .await
         .unwrap()
         .unwrap();
@@ -219,10 +220,11 @@ async fn caption_edit_keeps_the_attachment() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("picture.png");
     std::fs::write(&path, test_picture_bytes()).unwrap();
+    let thumbnail = SourceThumbnail::from_file(&path).unwrap();
 
     alice.drain().await;
     let staged = alice
-        .stage_attachment(AttachmentFile::new(path))
+        .stage_attachment(AttachmentFile::new(path), Some(thumbnail))
         .await
         .unwrap()
         .unwrap();
@@ -700,7 +702,7 @@ async fn rejected_attachment_upload_holds_the_message() {
     let path = setup.temp_dir().join("test.bin");
     std::fs::write(&path, vec![0; MAX_ATTACHMENT_SIZE as usize + 1]).unwrap();
     let staged = alice
-        .stage_attachment(AttachmentFile::new(path))
+        .stage_attachment(AttachmentFile::new(path), None)
         .await
         .unwrap()
         .unwrap();
@@ -738,7 +740,7 @@ async fn failed_upload_is_retried() {
     let path = setup.temp_dir().join("test.bin");
     std::fs::write(&path, &attachment).unwrap();
     let staged = alice
-        .stage_attachment(AttachmentFile::new(path))
+        .stage_attachment(AttachmentFile::new(path), None)
         .await
         .unwrap()
         .unwrap();

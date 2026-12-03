@@ -850,6 +850,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UiImageMetadata dco_decode_box_autoadd_ui_image_metadata(dynamic raw);
 
   @protected
+  UiImagePixels dco_decode_box_autoadd_ui_image_pixels(dynamic raw);
+
+  @protected
   UiInReplyToMessage dco_decode_box_autoadd_ui_in_reply_to_message(dynamic raw);
 
   @protected
@@ -878,6 +881,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   UiShareSendError dco_decode_box_autoadd_ui_share_send_error(dynamic raw);
+
+  @protected
+  UiSharedAttachment dco_decode_box_autoadd_ui_shared_attachment(dynamic raw);
 
   @protected
   UiSystemMessage dco_decode_box_autoadd_ui_system_message(dynamic raw);
@@ -1084,9 +1090,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<UiReaction> dco_decode_list_ui_reaction(dynamic raw);
-
-  @protected
-  List<UiSharedAttachment> dco_decode_list_ui_shared_attachment(dynamic raw);
 
   @protected
   List<UiStagedAttachment> dco_decode_list_ui_staged_attachment(dynamic raw);
@@ -1301,6 +1304,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UiImageMetadata? dco_decode_opt_box_autoadd_ui_image_metadata(dynamic raw);
 
   @protected
+  UiImagePixels? dco_decode_opt_box_autoadd_ui_image_pixels(dynamic raw);
+
+  @protected
   UiInReplyToMessage? dco_decode_opt_box_autoadd_ui_in_reply_to_message(
     dynamic raw,
   );
@@ -1480,6 +1486,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   UiImageMetadata dco_decode_ui_image_metadata(dynamic raw);
+
+  @protected
+  UiImagePixels dco_decode_ui_image_pixels(dynamic raw);
 
   @protected
   UiInReplyToMessage dco_decode_ui_in_reply_to_message(dynamic raw);
@@ -2344,6 +2353,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  UiImagePixels sse_decode_box_autoadd_ui_image_pixels(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   UiInReplyToMessage sse_decode_box_autoadd_ui_in_reply_to_message(
     SseDeserializer deserializer,
   );
@@ -2390,6 +2404,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   UiShareSendError sse_decode_box_autoadd_ui_share_send_error(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  UiSharedAttachment sse_decode_box_autoadd_ui_shared_attachment(
     SseDeserializer deserializer,
   );
 
@@ -2654,11 +2673,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<UiReaction> sse_decode_list_ui_reaction(SseDeserializer deserializer);
-
-  @protected
-  List<UiSharedAttachment> sse_decode_list_ui_shared_attachment(
-    SseDeserializer deserializer,
-  );
 
   @protected
   List<UiStagedAttachment> sse_decode_list_ui_staged_attachment(
@@ -2933,6 +2947,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  UiImagePixels? sse_decode_opt_box_autoadd_ui_image_pixels(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   UiInReplyToMessage? sse_decode_opt_box_autoadd_ui_in_reply_to_message(
     SseDeserializer deserializer,
   );
@@ -3146,6 +3165,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   UiImageMetadata sse_decode_ui_image_metadata(SseDeserializer deserializer);
+
+  @protected
+  UiImagePixels sse_decode_ui_image_pixels(SseDeserializer deserializer);
 
   @protected
   UiInReplyToMessage sse_decode_ui_in_reply_to_message(
@@ -4197,6 +4219,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_ui_image_pixels(
+    UiImagePixels self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_ui_in_reply_to_message(
     UiInReplyToMessage self,
     SseSerializer serializer,
@@ -4253,6 +4281,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_ui_share_send_error(
     UiShareSendError self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_ui_shared_attachment(
+    UiSharedAttachment self,
     SseSerializer serializer,
   );
 
@@ -4593,12 +4627,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_ui_shared_attachment(
-    List<UiSharedAttachment> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_ui_staged_attachment(
     List<UiStagedAttachment> self,
     SseSerializer serializer,
@@ -4929,6 +4957,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_ui_image_pixels(
+    UiImagePixels? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_ui_in_reply_to_message(
     UiInReplyToMessage? self,
     SseSerializer serializer,
@@ -5206,6 +5240,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     UiImageMetadata self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_ui_image_pixels(UiImagePixels self, SseSerializer serializer);
 
   @protected
   void sse_encode_ui_in_reply_to_message(

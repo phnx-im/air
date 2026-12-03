@@ -16,7 +16,7 @@ use std::{
 use aircoreclient::{
     AttachmentFile, AttachmentProgressEvent, ChatId, ComposedLinkPreview, DeveloperModeSetting,
     ExperimentalFeaturesSetting, GenerateLinkPreviewsSetting, MAX_ATTACHMENTS, MarkChatAsRead,
-    MessageId, ProvisionAttachmentError, UndecodableAttachment, UploadHandle, UploadTaskError,
+    MessageId, ProvisionAttachmentError, SourceThumbnail, UploadHandle, UploadTaskError,
     clients::CoreUser, link_preview::select_links,
 };
 use anyhow::Context as _;
@@ -31,7 +31,7 @@ use crate::{
     api::{
         chat_details_cubit::load_chat_details,
         message_content::UiComposerLinkPreview,
-        types::{UiChatDetails, UiChatStatus, UiChatType},
+        types::{UiChatDetails, UiChatStatus, UiChatType, UiImagePixels},
         user::User,
     },
     composer_link_preview::ComposerLinkPreview,
@@ -44,6 +44,8 @@ use crate::{
 /// them over as `(path, mime_type)` pairs. The MIME type only selects the
 /// preview on the Dart side. The upload pipeline sniffs the content type
 /// from the file itself.
+///
+/// It is sent once it is staged with [`ShareCubitBase::stage_attachment`].
 #[derive(Debug, Clone)]
 pub struct UiSharedAttachment {
     pub path: String,
@@ -130,6 +132,16 @@ pub struct ShareCubitBase {
     progress: Mutex<HashMap<ChatId, ChatSendProgress>>,
     /// Link preview of the shared text message.
     link_preview: parking_lot::Mutex<ComposerLinkPreview>,
+    /// The attachments to send, in the order they were staged.
+    staged: parking_lot::Mutex<Vec<StagedShare>>,
+}
+
+/// A shared attachment that is ready to be sent.
+#[derive(Debug, Clone)]
+struct StagedShare {
+    path: String,
+    /// There for an image, any other file is sent without it
+    thumbnail: Option<SourceThumbnail>,
 }
 
 impl ShareCubitBase {
@@ -158,6 +170,7 @@ impl ShareCubitBase {
             core_user,
             progress: Mutex::new(HashMap::new()),
             link_preview: Default::default(),
+            staged: Default::default(),
         }
     }
 
@@ -182,6 +195,27 @@ impl ShareCubitBase {
     }
 
     // Cubit methods
+
+    /// Stages a shared attachment for [`Self::send`].
+    ///
+    /// An image is sent as one only with its `pixels`. Without them the file
+    /// is sent as any other file. Only the thumbnail made from the pixels is
+    /// kept.
+    pub async fn stage_attachment(
+        &self,
+        attachment: UiSharedAttachment,
+        pixels: Option<UiImagePixels>,
+    ) -> anyhow::Result<()> {
+        let thumbnail = match pixels {
+            Some(pixels) => Some(pixels.into_thumbnail().await?),
+            None => None,
+        };
+        self.staged.lock().push(StagedShare {
+            path: attachment.path,
+            thumbnail,
+        });
+        Ok(())
+    }
 
     /// Resolves a direct-share target identifier (the chat id donated to
     /// the OS) to a chat available in the picker.
@@ -262,9 +296,9 @@ impl ShareCubitBase {
 
     /// Sends the shared content to the given chats.
     ///
-    /// All attachments are sent as one message per chat, with the text as
-    /// the caption. Without attachments the text is a message of its own.
-    /// Progress is reported via the state's `send_status`.
+    /// All staged attachments are sent as one message per chat, with the
+    /// text as the caption. Without attachments the text is a message of its
+    /// own. Progress is reported via the state's `send_status`.
     ///
     /// Content a chat already received in an earlier call is skipped, so
     /// that retrying after a failure does not send it twice. A message held
@@ -273,12 +307,7 @@ impl ShareCubitBase {
     /// All messages are persisted locally before sending. When delivery
     /// fails they stay queued and the main app's outbound service retries
     /// them, reported as [`UiShareSendStatus::Queued`].
-    pub async fn send(
-        &self,
-        chat_ids: Vec<ChatId>,
-        attachments: Vec<UiSharedAttachment>,
-        message: Option<String>,
-    ) -> anyhow::Result<()> {
+    pub async fn send(&self, chat_ids: Vec<ChatId>, message: Option<String>) -> anyhow::Result<()> {
         let core_user = self.core_user.get().context("user is not loaded")?.clone();
 
         // Capture store notifications of all writes below. They are
@@ -286,6 +315,7 @@ impl ShareCubitBase {
         // reload its stores.
         let pending_store_notifications = core_user.pending_db_notifications();
 
+        let attachments = self.staged.lock().clone();
         let status = self
             .send_impl(&core_user, chat_ids, attachments, message)
             .await;
@@ -304,7 +334,7 @@ impl ShareCubitBase {
         &self,
         core_user: &CoreUser,
         chat_ids: Vec<ChatId>,
-        attachments: Vec<UiSharedAttachment>,
+        attachments: Vec<StagedShare>,
         message: Option<String>,
     ) -> UiShareSendStatus {
         if attachments.len() > MAX_ATTACHMENTS {
@@ -502,7 +532,7 @@ impl From<UiShareSendError> for AttachmentSendError {
 async fn send_attachments(
     core_user: &CoreUser,
     chat_id: ChatId,
-    attachments: &[UiSharedAttachment],
+    attachments: &[StagedShare],
     caption: Option<String>,
     held: Option<MessageId>,
     report_progress: impl Fn(u32, f64),
@@ -550,7 +580,7 @@ async fn send_attachments(
 async fn store_attachments_message(
     core_user: &CoreUser,
     chat_id: ChatId,
-    attachments: &[UiSharedAttachment],
+    attachments: &[StagedShare],
     caption: Option<String>,
 ) -> Result<(MessageId, Vec<UploadHandle>), UiShareSendError> {
     // Sharing happens without the user looking at the chat, so it must not
@@ -559,7 +589,8 @@ async fn store_attachments_message(
     for attachment in attachments {
         // The file stays with the native host
         let file = AttachmentFile::new(&attachment.path);
-        let staged = match core_user.stage_attachment(file).await {
+        let thumbnail = attachment.thumbnail.clone();
+        let staged = match core_user.stage_attachment(file, thumbnail).await {
             Ok(Ok(staged)) => staged,
             Ok(Err(error)) => return Err(provision_error(error)),
             Err(error) => {
@@ -572,14 +603,9 @@ async fn store_attachments_message(
     if let Some(caption) = caption {
         composer = composer.text(caption);
     }
-    let composed = Box::pin(composer.send()).await.map_err(|error| match error
-        .downcast_ref::<UndecodableAttachment>()
-    {
-        Some(_undecodable) => UiShareSendError::DecodingError,
-        None => {
-            error!(%error, "Failed to store shared attachment message");
-            UiShareSendError::Other
-        }
+    let composed = Box::pin(composer.send()).await.map_err(|error| {
+        error!(%error, "Failed to store shared attachment message");
+        UiShareSendError::Other
     })?;
     Ok((composed.message.id(), composed.uploads))
 }

@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:air/features/attachments/attachment_file.dart';
+import 'package:air/features/attachments/still_picture.dart';
 import 'package:air/features/emoji/emoji_data.dart';
 import 'package:air/l10n/app_localizations_extension.dart';
 import 'package:air/features/emoji/emoji_autocomplete.dart';
@@ -96,6 +97,8 @@ class _MessageComposerState extends State<MessageComposer>
   bool _inputIsEmpty = true;
   // A send keeps the staged attachments until the message is stored.
   bool _isSending = false;
+  // Done when the attachments on their way into the composer are staged.
+  Future<void> _staging = Future<void>.value();
   // Attachments on their way into the strip, not yet in the cubit state.
   int _incomingAttachments = 0;
   late final NavigationCubit _navigationCubit;
@@ -529,6 +532,14 @@ class _MessageComposerState extends State<MessageComposer>
     if (_isSending) {
       return;
     }
+    // The message takes the attachments that are still being staged.
+    _isSending = true;
+    try {
+      await _staging;
+    } finally {
+      _isSending = false;
+    }
+    if (!mounted) return;
     final messageText = _inputController.text.trim();
     // The staged attachments are sent with the text as their caption.
     final isEditing = chatDetailsCubit.state.chat?.draft?.editingId != null;
@@ -566,8 +577,6 @@ class _MessageComposerState extends State<MessageComposer>
             loc.composer_error_editWindowPassed,
           UiSendMessageError_EditLimitReached() =>
             loc.composer_error_editLimitReached,
-          UiSendMessageError_AttachmentDecoding() =>
-            loc.composer_error_attachment_decoding,
           _ => loc.composer_error_sendMessage,
         },
         tone: .danger,
@@ -725,12 +734,29 @@ class _MessageComposerState extends State<MessageComposer>
     );
   }
 
+  /// Stages the files in their order. Their pictures are decoded at once.
   Future<void> _stageAttachments(List<XFile> files) async {
     if (!_reserveAttachments(files.length)) return;
     for (final file in files) {
-      await _stageAttachment(file, requestFocus: false);
+      unawaited(_stageAttachment(file, requestFocus: false));
     }
+    await _staging;
     if (mounted) _focusNode.requestFocus();
+  }
+
+  /// Decodes a picture for its thumbnail and for the strip.
+  ///
+  /// Gives nothing for any other file and for a picture that cannot be
+  /// shown. Those are attached as files.
+  Future<UiImagePixels?> _decodePicture(String path) async {
+    final stripEdge = _stripPictureEdge(context);
+    try {
+      if (!await isImageFile(path: path)) return null;
+    } catch (error, stackTrace) {
+      _log.warning('Failed to probe file to attach', error, stackTrace);
+      return null;
+    }
+    return decodePictureToAttach(path, previewShortEdge: stripEdge);
   }
 
   /// An edit cannot add attachments. Attaching drops the link preview.
@@ -772,18 +798,33 @@ class _MessageComposerState extends State<MessageComposer>
     await _stageAttachment(file, isTempFile: true);
   }
 
-  /// Stages the file in the composer, in the room reserved for it.
+  /// Stages the file in the composer, in the room reserved for it, after the
+  /// ones before it.
   Future<void> _stageAttachment(
     XFile file, {
     bool isTempFile = false,
     bool requestFocus = true,
-  }) async {
+  }) {
+    // Decoded right away, not when it is the turn of the file.
+    final pixels = _decodePicture(file.path);
+    return _staging = _staging.then(
+      (_) => _stage(file, isTempFile, requestFocus, pixels),
+    );
+  }
+
+  Future<void> _stage(
+    XFile file,
+    bool isTempFile,
+    bool requestFocus,
+    Future<UiImagePixels?> pixels,
+  ) async {
     final cubit = _chatDetailsCubit;
     try {
       // A temp file is deleted by the cubit from here on.
       final error = await cubit.stageAttachment(
         file.path,
         isTempFile: isTempFile,
+        pixels: await pixels,
       );
       _showAttachmentError(error);
     } catch (e) {
@@ -960,6 +1001,12 @@ class _ReplyPreview extends StatelessWidget {
   }
 }
 
+/// Short edge of a staged picture in the strip, in pixels.
+int _stripPictureEdge(BuildContext context) =>
+    (MessageInputMediaTokens.thumbnailSize *
+            MediaQuery.devicePixelRatioOf(context))
+        .round();
+
 /// The attachments the next message is sent with, shown above the field.
 class _StagedAttachments extends StatelessWidget {
   const _StagedAttachments();
@@ -972,11 +1019,14 @@ class _StagedAttachments extends StatelessWidget {
     );
     if (staged.isEmpty) return const SizedBox.shrink();
 
+    final pictureEdge = _stripPictureEdge(context);
     return MessageInputMedia(
       items: [
         for (final attachment in staged)
           MessageInputMediaItem(
-            imagePath: attachment.isImage ? attachment.path : null,
+            image: attachment.isImage
+                ? StillFileImage(attachment.path, shortEdge: pictureEdge)
+                : null,
             fileName: attachment.filename,
             fileMeta: attachmentFileMeta(
               loc,

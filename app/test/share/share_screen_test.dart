@@ -356,7 +356,6 @@ void main() {
       when(
         () => shareCubit.send(
           chatIds: any(named: 'chatIds'),
-          attachments: any(named: 'attachments'),
           message: any(named: 'message'),
         ),
       ).thenAnswer((_) async {});
@@ -373,7 +372,6 @@ void main() {
       verify(
         () => shareCubit.send(
           chatIds: [1.chatId()],
-          attachments: [],
           message: 'look at this\n\nhttps://air.ms',
         ),
       ).called(1);
@@ -386,7 +384,6 @@ void main() {
       when(
         () => shareCubit.send(
           chatIds: any(named: 'chatIds'),
-          attachments: any(named: 'attachments'),
           message: any(named: 'message'),
         ),
       ).thenAnswer((_) async {});
@@ -401,7 +398,6 @@ void main() {
       verify(
         () => shareCubit.send(
           chatIds: [2.chatId(), 3.chatId()],
-          attachments: [],
           message: 'https://air.ms',
         ),
       ).called(1);
