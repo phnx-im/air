@@ -34,12 +34,12 @@ abstract final class MediaMessageTokens {
   /// Cap on the width of the whole picture block, single pictures included.
   static const double maxWidth = 430;
 
-  /// Most pictures the block shows, the last one carries the "more" pill.
+  /// Most pictures the block shows, the "more" pill covers the rest.
   static const int maxCells = 5;
 
   static const double galleryGap = S.s1;
 
-  /// The "more" pill over the last gallery cell.
+  /// The "more" pill centered over the last gallery row.
   static const EdgeInsets galleryMorePadding = EdgeInsets.symmetric(
     horizontal: S.s16,
     vertical: S.s8,

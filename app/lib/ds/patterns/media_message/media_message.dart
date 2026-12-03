@@ -36,8 +36,8 @@ class MediaItem {
 ///     height cap, never up.
 ///
 /// 2 to [MediaMessageTokens.maxCells] items form a grid of square cropped
-/// cells, two or three per row. With [hidden] pictures, the last cell carries a
-/// "more" pill.
+/// cells, two or three per row. With [hidden] pictures, a "more" pill sits
+/// centered over the last row.
 ///
 /// Corners are square, the bubble clips them. A pure view: it has no tap
 /// handling, the pictures own theirs.
@@ -172,41 +172,41 @@ class _Grid extends StatelessWidget {
   final int hidden;
   final String Function(int hidden)? moreLabel;
 
-  Widget _cell(int index) {
-    final item = items[index];
-    final isLast = index == items.length - 1;
-    return RepaintBoundary(
-      child: AspectRatio(
-        aspectRatio: 1,
-        child: ClipRect(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              item.builder(.cover),
-              if (isLast && hidden > 0)
-                IgnorePointer(
-                  child: _MorePill(
-                    label: moreLabel!(hidden),
-                    blurred: item.blurred,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     const gap = SizedBox.square(dimension: MediaMessageTokens.galleryGap);
 
-    Widget row(List<int> cells) => Row(
+    Widget cells(List<int> cells, Widget Function(MediaItem item) cell) => Row(
       children: [
-        for (final (i, cell) in cells.indexed) ...[
+        for (final (i, index) in cells.indexed) ...[
           if (i > 0) gap,
-          Expanded(child: _cell(cell)),
+          Expanded(
+            child: AspectRatio(aspectRatio: 1, child: cell(items[index])),
+          ),
         ],
+      ],
+    );
+
+    Widget row(List<int> indices) => cells(
+      indices,
+      (item) => RepaintBoundary(child: ClipRect(child: item.builder(.cover))),
+    );
+
+    // The pill sits centered over the whole last row.
+    Widget lastRow(List<int> indices) => Stack(
+      children: [
+        row(indices),
+        Positioned.fill(
+          child: IgnorePointer(
+            child: _MorePill(
+              label: moreLabel!(hidden),
+              backdrop: cells(
+                indices,
+                (item) => item.blurred ?? const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        ),
       ],
     );
 
@@ -230,26 +230,31 @@ class _Grid extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final (i, cells) in rows.indexed) ...[if (i > 0) gap, row(cells)],
+        for (final (i, cells) in rows.indexed) ...[
+          if (i > 0) gap,
+          if (i == rows.length - 1 && hidden > 0)
+            lastRow(cells)
+          else
+            row(cells),
+        ],
       ],
     );
   }
 }
 
 class _MorePill extends StatelessWidget {
-  const _MorePill({required this.label, required this.blurred});
+  const _MorePill({required this.label, required this.backdrop});
 
   final String label;
 
-  /// The cell's picture blurred, sized to the cell.
-  final Widget? blurred;
+  /// The row's pictures blurred, laid out at row size.
+  final Widget backdrop;
 
   @override
   Widget build(BuildContext context) {
     final palette = SemanticPalette.of(context);
     return LayoutBuilder(
-      builder: (context, cell) {
-        final blurred = this.blurred;
+      builder: (context, row) {
         return Center(
           child: ClipRRect(
             borderRadius: BorderRadius.circular(
@@ -259,20 +264,19 @@ class _MorePill extends StatelessWidget {
               alignment: Alignment.center,
               children: [
                 // Simulates a backdrop blur. The pill only ever sits centered
-                // over this cell's picture, so the picture's blurred version
-                // laid out at cell size and clipped to the pill shows what a
-                // BackdropFilter would, without reading back and blurring the
-                // backdrop on every frame.
-                if (blurred != null)
-                  Positioned.fill(
-                    child: OverflowBox(
-                      minWidth: cell.maxWidth,
-                      maxWidth: cell.maxWidth,
-                      minHeight: cell.maxHeight,
-                      maxHeight: cell.maxHeight,
-                      child: blurred,
-                    ),
+                // over the last row, so the row's blurred pictures laid out at
+                // row size and clipped to the pill show what a BackdropFilter
+                // would, without reading back and blurring the backdrop on
+                // every frame.
+                Positioned.fill(
+                  child: OverflowBox(
+                    minWidth: row.maxWidth,
+                    maxWidth: row.maxWidth,
+                    minHeight: row.maxHeight,
+                    maxHeight: row.maxHeight,
+                    child: backdrop,
                   ),
+                ),
                 ColoredBox(
                   color: palette.backgroundMaterial.quaternary,
                   child: Padding(
