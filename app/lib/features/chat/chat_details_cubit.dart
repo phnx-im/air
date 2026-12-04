@@ -86,9 +86,13 @@ class ChatDetailsCubit extends StateStreamableSource<ChatDetailsState> {
   void unstageAttachment(AttachmentId attachmentId) =>
       _impl.unstageAttachment(attachmentId: attachmentId);
 
-  Future<UploadAttachmentError?> retryUploadAttachment(
-    AttachmentId attachmentId,
-  ) => _impl.retryUploadAttachment(attachmentId: attachmentId);
+  /// Retries the failed uploads of a held message and queues it again.
+  Future<void> retryMessage(MessageId messageId) =>
+      _impl.retryMessage(messageId: messageId);
+
+  /// Sends a held message without the attachments that failed to upload.
+  Future<void> sendWithoutFailedAttachments(MessageId messageId) =>
+      _impl.sendWithoutFailedAttachments(messageId: messageId);
 
   Future<void> markAsRead({
     required MessageId untilMessageId,

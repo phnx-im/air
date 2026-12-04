@@ -104,9 +104,8 @@ abstract class ChatDetailsCubitBase implements RustOpaqueInterface {
 
   Future<void> resetDraftReply();
 
-  Future<UploadAttachmentError?> retryUploadAttachment({
-    required AttachmentId attachmentId,
-  });
+  /// Retries the failed uploads of a held message and queues it again.
+  Future<void> retryMessage({required MessageId messageId});
 
   /// Sends a message to the chat, with the staged attachments.
   ///
@@ -127,6 +126,9 @@ abstract class ChatDetailsCubitBase implements RustOpaqueInterface {
     required MessageId messageId,
     required String emoji,
   });
+
+  /// Sends a held message without the attachments that failed to upload.
+  Future<void> sendWithoutFailedAttachments({required MessageId messageId});
 
   /// Sets the chat picture.
   ///
