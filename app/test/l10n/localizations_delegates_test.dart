@@ -33,11 +33,13 @@ void main() {
     widgets: WidgetsLocalizations.of(context).cutButtonLabel,
   );
 
+  // spellchecker:off
   const german = (
     material: 'Alle auswählen',
     cupertino: 'Suche',
     widgets: 'Ausschneiden',
   );
+  // spellchecker:on
 
   testWidgets('Luxembourgish shows the German Flutter strings', (tester) async {
     final context = await pumpLocalized(tester, const Locale('lb'));
