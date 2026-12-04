@@ -749,7 +749,7 @@ void main() {
 
       await tester.tap(buttonWith(AppIconType.plus));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(loc.attachment_otherFiles));
+      await tester.tap(find.text(loc.attachment_files));
       await tester.pumpAndSettle();
 
       expect(
