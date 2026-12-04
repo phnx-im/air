@@ -1,0 +1,3 @@
+CFBundleDisplayName = "Air";
+NSCameraUsageDescription = "Úsáideann Air an ceamara chun grianghraif a thógáil le haghaidh do chomhráite agus chun an cód QR a scanadh nuair a nascann tú gléas.";
+NSPhotoLibraryUsageDescription = "Úsáideann Air do leabharlann grianghraf chun grianghraif a sheoladh i gcomhráite agus chun do phictiúr próifíle agus pictiúir na ngrúpaí a shocrú.";

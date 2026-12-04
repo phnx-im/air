@@ -27,6 +27,8 @@ use crate::util::workspace_root;
 mod apple;
 mod armenian;
 mod icu;
+mod irish;
+mod luxembourgish;
 pub(crate) mod serbian;
 
 const DEFAULT_PROJECT_ROOT: &str = "app";
@@ -84,7 +86,19 @@ const SUFFIXING_LANGUAGES: &[(&str, &[char])] = &[
     (armenian::FILE, HYPHEN_AND_APOSTROPHES),
     (GEORGIAN_FILE, HYPHEN_AND_APOSTROPHES),
     (AZERBAIJANI_FILE, HYPHEN_AND_APOSTROPHES),
+    (irish::FILE, HYPHEN_AND_APOSTROPHES),
+    (luxembourgish::FILE, HYPHEN_AND_APOSTROPHES),
 ];
+
+/// Irish mutations and the Luxembourgish article "d'" attach to the front of a
+/// word, as in "hÉireann" or "d'Marie". A placeholder hides how its value
+/// starts, so their glossaries attach nothing to its front either.
+const PREFIX_FREE_FILES: &[&str] = &[irish::FILE, luxembourgish::FILE];
+
+/// Placeholders for a link whose text the translator writes in a key of its
+/// own. The translator knows how that text starts, so the word before them may
+/// change with it, as in Irish "lenár {termsOfUseLink}" with "dTéarmaí úsáide".
+const LINK_PLACEHOLDERS: &[&str] = &["termsOfUseLink", "settingsLink"];
 
 const BULGARIAN_FILE: &str = "app_bg.arb";
 const BOSNIAN_FILE: &str = "app_bs.arb";
@@ -123,6 +137,7 @@ const AZERBAIJANI_FILE: &str = "app_az.arb";
 const UNINFLECTED_AIR_EXAMPLES: &[(&str, &str)] = &[
     (BELARUSIAN_FILE, "праграма Air"),
     (AZERBAIJANI_FILE, "Air tətbiqində"),
+    (irish::FILE, "an aip Air"),
 ];
 
 /// Armenian and Georgian attach a case ending to a brand name after a hyphen,
@@ -639,9 +654,14 @@ fn check_locale(locale: &ArbFile, template: &ArbFile, report: &mut Report) {
         armenian::check_ascii_marks(&context, &parsed.text, report);
         check_greek_question_marks(&context, report);
         check_placeholder_suffixes(&context, &parsed.placeholders, report);
+        check_placeholder_prefixes(&context, &parsed.arguments, report);
         let numbers = template.number_placeholders(key);
         check_sound_dependent_words(&context, &numbers, report);
         check_belarusian_words_after_placeholders(&context, report);
+        irish::check_mutation_triggers(&context, &parsed.arguments, report);
+        irish::check_air(&context, report);
+        luxembourgish::check_n_rule(&context, &parsed.arguments, report);
+        luxembourgish::check_air(&context, report);
         check_catalan_middle_dot(&context, report);
         check_romanian_comma_below(&context, report);
         serbian::check_script(&context, &parsed.text, report);
@@ -840,13 +860,43 @@ fn check_hyphenated_terms(context: &KeyContext<'_>, report: &mut Report) {
 
 /// The text after each occurrence of `term` that starts a word.
 fn text_after_term<'a>(text: &'a str, term: &'a str) -> impl Iterator<Item = &'a str> {
+    term_starts(text, term).map(move |offset| &text[offset + term.len()..])
+}
+
+/// The offset of each occurrence of `term` that starts a word.
+fn term_starts<'a>(text: &'a str, term: &'a str) -> impl Iterator<Item = usize> + 'a {
     text.match_indices(term).filter_map(move |(offset, _)| {
         let boundary_before = text[..offset]
             .chars()
             .next_back()
             .is_none_or(|ch| !ch.is_alphanumeric());
-        boundary_before.then(|| &text[offset + term.len()..])
+        boundary_before.then_some(offset)
     })
+}
+
+/// The word that ends before `offset` with only whitespace in between, as "an"
+/// in "an {count}". Nothing is returned where no whitespace separates them, as
+/// in "d'{name}" or "“{message}”".
+fn word_before(text: &str, offset: usize) -> Option<&str> {
+    let before = &text[..offset];
+    let trimmed = before.trim_end();
+    if trimmed.len() == before.len() {
+        return None;
+    }
+    let rest = trimmed.trim_end_matches(char::is_alphabetic);
+    let word = &trimmed[rest.len()..];
+    (!word.is_empty()).then_some(word)
+}
+
+/// What is attached to the front of the word at `offset`, letters as in "hAir"
+/// or letters and a hyphen or an apostrophe as in "n-Air" and "d'{name}".
+fn attached_prefix(text: &str, offset: usize) -> Option<&str> {
+    let before = &text[..offset];
+    let stem = before
+        .strip_suffix(HYPHEN_AND_APOSTROPHES)
+        .unwrap_or(before);
+    let rest = stem.trim_end_matches(char::is_alphabetic);
+    (rest.len() < stem.len()).then(|| &before[rest.len()..])
 }
 
 /// Whether `rest` starts with an ending, directly as in "Airot" or after one of
@@ -1003,6 +1053,29 @@ fn check_placeholder_suffixes(
                 format!(
                     "attaches a suffix to placeholder '{name}'. Put a generic noun next to \
                      the placeholder and attach the suffix to the noun"
+                ),
+            );
+        }
+    }
+}
+
+fn check_placeholder_prefixes(
+    context: &KeyContext<'_>,
+    arguments: &[icu::Argument],
+    report: &mut Report,
+) {
+    if !PREFIX_FREE_FILES.contains(&context.file) {
+        return;
+    }
+    for argument in arguments {
+        if let Some(prefix) = attached_prefix(context.translation, argument.offset) {
+            report.push(
+                context.file,
+                context.key,
+                format!(
+                    "attaches '{prefix}' to the front of placeholder '{}'. Put a generic noun \
+                     before the placeholder and let the noun take the change",
+                    argument.name
                 ),
             );
         }
@@ -1269,6 +1342,69 @@ mod tests {
     }
 
     #[test]
+    fn irish_and_luxembourgish_attach_nothing_after_placeholders() {
+        assert_eq!(suffix_findings(irish::FILE, "{name}'s"), 1);
+        assert_eq!(suffix_findings(irish::FILE, "{name}-anna"), 1);
+        assert_eq!(suffix_findings(luxembourgish::FILE, "{name}s Kontakt"), 1);
+        assert_eq!(suffix_findings(luxembourgish::FILE, "{name}’s Kontakt"), 1);
+        assert_eq!(suffix_findings(luxembourgish::FILE, "{name}-en"), 1);
+        assert_eq!(
+            suffix_findings(luxembourgish::FILE, "de Benotzer {name} huet"),
+            0
+        );
+    }
+
+    fn prefix_findings(file: &str, translation: &str) -> usize {
+        let context = KeyContext {
+            file,
+            key: "key",
+            source: "",
+            translation,
+        };
+        let parsed = icu::parse(translation).expect("should parse");
+        let mut report = Report::default();
+        check_placeholder_prefixes(&context, &parsed.arguments, &mut report);
+        report.findings.len()
+    }
+
+    #[test]
+    fn irish_and_luxembourgish_attach_nothing_before_placeholders() {
+        for translation in [
+            "le h{name}",
+            "i n-{name}",
+            "an t-{name}",
+            "d'{name}",
+            "m’{name}",
+            "{count, plural, other {h{count}}}",
+        ] {
+            assert_eq!(
+                prefix_findings(irish::FILE, translation),
+                1,
+                "{translation}"
+            );
+        }
+        assert_eq!(prefix_findings(luxembourgish::FILE, "d'{name}"), 1);
+        assert_eq!(prefix_findings(irish::FILE, "ar “{message}”"), 0);
+        assert_eq!(prefix_findings(irish::FILE, "le {name}"), 0);
+        assert_eq!(prefix_findings(irish::FILE, "-{name}"), 0);
+        assert_eq!(prefix_findings(luxembourgish::FILE, "„{message}“"), 0);
+        assert_eq!(prefix_findings(luxembourgish::FILE, "{a}/{b}"), 0);
+        assert_eq!(prefix_findings("app_fr.arb", "d'{name}"), 0);
+    }
+
+    #[test]
+    fn words_before_need_whitespace_in_between() {
+        fn before_brace(text: &str) -> Option<&str> {
+            word_before(text, text.find('{').expect("should have a brace"))
+        }
+        assert_eq!(before_brace("le {x}"), Some("le"));
+        assert_eq!(before_brace("an t-úsáideoir {x}"), Some("úsáideoir"));
+        assert_eq!(before_brace("a(n) {x}"), None);
+        assert_eq!(before_brace("d'{x}"), None);
+        assert_eq!(before_brace(" {x}"), None);
+    }
+
+    #[test]
     fn balkan_files_keep_air_without_an_ending() {
         let source = "Open Air";
         assert_eq!(
@@ -1291,6 +1427,15 @@ mod tests {
         assert_eq!(findings_for(AZERBAIJANI_FILE, source, "Air tətbiqində"), 0);
         assert_eq!(findings_for(AZERBAIJANI_FILE, source, "Air'də"), 1);
         assert_eq!(findings_for(AZERBAIJANI_FILE, source, "Air-da"), 1);
+    }
+
+    #[test]
+    fn irish_keeps_air_without_an_ending() {
+        let source = "Open Air";
+        assert_eq!(findings_for(irish::FILE, source, "Oscail an aip Air"), 0);
+        assert_eq!(findings_for(irish::FILE, source, "Airanna"), 1);
+        assert_eq!(findings_for(irish::FILE, source, "Air-anna"), 1);
+        assert_eq!(findings_for(irish::FILE, source, "Air'a"), 1);
     }
 
     #[test]
@@ -1439,6 +1584,12 @@ mod tests {
         assert_eq!(arm_findings(armenian::FILE, "key", armenian), 1);
         let georgian = "{count, plural, =1 {ერთი მოწყობილობა} other {{count} მოწყობილობა}}";
         assert_eq!(arm_findings(GEORGIAN_FILE, "key", georgian), 0);
+        let irish = "{count, plural, =0 {Níl aon ghléas} =1 {Gléas amháin} =2 {Dhá ghléas} \
+                     other {{count} gléas}}";
+        assert_eq!(arm_findings(irish::FILE, "key", irish), 0);
+        let luxembourgish = "{count, plural, =0 {Keng Geräter} =1 {Ee Gerät} other {{count} \
+                             Geräter}}";
+        assert_eq!(arm_findings(luxembourgish::FILE, "key", luxembourgish), 0);
     }
 
     #[test]
