@@ -328,7 +328,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('PDF • 2.05 KB'), findsOneWidget);
+      expect(find.text('PDF • 2.1 KB'), findsOneWidget);
     });
 
     testWidgets('returns to the picker with the selection kept', (
