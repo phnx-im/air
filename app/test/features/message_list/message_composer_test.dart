@@ -30,6 +30,7 @@ import 'package:air/features/user/user_cubit.dart';
 import 'package:air/features/user/user_settings_cubit.dart';
 import 'package:air/features/user/users_cubit.dart';
 import 'package:air/l10n/l10n.dart';
+import 'package:air/share/pending_share.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -539,6 +540,53 @@ void main() {
       );
     });
 
+    testWidgets('resolves the link of a restored draft', (tester) async {
+      final draft = UiMessageDraft(
+        message: 'See $_linkUrl',
+        previewText: 'See $_linkUrl',
+        updatedAt: DateTime.parse('2023-01-01T00:00:00.000Z'),
+        isCommitted: true,
+      );
+      final state = ChatDetailsState(
+        chat: _chatWithDraft(draft),
+        members: _members,
+      );
+      when(() => chatDetailsCubit.state).thenReturn(state);
+      when(() => chatDetailsCubit.stream)
+          .thenAnswer((_) => Stream.value(state));
+
+      await tester.pumpWidget(buildSubject());
+      await tester.pump();
+      expect(inputController.text, 'See $_linkUrl');
+
+      await tester.pump(_linkPreviewDebounce);
+      verify(() => chatDetailsCubit.updateLinkPreviews('See $_linkUrl'))
+          .called(1);
+    });
+
+    testWidgets('resolves the link of a shared text', (tester) async {
+      when(() => navigationCubit.state).thenReturn(
+        NavigationState.home(
+          home: HomeNavigationState(
+            chatId: _chat.id,
+            pendingShare: const PendingShare(text: _linkUrl),
+          ),
+        ),
+      );
+      when(() => navigationCubit.shareConsumed()).thenReturn(null);
+      final state = ChatDetailsState(chat: _chat, members: _members);
+      when(() => chatDetailsCubit.state).thenReturn(state);
+      when(() => chatDetailsCubit.stream)
+          .thenAnswer((_) => Stream.value(state));
+
+      await tester.pumpWidget(buildSubject());
+      await tester.pump();
+      expect(inputController.text, _linkUrl);
+
+      await tester.pump(_linkPreviewDebounce);
+      verify(() => chatDetailsCubit.updateLinkPreviews(_linkUrl)).called(1);
+    });
+
     testWidgets('resolves the link while editing', (tester) async {
       when(() => chatDetailsCubit.state).thenReturn(
         ChatDetailsState(chat: _chatWithDraft(_editDraft), members: _members),
@@ -679,6 +727,43 @@ void main() {
           .called(1);
     });
 
+    testWidgets('a full strip refuses a pick before the picker opens', (
+      tester,
+    ) async {
+      stage(
+        attachments: [
+          for (var i = 0; i < 10; i++)
+            UiStagedAttachment(
+              attachmentId: (i + 1).attachmentId(),
+              path: '/tmp/report_$i.pdf',
+              filename: 'report_$i.pdf',
+              contentType: 'application/pdf',
+              size: BigInt.from(2048),
+              isImage: false,
+            ),
+        ],
+      );
+
+      await tester.pumpWidget(buildSubject());
+      await tester.pumpAndSettle();
+
+      await tester.tap(buttonWith(AppIconType.plus));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(loc.attachment_otherFiles));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(loc.composer_error_attachment_limit(10)),
+        findsOneWidget,
+      );
+      verifyNever(
+        () => chatDetailsCubit.stageAttachment(
+          any(),
+          isTempFile: any(named: 'isTempFile'),
+        ),
+      );
+    });
+
     testWidgets('an empty edit reaches the cubit', (tester) async {
       stage(draft: _editDraft);
 
@@ -737,7 +822,9 @@ void main() {
       // The thumbnail decodes from the file, off the fake clock.
       final thumbnail = find.descendant(
         of: find.byType(MessageInputMedia),
-        matching: find.byType(RawImage),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is RawImage && widget.image != null,
+        ),
       );
       for (var i = 0; i < 100 && thumbnail.evaluate().isEmpty; i++) {
         await tester.runAsync(

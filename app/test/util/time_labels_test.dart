@@ -3,9 +3,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:air/l10n/app_localizations_en.dart';
+import 'package:air/l10n/intl_locale.dart';
+import 'package:air/l10n/localizations_delegates.dart';
 import 'package:air/util/time/time_labels.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 
 void main() {
@@ -34,7 +36,7 @@ void main() {
     datePattern: 'y年M月d日',
   );
 
-  setUpAll(initializeDateFormatting);
+  setUpAll(initializeIntlData);
 
   String messageStamp(DateTime at, {TimeFormats formats = formats24}) =>
       messageStampLabel(at, now: now, formats: formats, loc: loc);
@@ -191,6 +193,43 @@ void main() {
       final earlier = DateTime(2022, 11, 15, 8, 0);
       expect(divider(thisYear), DateFormat.MMMEd('en_US').format(thisYear));
       expect(divider(earlier), DateFormat.yMMMd('en_US').format(earlier));
+    });
+  });
+
+  group('Luxembourgish', () {
+    const formatsLb = TimeFormats(
+      locale: 'lb',
+      timePattern: 'HH:mm',
+      datePattern: 'dd.MM.yy',
+    );
+    final monday = DateTime(2023, 12, 11, 8, 0);
+
+    test('names weekdays and months in Luxembourgish', () {
+      expect(chatListStamp(monday, formats: formatsLb), 'Méi');
+      expect(divider(monday, formats: formatsLb), 'Méindeg');
+      expect(
+        divider(DateTime(2023, 3, 13, 8, 0), formats: formatsLb),
+        'Méi., 13. Mäe.',
+      );
+      expect(
+        divider(DateTime(2022, 3, 14, 8, 0), formats: formatsLb),
+        '14. Mäe. 2022',
+      );
+    });
+
+    testWidgets('takes Luxembourgish from the widget tree', (tester) async {
+      await tester.pumpWidget(
+        Localizations(
+          locale: const Locale('lb'),
+          delegates: appLocalizationsDelegates,
+          child: const SizedBox(),
+        ),
+      );
+      final formats = TimeFormats.of(tester.element(find.byType(SizedBox)));
+
+      expect(formats.weekdayLong(monday), 'Méindeg');
+      expect(formats.clock(DateTime(2023, 12, 11, 14, 5)), '14:05');
+      expect(formats.date(monday), '11.12.2023');
     });
   });
 }

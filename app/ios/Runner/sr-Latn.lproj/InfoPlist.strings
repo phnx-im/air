@@ -1,0 +1,3 @@
+CFBundleDisplayName = "Air";
+NSCameraUsageDescription = "Air koristi kameru da biste mogli da snimate fotografije za ćaskanja i da skenirate QR kod kada povezujete uređaj.";
+NSPhotoLibraryUsageDescription = "Air koristi biblioteku fotografija da biste mogli da šaljete fotografije u ćaskanjima i da postavljate sliku profila i slike grupa.";

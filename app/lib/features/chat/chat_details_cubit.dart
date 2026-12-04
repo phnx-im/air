@@ -74,19 +74,17 @@ class ChatDetailsCubit extends StateStreamableSource<ChatDetailsState> {
 
   /// Stages the file for the next message. A temp file is taken over and
   /// deleted by the cubit.
+  ///
+  /// A picture is attached as one only with its [pixels].
   Future<UploadAttachmentError?> stageAttachment(
     String path, {
     required bool isTempFile,
-  }) => _impl.stageAttachment(path: path, isTempFile: isTempFile);
+    UiImagePixels? pixels,
+  }) =>
+      _impl.stageAttachment(path: path, isTempFile: isTempFile, pixels: pixels);
 
   void unstageAttachment(AttachmentId attachmentId) =>
       _impl.unstageAttachment(attachmentId: attachmentId);
-
-  /// A temp file is taken over and deleted by the cubit.
-  Future<UploadAttachmentError?> uploadAttachment(
-    String path, {
-    required bool isTempFile,
-  }) => _impl.uploadAttachment(path: path, isTempFile: isTempFile);
 
   Future<UploadAttachmentError?> retryUploadAttachment(
     AttachmentId attachmentId,

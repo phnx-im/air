@@ -14,9 +14,10 @@ use std::{
 };
 
 use aircoreclient::{
-    AttachmentFile, AttachmentProgressEvent, ChatId, MarkChatAsRead, MessageId,
-    ProvisionAttachmentError, UndecodableAttachment, UploadHandle, UploadTaskError,
-    clients::CoreUser,
+    AttachmentFile, AttachmentProgressEvent, ChatId, ComposedLinkPreview, DeveloperModeSetting,
+    ExperimentalFeaturesSetting, GenerateLinkPreviewsSetting, MAX_ATTACHMENTS, MarkChatAsRead,
+    MessageId, ProvisionAttachmentError, SourceThumbnail, UploadHandle, UploadTaskError,
+    clients::CoreUser, link_preview::select_links,
 };
 use anyhow::Context as _;
 use flutter_rust_bridge::frb;
@@ -29,14 +30,13 @@ use crate::{
     StreamSink,
     api::{
         chat_details_cubit::load_chat_details,
-        types::{UiChatDetails, UiChatStatus, UiChatType},
+        message_content::UiComposerLinkPreview,
+        types::{UiChatDetails, UiChatStatus, UiChatType, UiImagePixels},
         user::User,
     },
+    composer_link_preview::ComposerLinkPreview,
     util::{Cubit, CubitCore, spawn_from_sync},
 };
-
-/// Maximal number of attachments accepted in a single share.
-const MAX_SHARED_ATTACHMENTS: usize = 10;
 
 /// A single attachment shared into the app from the native share sheet
 ///
@@ -44,6 +44,8 @@ const MAX_SHARED_ATTACHMENTS: usize = 10;
 /// them over as `(path, mime_type)` pairs. The MIME type only selects the
 /// preview on the Dart side. The upload pipeline sniffs the content type
 /// from the file itself.
+///
+/// It is sent once it is staged with [`ShareCubitBase::stage_attachment`].
 #[derive(Debug, Clone)]
 pub struct UiSharedAttachment {
     pub path: String,
@@ -96,9 +98,9 @@ pub enum UiShareSendStatus {
 #[derive(Debug, Default)]
 #[frb(ignore)]
 struct ChatSendProgress {
-    /// Number of leading attachments already sent.
-    attachments: usize,
-    /// Stored message of the next attachment, held by a failed upload.
+    /// Whether the message with the attachments was already sent.
+    attachments: bool,
+    /// Stored attachments message, held by a failed upload.
     held: Option<MessageId>,
     /// Whether the text message was already sent.
     text: bool,
@@ -112,6 +114,7 @@ pub struct ShareState {
     pub signed_in: bool,
     pub chats: Vec<UiChatDetails>,
     pub send_status: UiShareSendStatus,
+    pub link_preview: Option<UiComposerLinkPreview>,
 }
 
 /// The cubit backing the share UI
@@ -127,6 +130,18 @@ pub struct ShareCubitBase {
     core_user: Arc<OnceLock<CoreUser>>,
     /// What each chat already received, tracked over retries.
     progress: Mutex<HashMap<ChatId, ChatSendProgress>>,
+    /// Link preview of the shared text message.
+    link_preview: parking_lot::Mutex<ComposerLinkPreview>,
+    /// The attachments to send, in the order they were staged.
+    staged: parking_lot::Mutex<Vec<StagedShare>>,
+}
+
+/// A shared attachment that is ready to be sent.
+#[derive(Debug, Clone)]
+struct StagedShare {
+    path: String,
+    /// There for an image, any other file is sent without it
+    thumbnail: Option<SourceThumbnail>,
 }
 
 impl ShareCubitBase {
@@ -154,6 +169,8 @@ impl ShareCubitBase {
             core,
             core_user,
             progress: Mutex::new(HashMap::new()),
+            link_preview: Default::default(),
+            staged: Default::default(),
         }
     }
 
@@ -179,6 +196,27 @@ impl ShareCubitBase {
 
     // Cubit methods
 
+    /// Stages a shared attachment for [`Self::send`].
+    ///
+    /// An image is sent as one only with its `pixels`. Without them the file
+    /// is sent as any other file. Only the thumbnail made from the pixels is
+    /// kept.
+    pub async fn stage_attachment(
+        &self,
+        attachment: UiSharedAttachment,
+        pixels: Option<UiImagePixels>,
+    ) -> anyhow::Result<()> {
+        let thumbnail = match pixels {
+            Some(pixels) => Some(pixels.into_thumbnail().await?),
+            None => None,
+        };
+        self.staged.lock().push(StagedShare {
+            path: attachment.path,
+            thumbnail,
+        });
+        Ok(())
+    }
+
     /// Resolves a direct-share target identifier (the chat id donated to
     /// the OS) to a chat available in the picker.
     ///
@@ -202,12 +240,65 @@ impl ShareCubitBase {
         self.emit_send_status(UiShareSendStatus::Idle);
     }
 
+    /// Resolves the link preview for the first link of `text`.
+    ///
+    /// Does nothing while the user is not loaded.
+    pub async fn update_link_previews(&self, text: String) -> anyhow::Result<()> {
+        let Some(core_user) = self.core_user.get() else {
+            return Ok(());
+        };
+        // The main app gates this in Dart, the extension has no settings cubit
+        let enabled = experimental_features_active(core_user).await
+            && generate_link_previews(core_user).await;
+        let url = select_links(&text).next().filter(|_| enabled);
+        let parent = self.core.cancellation_token();
+        let Some((url, token)) = self.with_link_preview(|lp| lp.switch_to(url, parent)) else {
+            return Ok(());
+        };
+        let fetched = core_user.fetch_link_preview(url, token.clone()).await;
+        self.with_link_preview(|lp| lp.finish(&token, fetched));
+        Ok(())
+    }
+
+    #[frb(sync)]
+    pub fn dismiss_link_preview(&self, url: String) {
+        self.with_link_preview(|lp| lp.dismiss(&url));
+    }
+
+    pub fn link_preview_image(&self, url: String) -> Option<Vec<u8>> {
+        self.link_preview.lock().image_for(&url)
+    }
+
+    fn with_link_preview<R>(&self, f: impl FnOnce(&mut ComposerLinkPreview) -> R) -> R {
+        let mut link_preview = self.link_preview.lock();
+        let result = f(&mut link_preview);
+        let ui = link_preview.ui();
+        self.core.state_tx().send_if_modified(|state| {
+            let changed = state.link_preview != ui;
+            state.link_preview = ui;
+            changed
+        });
+        result
+    }
+
+    /// Link preview to send with `text`.
+    async fn link_preview_to_send(
+        &self,
+        core_user: &CoreUser,
+        text: &str,
+    ) -> Option<ComposedLinkPreview> {
+        let preview = self.link_preview.lock().ready_for(text);
+        match preview {
+            Some(_) if !generate_link_previews(core_user).await => None,
+            preview => preview,
+        }
+    }
+
     /// Sends the shared content to the given chats.
     ///
-    /// Each attachment is sent as its own message. The text is the caption of
-    /// the last attachment, or a message of its own without attachments.
-    /// Every chat receives its own copy. Progress is reported via the state's
-    /// `send_status`.
+    /// All staged attachments are sent as one message per chat, with the
+    /// text as the caption. Without attachments the text is a message of its
+    /// own. Progress is reported via the state's `send_status`.
     ///
     /// Content a chat already received in an earlier call is skipped, so
     /// that retrying after a failure does not send it twice. A message held
@@ -216,12 +307,7 @@ impl ShareCubitBase {
     /// All messages are persisted locally before sending. When delivery
     /// fails they stay queued and the main app's outbound service retries
     /// them, reported as [`UiShareSendStatus::Queued`].
-    pub async fn send(
-        &self,
-        chat_ids: Vec<ChatId>,
-        attachments: Vec<UiSharedAttachment>,
-        message: Option<String>,
-    ) -> anyhow::Result<()> {
+    pub async fn send(&self, chat_ids: Vec<ChatId>, message: Option<String>) -> anyhow::Result<()> {
         let core_user = self.core_user.get().context("user is not loaded")?.clone();
 
         // Capture store notifications of all writes below. They are
@@ -229,6 +315,7 @@ impl ShareCubitBase {
         // reload its stores.
         let pending_store_notifications = core_user.pending_db_notifications();
 
+        let attachments = self.staged.lock().clone();
         let status = self
             .send_impl(&core_user, chat_ids, attachments, message)
             .await;
@@ -247,13 +334,13 @@ impl ShareCubitBase {
         &self,
         core_user: &CoreUser,
         chat_ids: Vec<ChatId>,
-        attachments: Vec<UiSharedAttachment>,
+        attachments: Vec<StagedShare>,
         message: Option<String>,
     ) -> UiShareSendStatus {
-        if attachments.len() > MAX_SHARED_ATTACHMENTS {
+        if attachments.len() > MAX_ATTACHMENTS {
             return UiShareSendStatus::Failed {
                 error: UiShareSendError::TooManyAttachments {
-                    max: MAX_SHARED_ATTACHMENTS as u32,
+                    max: MAX_ATTACHMENTS as u32,
                 },
             };
         }
@@ -264,24 +351,21 @@ impl ShareCubitBase {
         // Each chat uploads its own copy of every attachment, so the work is
         // counted over all chats.
         let total = (attachments.len() * chat_ids.len()) as u32;
-        let mut done: u32 = 0;
         let mut enqueued: Vec<MessageId> = Vec::new();
         let mut failure: Option<UiShareSendError> = None;
 
-        let last_attachment = attachments.len().checked_sub(1);
+        let per_chat = attachments.len() as u32;
 
-        'chats: for chat_id in chat_ids {
+        'chats: for (chat_index, chat_id) in chat_ids.into_iter().enumerate() {
             let progress = chats_progress.entry(chat_id).or_default();
+            let chat_base = chat_index as u32 * per_chat;
 
-            for (index, attachment) in attachments.iter().enumerate() {
-                done += 1;
-                if index < progress.attachments {
-                    continue;
-                }
-                let current = done;
+            if !attachments.is_empty() && !progress.attachments {
                 // Each upload contributes an equal share of the overall
                 // progress, scaled by the byte progress of the running one.
-                let report_progress = |fraction: f64| {
+                // `index` is the 0-based position among the uploads of the chat.
+                let report_progress = |index: u32, fraction: f64| {
+                    let current = chat_base + index + 1;
                     self.emit_send_status(UiShareSendStatus::Uploading {
                         current,
                         total,
@@ -289,15 +373,12 @@ impl ShareCubitBase {
                             / f64::from(total),
                     });
                 };
-                report_progress(0.0);
-                let caption = message
-                    .clone()
-                    .filter(|_text| Some(index) == last_attachment);
-                let sent = send_attachment(
+                report_progress(0, 0.0);
+                let sent = send_attachments(
                     core_user,
                     chat_id,
-                    attachment,
-                    caption,
+                    &attachments,
+                    message.clone(),
                     progress.held.take(),
                     &report_progress,
                 )
@@ -305,7 +386,7 @@ impl ShareCubitBase {
                 match sent {
                     Ok(message_id) => {
                         enqueued.push(message_id);
-                        progress.attachments = index + 1;
+                        progress.attachments = true;
                     }
                     Err(AttachmentSendError { error, held }) => {
                         progress.held = held;
@@ -319,7 +400,11 @@ impl ShareCubitBase {
                 && let Some(text) = &message
                 && !progress.text
             {
-                match send_text_message(core_user, chat_id, text.clone()).await {
+                // Shows progress while the card image uploads
+                self.emit_send_status(UiShareSendStatus::Sending);
+                let link_preview = self.link_preview_to_send(core_user, text).await;
+                let sent = send_text_message(core_user, chat_id, text.clone(), link_preview);
+                match sent.await {
                     Ok(message_id) => {
                         enqueued.push(message_id);
                         progress.text = true;
@@ -427,7 +512,7 @@ async fn load_share_chat(core_user: &CoreUser, chat_id: &ChatId) -> Option<UiCha
     (matches!(details.status, UiChatStatus::Active) && is_confirmed).then_some(details)
 }
 
-/// Failure of sending a shared attachment.
+/// Failure of sending the shared attachments.
 struct AttachmentSendError {
     error: UiShareSendError,
     /// Stored message that is held by the failed upload
@@ -440,16 +525,17 @@ impl From<UiShareSendError> for AttachmentSendError {
     }
 }
 
-/// Sends the attachment as a message and waits for its upload.
+/// Sends the attachments as one message and waits for the uploads.
 ///
-/// With `held`, the uploads of that message are retried instead.
-async fn send_attachment(
+/// The uploads run one after another. With `held`, the uploads of that
+/// message are retried instead.
+async fn send_attachments(
     core_user: &CoreUser,
     chat_id: ChatId,
-    attachment: &UiSharedAttachment,
+    attachments: &[StagedShare],
     caption: Option<String>,
     held: Option<MessageId>,
-    report_progress: impl Fn(f64),
+    report_progress: impl Fn(u32, f64),
 ) -> Result<MessageId, AttachmentSendError> {
     let (message_id, uploads) = match held {
         // The main app may have retried it in the meantime
@@ -462,13 +548,16 @@ async fn send_attachment(
                 return Err(UiShareSendError::Other.into());
             }
         },
-        None => store_attachment_message(core_user, chat_id, attachment, caption).await?,
+        None => store_attachments_message(core_user, chat_id, attachments, caption).await?,
     };
 
     // The message is stored and queued, it is sent once its upload is done.
-    for upload in uploads {
+    // A retry only has the unfinished uploads left, they count as the last ones.
+    let skipped = attachments.len().saturating_sub(uploads.len()) as u32;
+    for (index, upload) in uploads.into_iter().enumerate() {
         let attachment_id = upload.attachment_id;
-        match run_upload(upload, &report_progress).await {
+        let index = skipped + index as u32;
+        match run_upload(upload, |fraction| report_progress(index, fraction)).await {
             Ok(()) => {}
             Err(UploadTaskError::Provision(error)) => return Err(provision_error(error).into()),
             Err(UploadTaskError::Failed {
@@ -487,41 +576,36 @@ async fn send_attachment(
     Ok(message_id)
 }
 
-/// Stores the message of the attachment and returns its uploads.
-async fn store_attachment_message(
+/// Stores the message of the attachments and returns its uploads.
+async fn store_attachments_message(
     core_user: &CoreUser,
     chat_id: ChatId,
-    attachment: &UiSharedAttachment,
+    attachments: &[StagedShare],
     caption: Option<String>,
 ) -> Result<(MessageId, Vec<UploadHandle>), UiShareSendError> {
-    // The file stays with the native host
-    let file = AttachmentFile::new(&attachment.path);
-    let staged = match core_user.stage_attachment(file).await {
-        Ok(Ok(staged)) => staged,
-        Ok(Err(error)) => return Err(provision_error(error)),
-        Err(error) => {
-            error!(%error, "Failed to stage shared attachment");
-            return Err(UiShareSendError::Other);
-        }
-    };
-
     // Sharing happens without the user looking at the chat, so it must not
     // mark older messages as read.
-    let mut composer = core_user
-        .compose(chat_id)
-        .attachment(staged)
-        .mark_as_read(MarkChatAsRead::No);
+    let mut composer = core_user.compose(chat_id).mark_as_read(MarkChatAsRead::No);
+    for attachment in attachments {
+        // The file stays with the native host
+        let file = AttachmentFile::new(&attachment.path);
+        let thumbnail = attachment.thumbnail.clone();
+        let staged = match core_user.stage_attachment(file, thumbnail).await {
+            Ok(Ok(staged)) => staged,
+            Ok(Err(error)) => return Err(provision_error(error)),
+            Err(error) => {
+                error!(%error, "Failed to stage shared attachment");
+                return Err(UiShareSendError::Other);
+            }
+        };
+        composer = composer.attachment(staged);
+    }
     if let Some(caption) = caption {
         composer = composer.text(caption);
     }
-    let composed = Box::pin(composer.send()).await.map_err(|error| match error
-        .downcast_ref::<UndecodableAttachment>()
-    {
-        Some(_undecodable) => UiShareSendError::DecodingError,
-        None => {
-            error!(%error, "Failed to store shared attachment message");
-            UiShareSendError::Other
-        }
+    let composed = Box::pin(composer.send()).await.map_err(|error| {
+        error!(%error, "Failed to store shared attachment message");
+        UiShareSendError::Other
     })?;
     Ok((composed.message.id(), composed.uploads))
 }
@@ -574,6 +658,7 @@ async fn send_text_message(
     core_user: &CoreUser,
     chat_id: ChatId,
     text: String,
+    link_preview: Option<ComposedLinkPreview>,
 ) -> anyhow::Result<MessageId> {
     // Sharing happens without the user looking at the chat, so it must not
     // mark older messages as read.
@@ -581,11 +666,44 @@ async fn send_text_message(
         core_user
             .compose(chat_id)
             .text(text)
+            .link_preview(link_preview)
             .mark_as_read(MarkChatAsRead::No)
             .send(),
     )
     .await?;
+    // The message is stored already, a failed upload holds it back
+    for upload in composed.uploads {
+        let attachment_id = upload.attachment_id;
+        if let Err(error) = upload.task.await {
+            error!(
+                ?error,
+                ?attachment_id,
+                "Failed to upload link preview image"
+            );
+        }
+    }
     Ok(composed.message.id())
+}
+
+/// Whether experimental features are on, as the main app's
+/// `experimentalFeaturesActive`.
+async fn experimental_features_active(core_user: &CoreUser) -> bool {
+    let developer_mode = core_user
+        .user_setting()
+        .await
+        .is_some_and(|DeveloperModeSetting(value)| value);
+    let experimental_features = core_user
+        .user_setting()
+        .await
+        .is_some_and(|ExperimentalFeaturesSetting(value)| value);
+    developer_mode && experimental_features
+}
+
+async fn generate_link_previews(core_user: &CoreUser) -> bool {
+    core_user
+        .user_setting()
+        .await
+        .is_none_or(|GenerateLinkPreviewsSetting(value)| value)
 }
 
 async fn all_sent(core_user: &CoreUser, message_ids: &[MessageId]) -> bool {

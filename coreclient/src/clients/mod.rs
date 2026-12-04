@@ -56,6 +56,7 @@ use uuid::Uuid;
 use crate::{
     Asset, ChatMuted, PartialContact, StoredRequest, UsernameRecord,
     clients::{
+        attachment::AttachmentLimits,
         event_loop::{EventLoop, EventLoopSender},
         process::process_as::keep_failed_username_message,
     },
@@ -164,6 +165,7 @@ pub(crate) struct CoreUserInner {
     event_loop_sender: EventLoopSender,
     event_loop_cancel: DropGuard,
     pub(crate) self_group_creation: Mutex<()>,
+    pub(crate) attachment_limits: AttachmentLimits,
 }
 
 impl CoreUserInner {
@@ -304,9 +306,10 @@ impl CoreUser {
         let user_id = record.user_id;
         let client_db = open_client_db(db_path, client_record_id).await?;
 
-        let user_creation_state = UserCreationState::load(client_db.read().await?, &user_id)
-            .await?
-            .context("missing user creation state")?;
+        let user_creation_state =
+            UserCreationState::load_and_upgrade(client_db.write().await?, &user_id)
+                .await?
+                .context("missing user creation state")?;
         let api_clients = ApiClients::new(user_id.domain().clone(), server_url);
         // A resumed registration carries no challenge. If the AS step is still
         // pending and the server wants one, the caller is told to ask again.
@@ -678,6 +681,7 @@ impl CoreUser {
                 Some(listen_response::Event::Payload(_))
                 | Some(listen_response::Event::VersionStatus(_))
                 | Some(listen_response::Event::SiblingClientState(_))
+                | Some(listen_response::Event::KeepAlive(_))
                 | None => {}
             }
         }

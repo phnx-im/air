@@ -84,18 +84,17 @@ impl ClientState {
 
 #[cfg(test)]
 mod tests {
-    use crate::crypto::{kdf::KdfDerivable, signatures::keys::QsUserSigningKey};
+    use crate::crypto::kdf::{KdfDerivable, keys::SiblingSecret};
 
     use super::*;
 
-    fn key(signing_key: &QsUserSigningKey) -> ClientStateKey {
-        ClientStateKey::derive(&signing_key.derive_sibling_secret(), &Vec::new()).unwrap()
+    fn key() -> ClientStateKey {
+        ClientStateKey::derive(&SiblingSecret::random().unwrap(), &Vec::new()).unwrap()
     }
 
     #[test]
     fn roundtrip() {
-        let signing_key = QsUserSigningKey::generate().unwrap();
-        let key = key(&signing_key);
+        let key = key();
         let sender = QsClientId::random(&mut rand::rng());
 
         for suppression in [
@@ -113,8 +112,7 @@ mod tests {
 
     #[test]
     fn ciphertext_length_does_not_reveal_suppression() {
-        let signing_key = QsUserSigningKey::generate().unwrap();
-        let key = key(&signing_key);
+        let key = key();
         let sender = QsClientId::random(&mut rand::rng());
 
         let lengths: Vec<_> = [
@@ -134,8 +132,7 @@ mod tests {
 
     #[test]
     fn other_sender_or_user_is_rejected() {
-        let signing_key = QsUserSigningKey::generate().unwrap();
-        let key = key(&signing_key);
+        let key = key();
         let sender = QsClientId::random(&mut rand::rng());
         let bytes = ClientState::new(NotificationSuppression::All)
             .encrypt_to_bytes(&key, &sender)
@@ -144,7 +141,7 @@ mod tests {
         let other_sender = QsClientId::random(&mut rand::rng());
         assert!(ClientState::decrypt_from_bytes(&key, &other_sender, &bytes).is_err());
 
-        let other_key = self::key(&QsUserSigningKey::generate().unwrap());
+        let other_key = self::key();
         assert!(ClientState::decrypt_from_bytes(&other_key, &sender, &bytes).is_err());
     }
 }

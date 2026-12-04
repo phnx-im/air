@@ -290,38 +290,6 @@ String toString() {
 /// @nodoc
 
 
-class UiSendMessageError_AttachmentDecoding extends UiSendMessageError {
-  const UiSendMessageError_AttachmentDecoding(): super._();
-  
-
-
-
-
-
-
-@override
-bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is UiSendMessageError_AttachmentDecoding);
-}
-
-
-@override
-int get hashCode => runtimeType.hashCode;
-
-@override
-String toString() {
-    return 'UiSendMessageError.attachmentDecoding()';
-}
-
-
-}
-
-
-
-
-/// @nodoc
-
-
 class UiSendMessageError_Other extends UiSendMessageError {
   const UiSendMessageError_Other({required this.message}): super._();
   

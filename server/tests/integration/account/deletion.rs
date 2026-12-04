@@ -112,6 +112,7 @@ async fn deleted_qs_user_keeps_readable_queue() {
             Some(listen_response::Event::Payload(_))
             | Some(listen_response::Event::VersionStatus(_))
             | Some(listen_response::Event::SiblingClientState(_))
+            | Some(listen_response::Event::KeepAlive(_))
             | None => {}
         }
     }

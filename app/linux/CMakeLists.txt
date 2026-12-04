@@ -10,22 +10,6 @@ project(runner LANGUAGES CXX)
 # the on-disk name of your application.
 set(BINARY_NAME "air")
 
-if(NOT DEFINED ENV{APP_FLAVOR})
-  set(APP_FLAVOR "staging")
-else()
-  set(APP_FLAVOR "$ENV{APP_FLAVOR}")
-endif()
-
-# The unique GTK application identifier for this application. See:
-# https://wiki.gnome.org/HowDoI/ChooseApplicationID
-if(APP_FLAVOR STREQUAL "production")
-  set(APPLICATION_ID "ms.air.Air")
-elseif(APP_FLAVOR STREQUAL "staging")
-  set(APPLICATION_ID "ms.air.Air.Staging")
-else()
-  set(APPLICATION_ID "ms.air.Air.${APP_FLAVOR}")
-endif()
-
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.
 cmake_policy(SET CMP0063 NEW)
@@ -66,6 +50,22 @@ endfunction()
 # Flutter library and tool build rules.
 set(FLUTTER_MANAGED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/flutter")
 add_subdirectory(${FLUTTER_MANAGED_DIR})
+
+if(DEFINED FLUTTER_APP_FLAVOR)
+  set(APP_FLAVOR "${FLUTTER_APP_FLAVOR}")
+else()
+  set(APP_FLAVOR "staging")
+endif()
+
+# The unique GTK application identifier for this application. See:
+# https://wiki.gnome.org/HowDoI/ChooseApplicationID
+if(APP_FLAVOR STREQUAL "production")
+  set(APPLICATION_ID "ms.air.Air")
+elseif(APP_FLAVOR STREQUAL "staging")
+  set(APPLICATION_ID "ms.air.Air.Staging")
+else()
+  set(APPLICATION_ID "ms.air.Air.${APP_FLAVOR}")
+endif()
 
 # System-level dependencies.
 find_package(PkgConfig REQUIRED)

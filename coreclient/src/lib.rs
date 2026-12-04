@@ -51,8 +51,7 @@ pub use crate::{
         },
         block_contact::BlockedContactError,
         compose::{
-            ComposedLinkPreview, ComposedMessage, MessageComposer, UndecodableAttachment,
-            UploadHandle,
+            ComposedLinkPreview, ComposedMessage, MAX_ATTACHMENTS, MessageComposer, UploadHandle,
         },
         contact_verification::ContactVerificationStatus,
         debug_info::{TimedTaskDebugInfo, UserDebugInfo},
@@ -78,7 +77,7 @@ pub use crate::{
     user_profiles::{Asset, DisplayName, DisplayNameError, UserProfile},
     usernames::UsernameRecord,
     utils::{
-        image::image_is_animated,
+        image::{SourceThumbnail, image_is_animated},
         persistence::{delete_client_database, delete_databases, open_client_db},
     },
 };
