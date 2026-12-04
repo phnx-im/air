@@ -157,7 +157,7 @@ void main() {
       expect(find.text('Reply'), findsNothing);
       expect(find.text('Copy'), findsNothing);
       expect(find.text('Info'), findsNothing);
-    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+    }, variant: desktopPlatform);
 
     testWidgets('offers all three when one of two attachments failed', (
       tester,
@@ -167,7 +167,7 @@ void main() {
       expect(retry, findsOneWidget);
       expect(sendWithout, findsOneWidget);
       expect(delete, findsOneWidget);
-    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+    }, variant: desktopPlatform);
 
     testWidgets('hides sending without when nothing would be left', (
       tester,
@@ -177,7 +177,7 @@ void main() {
       expect(retry, findsOneWidget);
       expect(sendWithout, findsNothing);
       expect(delete, findsOneWidget);
-    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+    }, variant: desktopPlatform);
 
     testWidgets('offers sending without when a caption would be left', (
       tester,
@@ -185,7 +185,7 @@ void main() {
       await openMenu(tester, _held(caption: 'Look', attachments: [_file(1)]));
 
       expect(sendWithout, findsOneWidget);
-    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+    }, variant: desktopPlatform);
 
     testWidgets('retries the message from the menu', (tester) async {
       await openMenu(tester, _held(caption: 'Hello'));
@@ -194,7 +194,7 @@ void main() {
       await tester.pumpAndSettle();
 
       verify(() => chatDetailsCubit.retryMessage(1.messageId())).called(1);
-    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+    }, variant: desktopPlatform);
 
     testWidgets('opens the menu from the retry link', (tester) async {
       messageListCubit.setState([_held(caption: 'Hello')]);
@@ -206,7 +206,7 @@ void main() {
 
       expect(retry, findsOneWidget);
       expect(delete, findsOneWidget);
-    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+    }, variant: desktopPlatform);
 
     testWidgets('renders the retry meta line', (tester) async {
       sizeView(tester, const Size(420, 200));
@@ -218,6 +218,6 @@ void main() {
         find.byKey(const ValueKey('list')),
         matchesGoldenFile('goldens/held_message_retry.png'),
       );
-    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+    }, variant: desktopPlatform);
   });
 }

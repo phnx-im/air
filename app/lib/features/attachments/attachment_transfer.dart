@@ -147,6 +147,9 @@ Map<AttachmentId, UiAttachmentStatus> useAttachmentStatuses(
   final statuses = useState<Map<AttachmentId, UiAttachmentStatus>>(const {});
   final ids = [for (final a in attachments) a.attachmentId];
   useEffect(() {
+    // Without attachments, e.g. in a row that is not held, no repository is
+    // needed
+    if (ids.isEmpty) return null;
     final repository = context.read<AttachmentsRepository>();
     final subscriptions = [
       for (final id in ids)
