@@ -227,9 +227,9 @@ runs:
         path: |
           ~/flutter
           ${{ runner.os == 'Windows' && '~/AppData/Local/Pub/Cache' || '~/.pub-cache' }}
-        key: flutter-${{ runner.os }}-arm64-${{ steps.flutter-version.outputs.value }}-${{ hashFiles('app/pubspec.lock') }}
+        key: flutter-${{ runner.os == 'Windows' && 'windows' || 'linux' }}-arm64-${{ steps.flutter-version.outputs.value }}-${{ hashFiles('app/pubspec.lock') }}
         restore-keys: |
-          flutter-${{ runner.os }}-arm64-${{ steps.flutter-version.outputs.value }}-
+          flutter-${{ runner.os == 'Windows' && 'windows' || 'linux' }}-arm64-${{ steps.flutter-version.outputs.value }}-
 
     - if: inputs.flutter == 'true' && runner.os != 'macOS' && runner.arch == 'ARM64' && github.ref != 'refs/heads/main'
       name: Download Flutter SDK cache (arm64)
@@ -238,9 +238,9 @@ runs:
         path: |
           ~/flutter
           ${{ runner.os == 'Windows' && '~/AppData/Local/Pub/Cache' || '~/.pub-cache' }}
-        key: flutter-${{ runner.os }}-arm64-${{ steps.flutter-version.outputs.value }}-${{ hashFiles('app/pubspec.lock') }}
+        key: flutter-${{ runner.os == 'Windows' && 'windows' || 'linux' }}-arm64-${{ steps.flutter-version.outputs.value }}-${{ hashFiles('app/pubspec.lock') }}
         restore-keys: |
-          flutter-${{ runner.os }}-arm64-${{ steps.flutter-version.outputs.value }}-
+          flutter-${{ runner.os == 'Windows' && 'windows' || 'linux' }}-arm64-${{ steps.flutter-version.outputs.value }}-
 
     - if: inputs.flutter == 'true' && runner.os != 'macOS' && runner.arch == 'ARM64'
       name: Setup Flutter SDK (arm64)

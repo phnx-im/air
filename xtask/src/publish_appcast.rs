@@ -480,9 +480,14 @@ impl Bucket {
     fn cp(&self, source: &str, key: &str, content_type: &str, cache_control: &str) -> Result<()> {
         let aws_args = &self.endpoint_args;
         let uri = self.uri(key);
+        let copy_args: &[&str] = if source.starts_with("s3://") {
+            &["--metadata-directive", "REPLACE"]
+        } else {
+            &[]
+        };
         self.run(cmd!(
             self.shell,
-            "aws {aws_args...} s3 cp --quiet {source} {uri} --content-type {content_type} --cache-control {cache_control} --acl public-read"
+            "aws {aws_args...} s3 cp --quiet {source} {uri} --content-type {content_type} --cache-control {cache_control} --acl public-read {copy_args...}"
         ))
     }
 
