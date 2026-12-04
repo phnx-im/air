@@ -379,6 +379,7 @@
   "helpScreen_contactUs": "Связаться с Air",
   "helpScreen_versionInfo": "О версии",
   "helpScreen_licenses": "Лицензии",
+  "helpScreen_checkForUpdates": "Проверить обновления",
   "licensesScreen_title": "Лицензии",
   "licensesScreen_searchHint": "Поиск пакетов",
   "licensesScreen_packageCount": "{count, plural, =0 {Нет пакетов} one {{count} пакет} few {{count} пакета} many {{count} пакетов} other {{count} пакета}}",

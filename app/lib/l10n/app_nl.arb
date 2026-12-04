@@ -379,6 +379,7 @@
   "helpScreen_contactUs": "Contact opnemen met Air",
   "helpScreen_versionInfo": "Versie-informatie",
   "helpScreen_licenses": "Licenties",
+  "helpScreen_checkForUpdates": "Controleren op updates",
   "licensesScreen_title": "Licenties",
   "licensesScreen_searchHint": "Pakketten zoeken",
   "licensesScreen_packageCount": "{count, plural, =0 {Geen pakketten} one {{count} pakket} other {{count} pakketten}}",

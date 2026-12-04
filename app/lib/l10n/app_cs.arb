@@ -379,6 +379,7 @@
   "helpScreen_contactUs": "Kontaktovat tým Air",
   "helpScreen_versionInfo": "Informace o verzi",
   "helpScreen_licenses": "Licence",
+  "helpScreen_checkForUpdates": "Vyhledat aktualizace",
   "licensesScreen_title": "Licence",
   "licensesScreen_searchHint": "Hledat balíčky",
   "licensesScreen_packageCount": "{count, plural, =0 {Žádné balíčky} one {{count} balíček} few {{count} balíčky} many {{count} balíčku} other {{count} balíčků}}",

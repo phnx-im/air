@@ -379,6 +379,7 @@
   "helpScreen_contactUs": "Air ile iletişim",
   "helpScreen_versionInfo": "Sürüm bilgisi",
   "helpScreen_licenses": "Lisanslar",
+  "helpScreen_checkForUpdates": "Güncellemeleri denetle",
   "licensesScreen_title": "Lisanslar",
   "licensesScreen_searchHint": "Paket ara",
   "licensesScreen_packageCount": "{count, plural, =0 {Paket yok} other {{count} paket}}",

@@ -394,6 +394,7 @@
   "helpScreen_contactUs": "Contactar con Air",
   "helpScreen_versionInfo": "Información de versión",
   "helpScreen_licenses": "Licencias",
+  "helpScreen_checkForUpdates": "Buscar actualizaciones",
   "licensesScreen_title": "Licencias",
   "licensesScreen_searchHint": "Buscar paquetes",
   "licensesScreen_packageCount": "{count, plural, =0 {No hay paquetes} one {{count} paquete} other {{count} paquetes}}",

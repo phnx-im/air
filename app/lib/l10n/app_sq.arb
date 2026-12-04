@@ -378,6 +378,7 @@
   "helpScreen_contactUs": "Kontakto ekipin e Air",
   "helpScreen_versionInfo": "Informacioni i versionit",
   "helpScreen_licenses": "Licencat",
+  "helpScreen_checkForUpdates": "Kontrollo për përditësime",
   "licensesScreen_title": "Licencat",
   "licensesScreen_searchHint": "Kërko paketa",
   "licensesScreen_packageCount": "{count, plural, =0 {Nuk ka paketa} one {{count} paketë} other {{count} paketa}}",

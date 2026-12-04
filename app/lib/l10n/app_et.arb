@@ -379,6 +379,7 @@
   "helpScreen_contactUs": "Võta Airiga ühendust",
   "helpScreen_versionInfo": "Versiooniteave",
   "helpScreen_licenses": "Litsentsid",
+  "helpScreen_checkForUpdates": "Otsi uuendusi",
   "licensesScreen_title": "Litsentsid",
   "licensesScreen_searchHint": "Otsi pakette",
   "licensesScreen_packageCount": "{count, plural, =0 {Pakette ei ole} one {{count} pakett} other {{count} paketti}}",

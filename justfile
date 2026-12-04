@@ -237,7 +237,7 @@ cut-release *args:
 submit-release *args:
     cargo xtask submit-release {{args}}
 
-# Publish an approved release candidate on the app stores and Linux.
+# Publish an approved release candidate on the app stores, Linux and Windows.
 publish-release *args:
     cargo xtask publish-release {{args}}
 

@@ -378,6 +378,7 @@
   "helpScreen_contactUs": "Контакт са Air тимом",
   "helpScreen_versionInfo": "Информације о верзији",
   "helpScreen_licenses": "Лиценце",
+  "helpScreen_checkForUpdates": "Провери ажурирања",
   "licensesScreen_title": "Лиценце",
   "licensesScreen_searchHint": "Претражите пакете",
   "licensesScreen_packageCount": "{count, plural, =0 {Нема пакета} one {{count} пакет} few {{count} пакета} other {{count} пакета}}",

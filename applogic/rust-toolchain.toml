@@ -12,9 +12,10 @@
 # only governs cargo invocations made from within applogic/ (i.e. the app build
 # hook and FRB codegen), not the workspace-root server/backend builds.
 #
-# `targets` lists exactly the platforms we build: Linux x64, Windows x64, macOS
-# (universal: Apple Silicon + Intel), iOS (arm64 device + simulator), Android
-# arm64-v8a. Both macOS arches are required because release builds are universal.
+# `targets` lists exactly the platforms we build: Linux x64 and arm64, Windows
+# x64 and arm64, macOS (universal: Apple Silicon + Intel), iOS (arm64 device +
+# simulator), Android arm64-v8a. Both macOS arches are required because release
+# builds are universal.
 [toolchain]
 channel = "1.100.0"
 components = ["rustfmt", "clippy"]
@@ -25,6 +26,7 @@ targets = [
     "aarch64-apple-ios-sim",
     "aarch64-linux-android",
     "x86_64-pc-windows-msvc",
+    "aarch64-pc-windows-msvc",
     "x86_64-unknown-linux-gnu",
     "aarch64-unknown-linux-gnu",
 ]

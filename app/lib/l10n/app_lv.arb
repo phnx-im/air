@@ -379,6 +379,7 @@
   "helpScreen_contactUs": "Sazināties ar Air komandu",
   "helpScreen_versionInfo": "Versijas informācija",
   "helpScreen_licenses": "Licences",
+  "helpScreen_checkForUpdates": "Meklēt atjauninājumus",
   "licensesScreen_title": "Licences",
   "licensesScreen_searchHint": "Meklēt pakotnes",
   "licensesScreen_packageCount": "{count, plural, zero {{count} pakotņu} one {{count} pakotne} other {{count} pakotnes}}",
