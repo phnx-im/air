@@ -325,7 +325,7 @@
   "composer_error_editLimitReached": "Ní féidir teachtaireacht a chur in eagar ach 10 n-uaire. Coinnítear an téacs mar theachtaireacht nua.",
   "composer_error_attachment": "Theip ar uaslódáil an cheangaltáin. Triail arís.",
   "composer_error_attachment_decoding": "Níorbh fhéidir an íomhá a dhíchódú. D'fhéadfadh sí a bheith damáistithe nó i bhformáid nach dtacaítear léi.",
-  "composer_error_attachment_too_large": "Tá an ceangaltán rómhór. Is é {maxSize} an méid is mó, agus is é {actualSize} méid an chomhaid.",
+  "composer_error_attachment_too_large": "Tá an ceangaltán rómhór ({actualSize}). Is é {maxSize} an méid is mó a cheadaítear.",
   "composer_error_attachment_limit": "{max, plural, one {Is féidir leat suas go dtí {max} ceangaltán a chur le gach teachtaireacht.} two {Is féidir leat suas go dtí {max} cheangaltán a chur le gach teachtaireacht.} few {Is féidir leat suas go dtí {max} cheangaltán a chur le gach teachtaireacht.} many {Is féidir leat suas go dtí {max} gceangaltán a chur le gach teachtaireacht.} other {Is féidir leat suas go dtí {max} ceangaltán a chur le gach teachtaireacht.}}",
   "composer_reply_deleted_message_placeholder": "Scriosadh an teachtaireacht bhunaidh",
   "composer_reply_noaccess_message_user": "Úsáideoir anaithnid",

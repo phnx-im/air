@@ -2,11 +2,13 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'dart:math';
-
 import 'package:air/l10n/app_localizations.dart';
 
 extension AppLocalizationsExtension on AppLocalizations {
+  /// Formats a size like devices do: decimal units and at most one decimal.
+  ///
+  /// The size is rounded up, so a file just over a limit never shows as the
+  /// limit itself.
   String bytesToHumanReadable(int bytes) {
     final List<String> byteUnits = [
       byteUnit_B,
@@ -20,14 +22,16 @@ extension AppLocalizationsExtension on AppLocalizations {
       byteUnit_YB,
     ];
 
-    if (bytes == 0) {
-      return attachmentSize(0, byteUnit_B);
+    // Tenths of the unit, rounded up. Rounding may carry into the next unit.
+    var unit = 0;
+    var divisor = 1;
+    var tenths = bytes * 10;
+    while (unit < byteUnits.length - 1 && tenths >= 10000) {
+      unit++;
+      divisor *= 1000;
+      tenths = (bytes * 10 + divisor - 1) ~/ divisor;
     }
 
-    int i = (log(bytes) / log(1000)).floor();
-    i = min(i, byteUnits.length - 1);
-    double value = bytes / pow(1000, i);
-
-    return attachmentSize(value, byteUnits[i]);
+    return attachmentSize(tenths / 10, byteUnits[unit]);
   }
 }
