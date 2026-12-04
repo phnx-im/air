@@ -124,6 +124,8 @@
 		AE2234560000000000000124 /* be */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = be; path = be.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		AE2234560000000000000125 /* hy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = hy; path = hy.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		AE2234560000000000000126 /* ka */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ka; path = ka.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		AE2234560000000000000127 /* ga */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ga; path = ga.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		AE2234560000000000000128 /* lb */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = lb; path = lb.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -324,11 +326,13 @@
 				et,
 				fi,
 				fr,
+				ga,
 				hr,
 				hu,
 				hy,
 				it,
 				ka,
+				lb,
 				lt,
 				lv,
 				mk,
@@ -490,11 +494,13 @@
 				AE2234560000000000000105 /* et */,
 				AE2234560000000000000110 /* fi */,
 				AE2234560000000000000106 /* fr */,
+				AE2234560000000000000127 /* ga */,
 				AE223456000000000000011D /* hr */,
 				AE2234560000000000000116 /* hu */,
 				AE2234560000000000000125 /* hy */,
 				AE2234560000000000000111 /* it */,
 				AE2234560000000000000126 /* ka */,
+				AE2234560000000000000128 /* lb */,
 				AE2234560000000000000117 /* lt */,
 				AE2234560000000000000118 /* lv */,
 				AE223456000000000000011E /* mk */,
