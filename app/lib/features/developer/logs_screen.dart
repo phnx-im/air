@@ -17,6 +17,8 @@ import 'package:air/ds/foundations/foundations.dart';
 import 'package:air/ds/patterns/popup_menu/popup_menu.dart';
 import 'package:air/features/developer/developer_fields.dart';
 import 'package:air/features/developer/log_entry.dart';
+import 'package:air/features/user/upload_logs.dart';
+import 'package:air/features/user/user_cubit.dart';
 import 'package:air/platform/method_channel.dart';
 import 'package:air/util/scaffold_messenger.dart';
 import 'package:file_selector/file_selector.dart';
@@ -24,6 +26,7 @@ import 'package:material_ui/material_ui.dart'
     show CircularProgressIndicator, MaterialPageRoute, SelectableText;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
@@ -719,7 +722,7 @@ class FilterPill extends StatelessWidget {
   }
 }
 
-/// Save, share, reload and clear: the actions on the whole buffer.
+/// Save, share, upload, reload and clear: the actions on the whole buffer.
 class _LogsMenuButton extends StatelessWidget {
   const _LogsMenuButton({required this.onReload, required this.onClear});
 
@@ -741,6 +744,14 @@ class _LogsMenuButton extends StatelessWidget {
     final render = context.findRenderObject();
     if (render is! RenderBox || !render.hasSize) return;
 
+    // Uploading needs a loaded user, which the logs can be read without.
+    UserCubit? userCubit;
+    try {
+      userCubit = context.read<UserCubit>();
+    } on ProviderNotFoundException {
+      userCubit = null;
+    }
+
     unawaited(
       showOverlayMenu(
         context: context,
@@ -758,6 +769,12 @@ class _LogsMenuButton extends StatelessWidget {
               label: 'Share',
               icon: AppIconType.share,
               onPressed: _shareLogs,
+            ),
+          if (userCubit != null)
+            MenuItem(
+              label: 'Upload',
+              icon: AppIconType.copy,
+              onPressed: () => _uploadLogs(userCubit!),
             ),
           MenuItem(
             label: 'Reload',
@@ -780,6 +797,17 @@ class _LogsMenuButton extends StatelessWidget {
     final file = XFile.fromData(data, mimeType: 'application/gzip');
     SharePlus.instance.share(
       ShareParams(files: [file], fileNameOverrides: ['logs.tar.gz']),
+    );
+  }
+
+  /// Copies the same link the contact form attaches to its email.
+  void _uploadLogs(UserCubit userCubit) async {
+    final url = await uploadLogsOrReport(userCubit);
+    if (url == null) return;
+    await Clipboard.setData(ClipboardData(text: url));
+    showSnackBarStandalone(
+      (_) => 'Link to the uploaded logs copied',
+      tone: .success,
     );
   }
 
