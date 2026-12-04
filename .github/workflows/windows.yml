@@ -166,6 +166,7 @@ jobs:
       - name: Build the installer
         env:
           BUILD_NUMBER: ${{ steps.setup-buildenv.outputs.build-number }}
+          MSYS2_ARG_CONV_EXCL: "*"
         run: |
           version=$(sed -n 's/^version: *\([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p' app/pubspec.yaml)
           "$RUNNER_TEMP/inno/ISCC.exe" \
@@ -201,7 +202,7 @@ jobs:
           key_file="$RUNNER_TEMP/winsparkle-key"
           trap 'rm -f "$key_file"' EXIT
           printf '%s' "$WINSPARKLE_PRIVATE_KEY" > "$key_file"
-          "app/build/windows/$ARCH/winsparkle/WinSparkle-0.9.4/bin/winsparkle-tool.exe" \
+          "app/build/windows/$ARCH/production/winsparkle/WinSparkle-0.9.4/bin/winsparkle-tool.exe" \
             sign -f "$key_file" "$installer" > "$installer.sig"
 
       # The artifact also allows re-publishing the same installers by hand.
