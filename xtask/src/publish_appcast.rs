@@ -10,18 +10,23 @@
 //! The appcast is rendered from `releases.json`, which is the only state we
 //! read back. Installers are immutable once uploaded.
 //!
+//! Every release has one installer per arch. The appcast lists them as
+//! enclosures of one item, and WinSparkle picks the one for the arch it was
+//! built for.
+//!
 //! Release candidates wait in `windows/rc/`, which has no appcast. They are
 //! built to check the stable appcast, and promotion copies one to stable
 //! unchanged.
 //!
 //! The installers are signed for the updater in CI before the upload, so
-//! this task never sees a private key.
+//! this task never sees a private key. CI writes each signature next to its
+//! installer, as `<installer>.sig`.
 
-use std::{fmt, fs, sync::LazyLock};
+use std::{collections::BTreeMap, fmt, fs, sync::LazyLock};
 
 use anyhow::{Context, Result, bail, ensure};
 use askama::Template;
-use camino::Utf8PathBuf;
+use camino::{Utf8Path, Utf8PathBuf};
 use chrono::Utc;
 use clap::{Args, ValueEnum};
 use regex::Regex;
@@ -49,10 +54,11 @@ const MINIMUM_SYSTEM_VERSION: &str = "10.0";
 // starts the app again afterwards, see app/windows/installer/air.iss.
 const INSTALLER_ARGUMENTS: &str = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LAUNCH=1";
 
-// Matches the file names CI gives the installers, capturing the version and
-// the build number.
+// Matches the file names CI gives the installers, capturing the version, the
+// build number and the arch.
 static FILE_NAME_REGEX: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^Air-(?<version>\d+\.\d+\.\d+)-(?<build>\d+)-x64-Setup\.exe$").unwrap()
+    Regex::new(r"^Air-(?<version>\d+\.\d+\.\d+)-(?<build>\d+)-(?<arch>[0-9a-z]+)-Setup\.exe$")
+        .unwrap()
 });
 
 // Matches the release the promote workflows take, as <version>-<build number>.
@@ -82,6 +88,33 @@ impl fmt::Display for Track {
     }
 }
 
+/// Target architecture of an installer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Arch {
+    X64,
+    Arm64,
+}
+
+impl Arch {
+    /// Every release has one installer for each of these, in this order.
+    const ALL: [Self; 2] = [Self::X64, Self::Arm64];
+
+    /// As in installer names and in the `windows-<arch>` OS of WinSparkle.
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::X64 => "x64",
+            Self::Arm64 => "arm64",
+        }
+    }
+}
+
+impl fmt::Display for Arch {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 #[derive(Args, Debug)]
 pub(crate) struct BucketArgs {
     /// S3 bucket to operate on.
@@ -103,18 +136,16 @@ pub(crate) struct BucketArgs {
 
 #[derive(Args, Debug)]
 pub(crate) struct PublishArgs {
-    /// Installer to publish, named `Air-<version>-<build>-x64-Setup.exe`.
-    file: Utf8PathBuf,
+    /// Installers of one release, one per arch, named
+    /// `Air-<version>-<build>-<arch>-Setup.exe`. Each needs its EdDSA
+    /// signature, as printed by `winsparkle-tool sign`, in `<installer>.sig`.
+    #[arg(required = true)]
+    files: Vec<Utf8PathBuf>,
 
     /// Release track to publish to. Stable only takes promoted release
     /// candidates.
     #[arg(long, value_enum, env = "TRACK")]
     track: Track,
-
-    /// EdDSA signature of the installer, as printed by
-    /// `winsparkle-tool sign`.
-    #[arg(long, env = "ED_SIGNATURE")]
-    ed_signature: String,
 
     #[command(flatten)]
     bucket: BucketArgs,
@@ -138,12 +169,29 @@ struct Release {
     build: u32,
     /// Version shown to the user, e.g. `0.25.0`.
     version: String,
-    /// Installer file name in the track folder.
+    /// One per arch, in the order of `Arch::ALL`.
+    installers: Vec<Installer>,
+    /// RFC 2822, as RSS expects.
+    pub_date: String,
+}
+
+/// One installer of a release.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Installer {
+    arch: Arch,
+    /// File name in the track folder.
     file: String,
     length: u64,
     ed_signature: String,
-    /// RFC 2822, as RSS expects.
-    pub_date: String,
+}
+
+/// An installer passed to `publish-appcast`, before it becomes part of a
+/// release.
+#[derive(Debug)]
+struct LocalInstaller {
+    version: String,
+    build: u32,
+    installer: Installer,
 }
 
 #[derive(Template)]
@@ -159,9 +207,8 @@ struct AppcastTemplate<'a> {
 
 pub(crate) fn publish(args: PublishArgs) -> Result<()> {
     let PublishArgs {
-        file,
+        files,
         track,
-        ed_signature,
         bucket,
     } = args;
     ensure!(
@@ -169,26 +216,21 @@ pub(crate) fn publish(args: PublishArgs) -> Result<()> {
         "Stable only takes promoted release candidates. Publish to rc and run \
          promote-appcast instead."
     );
-    ensure!(file.is_file(), "File not found: {file}");
-    let file_name = file
-        .file_name()
-        .with_context(|| format!("No file name in {file}"))?;
-    let (version, build) = parse_file_name(file_name)?;
-    let ed_signature = ed_signature.trim();
-    ensure!(!ed_signature.is_empty(), "The EdDSA signature is empty");
-
-    let release = Release {
-        build,
-        version,
-        file: file_name.to_owned(),
-        length: fs::metadata(&file)?.len(),
-        ed_signature: ed_signature.to_owned(),
-        pub_date: Utc::now().to_rfc2822(),
-    };
-    println!("Publish\t: {} ({build}) to {track}", release.version);
+    let mut installers = Vec::new();
+    let mut sources = BTreeMap::new();
+    for file in &files {
+        let installer = read_installer(file)?;
+        sources.insert(installer.installer.arch, file.to_string());
+        installers.push(installer);
+    }
+    let release = combine_installers(installers, Utc::now().to_rfc2822())?;
+    println!(
+        "Publish\t: {} ({}) to {track}",
+        release.version, release.build
+    );
 
     let bucket = Bucket::new(bucket)?;
-    bucket.add_to_track(track, release, file.as_str())
+    bucket.add_to_track(track, release, &sources)
 }
 
 pub(crate) fn promote(args: PromoteArgs) -> Result<()> {
@@ -208,19 +250,87 @@ pub(crate) fn promote(args: PromoteArgs) -> Result<()> {
         "Build {build} in {from_folder} is version {}, not {version}",
         release.version,
     );
-    let from_uri = bucket.uri(&format!("{from_folder}/{}", release.file));
+    let sources = release
+        .installers
+        .iter()
+        .map(|installer| {
+            let uri = bucket.uri(&format!("{from_folder}/{}", installer.file));
+            (installer.arch, uri)
+        })
+        .collect();
     let release = Release {
         pub_date: Utc::now().to_rfc2822(),
         ..release
     };
-    bucket.add_to_track(Track::Stable, release, &from_uri)
+    bucket.add_to_track(Track::Stable, release, &sources)
 }
 
 fn track_folder(track: Track) -> String {
     format!("{PLATFORM_FOLDER}/{track}")
 }
 
-fn parse_file_name(file_name: &str) -> Result<(String, u32)> {
+fn read_installer(file: &Utf8Path) -> Result<LocalInstaller> {
+    ensure!(file.is_file(), "File not found: {file}");
+    let file_name = file
+        .file_name()
+        .with_context(|| format!("No file name in {file}"))?;
+    let (version, build, arch) = parse_file_name(file_name)?;
+    let signature_file = format!("{file}.sig");
+    let ed_signature = fs::read_to_string(&signature_file)
+        .with_context(|| format!("Failed to read the EdDSA signature {signature_file}"))?;
+    let ed_signature = ed_signature.trim();
+    ensure!(
+        !ed_signature.is_empty(),
+        "The EdDSA signature in {signature_file} is empty"
+    );
+    Ok(LocalInstaller {
+        version,
+        build,
+        installer: Installer {
+            arch,
+            file: file_name.to_owned(),
+            length: fs::metadata(file)?.len(),
+            ed_signature: ed_signature.to_owned(),
+        },
+    })
+}
+
+/// Makes one release of the installers, which must be of the same version
+/// and build and cover every arch once.
+fn combine_installers(installers: Vec<LocalInstaller>, pub_date: String) -> Result<Release> {
+    let Some(first) = installers.first() else {
+        bail!("No installers to publish");
+    };
+    let (version, build) = (first.version.clone(), first.build);
+    let mut by_arch = BTreeMap::new();
+    for local in installers {
+        ensure!(
+            local.version == version && local.build == build,
+            "{} is not version {version} build {build} like the other installers",
+            local.installer.file,
+        );
+        let arch = local.installer.arch;
+        let file = local.installer.file.clone();
+        if let Some(other) = by_arch.insert(arch, local.installer) {
+            bail!("Two {arch} installers: {} and {file}", other.file);
+        }
+    }
+    for arch in Arch::ALL {
+        ensure!(
+            by_arch.contains_key(&arch),
+            "The {arch} installer of {version} ({build}) is missing. Every release needs \
+             one installer per arch, since the appcast lists them in one item."
+        );
+    }
+    Ok(Release {
+        build,
+        version,
+        installers: by_arch.into_values().collect(),
+        pub_date,
+    })
+}
+
+fn parse_file_name(file_name: &str) -> Result<(String, u32, Arch)> {
     let Some(caps) = FILE_NAME_REGEX.captures(file_name) else {
         bail!(
             "Unexpected installer name {file_name:?}, expected {}",
@@ -230,7 +340,11 @@ fn parse_file_name(file_name: &str) -> Result<(String, u32)> {
     let build = caps["build"]
         .parse()
         .with_context(|| format!("Build number out of range in {file_name:?}"))?;
-    Ok((caps["version"].to_owned(), build))
+    let arch = Arch::ALL
+        .into_iter()
+        .find(|arch| arch.as_str() == &caps["arch"])
+        .with_context(|| format!("Unknown arch in installer name {file_name:?}"))?;
+    Ok((caps["version"].to_owned(), build, arch))
 }
 
 fn parse_release_id(id: &str) -> Result<(String, u32)> {
@@ -252,11 +366,10 @@ fn parse_release_id(id: &str) -> Result<(String, u32)> {
 fn add_release(releases: &mut Vec<Release>, release: Release) -> Result<bool> {
     if let Some(listed) = releases.iter().find(|r| r.build == release.build) {
         ensure!(
-            listed.file == release.file && listed.ed_signature == release.ed_signature,
-            "Build {} is already published as {} with a different signature. Published \
+            listed.installers == release.installers,
+            "Build {} is already published with different installers. Published \
              installers are immutable, release a new build instead.",
             release.build,
-            listed.file,
         );
         return Ok(false);
     }
@@ -379,18 +492,30 @@ impl Bucket {
         self.cp(local.as_str(), key, content_type, INDEX_CACHE_CONTROL)
     }
 
-    /// Adds `release` to the track and copies its installer from `source`,
+    /// Adds `release` to the track and copies its installers from `sources`,
     /// unless the track already lists it.
     ///
-    /// The track is written in both cases. A re-run after a failed upload
-    /// then repairs the appcast and the pruning.
-    fn add_to_track(&self, track: Track, release: Release, source: &str) -> Result<()> {
+    /// `sources` maps each arch to a local path or an `s3://` URI. The track
+    /// is written in both cases. A re-run after a failed upload then repairs
+    /// the appcast and the pruning.
+    fn add_to_track(
+        &self,
+        track: Track,
+        release: Release,
+        sources: &BTreeMap<Arch, String>,
+    ) -> Result<()> {
         let folder = track_folder(track);
         let build = release.build;
-        let key = format!("{folder}/{}", release.file);
+        let installers = release.installers.clone();
         let mut releases = self.load_releases(&folder)?;
         if add_release(&mut releases, release)? {
-            self.cp(source, &key, CONTENT_TYPE, PACKAGES_CACHE_CONTROL)?;
+            for installer in &installers {
+                let source = sources
+                    .get(&installer.arch)
+                    .with_context(|| format!("No source for {}", installer.file))?;
+                let key = format!("{folder}/{}", installer.file);
+                self.cp(source, &key, CONTENT_TYPE, PACKAGES_CACHE_CONTROL)?;
+            }
         } else {
             println!("Build {build} is already published to {track}, rewriting the track");
         }
@@ -434,7 +559,11 @@ impl Bucket {
             println!("Appcast\t: {folder_url}/{APPCAST_FILE}");
         }
 
-        let listed: Vec<&str> = releases.iter().map(|r| r.file.as_str()).collect();
+        let listed: Vec<&str> = releases
+            .iter()
+            .flat_map(|r| &r.installers)
+            .map(|installer| installer.file.as_str())
+            .collect();
         for key in self.list(&folder)? {
             let name = key.strip_prefix(&format!("{folder}/")).unwrap_or(&key);
             if [RELEASES_FILE, APPCAST_FILE].contains(&name) || listed.contains(&name) {
@@ -452,23 +581,52 @@ impl Bucket {
 mod tests {
     use super::*;
 
+    const PUB_DATE: &str = "Tue, 3 Nov 2026 12:00:00 +0000";
+
+    fn installer(build: u32, arch: Arch) -> Installer {
+        Installer {
+            arch,
+            file: format!("Air-0.25.0-{build}-{arch}-Setup.exe"),
+            length: 1000,
+            ed_signature: format!("sig{build}{arch}"),
+        }
+    }
+
     fn release(build: u32) -> Release {
         Release {
             build,
             version: "0.25.0".to_owned(),
-            file: format!("Air-0.25.0-{build}-x64-Setup.exe"),
-            length: 1000,
-            ed_signature: format!("sig{build}"),
-            pub_date: "Tue, 3 Nov 2026 12:00:00 +0000".to_owned(),
+            installers: Arch::ALL.map(|arch| installer(build, arch)).to_vec(),
+            pub_date: PUB_DATE.to_owned(),
         }
+    }
+
+    fn local(version: &str, build: u32, arch: Arch) -> LocalInstaller {
+        LocalInstaller {
+            version: version.to_owned(),
+            build,
+            installer: installer(build, arch),
+        }
+    }
+
+    // A fresh, empty directory per test, since tests run in parallel.
+    fn temp_dir(name: &str) -> Utf8PathBuf {
+        let dir = Utf8PathBuf::from_path_buf(std::env::temp_dir())
+            .unwrap()
+            .join(format!(
+                "xtask-publish-appcast-{name}-{}",
+                std::process::id()
+            ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
     }
 
     #[test]
     fn rejects_publishing_to_stable() {
         let args = PublishArgs {
-            file: "Air-0.25.0-1-x64-Setup.exe".into(),
+            files: vec!["Air-0.25.0-1-x64-Setup.exe".into()],
             track: Track::Stable,
-            ed_signature: "sig".to_owned(),
             bucket: BucketArgs {
                 s3_bucket: "bucket".to_owned(),
                 s3_endpoint: None,
@@ -484,7 +642,11 @@ mod tests {
     fn parses_installer_names() {
         assert_eq!(
             parse_file_name("Air-0.25.0-1450-x64-Setup.exe").unwrap(),
-            ("0.25.0".to_owned(), 1450)
+            ("0.25.0".to_owned(), 1450, Arch::X64)
+        );
+        assert_eq!(
+            parse_file_name("Air-0.25.0-1450-arm64-Setup.exe").unwrap(),
+            ("0.25.0".to_owned(), 1450, Arch::Arm64)
         );
     }
 
@@ -494,12 +656,101 @@ mod tests {
             "Air-0.25.0-1450.dmg",
             "Air-0.25.0-x64-Setup.exe",
             "Air-0.25-1450-x64-Setup.exe",
-            "Air-0.25.0-1450-arm64-Setup.exe",
+            "Air-0.25.0-1450-Setup.exe",
+            "Air-0.25.0-1450-arm-Setup.exe",
+            "Air-0.25.0-1450-aarch64-Setup.exe",
+            "Air-0.25.0-1450-X64-Setup.exe",
             "../Air-0.25.0-1450-x64-Setup.exe",
             "Air-0.25.0-99999999999-x64-Setup.exe",
         ] {
             assert!(parse_file_name(name).is_err(), "{name}");
         }
+    }
+
+    #[test]
+    fn reads_installer_with_signature() {
+        let dir = temp_dir("reads");
+        let file = dir.join("Air-0.25.0-7-arm64-Setup.exe");
+        fs::write(&file, b"installer").unwrap();
+        fs::write(format!("{file}.sig"), "c2ln\n").unwrap();
+
+        let local = read_installer(&file).unwrap();
+        assert_eq!(local.version, "0.25.0");
+        assert_eq!(local.build, 7);
+        assert_eq!(
+            local.installer,
+            Installer {
+                arch: Arch::Arm64,
+                file: "Air-0.25.0-7-arm64-Setup.exe".to_owned(),
+                length: 9,
+                ed_signature: "c2ln".to_owned(),
+            }
+        );
+    }
+
+    #[test]
+    fn rejects_installer_without_signature() {
+        let dir = temp_dir("no-signature");
+        let file = dir.join("Air-0.25.0-7-x64-Setup.exe");
+        fs::write(&file, b"installer").unwrap();
+
+        let error = read_installer(&file).unwrap_err();
+        assert!(error.to_string().contains(".sig"), "{error}");
+    }
+
+    #[test]
+    fn rejects_installer_with_empty_signature() {
+        let dir = temp_dir("empty-signature");
+        let file = dir.join("Air-0.25.0-7-x64-Setup.exe");
+        fs::write(&file, b"installer").unwrap();
+        fs::write(format!("{file}.sig"), "\n").unwrap();
+
+        let error = read_installer(&file).unwrap_err();
+        assert!(error.to_string().contains("empty"), "{error}");
+    }
+
+    #[test]
+    fn combines_installers_in_arch_order() {
+        let installers = vec![
+            local("0.25.0", 2, Arch::Arm64),
+            local("0.25.0", 2, Arch::X64),
+        ];
+        let combined = combine_installers(installers, PUB_DATE.to_owned()).unwrap();
+        assert_eq!(combined, release(2));
+    }
+
+    #[test]
+    fn rejects_a_missing_arch() {
+        let installers = vec![local("0.25.0", 2, Arch::X64)];
+        let error = combine_installers(installers, PUB_DATE.to_owned()).unwrap_err();
+        assert!(error.to_string().contains("arm64 installer"), "{error}");
+    }
+
+    #[test]
+    fn rejects_two_installers_of_one_arch() {
+        let installers = vec![
+            local("0.25.0", 2, Arch::X64),
+            local("0.25.0", 2, Arch::X64),
+            local("0.25.0", 2, Arch::Arm64),
+        ];
+        let error = combine_installers(installers, PUB_DATE.to_owned()).unwrap_err();
+        assert!(error.to_string().contains("Two x64 installers"), "{error}");
+    }
+
+    #[test]
+    fn rejects_installers_of_different_releases() {
+        for other in [
+            local("0.25.0", 3, Arch::Arm64),
+            local("0.26.0", 2, Arch::Arm64),
+        ] {
+            let installers = vec![local("0.25.0", 2, Arch::X64), other];
+            assert!(combine_installers(installers, PUB_DATE.to_owned()).is_err());
+        }
+    }
+
+    #[test]
+    fn rejects_no_installers() {
+        assert!(combine_installers(Vec::new(), PUB_DATE.to_owned()).is_err());
     }
 
     #[test]
@@ -527,6 +778,15 @@ mod tests {
     }
 
     #[test]
+    fn stores_arch_in_lowercase() {
+        let json = serde_json::to_value(installer(1, Arch::Arm64)).unwrap();
+        assert_eq!(json["arch"], "arm64");
+        let parsed: Release =
+            serde_json::from_value(serde_json::to_value(release(1)).unwrap()).unwrap();
+        assert_eq!(parsed, release(1));
+    }
+
+    #[test]
     fn adds_newest_first_and_keeps_five() {
         let mut releases = Vec::new();
         for build in 1..=7 {
@@ -539,17 +799,19 @@ mod tests {
     #[test]
     fn same_release_twice_keeps_the_list() {
         let mut releases = vec![release(2), release(1)];
-        assert!(!add_release(&mut releases, release(1)).unwrap());
+        let again = Release {
+            pub_date: "Wed, 4 Nov 2026 12:00:00 +0000".to_owned(),
+            ..release(1)
+        };
+        assert!(!add_release(&mut releases, again).unwrap());
         assert_eq!(releases, [release(2), release(1)]);
     }
 
     #[test]
     fn rejects_a_different_release_with_a_listed_build() {
         let mut releases = vec![release(1)];
-        let changed = Release {
-            ed_signature: "other".to_owned(),
-            ..release(1)
-        };
+        let mut changed = release(1);
+        changed.installers[1].ed_signature = "other".to_owned();
         assert!(add_release(&mut releases, changed).is_err());
     }
 
@@ -561,10 +823,8 @@ mod tests {
 
     #[test]
     fn renders_windows_appcast() {
-        let releases = vec![Release {
-            ed_signature: "a+b/c==".to_owned(),
-            ..release(2)
-        }];
+        let mut releases = vec![release(2)];
+        releases[0].installers[0].ed_signature = "a+b/c==".to_owned();
         let appcast = render_appcast(
             Track::Nightly,
             "https://packages.air.ms/windows/nightly",
@@ -589,7 +849,14 @@ mod tests {
         length="1000"
         type="application/octet-stream"
         sparkle:edSignature="a+b/c=="
-        sparkle:os="windows"
+        sparkle:os="windows-x64"
+        sparkle:installerArguments="/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LAUNCH=1" />
+      <enclosure
+        url="https://packages.air.ms/windows/nightly/Air-0.25.0-2-arm64-Setup.exe"
+        length="1000"
+        type="application/octet-stream"
+        sparkle:edSignature="sig2arm64"
+        sparkle:os="windows-arm64"
         sparkle:installerArguments="/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LAUNCH=1" />
     </item>
   </channel>

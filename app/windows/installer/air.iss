@@ -1,7 +1,7 @@
 ; Installer of the Windows direct download, built with Inno Setup 7.
 ;
-;   iscc /DAppVersion=0.25.0 /DBuildNumber=1450 /DSourceDir=<release dir>
-;        /DOutputDir=<dir> air.iss
+;   iscc /DAppVersion=0.25.0 /DBuildNumber=1450 /DArch=x64
+;        /DSourceDir=<release dir> /DOutputDir=<dir> air.iss
 ;
 ; WinSparkle runs it for updates with /VERYSILENT /SUPPRESSMSGBOXES
 ; /NORESTART /LAUNCH=1, see the appcast in xtask/src/publish_appcast.rs.
@@ -12,6 +12,17 @@
 #ifndef BuildNumber
   #error Pass the build number with /DBuildNumber=<build>
 #endif
+#ifndef Arch
+  #error Pass the target architecture with /DArch=<x64|arm64>
+#endif
+#if Arch == "x64"
+  ; Also matches Arm64 Windows 11, which runs x64 apps emulated.
+  #define ArchIdentifier "x64compatible"
+#elif Arch == "arm64"
+  #define ArchIdentifier "arm64"
+#else
+  #error /DArch must be x64 or arm64
+#endif
 #ifndef SourceDir
   #error Pass the Flutter release dir with /DSourceDir=<dir>
 #endif
@@ -21,7 +32,7 @@
 
 [Setup]
 ; Never change the AppId. A new installer upgrades an install with the same
-; AppId.
+; AppId, whatever its arch.
 AppId={{2BEB23EB-8FC4-4C36-80C1-2A179A319CEB}
 AppName=Air
 AppVersion={#AppVersion}
@@ -36,11 +47,11 @@ PrivilegesRequiredOverridesAllowed=dialog
 DefaultDirName={autopf}\Air
 DisableProgramGroupPage=yes
 DisableDirPage=auto
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed={#ArchIdentifier}
+ArchitecturesInstallIn64BitMode={#ArchIdentifier}
 MinVersion=10.0
 OutputDir={#OutputDir}
-OutputBaseFilename=Air-{#AppVersion}-{#BuildNumber}-x64-Setup
+OutputBaseFilename=Air-{#AppVersion}-{#BuildNumber}-{#Arch}-Setup
 SetupIconFile=..\runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\air.exe
 UninstallDisplayName=Air

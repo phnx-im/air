@@ -14,13 +14,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
       <sparkle:version>{{ item.build }}</sparkle:version>
       <sparkle:shortVersionString>{{ item.version }}</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>{{ minimum_system_version }}</sparkle:minimumSystemVersion>
+{%- for installer in item.installers %}
       <enclosure
-        url="{{ folder_url }}/{{ item.file }}"
-        length="{{ item.length }}"
+        url="{{ folder_url }}/{{ installer.file }}"
+        length="{{ installer.length }}"
         type="application/octet-stream"
-        sparkle:edSignature="{{ item.ed_signature }}"
-        sparkle:os="windows"
+        sparkle:edSignature="{{ installer.ed_signature }}"
+        sparkle:os="windows-{{ installer.arch }}"
         sparkle:installerArguments="{{ installer_arguments }}" />
+{%- endfor %}
     </item>
 {%- endfor %}
   </channel>

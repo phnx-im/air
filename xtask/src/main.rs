@@ -76,7 +76,8 @@ enum Commands {
     /// Tag the commit of a promoted build as v<version>.
     #[command(name = "tag-release")]
     TagRelease(tag_release::TagArgs),
-    /// Publish a signed Windows installer to nightly or the release candidates.
+    /// Publish the signed Windows installers of a release to nightly or the
+    /// release candidates.
     #[command(name = "publish-appcast")]
     PublishAppcast(publish_appcast::PublishArgs),
     /// Copy a Windows release candidate to the stable appcast.
