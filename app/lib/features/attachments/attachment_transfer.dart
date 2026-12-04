@@ -6,7 +6,7 @@ import 'dart:async';
 
 import 'package:air/core/core.dart';
 import 'package:air/ds/components/transfer_badge/transfer_badge.dart';
-import 'package:air/features/message_list/held_message_menu.dart';
+import 'package:air/features/attachments/held_message_scope.dart';
 import 'package:air/util/scaffold_messenger.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';

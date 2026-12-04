@@ -9,7 +9,7 @@ import 'package:air/ds/foundations/foundations.dart';
 import 'package:air/features/attachments/animated_attachment_image.dart';
 import 'package:air/ds/components/transfer_badge/transfer_badge.dart';
 import 'package:air/features/attachments/attachment_transfer.dart';
-import 'package:air/features/message_list/held_message_menu.dart';
+import 'package:air/features/attachments/held_message_scope.dart';
 import 'package:air/features/attachments/attachment_thumbnail_provider.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';

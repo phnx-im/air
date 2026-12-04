@@ -372,7 +372,7 @@
   "messageContextMenu_share": "Teilen",
   "messageContextMenu_info": "Info",
   "messageContextMenu_retrySending": "Erneut senden",
-  "messageContextMenu_sendWithoutFailedAttachments": "Nur hochgeladene senden",
+  "messageContextMenu_sendWithoutFailedAttachments": "Ohne fehlgeschlagene Anhänge senden",
   "messageDetails_title": "Nachrichtendetails",
   "messageDetails_sent": "Gesendet am {date} um {time}",
   "messageDetails_edited": "Bearbeitet am {date} um {time}",

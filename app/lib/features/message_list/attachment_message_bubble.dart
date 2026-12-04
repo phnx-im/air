@@ -15,7 +15,7 @@ import 'package:air/features/attachments/attachment_actions.dart';
 import 'package:air/features/attachments/attachment_file.dart';
 import 'package:air/features/attachments/attachment_image.dart';
 import 'package:air/features/attachments/attachment_transfer.dart';
-import 'package:air/features/message_list/held_message_menu.dart';
+import 'package:air/features/attachments/held_message_scope.dart';
 import 'package:air/features/message_list/image_viewer.dart';
 import 'package:air/l10n/l10n.dart';
 import 'package:flutter/widgets.dart';

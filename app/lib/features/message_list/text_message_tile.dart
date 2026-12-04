@@ -30,6 +30,7 @@ import 'package:air/features/emoji/emoji_repository.dart';
 import 'package:air/features/emoji/jumbo_emoji.dart';
 import 'package:air/features/message_list/attachment_message_bubble.dart';
 import 'package:air/features/message_list/delete_for_me_dialog.dart';
+import 'package:air/features/attachments/held_message_scope.dart';
 import 'package:air/features/message_list/held_message_menu.dart';
 import 'package:air/features/message_list/jump_highlight.dart';
 import 'package:air/features/message_list/link_preview_data.dart';
@@ -987,7 +988,13 @@ List<MessageAction> _messageActions(
   required bool isSent,
 }) {
   final held = HeldMessageScope.maybeOf(context);
-  if (held != null && held.isHeld) return held.actions;
+  if (held != null && held.isHeld) {
+    return heldMessageActions(
+      context,
+      messageId: held.messageId,
+      canSendWithout: held.canSendWithout,
+    );
+  }
 
   final loc = AppLocalizations.of(context);
   final palette = SemanticPalette.of(context);

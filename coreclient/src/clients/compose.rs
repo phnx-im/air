@@ -162,23 +162,17 @@ impl CoreUser {
                 let is_final = AttachmentPart::collect(&content)?
                     .iter()
                     .all(AttachmentPart::is_processed);
-                if is_final {
-                    let group_id = Chat::load_group_id(&mut *txn, chat_id)
-                        .await?
-                        .context("Group of the message is gone")?;
-                    message.set_content_message(ContentMessage::new(
-                        self.user_id().clone(),
-                        false,
-                        content,
-                        &group_id,
-                    ));
-                } else {
-                    *message
-                        .message_mut()
-                        .mimi_content_mut()
-                        .context("Attachment message without content")? = content;
-                }
+                ensure!(is_final, "all failed attachments were removed");
 
+                let group_id = Chat::load_group_id(&mut *txn, chat_id)
+                    .await?
+                    .context("Group of the message is gone")?;
+                message.set_content_message(ContentMessage::new(
+                    self.user_id().clone(),
+                    false,
+                    content,
+                    &group_id,
+                ));
                 // Holding the message marked it as failed
                 message.set_status(MessageStatus::Unread);
                 message.update(&mut *txn).await?;
