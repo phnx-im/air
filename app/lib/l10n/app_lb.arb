@@ -378,6 +378,7 @@
   "helpScreen_contactUs": "Air kontaktéieren",
   "helpScreen_versionInfo": "Versiounsinfo",
   "helpScreen_licenses": "Lizenzen",
+  "helpScreen_checkForUpdates": "No Aktualiséierunge sichen",
   "licensesScreen_title": "Lizenzen",
   "licensesScreen_searchHint": "Päck sichen",
   "licensesScreen_packageCount": "{count, plural, =0 {Keng Päck} one {{count} Pak} other {{count} Päck}}",

@@ -378,6 +378,7 @@
   "helpScreen_contactUs": "Կապ Air-ի թիմի հետ",
   "helpScreen_versionInfo": "Տարբերակի տվյալներ",
   "helpScreen_licenses": "Արտոնագրեր",
+  "helpScreen_checkForUpdates": "Ստուգել թարմացումները",
   "licensesScreen_title": "Արտոնագրեր",
   "licensesScreen_searchHint": "Փաթեթների որոնում",
   "licensesScreen_packageCount": "{count, plural, =0 {Փաթեթներ չկան} other {{count} փաթեթ}}",

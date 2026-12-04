@@ -378,6 +378,7 @@
   "helpScreen_contactUs": "Déan teagmháil le foireann Air",
   "helpScreen_versionInfo": "Faisnéis faoin leagan",
   "helpScreen_licenses": "Ceadúnais",
+  "helpScreen_checkForUpdates": "Seiceáil le haghaidh nuashonruithe",
   "licensesScreen_title": "Ceadúnais",
   "licensesScreen_searchHint": "Cuardaigh pacáistí",
   "licensesScreen_packageCount": "{count, plural, =0 {Níl aon phacáiste ann} one {{count} pacáiste} two {{count} phacáiste} few {{count} phacáiste} many {{count} bpacáiste} other {{count} pacáiste}}",
