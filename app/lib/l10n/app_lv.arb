@@ -59,6 +59,7 @@
   "blockedChatFooter_message": "Jūs nesaņemsiet ziņojumus no lietotāja {displayName}, kamēr to neatbloķēsiet.",
   "inactiveChatFooter_message": "Jūs vairs nepiedalāties šajā sarunā.",
   "chatScreen_emptyChat": "Izvēlieties sarunu, lai sāktu rakstīt",
+  "chatScreen_dropFiles": "Nometiet failus, lai tos pievienotu",
   "removeUserDialog_title": "Noņemt dalībnieku",
   "removeUserDialog_content": "Vai tiešām vēlaties noņemt lietotāju {displayName} no grupas?",
   "removeUserDialog_removeUser": "Noņemt dalībnieku",

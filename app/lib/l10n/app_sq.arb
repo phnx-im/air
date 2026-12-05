@@ -58,6 +58,7 @@
   "blockedChatFooter_message": "Nuk do të merrni mesazhe nga përdoruesi {displayName} derisa ta zhbllokoni.",
   "inactiveChatFooter_message": "Nuk merrni më pjesë në këtë bisedë.",
   "chatScreen_emptyChat": "Zgjidhni një bisedë për të dërguar mesazhe",
+  "chatScreen_dropFiles": "Lëshoni skedarët për t'i bashkëngjitur",
   "removeUserDialog_title": "Hiq anëtarin",
   "removeUserDialog_content": "Doni vërtet ta hiqni përdoruesin {displayName} nga grupi?",
   "removeUserDialog_removeUser": "Hiq anëtarin",
