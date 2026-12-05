@@ -126,6 +126,7 @@
 		AE2234560000000000000126 /* ka */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ka; path = ka.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		AE2234560000000000000127 /* ga */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ga; path = ga.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		AE2234560000000000000128 /* lb */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = lb; path = lb.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		AE2234560000000000000129 /* sw */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = sw; path = sw.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -349,6 +350,7 @@
 				sr,
 				"sr-Latn",
 				sv,
+				sw,
 				tr,
 				uk,
 				"zh-Hans",
@@ -501,6 +503,7 @@
 				AE2234560000000000000111 /* it */,
 				AE2234560000000000000126 /* ka */,
 				AE2234560000000000000128 /* lb */,
+				AE2234560000000000000129 /* sw */,
 				AE2234560000000000000117 /* lt */,
 				AE2234560000000000000118 /* lv */,
 				AE223456000000000000011E /* mk */,
