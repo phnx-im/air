@@ -59,6 +59,7 @@
   "blockedChatFooter_message": "Od uporabnika {displayName} ne boste prejemali sporočil, dokler te osebe ne odblokirate.",
   "inactiveChatFooter_message": "Ne sodelujete več v tem klepetu.",
   "chatScreen_emptyChat": "Izberite klepet, da začnete pošiljati sporočila",
+  "chatScreen_dropFiles": "Spustite datoteke, da jih priložite",
   "removeUserDialog_title": "Odstranitev člana",
   "removeUserDialog_content": "Ali res želite odstraniti uporabnika {displayName} iz skupine?",
   "removeUserDialog_removeUser": "Odstrani člana",

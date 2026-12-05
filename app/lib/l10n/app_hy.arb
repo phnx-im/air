@@ -58,6 +58,7 @@
   "blockedChatFooter_message": "Հաղորդագրություններ չեք ստանա {displayName} օգտատիրոջից, քանի դեռ չեք արգելահանել նրան։",
   "inactiveChatFooter_message": "Այլևս չեք մասնակցում այս զրույցին։",
   "chatScreen_emptyChat": "Ընտրեք զրույց՝ հաղորդագրություններ ուղարկելու համար",
+  "chatScreen_dropFiles": "Բաց թողեք ֆայլերը՝ կցելու համար",
   "removeUserDialog_title": "Հեռացնել անդամին",
   "removeUserDialog_content": "Իսկապե՞ս ուզում եք հեռացնել {displayName} օգտատիրոջը խմբից։",
   "removeUserDialog_removeUser": "Հեռացնել անդամին",

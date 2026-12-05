@@ -58,6 +58,7 @@
   "blockedChatFooter_message": "{displayName} istifadəçisini blokdan çıxarmasanız, ondan mesaj almayacaqsınız.",
   "inactiveChatFooter_message": "Artıq bu söhbətin üzvü deyilsiniz.",
   "chatScreen_emptyChat": "Mesajlaşmağa başlamaq üçün söhbət seçin",
+  "chatScreen_dropFiles": "Qoşmaq üçün faylları buraxın",
   "removeUserDialog_title": "Üzvü çıxar",
   "removeUserDialog_content": "{displayName} istifadəçisini qrupdan çıxarmaq istədiyinizə əminsiniz?",
   "removeUserDialog_removeUser": "Üzvü çıxar",

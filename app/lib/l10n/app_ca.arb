@@ -59,6 +59,7 @@
   "blockedChatFooter_message": "No rebreu missatges del contacte {displayName} si no el desbloqueu.",
   "inactiveChatFooter_message": "Ja no sou membre d'aquest xat.",
   "chatScreen_emptyChat": "Seleccioneu un xat per a començar a enviar missatges",
+  "chatScreen_dropFiles": "Deixeu anar els fitxers per a adjuntar-los",
   "removeUserDialog_title": "Elimina el membre",
   "removeUserDialog_content": "Segur que voleu eliminar {displayName} del grup?",
   "removeUserDialog_removeUser": "Elimina el membre",

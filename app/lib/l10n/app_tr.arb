@@ -59,6 +59,7 @@
   "blockedChatFooter_message": "Engeli kaldırmadığınız sürece {displayName} kullanıcısından mesaj almayacaksınız.",
   "inactiveChatFooter_message": "Artık bu sohbetin üyesi değilsiniz.",
   "chatScreen_emptyChat": "Mesajlaşmaya başlamak için bir sohbet seçin",
+  "chatScreen_dropFiles": "Eklemek için dosyaları bırakın",
   "removeUserDialog_title": "Üyeyi çıkar",
   "removeUserDialog_content": "{displayName} kullanıcısını gruptan çıkarmak istediğinizden emin misiniz?",
   "removeUserDialog_removeUser": "Üyeyi çıkar",

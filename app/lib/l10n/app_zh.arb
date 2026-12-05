@@ -59,6 +59,7 @@
   "blockedChatFooter_message": "除非你取消屏蔽 {displayName}，否则你不会收到对方的消息。",
   "inactiveChatFooter_message": "你已不再是此聊天的成员。",
   "chatScreen_emptyChat": "选择一个聊天开始发消息",
+  "chatScreen_dropFiles": "拖放文件以添加附件",
   "removeUserDialog_title": "移除成员",
   "removeUserDialog_content": "确定要将 {displayName} 移出群组吗？",
   "removeUserDialog_removeUser": "移除成员",
