@@ -17,9 +17,12 @@ import 'package:air/ds/foundations/foundations.dart';
 import 'package:air/ds/patterns/popup_menu/popup_menu.dart';
 import 'package:air/features/developer/developer_fields.dart';
 import 'package:air/features/developer/log_entry.dart';
+import 'package:air/features/navigation/app_router.dart';
+import 'package:air/features/navigation/navigation_cubit.dart';
 import 'package:air/features/user/upload_logs.dart';
 import 'package:air/features/user/user_cubit.dart';
 import 'package:air/platform/method_channel.dart';
+import 'package:air/share/pending_share.dart';
 import 'package:air/util/scaffold_messenger.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart'
@@ -722,7 +725,8 @@ class FilterPill extends StatelessWidget {
   }
 }
 
-/// Save, share, upload, reload and clear: the actions on the whole buffer.
+/// Save, share, send, upload, reload and clear: the actions on the whole
+/// buffer.
 class _LogsMenuButton extends StatelessWidget {
   const _LogsMenuButton({required this.onReload, required this.onClear});
 
@@ -744,13 +748,18 @@ class _LogsMenuButton extends StatelessWidget {
     final render = context.findRenderObject();
     if (render is! RenderBox || !render.hasSize) return;
 
-    // Uploading needs a loaded user, which the logs can be read without.
+    // Uploading and sending need a loaded user, which the logs can be read
+    // without.
     UserCubit? userCubit;
+    NavigationCubit? navigationCubit;
     try {
       userCubit = context.read<UserCubit>();
+      navigationCubit = context.read<NavigationCubit>();
     } on ProviderNotFoundException {
       userCubit = null;
+      navigationCubit = null;
     }
+    final navigator = Navigator.of(context);
 
     unawaited(
       showOverlayMenu(
@@ -769,6 +778,12 @@ class _LogsMenuButton extends StatelessWidget {
               label: 'Share',
               icon: AppIconType.share,
               onPressed: _shareLogs,
+            ),
+          if (navigationCubit != null)
+            MenuItem(
+              label: 'Send to chat',
+              icon: AppIconType.messageCircle,
+              onPressed: () => _sendLogsToChat(navigationCubit!, navigator),
             ),
           if (userCubit != null)
             MenuItem(
@@ -798,6 +813,24 @@ class _LogsMenuButton extends StatelessWidget {
     SharePlus.instance.share(
       ShareParams(files: [file], fileNameOverrides: ['logs.tar.gz']),
     );
+  }
+
+  /// Opens the chat picker with the logs staged as attachment.
+  void _sendLogsToChat(
+    NavigationCubit navigationCubit,
+    NavigatorState navigator,
+  ) async {
+    final data = await tarLogs(cacheDir: await getCacheDirectory());
+    final attachment = await writeShareFile(
+      name: 'logs.tar.gz',
+      bytes: data,
+      mimeType: 'application/gzip',
+    );
+    // The picker is a page, which this pageless screen would cover.
+    if (navigator.mounted) {
+      navigator.popUntil((route) => !isPageless(route));
+    }
+    await navigationCubit.openShare(PendingShare(attachments: [attachment]));
   }
 
   /// Copies the same link the contact form attaches to its email.
