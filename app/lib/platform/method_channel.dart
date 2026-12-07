@@ -297,7 +297,7 @@ ClipboardImage? _parseClipboardImage(Object? arguments) {
   if (arguments is! Map) return null;
   final bytes = arguments['bytes'];
   final mimeType = arguments['mimeType'];
-  if (bytes is! Uint8List || mimeType is! String) return null;
+  if (bytes is! Uint8List || bytes.isEmpty || mimeType is! String) return null;
   return (bytes: bytes, mimeType: mimeType);
 }
 

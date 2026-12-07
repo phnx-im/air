@@ -184,7 +184,11 @@ class _MessageComposerState extends State<MessageComposer>
     _navigationSubscription = _navigationCubit.stream.listen(
       (_) => _maybeApplyPendingShare(),
     );
-    _pastedImageSubscription = pastedImages.listen(_handleKeyboardImagePaste);
+    // The keyboard pastes into whichever text field has focus, which need not
+    // be this one.
+    _pastedImageSubscription = pastedImages
+        .where((_) => _focusNode.hasFocus)
+        .listen(_handleImagePaste);
 
     _onLinkPreviewChanged(_chatDetailsCubit.state.linkPreview);
     var hasStagedAttachments =
@@ -769,14 +773,6 @@ class _MessageComposerState extends State<MessageComposer>
     if (!_canAttach) return;
 
     unawaited(_stageAttachments([for (final path in filePaths) XFile(path)]));
-  }
-
-  // The keyboard pastes into whichever text field has focus, which need not be
-  // this one.
-  void _handleKeyboardImagePaste(ClipboardImage image) {
-    if (_focusNode.hasFocus) {
-      _handleImagePaste(image);
-    }
   }
 
   void _handleImagePaste(ClipboardImage image) async {

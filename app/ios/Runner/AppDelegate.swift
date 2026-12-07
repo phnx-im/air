@@ -288,7 +288,7 @@ private let kProtectedBlockedCategory = "protected-blocked"
                         details: nil))
             }
         } else if call.method == "getClipboardImage" {
-            result(clipboardImagePayload(UIPasteboard.general))
+            result(clipboardImagePayload())
         } else if call.method == "beginBackgroundTask" {
             let taskId = self.beginBackgroundTask()
             result(Int(taskId.rawValue))
@@ -599,11 +599,10 @@ struct PendingAdmissionChallenge {
     }
 }
 
-/// The pasteboard's image as the `bytes` and `mimeType` map that the Dart side
-/// reads as a `ClipboardImage`, or nil when it holds no image.
-private func clipboardImagePayload(
-    _ pasteboard: UIPasteboard
-) -> [String: Any]? {
+/// The general pasteboard's image as the `bytes` and `mimeType` map that the
+/// Dart side reads as a `ClipboardImage`, or nil when it holds no image.
+private func clipboardImagePayload() -> [String: Any]? {
+    let pasteboard = UIPasteboard.general
     // Animated formats and formats image-rs supports are passed to Rust
     // directly.
     let preferred: [(uti: String, mime: String)] = [
@@ -677,7 +676,7 @@ private enum KeyboardImagePaste {
             method_getImplementation(method), to: Paste.self)
         let replacement: Replacement = { view, sender in
             if Self.pasteboardHoldsImageOnly,
-                let payload = clipboardImagePayload(UIPasteboard.general)
+                let payload = clipboardImagePayload()
             {
                 Self.channel?.invokeMethod("pastedImage", arguments: payload)
             } else {
@@ -698,11 +697,13 @@ private enum KeyboardImagePaste {
 
         let original = unsafeBitCast(
             method_getImplementation(method), to: CanPerform.self)
+        // UIKit asks this on every menu and shortcut bar update. Asking the
+        // original first answers the text case with one pasteboard query.
         let replacement: Replacement = { view, action, sender in
-            if action == Self.pasteSelector && Self.pasteboardHoldsImageOnly {
+            if original(view, Self.canPerformSelector, action, sender) {
                 return true
             }
-            return original(view, Self.canPerformSelector, action, sender)
+            return action == Self.pasteSelector && Self.pasteboardHoldsImageOnly
         }
         let block = unsafeBitCast(replacement, to: AnyObject.self)
         replace(method, of: viewClass, with: block)

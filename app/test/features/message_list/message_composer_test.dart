@@ -961,15 +961,13 @@ void main() {
     // gives the composer time to write the image to disk and stage it.
     Future<void> pasteFromKeyboard(
       WidgetTester tester, {
-      Map<String, Object> arguments = const {
-        'bytes': [1, 2, 3],
-        'mimeType': 'image/png',
-      },
+      List<int> bytes = const [1, 2, 3],
+      String? mimeType = 'image/png',
     }) async {
       final message = const StandardMethodCodec().encodeMethodCall(
         MethodCall('pastedImage', {
-          for (final MapEntry(:key, :value) in arguments.entries)
-            key: value is List<int> ? Uint8List.fromList(value) : value,
+          'bytes': Uint8List.fromList(bytes),
+          'mimeType': ?mimeType,
         }),
       );
       await tester.runAsync(
@@ -1029,12 +1027,17 @@ void main() {
       await tester.pump();
       await tester.showKeyboard(find.byType(TextField));
 
-      await pasteFromKeyboard(
-        tester,
-        arguments: const {
-          'bytes': [1, 2, 3],
-        },
-      );
+      await pasteFromKeyboard(tester, mimeType: null);
+
+      verifyNothingStaged();
+    });
+
+    testWidgets('ignores a paste without bytes', (tester) async {
+      await tester.pumpWidget(buildSubject());
+      await tester.pump();
+      await tester.showKeyboard(find.byType(TextField));
+
+      await pasteFromKeyboard(tester, bytes: const []);
 
       verifyNothingStaged();
     });
