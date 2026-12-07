@@ -58,6 +58,7 @@
   "blockedChatFooter_message": "{displayName} მომხმარებლისგან შეტყობინებებს ვერ მიიღებთ, სანამ მას არ განბლოკავთ.",
   "inactiveChatFooter_message": "ამ ჩატის წევრი აღარ ხართ.",
   "chatScreen_emptyChat": "აირჩიეთ ჩატი მიმოწერის დასაწყებად",
+  "chatScreen_dropFiles": "ჩააგდეთ ფაილები მისამაგრებლად",
   "removeUserDialog_title": "წევრის ამოშლა",
   "removeUserDialog_content": "ნამდვილად გსურთ {displayName} მომხმარებლის ჯგუფიდან ამოშლა?",
   "removeUserDialog_removeUser": "წევრის ამოშლა",

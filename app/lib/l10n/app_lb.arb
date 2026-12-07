@@ -58,6 +58,7 @@
   "blockedChatFooter_message": "Dir kritt keng Messagë vum Benotzer {displayName}, bis Dir dës Persoun deblockéiert.",
   "inactiveChatFooter_message": "Dir sidd net méi an dësem Chat.",
   "chatScreen_emptyChat": "Wielt e Chat aus, fir Messagen ze schécken",
+  "chatScreen_dropFiles": "Loosst d'Fichieren lass, fir se unzehänken",
   "removeUserDialog_title": "Member ewechhuelen",
   "removeUserDialog_content": "Wëllt Dir de Benotzer {displayName} wierklech aus der Grupp ewechhuelen?",
   "removeUserDialog_removeUser": "Member ewechhuelen",

@@ -59,6 +59,7 @@
   "blockedChatFooter_message": "Sa ei saa kasutajalt {displayName} sõnumeid, kui sa blokeeringut ei tühista.",
   "inactiveChatFooter_message": "Sa ei ole enam selle vestluse liige.",
   "chatScreen_emptyChat": "Vali vestlus, et alustada sõnumite saatmist",
+  "chatScreen_dropFiles": "Lase failid lahti, et need manustada",
   "removeUserDialog_title": "Eemalda liige",
   "removeUserDialog_content": "Kas soovid kindlasti eemaldada kasutaja {displayName} grupist?",
   "removeUserDialog_removeUser": "Eemalda liige",

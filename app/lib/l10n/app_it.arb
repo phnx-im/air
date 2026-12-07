@@ -59,6 +59,7 @@
   "blockedChatFooter_message": "Non riceverai messaggi da {displayName} finché non sblocchi questa persona.",
   "inactiveChatFooter_message": "Non fai più parte di questa chat.",
   "chatScreen_emptyChat": "Seleziona una chat per iniziare a scrivere",
+  "chatScreen_dropFiles": "Rilascia i file per allegarli",
   "removeUserDialog_title": "Rimuovi membro",
   "removeUserDialog_content": "Vuoi davvero rimuovere {displayName} dal gruppo?",
   "removeUserDialog_removeUser": "Rimuovi membro",
