@@ -326,7 +326,7 @@
   "composer_error_editLimitReached": "Sõnumeid saab muuta ainult 10 korda. Sinu tekst jääb alles uue sõnumina.",
   "composer_error_attachment": "Manuse üleslaadimine ebaõnnestus. Proovi uuesti.",
   "composer_error_attachment_decoding": "Pilti ei õnnestunud dekodeerida. See võib olla kahjustatud või toetamata vormingus.",
-  "composer_error_attachment_too_large": "Manus on liiga suur. Suurim lubatud suurus on {maxSize}, manuse suurus on {actualSize}.",
+  "composer_error_attachment_too_large": "Manus on liiga suur ({actualSize}). Suurim lubatud suurus on {maxSize}.",
   "composer_error_attachment_limit": "{max, plural, one {Igal sõnumil võib olla kuni {max} manus.} other {Igal sõnumil võib olla kuni {max} manust.}}",
   "composer_reply_deleted_message_placeholder": "Algne sõnum on kustutatud",
   "composer_reply_noaccess_message_user": "Tundmatu kasutaja",

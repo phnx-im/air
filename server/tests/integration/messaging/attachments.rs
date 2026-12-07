@@ -7,6 +7,7 @@
 use std::{assert_matches, io::Cursor};
 
 use airapiclient::ds_api::DsRequestError;
+use aircommon::MAX_ATTACHMENT_ENCRYPTION_OVERHEAD;
 use aircoreclient::{
     AttachmentFile, AttachmentProgressEvent, AttachmentStatus, ChatMessage, ComposedMessage,
     MimiContentExt, ProvisionAttachmentError, SourceThumbnail, UploadTaskError, VisitedPart,
@@ -666,17 +667,18 @@ async fn oversized_attachment_is_rejected() {
 
     let attachment = vec![0; MAX_ATTACHMENT_SIZE as usize + 1];
 
-    // 2 bytes TLS size tag, 16 bytes AEAD tag
-    let encrypted_size = attachment.len() as u64 + 2 + 16;
-
     let result = setup
         .send_attachment(chat_id, &alice, &[&bob], &attachment, "test.bin")
         .await;
     let error = result.unwrap_err();
+    // Sizes are of the attachment before it is encrypted.
     match error {
         ProvisionAttachmentError::TooLarge(detail) => {
-            assert_eq!(detail.max_size_bytes, MAX_ATTACHMENT_SIZE);
-            assert_eq!(detail.actual_size_bytes, encrypted_size);
+            assert_eq!(
+                detail.max_size_bytes,
+                MAX_ATTACHMENT_SIZE - MAX_ATTACHMENT_ENCRYPTION_OVERHEAD
+            );
+            assert_eq!(detail.actual_size_bytes, attachment.len() as u64);
         }
         ProvisionAttachmentError::DecodingError => {
             panic!("wrong error");
