@@ -59,6 +59,7 @@
   "blockedChatFooter_message": "Hutapokea jumbe kutoka kwa {displayName} hadi utakapoacha kumzuia.",
   "inactiveChatFooter_message": "Wewe si mshiriki wa gumzo hili tena.",
   "chatScreen_emptyChat": "Chagua gumzo ili uanze kutuma ujumbe",
+  "chatScreen_dropFiles": "Dondosha faili ili uziambatishe",
   "removeUserDialog_title": "Ondoa mshiriki",
   "removeUserDialog_content": "Una uhakika unataka kumwondoa {displayName} kwenye kikundi?",
   "removeUserDialog_removeUser": "Ondoa mshiriki",

@@ -60,6 +60,7 @@
   "blockedChatFooter_message": "Nebudete dostávať správy od používateľa {displayName}, kým túto osobu neodblokujete.",
   "inactiveChatFooter_message": "Už nie ste v tejto konverzácii.",
   "chatScreen_emptyChat": "Vyberte konverzáciu a začnite si písať",
+  "chatScreen_dropFiles": "Pustením súbory priložíte",
   "removeUserDialog_title": "Odobrať člena",
   "removeUserDialog_content": "Naozaj chcete odobrať používateľa {displayName} zo skupiny?",
   "removeUserDialog_removeUser": "Odobrať člena",

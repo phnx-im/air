@@ -59,6 +59,7 @@
   "blockedChatFooter_message": "Nećete primati poruke od korisnika {displayName} dok ne odblokirate ovu osobu.",
   "inactiveChatFooter_message": "Više ne učestvujete u ovom ćaskanju.",
   "chatScreen_emptyChat": "Izaberite ćaskanje da biste počeli da šaljete poruke",
+  "chatScreen_dropFiles": "Otpustite datoteke da biste ih priložili",
   "removeUserDialog_title": "Uklanjanje člana",
   "removeUserDialog_content": "Želite li stvarno da uklonite korisnika {displayName} iz grupe?",
   "removeUserDialog_removeUser": "Ukloni člana",

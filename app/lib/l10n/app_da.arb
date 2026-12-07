@@ -60,6 +60,7 @@
   "blockedChatFooter_message": "Du modtager ikke beskeder fra {displayName} medmindre du ophæver blokeringen af personen.",
   "inactiveChatFooter_message": "Du er ikke længere medlem af denne chat.",
   "chatScreen_emptyChat": "Vælg en chat for at begynde at skrive",
+  "chatScreen_dropFiles": "Slip filerne for at vedhæfte dem",
   "removeUserDialog_title": "Fjern medlem",
   "removeUserDialog_content": "Er du sikker på at du vil fjerne {displayName} fra gruppen?",
   "removeUserDialog_removeUser": "Fjern medlem",

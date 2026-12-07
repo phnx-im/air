@@ -59,6 +59,7 @@
   "blockedChatFooter_message": "Вы не будзеце атрымліваць паведамленні ад карыстальніка {displayName}, пакуль не разблакіруеце гэтага карыстальніка.",
   "inactiveChatFooter_message": "Вы больш не ўдзельнічаеце ў гэтым чаце.",
   "chatScreen_emptyChat": "Выберыце чат, каб пачаць перапіску",
+  "chatScreen_dropFiles": "Адпусціце файлы, каб далучыць іх",
   "removeUserDialog_title": "Прыбраць удзельніка",
   "removeUserDialog_content": "Сапраўды прыбраць карыстальніка {displayName} з групы?",
   "removeUserDialog_removeUser": "Прыбраць удзельніка",

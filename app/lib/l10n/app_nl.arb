@@ -60,6 +60,7 @@
   "blockedChatFooter_message": "Je ontvangt geen berichten van {displayName}, tenzij je deze persoon deblokkeert.",
   "inactiveChatFooter_message": "Je bent geen lid meer van deze chat.",
   "chatScreen_emptyChat": "Kies een chat om berichten te sturen",
+  "chatScreen_dropFiles": "Zet bestanden hier neer om ze bij te voegen",
   "removeUserDialog_title": "Lid verwijderen",
   "removeUserDialog_content": "Weet je zeker dat je {displayName} uit de groep wilt verwijderen?",
   "removeUserDialog_removeUser": "Lid verwijderen",

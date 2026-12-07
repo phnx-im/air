@@ -60,6 +60,7 @@
   "blockedChatFooter_message": "Δεν θα λαμβάνετε μηνύματα από την επαφή {displayName}, εκτός αν άρετε τον αποκλεισμό.",
   "inactiveChatFooter_message": "Δεν είστε πλέον μέλος αυτής της συνομιλίας.",
   "chatScreen_emptyChat": "Επιλέξτε μια συνομιλία για να ξεκινήσετε",
+  "chatScreen_dropFiles": "Αφήστε τα αρχεία για να τα επισυνάψετε",
   "removeUserDialog_title": "Αφαίρεση μέλους",
   "removeUserDialog_content": "Θέλετε σίγουρα να αφαιρέσετε το μέλος {displayName} από την ομάδα;",
   "removeUserDialog_removeUser": "Αφαίρεση μέλους",

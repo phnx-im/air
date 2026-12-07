@@ -60,6 +60,7 @@
   "blockedChatFooter_message": "Negausite žinučių iš naudotojo {displayName}, nebent atblokuosite šį asmenį.",
   "inactiveChatFooter_message": "Nebedalyvaujate šiame pokalbyje.",
   "chatScreen_emptyChat": "Pasirinkite pokalbį, kad pradėtumėte rašyti žinutes",
+  "chatScreen_dropFiles": "Paleiskite failus, kad juos pridėtumėte",
   "removeUserDialog_title": "Pašalinti narį",
   "removeUserDialog_content": "Ar tikrai norite pašalinti naudotoją {displayName} iš grupės?",
   "removeUserDialog_removeUser": "Pašalinti narį",

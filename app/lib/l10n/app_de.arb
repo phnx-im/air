@@ -63,6 +63,7 @@
   "blockedChatFooter_message": "Du erhältst keine Nachrichten von {displayName}, solange du {displayName} nicht entsperrst.",
   "inactiveChatFooter_message": "Du bist kein Mitglied dieses Chats mehr.",
   "chatScreen_emptyChat": "Wähle einen Chat aus, um mit dem Nachrichten schreiben zu beginnen",
+  "chatScreen_dropFiles": "Dateien hier ablegen, um sie anzuhängen",
   "removeUserDialog_title": "Mitglied entfernen",
   "removeUserDialog_content": "Bist du sicher, dass du {displayName} aus der Gruppe entfernen möchtest?",
   "removeUserDialog_removeUser": "Mitglied entfernen",

@@ -60,6 +60,7 @@
   "blockedChatFooter_message": "Вы не будете получать сообщения от пользователя {displayName}, пока не разблокируете этого пользователя.",
   "inactiveChatFooter_message": "Вы больше не участник этого чата.",
   "chatScreen_emptyChat": "Выберите чат, чтобы начать переписку",
+  "chatScreen_dropFiles": "Отпустите файлы, чтобы прикрепить их",
   "removeUserDialog_title": "Исключить участника",
   "removeUserDialog_content": "Вы уверены, что хотите исключить пользователя {displayName} из группы?",
   "removeUserDialog_removeUser": "Исключить участника",

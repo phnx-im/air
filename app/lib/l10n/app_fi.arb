@@ -60,6 +60,7 @@
   "blockedChatFooter_message": "Et saa viestejä käyttäjältä {displayName}, ellet poista estoa.",
   "inactiveChatFooter_message": "Et ole enää tämän keskustelun jäsen.",
   "chatScreen_emptyChat": "Aloita viestittely valitsemalla keskustelu",
+  "chatScreen_dropFiles": "Pudota tiedostot liitteiksi",
   "removeUserDialog_title": "Poista jäsen",
   "removeUserDialog_content": "Haluatko varmasti poistaa käyttäjän {displayName} ryhmästä?",
   "removeUserDialog_removeUser": "Poista jäsen",

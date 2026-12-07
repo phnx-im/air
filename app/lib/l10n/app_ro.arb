@@ -59,6 +59,7 @@
   "blockedChatFooter_message": "Nu veți primi mesaje de la {displayName} până când nu deblocați această persoană.",
   "inactiveChatFooter_message": "Nu mai participați la această conversație.",
   "chatScreen_emptyChat": "Selectați o conversație pentru a începe să trimiteți mesaje",
+  "chatScreen_dropFiles": "Plasați fișierele pentru a le atașa",
   "removeUserDialog_title": "Eliminați membrul",
   "removeUserDialog_content": "Sigur doriți să eliminați utilizatorul {displayName} din grup?",
   "removeUserDialog_removeUser": "Eliminați membrul",

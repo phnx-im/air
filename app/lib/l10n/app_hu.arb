@@ -60,6 +60,7 @@
   "blockedChatFooter_message": "Nem kap üzeneteket a(z) {displayName} felhasználótól, amíg fel nem oldja a letiltását.",
   "inactiveChatFooter_message": "Már nem tagja ennek a csevegésnek.",
   "chatScreen_emptyChat": "Válasszon ki egy csevegést az üzenetküldés megkezdéséhez",
+  "chatScreen_dropFiles": "Engedje el a fájlokat a csatoláshoz",
   "removeUserDialog_title": "Tag eltávolítása",
   "removeUserDialog_content": "Biztosan eltávolítja a(z) {displayName} felhasználót a csoportból?",
   "removeUserDialog_removeUser": "Tag eltávolítása",
