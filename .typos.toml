@@ -16,6 +16,7 @@ extend-exclude = [
     "app/lib/l10n/app_*.arb",
     "!app/lib/l10n/app_en.arb",
     "app/lib/l10n/app_localizations*.dart",
+    "app/lib/l10n/intl_data_*.dart",
 
     # Exclude iOS project
     "app/ios/Runner.xcodeproj",
