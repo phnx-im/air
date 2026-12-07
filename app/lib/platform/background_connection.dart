@@ -4,6 +4,7 @@
 
 import 'dart:io';
 
+import 'package:air/core/core.dart';
 import 'package:air/platform/app_store.dart';
 import 'package:air/platform/method_channel.dart';
 import 'package:flutter/services.dart';
@@ -21,9 +22,8 @@ bool get backgroundConnectionSupported => Platform.isAndroid && isFossBuild;
 /// Whether the background connection is turned on, read once from Android.
 bool backgroundConnectionEnabled = false;
 
-/// Hooks of the user cubit, called by the foreground service.
-Future<void> Function()? onBackgroundWake;
-void Function()? reconnectQueue;
+/// Hook of the user cubit, called when the foreground service wakes the app.
+Future<void> Function(Wake wake)? onWake;
 
 Future<T?> _invoke<T>(String method, [Map<String, Object?>? arguments]) async {
   if (!backgroundConnectionSupported) return null;

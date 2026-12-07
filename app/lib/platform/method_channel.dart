@@ -73,10 +73,10 @@ Future<void> _handleMethod(
       _log.warning('Background task expired (taskId=$taskId)');
       break;
     case 'backgroundWake':
-      await onBackgroundWake?.call();
+      await onWake?.call(Wake.check);
       break;
     case 'reconnectQueue':
-      reconnectQueue?.call();
+      await onWake?.call(Wake.networkChanged);
       break;
     case 'processStoreNotifications':
       CoreClient().maybeUser?.signalPendingStoreNotifications();

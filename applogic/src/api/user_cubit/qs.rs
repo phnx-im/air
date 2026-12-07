@@ -2,10 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::{
-    sync::{Arc, atomic::Ordering},
-    time::Duration,
-};
+use std::{sync::Arc, time::Duration};
 
 use aircommon::messages::client_state::NotificationSuppression;
 use aircoreclient::clients::{
@@ -39,25 +36,6 @@ fn stream_mode(app_state: AppState) -> Option<Option<Duration>> {
         AppState::Foreground | AppState::DesktopBackground => Some(None),
         AppState::MobileBackgroundListening => Some(Some(BACKGROUND_SERVER_KEEP_ALIVE)),
         AppState::MobileBackground => None,
-    }
-}
-
-impl CubitContext {
-    /// Reconnects the queue stream if it listens in the background and nothing
-    /// arrived for a while.
-    ///
-    /// Returns whether it listens in the background.
-    pub(super) fn reconnect_queue_if_silent(&self) -> bool {
-        let Some(Some(server_keep_alive)) = stream_mode(*self.app_state.borrow()) else {
-            return false;
-        };
-        let silent_for = Utc::now().timestamp() - self.queue_last_event_at.load(Ordering::Relaxed);
-        // A missing keep-alive can just be late
-        if silent_for >= (server_keep_alive * 5 / 2).as_secs() as i64 {
-            warn!(silent_for, "no event on the queue stream, reconnecting");
-            self.queue_restart.notify_waiters();
-        }
-        true
     }
 }
 
@@ -218,9 +196,6 @@ impl BackgroundStreamContext<ListenResponse> for QueueContext {
             .core_user
             .replace_qs_listen_responder(responder)
             .await;
-        self.cubit_context
-            .queue_last_event_at
-            .store(Utc::now().timestamp(), Ordering::Relaxed);
         // The live listen treats any terminal status as stream end.
         // Reconnecting is up to the background stream task.
         Ok(stream.map_while(|result| {
@@ -239,9 +214,6 @@ impl BackgroundStreamContext<ListenResponse> for QueueContext {
     }
 
     async fn handle_event(&mut self, event: ListenResponse) -> bool {
-        self.cubit_context
-            .queue_last_event_at
-            .store(Utc::now().timestamp(), Ordering::Relaxed);
         let event = match event {
             ListenResponse {
                 event: Some(listen_response::Event::SiblingClientState(state)),
@@ -326,18 +298,19 @@ impl BackgroundStreamContext<ListenResponse> for QueueContext {
             .await;
     }
 
-    /// Also resolves when the stream has to reconnect in another mode or is
-    /// restarted.
+    /// Also resolves when the stream has to reconnect in another mode.
     async fn in_background(&self) {
-        let mut app_state = self.cubit_context.app_state.clone();
-        tokio::select! {
-            _ = app_state.wait_for(|app_state| stream_mode(*app_state) != Some(self.server_keep_alive)) => {}
-            _ = self.cubit_context.queue_restart.notified() => {}
-        }
+        let _ = self
+            .cubit_context
+            .app_state
+            .clone()
+            .wait_for(|app_state| stream_mode(*app_state) != Some(self.server_keep_alive))
+            .await;
     }
 
-    async fn retry_now(&self) {
-        self.cubit_context.queue_restart.notified().await;
+    fn max_silence(&self) -> Option<Duration> {
+        // A missing keep-alive can just be late
+        self.server_keep_alive.map(|interval| interval * 5 / 2)
     }
 }
 
@@ -368,6 +341,7 @@ impl QueueContext {
         self,
         cancel: CancellationToken,
     ) -> BackgroundStreamTask<Self, ListenResponse> {
-        BackgroundStreamTask::new("qs", self, cancel)
+        let wake = self.cubit_context.wake.clone();
+        BackgroundStreamTask::new("qs", self, wake, cancel)
     }
 }

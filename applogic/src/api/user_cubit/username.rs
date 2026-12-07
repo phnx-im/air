@@ -132,7 +132,8 @@ impl UsernameContext {
         let username = self.username_record.username.clone();
         let name = format!("username-{}", username.truncated_plaintext());
         background_tasks.insert(username, cancel.clone());
-        BackgroundStreamTask::new(name, self, cancel)
+        let wake = self.cubit_context.wake.clone();
+        BackgroundStreamTask::new(name, self, wake, cancel)
     }
 
     async fn ack(&self, message_id: Option<Uuid>) {

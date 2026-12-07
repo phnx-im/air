@@ -4,7 +4,7 @@
 
 //! Logged-in user feature
 
-use std::sync::{Arc, atomic::AtomicI64};
+use std::sync::Arc;
 
 pub(crate) use aircommon::identifiers::UsernameHash;
 use aircommon::identifiers::{UserId, Username};
@@ -17,7 +17,7 @@ use anyhow::ensure;
 use chrono::{DateTime, Utc};
 use flutter_rust_bridge::frb;
 use qs::QueueContext;
-use tokio::sync::{Notify, watch};
+use tokio::sync::watch;
 use tokio_stream::StreamExt;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error};
@@ -242,6 +242,15 @@ pub enum AppState {
     Foreground,
 }
 
+/// Why the platform woke the app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Wake {
+    /// Periodic check, the stream may have gone silent
+    Check,
+    /// The default network changed, the connection is likely dead
+    NetworkChanged,
+}
+
 /// Provides access to the logged in user and their profile.
 ///
 /// Also listens to queue service messages and fetches updates from the server. The lifetime of the
@@ -257,6 +266,8 @@ pub struct UserCubitBase {
     core: CubitCore<UiUser>,
     context: CubitContext,
     app_state_tx: watch::Sender<AppState>,
+    /// Count of network changes, every send is a wake
+    wake_tx: watch::Sender<u64>,
     /// Held for its drop guards. They stop the listeners with the cubit.
     _background_listen_username_tasks: UsernameBackgroundTasks,
     cancel: CancellationToken,
@@ -282,6 +293,7 @@ impl UserCubitBase {
         let notification_policy = notification_context.subscribe();
 
         let (app_state_tx, app_state) = watch::channel(AppState::Foreground);
+        let (wake_tx, wake) = watch::channel(0);
 
         let cancel = CancellationToken::new();
 
@@ -289,10 +301,9 @@ impl UserCubitBase {
             state_tx: core.state_tx().clone(),
             core_user,
             app_state,
+            wake,
             notification_policy,
             notification_service,
-            queue_restart: Default::default(),
-            queue_last_event_at: Default::default(),
         };
 
         // emit persisted store notifications
@@ -315,6 +326,7 @@ impl UserCubitBase {
             core,
             context,
             app_state_tx,
+            wake_tx,
             _background_listen_username_tasks: background_listen_username_tasks,
             cancel: cancel.clone(),
         }
@@ -514,15 +526,16 @@ impl UserCubitBase {
         let _no_receivers = self.app_state_tx.send(app_state);
     }
 
-    /// Reconnects the queue stream, e.g. after a network change.
-    pub fn reconnect_queue(&self) {
-        self.context.queue_restart.notify_waiters();
-    }
-
-    /// Reconnects the queue stream if it went silent, and fetches the username
-    /// messages when listening in the background.
-    pub async fn on_background_wake(&self) {
-        if !self.context.reconnect_queue_if_silent() {
+    /// Wakes the background streams, and fetches the username messages on a
+    /// check when listening in the background.
+    pub async fn on_wake(&self, wake: Wake) {
+        match wake {
+            Wake::Check => self.wake_tx.send_modify(|_| {}),
+            Wake::NetworkChanged => self.wake_tx.send_modify(|n| *n += 1),
+        }
+        if wake != Wake::Check
+            || *self.context.app_state.borrow() != AppState::MobileBackgroundListening
+        {
             return;
         }
         // On a blocking thread, since the future is not `Send`
@@ -711,13 +724,9 @@ struct CubitContext {
     state_tx: watch::Sender<UiUser>,
     core_user: CoreUser,
     app_state: watch::Receiver<AppState>,
+    wake: watch::Receiver<u64>,
     notification_policy: watch::Receiver<NotificationPolicy>,
     notification_service: NotificationService,
-    /// Reconnects the queue stream
-    queue_restart: Arc<Notify>,
-    /// Unix time of the last event on the queue stream. Wall clock, which keeps
-    /// running while the device sleeps.
-    queue_last_event_at: Arc<AtomicI64>,
 }
 
 impl CubitContext {
@@ -861,7 +870,7 @@ mod tests {
         }
     }
 
-    use std::{sync::atomic::Ordering, time::Duration};
+    use std::time::Duration;
 
     use aircoreclient::{ChatId, MessageId};
     use airserver_test_harness::utils::{core_user_ext::CoreUserExt, setup::TestBackend};
@@ -923,43 +932,6 @@ mod tests {
         })
         .await
         .expect("not received while listening in the background");
-
-        cubit.close();
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn reconnects_silent_background_stream() {
-        let mut setup = TestBackend::single().await;
-        let alice = setup.add_user().await;
-        let cubit = cubit(&alice);
-        let context = &cubit.context;
-        let last_event_at = &context.queue_last_event_at;
-
-        // Not listening in the background
-        assert!(!context.reconnect_queue_if_silent());
-        cubit.set_app_state(AppState::MobileBackground);
-        assert!(!context.reconnect_queue_if_silent());
-
-        cubit.set_app_state(AppState::MobileBackgroundListening);
-        settle().await;
-
-        // A recent event: no reconnect, which would store the time again
-        let recent = Utc::now().timestamp() - 10;
-        last_event_at.store(recent, Ordering::Relaxed);
-        assert!(context.reconnect_queue_if_silent());
-        settle().await;
-        assert_eq!(last_event_at.load(Ordering::Relaxed), recent);
-
-        // Silent for long: reconnects
-        last_event_at.store(1, Ordering::Relaxed);
-        assert!(context.reconnect_queue_if_silent());
-        timeout(Duration::from_secs(10), async {
-            while last_event_at.load(Ordering::Relaxed) == 1 {
-                sleep(Duration::from_millis(50)).await;
-            }
-        })
-        .await
-        .expect("did not reconnect");
 
         cubit.close();
     }

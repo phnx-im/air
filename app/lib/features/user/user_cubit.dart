@@ -32,8 +32,7 @@ class UserCubit implements StateStreamableSource<UiUser> {
       _appState = appState;
       _impl.setAppState(appState: appState);
     });
-    onBackgroundWake = _impl.onBackgroundWake;
-    reconnectQueue = _impl.reconnectQueue;
+    onWake = _wake;
     if (Platform.isIOS || Platform.isMacOS) {
       _badgeCountSubscription = _impl.badgeCountStream().listen(
         setBadgeCount,
@@ -52,16 +51,14 @@ class UserCubit implements StateStreamableSource<UiUser> {
   UserCubitBase get impl => _impl;
   AppState get appState => _appState;
 
+  Future<void> _wake(Wake wake) => _impl.onWake(wake: wake);
+
   @override
   FutureOr<void> close() {
     _appStateSubscription.cancel();
-    // Only clear the hooks if they are still ours
-    // otherwise there's a bug with account switching.
-    if (onBackgroundWake == _impl.onBackgroundWake) {
-      onBackgroundWake = null;
-    }
-    if (reconnectQueue == _impl.reconnectQueue) {
-      reconnectQueue = null;
+    // Another user's cubit may own the hook after an account switch
+    if (onWake == _wake) {
+      onWake = null;
     }
     if (_badgeCountSubscription case final subscription?) {
       subscription.cancel();
