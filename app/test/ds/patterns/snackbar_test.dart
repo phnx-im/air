@@ -42,8 +42,8 @@ void main() {
 
     String tooLarge(AppLocalizations loc) =>
         loc.composer_error_attachment_too_large(
-          loc.bytesToHumanReadable(268435456),
-          loc.bytesToHumanReadable(104857600),
+          loc.bytesToHumanReadable(23_400_000),
+          loc.bytesToHumanReadable(20_000_000),
         );
 
     testWidgets('renders a short label', (tester) async {

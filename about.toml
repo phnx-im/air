@@ -48,3 +48,66 @@ license = "Apache-2.0"
 path = "LICENSE"
 license = "Apache-2.0"
 checksum = "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+
+# Both LICENSE files bundle several licenses. Clarify each section separately,
+# so that every license gets only its own text instead of the whole file. The
+# expressions are the ones from the crates' Cargo.toml.
+[aws-lc-rs.clarify]
+license = "ISC AND (Apache-2.0 OR ISC)"
+
+# spellchecker:ignore-next-line
+[[aws-lc-rs.clarify.files]]
+path = "LICENSE"
+license = "Apache-2.0"
+start = """
+Apache License
+                           Version 2.0"""
+end = "END OF TERMS AND CONDITIONS"
+checksum = "4bf96504d6e83ce5c6fc7167f1795d9ceaa68e70ab86bc5d08ab93184262bbbe"
+
+# spellchecker:ignore-next-line
+[[aws-lc-rs.clarify.files]]
+path = "LICENSE"
+license = "ISC"
+start = "Copyright Amazon.com, Inc. or its affiliates."
+end = "USE OR PERFORMANCE OF THIS SOFTWARE."
+checksum = "3cc9b9267235c6c73f950b3189f33b3f6d3a6daf6fa07763843edd7a9a8b6b2e"
+
+[aws-lc-sys.clarify]
+license = "ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0)"
+
+# spellchecker:ignore-next-line
+[[aws-lc-sys.clarify.files]]
+path = "LICENSE"
+license = "Apache-2.0"
+# From the top of the file, to keep the copyright notices of all components.
+end = "limitations under the License."
+checksum = "a43aa660712ebf1f091d4c1dd20290dca098b3161e01c681b0ca05c6d8d1bacb"
+
+# spellchecker:ignore-next-line
+[[aws-lc-sys.clarify.files]]
+path = "LICENSE"
+license = "ISC"
+start = """
+ISC License
+-----------"""
+end = "PERFORMANCE OF THIS SOFTWARE."
+checksum = "44dec10b6577f5726bd40eebd9aec6ce18e09c58df7d233dc493f32a98f73f3a"
+
+# spellchecker:ignore-next-line
+[[aws-lc-sys.clarify.files]]
+path = "LICENSE"
+license = "MIT"
+start = """
+MIT License
+-----------"""
+end = "DEALINGS IN THE SOFTWARE."
+checksum = "f950f2ead1474b17ec594a32d1483cb39e8fe84f4a3b791727b558f318dae339"
+
+# spellchecker:ignore-next-line
+[[aws-lc-sys.clarify.files]]
+path = "LICENSE"
+license = "BSD-3-Clause"
+start = "BSD 3-Clause License"
+end = "POSSIBILITY OF SUCH DAMAGE."
+checksum = "636ab24d0ebae802ea87599d6ea0aa9466fff495c5be10be483860abba2f98c7"
