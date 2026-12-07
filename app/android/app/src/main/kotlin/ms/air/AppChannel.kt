@@ -77,6 +77,7 @@ object AppChannel {
                 val identifiers: ArrayList<String>? = call.argument("identifiers")
                 if (identifiers != null) {
                     Notifications.cancelNotifications(context, identifiers)
+                    result.success(null)
                 } else {
                     result.error(
                         "DeserializeError", "Failed to decode 'identifiers' arguments", ""
