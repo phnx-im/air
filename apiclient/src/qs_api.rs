@@ -104,6 +104,15 @@ impl QsRequestError {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QueueKeepAlive {
+    /// The client sends keep-alives.
+    Client,
+    /// The server sends a keep-alive after this interval without other
+    /// responses, and the client sends nothing while idle.
+    Server(Duration),
+}
+
 impl ApiClient {
     pub async fn qs_create_user(
         &self,
@@ -393,16 +402,12 @@ impl ApiClient {
     ///
     /// The connection to server is bound to the lifetime of the stream. When the stream has ended
     /// or is dropped, the connection is closed. In this case, the [`QsListenResponder`] is closed.
-    ///
-    /// With a `server_keep_alive`, the server sends a keep-alive after that long
-    /// without other responses, and the client sends nothing while idle.
-    /// Otherwise, the client sends keep-alives.
     pub async fn qs_listen_queue(
         &self,
         client_id: QsClientId,
         sequence_number_start: u64,
         signing_key: &QsClientSigningKey,
-        server_keep_alive: Option<Duration>,
+        keep_alive: QueueKeepAlive,
     ) -> Result<
         (
             impl Stream<Item = Result<ListenResponse, Status>> + use<>,
@@ -414,9 +419,12 @@ impl ApiClient {
             client_metadata: Some(self.metadata().clone()),
             client_id: Some(client_id.into()),
             sequence_number_start,
-            keep_alive_interval_secs: server_keep_alive.map_or(0, |interval| {
-                interval.as_secs().try_into().unwrap_or(u32::MAX)
-            }),
+            keep_alive_interval_secs: match keep_alive {
+                QueueKeepAlive::Client => 0,
+                QueueKeepAlive::Server(interval) => {
+                    interval.as_secs().try_into().unwrap_or(u32::MAX)
+                }
+            },
         };
         let init_request = init_payload.sign(signing_key)?;
         let init_request = ListenRequest {
@@ -431,11 +439,9 @@ impl ApiClient {
         let cancel = CancellationToken::new();
 
         let requests = tokio_stream::once(init_request).chain(ReceiverStream::new(rx));
-        // The server keeps the stream alive instead
-        let requests = if server_keep_alive.is_some() {
-            Either::Left(requests)
-        } else {
-            Either::Right(KeepAliveStream::new(
+        let requests = match keep_alive {
+            QueueKeepAlive::Server(_) => Either::Left(requests),
+            QueueKeepAlive::Client => Either::Right(KeepAliveStream::new(
                 requests,
                 LISTEN_KEEPALIVE_INTERVAL,
                 || ListenRequest {
@@ -443,7 +449,7 @@ impl ApiClient {
                         KeepAliveListenRequest {},
                     )),
                 },
-            ))
+            )),
         };
         let requests = CancellableStream::new(requests, cancel.clone());
 

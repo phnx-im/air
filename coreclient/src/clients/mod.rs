@@ -6,14 +6,13 @@ use std::{
     collections::HashSet,
     mem,
     sync::{Arc, Weak},
-    time::Duration,
 };
 
 pub use airapiclient::as_api::AsListenUsernameResponder;
-pub use airapiclient::qs_api::QsListenResponder;
+pub use airapiclient::qs_api::{QsListenResponder, QueueKeepAlive};
 use airapiclient::{
-    ApiClient, ApiClientInitError, as_api::AsRequestError, ds_api::DsAttachmentTarget,
-    qs_api::QsRequestError,
+    ApiClient, ApiClientInitError, ConnectionConfig, as_api::AsRequestError,
+    ds_api::DsAttachmentTarget, qs_api::QsRequestError,
 };
 use aircommon::{
     credentials::{
@@ -817,19 +816,17 @@ impl CoreUser {
         ),
         ListenQueueError,
     > {
-        let api_client = self.inner.api_clients.default_client()?;
-        self.listen_queue_with(api_client, None).await
+        self.listen_queue_with(QueueKeepAlive::Client).await
     }
 
-    /// Like [`Self::listen_queue`], but for listening in the background without
-    /// push notifications.
+    /// Like [`Self::listen_queue`], with the given way to keep it alive.
     ///
-    /// The server sends a keep-alive after `server_keep_alive` without other
-    /// events, and the client sends nothing while idle. Every call uses a new
-    /// connection.
-    pub async fn listen_queue_with_server_keep_alive(
+    /// [`QueueKeepAlive::Server`] is for listening in the background without
+    /// push notifications. It uses a new connection without HTTP/2 PINGs on
+    /// every call, since a dead one would go unnoticed otherwise.
+    pub async fn listen_queue_with(
         &self,
-        server_keep_alive: Duration,
+        keep_alive: QueueKeepAlive,
     ) -> Result<
         (
             impl Stream<Item = Result<ListenResponse, Status>> + use<>,
@@ -837,25 +834,13 @@ impl CoreUser {
         ),
         ListenQueueError,
     > {
-        let api_client = self
-            .inner
-            .api_clients
-            .new_default_client_without_keep_alive()?;
-        self.listen_queue_with(api_client, Some(server_keep_alive))
-            .await
-    }
-
-    async fn listen_queue_with(
-        &self,
-        api_client: ApiClient,
-        server_keep_alive: Option<Duration>,
-    ) -> Result<
-        (
-            impl Stream<Item = Result<ListenResponse, Status>> + use<>,
-            QsListenResponder,
-        ),
-        ListenQueueError,
-    > {
+        let api_clients = &self.inner.api_clients;
+        let api_client = match keep_alive {
+            QueueKeepAlive::Client => api_clients.default_client()?,
+            QueueKeepAlive::Server(_) => api_clients.new_default_client(ConnectionConfig {
+                http2_keep_alive: None,
+            })?,
+        };
         let queue_ratchet = StorableQsQueueRatchet::load(self.db().read().await?).await?;
         let sequence_number_start = queue_ratchet.sequence_number();
         debug!(
@@ -868,7 +853,7 @@ impl CoreUser {
                 self.inner.qs_client_id,
                 sequence_number_start,
                 client_signing_key,
-                server_keep_alive,
+                keep_alive,
             )
             .await?;
         Ok((stream, responder))

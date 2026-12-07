@@ -6,13 +6,13 @@ use std::{sync::Arc, time::Duration};
 
 use aircommon::messages::client_state::NotificationSuppression;
 use aircoreclient::clients::{
-    CoreUser, ListenResponse, QsListenResponder, SiblingClientStates, listen_response,
+    CoreUser, ListenResponse, QsListenResponder, QueueKeepAlive, SiblingClientStates,
+    listen_response,
     process::{process_qs::ProcessedQsMessages, qs_stream::QsProcessEventResult},
 };
 use airprotos::queue_service;
 use chrono::{DateTime, Utc};
 use flutter_rust_bridge::frb;
-use futures_util::future::Either;
 use tokio::sync::watch;
 use tokio_stream::{Stream, StreamExt};
 use tokio_util::sync::CancellationToken;
@@ -29,12 +29,13 @@ use super::{AppState, CubitContext};
 /// Keep-alive interval of the queue stream in the mobile background
 const BACKGROUND_SERVER_KEEP_ALIVE: Duration = Duration::from_secs(5 * 60);
 
-/// Whether and how to listen to the queue: `None` if not listening, otherwise
-/// the keep-alive interval if any.
-fn stream_mode(app_state: AppState) -> Option<Option<Duration>> {
+/// How to listen to the queue, `None` if not at all.
+fn stream_mode(app_state: AppState) -> Option<QueueKeepAlive> {
     match app_state {
-        AppState::Foreground | AppState::DesktopBackground => Some(None),
-        AppState::MobileBackgroundListening => Some(Some(BACKGROUND_SERVER_KEEP_ALIVE)),
+        AppState::Foreground | AppState::DesktopBackground => Some(QueueKeepAlive::Client),
+        AppState::MobileBackgroundListening => {
+            Some(QueueKeepAlive::Server(BACKGROUND_SERVER_KEEP_ALIVE))
+        }
         AppState::MobileBackground => None,
     }
 }
@@ -43,8 +44,8 @@ fn stream_mode(app_state: AppState) -> Option<Option<Duration>> {
 #[frb(ignore)]
 pub(super) struct QueueContext {
     cubit_context: CubitContext,
-    /// Keep-alive interval of the current stream
-    server_keep_alive: Option<Duration>,
+    /// How the current stream is kept alive
+    keep_alive: QueueKeepAlive,
     /// Stops publishing the client state over the current stream
     stop_client_state: Option<CancellationToken>,
     /// Sibling client states received over the current stream
@@ -145,18 +146,13 @@ impl BackgroundStreamContext<ListenResponse> for QueueContext {
     async fn create_stream(
         &mut self,
     ) -> anyhow::Result<impl Stream<Item = ListenResponse> + 'static> {
-        self.server_keep_alive = stream_mode(*self.cubit_context.app_state.borrow()).flatten();
-        let core_user = &self.cubit_context.core_user;
-        let listen = match self.server_keep_alive {
-            Some(server_keep_alive) => core_user
-                .listen_queue_with_server_keep_alive(server_keep_alive)
-                .await
-                .map(|(stream, responder)| (Either::Left(stream), responder)),
-            None => core_user
-                .listen_queue()
-                .await
-                .map(|(stream, responder)| (Either::Right(stream), responder)),
-        };
+        self.keep_alive =
+            stream_mode(*self.cubit_context.app_state.borrow()).unwrap_or(QueueKeepAlive::Client);
+        let listen = self
+            .cubit_context
+            .core_user
+            .listen_queue_with(self.keep_alive)
+            .await;
         let (stream, responder) = match listen {
             Ok(stream) => {
                 self.cubit_context.state_tx.send_if_modified(|state| {
@@ -304,13 +300,16 @@ impl BackgroundStreamContext<ListenResponse> for QueueContext {
             .cubit_context
             .app_state
             .clone()
-            .wait_for(|app_state| stream_mode(*app_state) != Some(self.server_keep_alive))
+            .wait_for(|app_state| stream_mode(*app_state) != Some(self.keep_alive))
             .await;
     }
 
     fn max_silence(&self) -> Option<Duration> {
         // A missing keep-alive can just be late
-        self.server_keep_alive.map(|interval| interval * 5 / 2)
+        match self.keep_alive {
+            QueueKeepAlive::Server(interval) => Some(interval * 5 / 2),
+            QueueKeepAlive::Client => None,
+        }
     }
 }
 
@@ -318,7 +317,7 @@ impl QueueContext {
     pub(super) fn new(cubit_context: CubitContext) -> Self {
         Self {
             cubit_context,
-            server_keep_alive: None,
+            keep_alive: QueueKeepAlive::Client,
             stop_client_state: None,
             sibling_client_states: None,
         }

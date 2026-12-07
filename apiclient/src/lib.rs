@@ -92,27 +92,31 @@ struct ApiClientInner {
     rs_grpc_client: RelayServiceClient<Channel>,
 }
 
-/// Interval of HTTP/2 PINGs on the connection.
-const HTTP2_KEEP_ALIVE_INTERVAL: Duration = Duration::from_secs(30);
+/// Configuration of the connection to the server.
+#[derive(Debug, Clone, Copy)]
+pub struct ConnectionConfig {
+    /// Interval of HTTP/2 PINGs, none if `None`.
+    ///
+    /// A phone listening in the background sends none, since every packet it
+    /// sends wakes the radio.
+    pub http2_keep_alive: Option<Duration>,
+}
+
+impl Default for ConnectionConfig {
+    fn default() -> Self {
+        Self {
+            http2_keep_alive: Some(Duration::from_secs(30)),
+        }
+    }
+}
 
 impl ApiClient {
     pub fn with_endpoint(url: &Url) -> Result<Self, ApiClientInitError> {
-        Self::with_endpoint_and_keep_alive(url, Some(HTTP2_KEEP_ALIVE_INTERVAL))
+        Self::with_config(url, ConnectionConfig::default())
     }
 
-    /// Creates a client whose connection sends no HTTP/2 PINGs.
-    ///
-    /// For a phone listening in the background, where every packet it sends
-    /// wakes the radio.
-    pub fn without_keep_alive(url: &Url) -> Result<Self, ApiClientInitError> {
-        Self::with_endpoint_and_keep_alive(url, None)
-    }
-
-    fn with_endpoint_and_keep_alive(
-        url: &Url,
-        keep_alive: Option<Duration>,
-    ) -> Result<Self, ApiClientInitError> {
-        info!(%url, ?keep_alive, "Connecting lazily to GRPC server");
+    pub fn with_config(url: &Url, config: ConnectionConfig) -> Result<Self, ApiClientInitError> {
+        info!(%url, ?config, "Connecting lazily to GRPC server");
         let uri: Uri = url
             .as_str()
             .parse()
@@ -121,7 +125,7 @@ impl ApiClient {
             .tls_config(ClientTlsConfig::new().with_webpki_roots())?
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(30));
-        if let Some(interval) = keep_alive {
+        if let Some(interval) = config.http2_keep_alive {
             endpoint = endpoint.http2_keep_alive_interval(interval);
         }
         let channel = endpoint.connect_lazy();

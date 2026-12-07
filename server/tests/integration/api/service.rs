@@ -7,7 +7,11 @@
 
 use std::assert_matches;
 
-use airapiclient::{ApiClient, as_api::AsRequestError, qs_api::QsRequestError};
+use airapiclient::{
+    ApiClient,
+    as_api::AsRequestError,
+    qs_api::{QsRequestError, QueueKeepAlive},
+};
 use airbackend::{settings::VersionExpiration, version::VersionPolicy};
 use aircommon::{
     credentials::keys::UsernameSigningKey,
@@ -152,7 +156,7 @@ async fn expired_client_version_is_rejected() {
     let signing_key = QsClientSigningKey::generate().unwrap();
     // Signing key does not have to be valid, because the client version is checked first.
     let res = client
-        .qs_listen_queue(client_id, 0, &signing_key, None)
+        .qs_listen_queue(client_id, 0, &signing_key, QueueKeepAlive::Client)
         .await;
     match res {
         Err(QsRequestError::Tonic(status)) => status,
