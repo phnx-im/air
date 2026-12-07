@@ -260,6 +260,10 @@
   "@chatScreen_emptyChat": {
     "description": "Placeholder in the chat pane on large screens when no chat is selected."
   },
+  "chatScreen_dropFiles": "Drop files to attach",
+  "@chatScreen_dropFiles": {
+    "description": "Label on the overlay that covers a chat on desktop while files are dragged over it. Dropping the files adds them as attachments to the message being written. Keep it short, it sits under an upload icon in the middle of the chat."
+  },
 
   "removeUserDialog_title": "Remove member",
   "@removeUserDialog_title": {

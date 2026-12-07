@@ -58,6 +58,7 @@
   "blockedChatFooter_message": "Ní bhfaighidh tú teachtaireachtaí ón úsáideoir {displayName} mura mbainfidh tú an bac.",
   "inactiveChatFooter_message": "Ní ball den chomhrá seo thú a thuilleadh.",
   "chatScreen_emptyChat": "Roghnaigh comhrá chun tosú ag seoladh teachtaireachtaí",
+  "chatScreen_dropFiles": "Scaoil na comhaid chun iad a cheangal",
   "removeUserDialog_title": "Bain an ball",
   "removeUserDialog_content": "An bhfuil tú cinnte gur mian leat an t-úsáideoir {displayName} a bhaint den ghrúpa?",
   "removeUserDialog_removeUser": "Bain an ball",
