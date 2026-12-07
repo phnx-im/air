@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
 import 'package:air/core/core.dart';
 import 'package:air/core/api/utils.dart' as rust_utils;
+import 'package:air/platform/background_connection.dart';
 import 'package:air/platform/notifications.dart';
 import 'package:air/share/pending_share.dart';
 import 'package:path_provider/path_provider.dart';
@@ -70,6 +71,12 @@ Future<void> _handleMethod(
     case 'backgroundTaskExpired':
       final taskId = call.arguments['taskId'];
       _log.warning('Background task expired (taskId=$taskId)');
+      break;
+    case 'backgroundWake':
+      await onWake?.call(Wake.check);
+      break;
+    case 'reconnectQueue':
+      await onWake?.call(Wake.networkChanged);
       break;
     case 'processStoreNotifications':
       CoreClient().maybeUser?.signalPendingStoreNotifications();

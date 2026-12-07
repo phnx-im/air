@@ -2,11 +2,12 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use aircommon::messages::client_state::NotificationSuppression;
 use aircoreclient::clients::{
-    CoreUser, ListenResponse, QsListenResponder, SiblingClientStates, listen_response,
+    CoreUser, ListenResponse, QsListenResponder, QueueKeepAlive, SiblingClientStates,
+    listen_response,
     process::{process_qs::ProcessedQsMessages, qs_stream::QsProcessEventResult},
 };
 use airprotos::queue_service;
@@ -25,10 +26,26 @@ use crate::{
 
 use super::{AppState, CubitContext};
 
+/// Keep-alive interval of the queue stream in the mobile background
+const BACKGROUND_SERVER_KEEP_ALIVE: Duration = Duration::from_secs(5 * 60);
+
+/// How to listen to the queue, `None` if not at all.
+fn stream_mode(app_state: AppState) -> Option<QueueKeepAlive> {
+    match app_state {
+        AppState::Foreground | AppState::DesktopBackground => Some(QueueKeepAlive::Client),
+        AppState::MobileBackgroundListening => {
+            Some(QueueKeepAlive::Server(BACKGROUND_SERVER_KEEP_ALIVE))
+        }
+        AppState::MobileBackground => None,
+    }
+}
+
 #[derive(Debug)]
 #[frb(ignore)]
 pub(super) struct QueueContext {
     cubit_context: CubitContext,
+    /// How the current stream is kept alive
+    keep_alive: QueueKeepAlive,
     /// Stops publishing the client state over the current stream
     stop_client_state: Option<CancellationToken>,
     /// Sibling client states received over the current stream
@@ -129,7 +146,14 @@ impl BackgroundStreamContext<ListenResponse> for QueueContext {
     async fn create_stream(
         &mut self,
     ) -> anyhow::Result<impl Stream<Item = ListenResponse> + 'static> {
-        let (stream, responder) = match self.cubit_context.core_user.listen_queue().await {
+        self.keep_alive =
+            stream_mode(*self.cubit_context.app_state.borrow()).unwrap_or(QueueKeepAlive::Client);
+        let listen = self
+            .cubit_context
+            .core_user
+            .listen_queue_with(self.keep_alive)
+            .await;
+        let (stream, responder) = match listen {
             Ok(stream) => {
                 self.cubit_context.state_tx.send_if_modified(|state| {
                     if let VersionStatus::Supported = state.inner.version_status {
@@ -266,22 +290,26 @@ impl BackgroundStreamContext<ListenResponse> for QueueContext {
             .cubit_context
             .app_state
             .clone()
-            .wait_for(|app_state| {
-                matches!(
-                    app_state,
-                    AppState::Foreground | AppState::DesktopBackground
-                )
-            })
+            .wait_for(|app_state| stream_mode(*app_state).is_some())
             .await;
     }
 
+    /// Also resolves when the stream has to reconnect in another mode.
     async fn in_background(&self) {
         let _ = self
             .cubit_context
             .app_state
             .clone()
-            .wait_for(|app_state| matches!(app_state, AppState::MobileBackground))
+            .wait_for(|app_state| stream_mode(*app_state) != Some(self.keep_alive))
             .await;
+    }
+
+    fn max_silence(&self) -> Option<Duration> {
+        // A missing keep-alive can just be late
+        match self.keep_alive {
+            QueueKeepAlive::Server(interval) => Some(interval * 5 / 2),
+            QueueKeepAlive::Client => None,
+        }
     }
 }
 
@@ -289,6 +317,7 @@ impl QueueContext {
     pub(super) fn new(cubit_context: CubitContext) -> Self {
         Self {
             cubit_context,
+            keep_alive: QueueKeepAlive::Client,
             stop_client_state: None,
             sibling_client_states: None,
         }
@@ -311,6 +340,7 @@ impl QueueContext {
         self,
         cancel: CancellationToken,
     ) -> BackgroundStreamTask<Self, ListenResponse> {
-        BackgroundStreamTask::new("qs", self, cancel)
+        let wake = self.cubit_context.wake.clone();
+        BackgroundStreamTask::new("qs", self, wake, cancel)
     }
 }
