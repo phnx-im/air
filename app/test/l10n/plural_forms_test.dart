@@ -542,4 +542,50 @@ void main() {
       'Leyla, Rəşad və daha 2 nəfər',
     );
   });
+
+  test('Irish lenites the noun for 2 to 6 and eclipses it for 7 to 10', () {
+    final loc = lookupAppLocalizations(const Locale('ga'));
+    expect(loc.groupDetails_memberCount(0), '0 duine');
+    expect(loc.groupDetails_memberCount(1), '1 duine');
+    expect(loc.groupDetails_memberCount(2), '2 dhuine');
+    expect(loc.groupDetails_memberCount(3), '3 dhuine');
+    expect(loc.groupDetails_memberCount(6), '6 dhuine');
+    expect(loc.groupDetails_memberCount(7), '7 nduine');
+    expect(loc.groupDetails_memberCount(10), '10 nduine');
+    expect(loc.groupDetails_memberCount(11), '11 duine');
+    expect(loc.linkedDevicesScreen_deviceCount(0), 'Níl aon ghléas nasctha.');
+    expect(loc.linkedDevicesScreen_deviceCount(1), '1 gléas nasctha.');
+    expect(loc.linkedDevicesScreen_deviceCount(2), '2 ghléas nasctha.');
+    expect(loc.linkedDevicesScreen_deviceCount(3), '3 ghléas nasctha.');
+    expect(loc.linkedDevicesScreen_deviceCount(6), '6 ghléas nasctha.');
+    expect(loc.linkedDevicesScreen_deviceCount(7), '7 ngléas nasctha.');
+    expect(loc.linkedDevicesScreen_deviceCount(10), '10 ngléas nasctha.');
+    expect(loc.linkedDevicesScreen_deviceCount(11), '11 gléas nasctha.');
+  });
+
+  test('Luxembourgish uses the singular only for exactly one', () {
+    final loc = lookupAppLocalizations(const Locale('lb'));
+    expect(loc.linkedDevicesScreen_deviceCount(0), 'Keng Geräter verknëppt.');
+    expect(loc.linkedDevicesScreen_deviceCount(1), '1 Gerät verknëppt.');
+    expect(loc.linkedDevicesScreen_deviceCount(2), '2 Geräter verknëppt.');
+    expect(loc.linkedDevicesScreen_deviceCount(21), '21 Geräter verknëppt.');
+    expect(loc.groupDetails_memberCount(0), '0 Persounen');
+    expect(loc.groupDetails_memberCount(1), '1 Persoun');
+    expect(loc.groupDetails_memberCount(2), '2 Persounen');
+  });
+
+  test('Swahili changes the noun class prefix between one and other', () {
+    final loc = lookupAppLocalizations(const Locale('sw'));
+    expect(
+      loc.linkedDevicesScreen_deviceCount(0),
+      'Hakuna kifaa kilichounganishwa.',
+    );
+    expect(loc.linkedDevicesScreen_deviceCount(1), 'Kifaa 1 kimeunganishwa.');
+    expect(loc.linkedDevicesScreen_deviceCount(2), 'Vifaa 2 vimeunganishwa.');
+    expect(loc.linkedDevicesScreen_deviceCount(21), 'Vifaa 21 vimeunganishwa.');
+    expect(loc.groupDetails_memberCount(0), 'Watu 0');
+    expect(loc.groupDetails_memberCount(1), 'Mtu 1');
+    expect(loc.groupDetails_memberCount(2), 'Watu 2');
+    expect(loc.groupDetails_memberCount(21), 'Watu 21');
+  });
 }

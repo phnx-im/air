@@ -34,7 +34,7 @@ TypeStyleToken get _counterType => typeScale.body.s;
 class FullscreenImageItem {
   const FullscreenImageItem({
     required this.image,
-    required this.naturalSize,
+    required this.size,
     this.placeholder,
     this.heroTag,
   });
@@ -43,7 +43,7 @@ class FullscreenImageItem {
 
   /// The picture's own pixel size. We lay the page out from it rather than
   /// from the decode, so the frame is in place before the picture arrives.
-  final Size naturalSize;
+  final Size size;
 
   /// A cheaper decode of the same picture, painted under it. Only one already
   /// in the image cache is worth passing: the point is a frame that paints on
@@ -71,6 +71,7 @@ class FullscreenImage extends StatefulWidget {
     this.initialIndex = 0,
     required this.onClose,
     this.onShare,
+    this.onPageChanged,
     this.error,
   });
 
@@ -86,9 +87,13 @@ class FullscreenImage extends StatefulWidget {
 
   final VoidCallback onClose;
 
-  /// Hands the picture on show to the platform. Null leaves the affordance out,
-  /// as does a token set that keeps sharing off the header.
-  final VoidCallback? onShare;
+  /// Hands the picture on show, by index into [items], to the platform. Null
+  /// leaves the affordance out, as does a token set that keeps sharing off the
+  /// header.
+  final ValueChanged<int>? onShare;
+
+  /// Reports the index of the picture that came on show.
+  final ValueChanged<int>? onPageChanged;
 
   @override
   State<FullscreenImage> createState() => _FullscreenImageState();
@@ -169,6 +174,7 @@ class _FullscreenImageState extends State<FullscreenImage> {
       _dragOffset = 0;
     });
     _listenToScale();
+    widget.onPageChanged?.call(index);
   }
 
   /// Steps [step] pictures along, stopping at either end.
@@ -317,7 +323,10 @@ class _FullscreenImageState extends State<FullscreenImage> {
               visible: _chromeVisible,
               opacity: backdropOpacity,
               onClose: widget.onClose,
-              onShare: widget.onShare,
+              onShare: switch (widget.onShare) {
+                final onShare? => () => onShare(_index),
+                null => null,
+              },
             ),
             if (_hasGallery) ...[
               _NavArrows(
@@ -471,7 +480,7 @@ class _Gallery extends StatelessWidget {
     return PhotoViewGalleryPageOptions.customChild(
       // The frame is the picture at its fit, so a scale of 1 is the fit and
       // whatever is drawn inside it is drawn at the size it was written for.
-      childSize: applyBoxFit(.contain, item.naturalSize, viewport).destination,
+      childSize: applyBoxFit(.contain, item.size, viewport).destination,
       child: _Picture(tokens: tokens, item: item, error: error),
       // No filterQuality on purpose: naming one has photo_view lay the picture
       // out anew at every scale, which only its image branch can do. The zoom

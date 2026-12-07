@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::pin::Pin;
+use std::{pin::Pin, time::Duration};
 
 use airprotos::{
     common::v1::ClientMetadata,
@@ -44,6 +44,20 @@ const MAX_ENCRYPTED_CLIENT_STATE_SIZE_BYTES: usize = 256;
 
 /// Maximum size in bytes of a staged batch's epoch id. Clients send a hash.
 const MAX_EPOCH_ID_SIZE_BYTES: usize = 64;
+
+/// Bounds of the keep-alive interval of a listen session
+const MIN_SERVER_KEEP_ALIVE_INTERVAL: Duration = Duration::from_secs(60);
+const MAX_SERVER_KEEP_ALIVE_INTERVAL: Duration = Duration::from_secs(30 * 60);
+
+/// Clamps a requested keep-alive interval, 0 disables keep-alives.
+fn server_keep_alive_interval(interval_secs: u32) -> Option<Duration> {
+    (interval_secs != 0).then(|| {
+        Duration::from_secs(interval_secs.into()).clamp(
+            MIN_SERVER_KEEP_ALIVE_INTERVAL,
+            MAX_SERVER_KEEP_ALIVE_INTERVAL,
+        )
+    })
+}
 
 /// Rejects a key package upload that exceeds the shared limits. Runs before
 /// any package is parsed, so a rejected request costs no more than the proto
@@ -536,6 +550,7 @@ impl QueueService for GrpcQs {
                 client_metadata: _,
                 client_id,
                 sequence_number_start,
+                keep_alive_interval_secs,
             },
             user_id,
         ) = self
@@ -543,6 +558,7 @@ impl QueueService for GrpcQs {
             .await?;
 
         let client_id = client_id.ok_or_missing_field("client_id")?.try_into()?;
+        let server_keep_alive_interval = server_keep_alive_interval(keep_alive_interval_secs);
         let (session, queue_messages) = self
             .qs
             .queues
@@ -551,6 +567,7 @@ impl QueueService for GrpcQs {
                 client_id,
                 verified_client_version.version,
                 sequence_number_start,
+                server_keep_alive_interval.is_some(),
             )
             .await?;
         let events = queue_messages.map(|message| match message {
@@ -561,7 +578,11 @@ impl QueueService for GrpcQs {
         });
         // Always sent first, so that the client knows its siblings' states.
         let sibling_client_states = self.qs.queues.user_states(user_id, client_id);
+        // Confirms the requested keep-alive interval
+        let server_keep_alive = server_keep_alive_interval
+            .map(|interval| KeepAliveListenResponse::new(interval).into());
         let events = tokio_stream::once(version_status)
+            .chain(tokio_stream::iter(server_keep_alive))
             .chain(tokio_stream::iter(sibling_client_states))
             .chain(events);
 
@@ -576,6 +597,7 @@ impl QueueService for GrpcQs {
             queues: self.qs.queues.clone(),
             client_id,
             session,
+            server_keep_alive_interval,
         };
         let qs_client = self.qs.pseudonymizer.client(&client_id);
         let responses = info_span!("qs_listen", %qs_client).in_scope(|| {
@@ -590,9 +612,10 @@ struct QueueSessionHandler {
     queues: Queues,
     client_id: identifiers::QsClientId,
     session: ClientSession,
+    server_keep_alive_interval: Option<Duration>,
 }
 
-impl ListenRequestHandler<ListenRequest> for QueueSessionHandler {
+impl ListenRequestHandler<ListenRequest, ListenResponse> for QueueSessionHandler {
     async fn handle(&mut self, request: ListenRequest) -> Result<(), Status> {
         match request.request {
             Some(listen_request::Request::Ack(AckListenRequest {
@@ -626,6 +649,15 @@ impl ListenRequestHandler<ListenRequest> for QueueSessionHandler {
         }
         Ok(())
     }
+
+    fn server_keep_alive_interval(&self) -> Option<Duration> {
+        self.server_keep_alive_interval
+    }
+
+    fn server_keep_alive(&self) -> Option<ListenResponse> {
+        self.server_keep_alive_interval
+            .map(|interval| KeepAliveListenResponse::new(interval).into())
+    }
 }
 
 #[derive(Debug, thiserror::Error, Display)]
@@ -653,6 +685,23 @@ mod tests {
     use crate::air_service::BackendService;
 
     use super::*;
+
+    #[test]
+    fn server_keep_alive_interval_is_clamped() {
+        assert_eq!(server_keep_alive_interval(0), None);
+        assert_eq!(
+            server_keep_alive_interval(1),
+            Some(MIN_SERVER_KEEP_ALIVE_INTERVAL)
+        );
+        assert_eq!(
+            server_keep_alive_interval(300),
+            Some(Duration::from_secs(300))
+        );
+        assert_eq!(
+            server_keep_alive_interval(u32::MAX),
+            Some(MAX_SERVER_KEEP_ALIVE_INTERVAL)
+        );
+    }
 
     fn valid_create_user_request() -> CreateUserRequest {
         CreateUserRequest {

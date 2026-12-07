@@ -3,8 +3,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use std::{
+    fmt,
     io::{self, BufRead, Cursor, Seek},
     path::Path,
+    sync::Arc,
 };
 
 use anyhow::{Context, ensure};
@@ -105,19 +107,28 @@ impl webpx::Stop for ImageProcessingCancellation {
 #[error(transparent)]
 pub(crate) struct ImageProbeError(#[from] image::ImageError);
 
-/// Reads an image's displayed dimensions from its header, without decoding it.
+/// What the header of an image says, without decoding it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ProbedImage {
+    /// The dimensions the image is displayed at
+    pub(crate) dimensions: (u32, u32),
+    /// Whether the image is re-encoded as an animation
+    pub(crate) is_animated: bool,
+}
+
+/// Reads the header of an image, without decoding it.
 ///
 /// The outer error is the file being unreadable, the inner one its header
 /// not decoding.
 pub(crate) fn probe_attachment_image<P: AsRef<Path>>(
     path: P,
-) -> io::Result<Result<Option<(u32, u32)>, ImageProbeError>> {
+) -> io::Result<Result<Option<ProbedImage>, ImageProbeError>> {
     let reader = ImageReader::open(path)?.with_guessed_format()?;
-    Ok(probe_image_dimensions(reader))
+    Ok(probe_image(reader))
 }
 
-/// Mirrors [`reencode_image`]'s format dispatch, reading only dimensions.
-fn probe_image_dimensions<R>(reader: ImageReader<R>) -> Result<Option<(u32, u32)>, ImageProbeError>
+/// Mirrors [`reencode_image`]'s format dispatch, reading only the header.
+fn probe_image<R>(reader: ImageReader<R>) -> Result<Option<ProbedImage>, ImageProbeError>
 where
     R: BufRead + Seek,
 {
@@ -125,19 +136,33 @@ where
         return Ok(None);
     };
 
-    let dimensions = match format {
-        ImageFormat::Gif => oriented_dimensions(GifDecoder::new(reader.into_inner())?),
-        ImageFormat::WebP => oriented_dimensions(WebPDecoder::new(reader.into_inner())?),
-        ImageFormat::Png => oriented_dimensions(PngDecoder::new(reader.into_inner())?),
+    let (dimensions, is_animated) = match format {
+        ImageFormat::Gif => {
+            let decoder = GifDecoder::new(reader.into_inner())?;
+            (oriented_dimensions(decoder), true)
+        }
+        ImageFormat::WebP => {
+            let decoder = WebPDecoder::new(reader.into_inner())?;
+            let is_animated = decoder.has_animation();
+            (oriented_dimensions(decoder), is_animated)
+        }
+        ImageFormat::Png => {
+            let decoder = PngDecoder::new(reader.into_inner())?;
+            let is_animated = decoder.is_apng()?;
+            (oriented_dimensions(decoder), is_animated)
+        }
         _ => match reader.into_decoder() {
-            Ok(decoder) => oriented_dimensions(decoder),
+            Ok(decoder) => (oriented_dimensions(decoder), false),
             // format support not compiled in, upload as a regular file
             Err(image::ImageError::Unsupported(_)) => return Ok(None),
             Err(error) => return Err(error.into()),
         },
     };
 
-    Ok(Some(dimensions))
+    Ok(Some(ProbedImage {
+        dimensions,
+        is_animated,
+    }))
 }
 
 /// The dimensions the image is displayed at, with the EXIF orientation.
@@ -218,80 +243,6 @@ where
     };
 
     Ok(Some(result))
-}
-
-/// Makes a thumbnail from an image source file.
-///
-/// Mirrors [`reencode_image`]'s format dispatch. Used before an upload's
-/// message is stored, so the message renders real pixels from its first
-/// frame while the re-encode still runs.
-pub(crate) fn encode_source_thumbnail<P: AsRef<Path>>(path: P) -> anyhow::Result<SourceThumbnail> {
-    let reader = ImageReader::open(path)?.with_guessed_format()?;
-    let format = reader.format().context("not a supported image format")?;
-
-    match format {
-        ImageFormat::Gif => {
-            source_animated_thumbnail(GifDecoder::new(reader.into_inner())?, format)
-        }
-        ImageFormat::WebP => {
-            let decoder = WebPDecoder::new(reader.into_inner())?;
-            if decoder.has_animation() {
-                source_animated_thumbnail(decoder, format)
-            } else {
-                source_still_thumbnail(decoder)
-            }
-        }
-        ImageFormat::Png => {
-            let decoder = PngDecoder::new(reader.into_inner())?;
-            if decoder.is_apng()? {
-                source_animated_thumbnail(decoder.apng()?, format)
-            } else {
-                source_still_thumbnail(decoder)
-            }
-        }
-        _ => source_still_thumbnail(reader.into_decoder()?),
-    }
-}
-
-fn source_still_thumbnail<D: ImageDecoder>(mut decoder: D) -> anyhow::Result<SourceThumbnail> {
-    let orientation = decoder.orientation().ok();
-    let image = DynamicImage::from_decoder(decoder)?;
-
-    // Always encoded, even when the image is small enough to fit so
-    // we can render it immediately.
-    let mut thumbnail = resize(image, THUMBNAIL_MAX_EDGE, THUMBNAIL_MAX_EDGE);
-    if let Some(orientation) = orientation {
-        thumbnail.apply_orientation(orientation);
-    }
-    let blurhash = compute_blurhash(&thumbnail)?;
-    let rgba = thumbnail.to_rgba8();
-    let (width, height) = rgba.dimensions();
-    Ok(SourceThumbnail {
-        bytes: encode_thumbnail_webp(rgba.as_raw(), width, height)?,
-        is_animated: false,
-        blurhash,
-    })
-}
-
-/// Animated sources always yield a static first-frame thumbnail, so the
-/// thumbnail path never hands animated bytes to a static surface.
-fn source_animated_thumbnail<'a, D: AnimationDecoder<'a>>(
-    decoder: D,
-    source: ImageFormat,
-) -> anyhow::Result<SourceThumbnail> {
-    let first = decoder
-        .into_frames()
-        .next()
-        .ok_or_else(|| anyhow::anyhow!("{source:?} has no frames"))??;
-    let buffer = fit_to_max(first.into_buffer(), THUMBNAIL_MAX_EDGE, THUMBNAIL_MAX_EDGE);
-    let (width, height) = buffer.dimensions();
-    let bytes = encode_thumbnail_webp(buffer.as_raw(), width, height)?;
-    let blurhash = compute_blurhash(&DynamicImage::ImageRgba8(buffer))?;
-    Ok(SourceThumbnail {
-        bytes,
-        is_animated: true,
-        blurhash,
-    })
 }
 
 /// Classifies an attachment's encoded bytes as animated by reading only the
@@ -501,11 +452,59 @@ pub(crate) enum ThumbnailImage {
     OriginalFits,
 }
 
-/// A static WebP thumbnail made from an upload's source file.
-pub(crate) struct SourceThumbnail {
-    pub(crate) bytes: Vec<u8>,
-    pub(crate) is_animated: bool,
-    pub(crate) blurhash: String,
+/// A static WebP thumbnail of an image to attach, with its blurhash.
+///
+/// Clones share the thumbnail.
+#[derive(Clone)]
+pub struct SourceThumbnail(Arc<SourceThumbnailInner>);
+
+struct SourceThumbnailInner {
+    bytes: Vec<u8>,
+    blurhash: String,
+}
+
+impl SourceThumbnail {
+    /// Makes the thumbnail from the decoded pixels of the image.
+    ///
+    /// `rgba` holds `width` x `height` straight RGBA pixels of the upright
+    /// image, or of the first frame of an animated one. Pixels beyond the
+    /// size of a thumbnail are scaled down. Blocks while it encodes.
+    pub fn from_rgba(width: u32, height: u32, rgba: Vec<u8>) -> anyhow::Result<Self> {
+        let buffer = ImageBuffer::<Rgba<u8>, _>::from_raw(width, height, rgba)
+            .context("pixels do not match the dimensions")?;
+        let buffer = fit_to_max(buffer, THUMBNAIL_MAX_EDGE, THUMBNAIL_MAX_EDGE);
+        let (width, height) = buffer.dimensions();
+        let bytes = encode_thumbnail_webp(buffer.as_raw(), width, height)?;
+        let blurhash = compute_blurhash(&DynamicImage::ImageRgba8(buffer))?;
+        Ok(Self(Arc::new(SourceThumbnailInner { bytes, blurhash })))
+    }
+
+    /// Decodes the image file for its thumbnail.
+    #[cfg(any(test, feature = "test_utils"))]
+    pub fn from_file(path: impl AsRef<Path>) -> anyhow::Result<Self> {
+        let image = image::open(path)?.into_rgba8();
+        let (width, height) = image.dimensions();
+        Self::from_rgba(width, height, image.into_raw())
+    }
+
+    /// WebP encoded thumbnail
+    pub(crate) fn bytes(&self) -> &[u8] {
+        let Self(inner) = self;
+        &inner.bytes
+    }
+
+    pub(crate) fn blurhash(&self) -> &str {
+        let Self(inner) = self;
+        &inner.blurhash
+    }
+}
+
+impl fmt::Debug for SourceThumbnail {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SourceThumbnail")
+            .field("bytes", &self.bytes().len())
+            .finish_non_exhaustive()
+    }
 }
 
 /// Produces a static thumbnail from an attachment's stored WebP bytes.

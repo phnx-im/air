@@ -56,7 +56,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -855214974;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -2013858276;
 
 // Section: executor
 
@@ -1667,6 +1667,8 @@ fn wire__crate__api__chat_details_cubit__ChatDetailsCubitBase_stage_attachment_i
             >>::sse_decode(&mut deserializer);
             let api_path = <String>::sse_decode(&mut deserializer);
             let api_is_temp_file = <bool>::sse_decode(&mut deserializer);
+            let api_pixels =
+                <Option<crate::api::types::UiImagePixels>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
@@ -1693,6 +1695,7 @@ fn wire__crate__api__chat_details_cubit__ChatDetailsCubitBase_stage_attachment_i
                                 &*api_that_guard,
                                 api_path,
                                 api_is_temp_file,
+                                api_pixels,
                             )
                             .await?;
                         std::result::Result::Ok(output_ok)
@@ -1954,32 +1957,6 @@ let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decod
         }
         let api_that_guard = api_that_guard.unwrap();
  let output_ok = crate::api::chat_details_cubit::ChatDetailsCubitBase::update_link_previews(&*api_that_guard, api_text).await?;   std::result::Result::Ok(output_ok)
-                    })().await)
-                } })
-}
-fn wire__crate__api__chat_details_cubit__ChatDetailsCubitBase_upload_attachment_impl(
-    port_: flutter_rust_bridge::for_generated::MessagePort,
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec,_,_,_>(flutter_rust_bridge::for_generated::TaskInfo{ debug_name: "ChatDetailsCubitBase_upload_attachment", port: Some(port_), mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal }, move || {
-            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
-            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_that = <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ChatDetailsCubitBase>>>::sse_decode(&mut deserializer);
-let api_path = <String>::sse_decode(&mut deserializer);
-let api_is_temp_file = <bool>::sse_decode(&mut deserializer);deserializer.end(); move |context| async move {
-                    transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>((move || async move {
-                        let mut api_that_guard = None;
-let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(&api_that, 0, false)]);
-        for i in decode_indices_ {
-            match i {
-                0 => api_that_guard = Some(api_that.lockable_decode_async_ref().await),
-                _ => unreachable!(),
-            }
-        }
-        let api_that_guard = api_that_guard.unwrap();
- let output_ok = crate::api::chat_details_cubit::ChatDetailsCubitBase::upload_attachment(&*api_that_guard, api_path, api_is_temp_file).await?;   std::result::Result::Ok(output_ok)
                     })().await)
                 } })
 }
@@ -4930,8 +4907,6 @@ fn wire__crate__api__share_cubit__ShareCubitBase_send_impl(
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ShareCubitBase>,
             >>::sse_decode(&mut deserializer);
             let api_chat_ids = <Vec<crate::api::types::ChatId>>::sse_decode(&mut deserializer);
-            let api_attachments =
-                <Vec<crate::api::share_cubit::UiSharedAttachment>>::sse_decode(&mut deserializer);
             let api_message = <Option<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
@@ -4957,8 +4932,71 @@ fn wire__crate__api__share_cubit__ShareCubitBase_send_impl(
                         let output_ok = crate::api::share_cubit::ShareCubitBase::send(
                             &*api_that_guard,
                             api_chat_ids,
-                            api_attachments,
                             api_message,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__share_cubit__ShareCubitBase_stage_attachment_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "ShareCubitBase_stage_attachment",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ShareCubitBase>,
+            >>::sse_decode(&mut deserializer);
+            let api_attachment =
+                <crate::api::share_cubit::UiSharedAttachment>::sse_decode(&mut deserializer);
+            let api_pixels =
+                <Option<crate::api::types::UiImagePixels>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_that_guard =
+                                        Some(api_that.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = crate::api::share_cubit::ShareCubitBase::stage_attachment(
+                            &*api_that_guard,
+                            api_attachment,
+                            api_pixels,
                         )
                         .await?;
                         std::result::Result::Ok(output_ok)
@@ -12540,20 +12578,6 @@ impl SseDecode for Vec<crate::api::types::UiReaction> {
     }
 }
 
-impl SseDecode for Vec<crate::api::share_cubit::UiSharedAttachment> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut len_ = <i32>::sse_decode(deserializer);
-        let mut ans_ = Vec::with_capacity(len_ as usize);
-        for idx_ in 0..len_ {
-            ans_.push(<crate::api::share_cubit::UiSharedAttachment>::sse_decode(
-                deserializer,
-            ));
-        }
-        return ans_;
-    }
-}
-
 impl SseDecode for Vec<crate::api::chat_details_cubit::UiStagedAttachment> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -13394,6 +13418,17 @@ impl SseDecode for Option<crate::api::message_content::UiImageMetadata> {
             return Some(<crate::api::message_content::UiImageMetadata>::sse_decode(
                 deserializer,
             ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::types::UiImagePixels> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::types::UiImagePixels>::sse_decode(deserializer));
         } else {
             return None;
         }
@@ -14254,6 +14289,20 @@ impl SseDecode for crate::api::message_content::UiImageMetadata {
     }
 }
 
+impl SseDecode for crate::api::types::UiImagePixels {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_width = <u32>::sse_decode(deserializer);
+        let mut var_height = <u32>::sse_decode(deserializer);
+        let mut var_rgba = <Vec<u8>>::sse_decode(deserializer);
+        return crate::api::types::UiImagePixels {
+            width: var_width,
+            height: var_height,
+            rgba: var_rgba,
+        };
+    }
+}
+
 impl SseDecode for crate::api::types::UiInReplyToMessage {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -14557,9 +14606,6 @@ impl SseDecode for crate::api::chat_details_cubit::UiSendMessageError {
                 return crate::api::chat_details_cubit::UiSendMessageError::EditLimitReached;
             }
             2 => {
-                return crate::api::chat_details_cubit::UiSendMessageError::AttachmentDecoding;
-            }
-            3 => {
                 let mut var_message = <String>::sse_decode(deserializer);
                 return crate::api::chat_details_cubit::UiSendMessageError::Other {
                     message: var_message,
@@ -15039,37 +15085,37 @@ fn pde_ffi_dispatcher_primary_impl(
 36 => wire__crate__api__chat_details_cubit__ChatDetailsCubitBase_store_draft_impl(port, ptr, rust_vec_len, data_len),
 37 => wire__crate__api__chat_details_cubit__ChatDetailsCubitBase_stream_impl(port, ptr, rust_vec_len, data_len),
 39 => wire__crate__api__chat_details_cubit__ChatDetailsCubitBase_update_link_previews_impl(port, ptr, rust_vec_len, data_len),
-40 => wire__crate__api__chat_details_cubit__ChatDetailsCubitBase_upload_attachment_impl(port, ptr, rust_vec_len, data_len),
-41 => wire__crate__api__chats_data_source__ChatsDataSource_close_impl(port, ptr, rust_vec_len, data_len),
-42 => wire__crate__api__chats_data_source__ChatsDataSource_create_contact_chat_impl(port, ptr, rust_vec_len, data_len),
-43 => wire__crate__api__chats_data_source__ChatsDataSource_create_group_chat_impl(port, ptr, rust_vec_len, data_len),
-44 => wire__crate__api__chats_data_source__ChatsDataSource_mute_impl(port, ptr, rust_vec_len, data_len),
-46 => wire__crate__api__chats_data_source__ChatsDataSource_stream_impl(port, ptr, rust_vec_len, data_len),
-48 => wire__crate__api__invitation_codes_cubit__InvitationCodesCubitBase_clear_copied_codes_impl(port, ptr, rust_vec_len, data_len),
-49 => wire__crate__api__invitation_codes_cubit__InvitationCodesCubitBase_close_impl(port, ptr, rust_vec_len, data_len),
-51 => wire__crate__api__invitation_codes_cubit__InvitationCodesCubitBase_mark_invitation_code_as_copied_impl(port, ptr, rust_vec_len, data_len),
-53 => wire__crate__api__invitation_codes_cubit__InvitationCodesCubitBase_request_invitation_code_impl(port, ptr, rust_vec_len, data_len),
-55 => wire__crate__api__invitation_codes_cubit__InvitationCodesCubitBase_stream_impl(port, ptr, rust_vec_len, data_len),
-56 => wire__crate__api__linked_devices_cubit__LinkedDevicesCubitBase_close_impl(port, ptr, rust_vec_len, data_len),
-59 => wire__crate__api__linked_devices_cubit__LinkedDevicesCubitBase_rename_device_impl(port, ptr, rust_vec_len, data_len),
-61 => wire__crate__api__linked_devices_cubit__LinkedDevicesCubitBase_stream_impl(port, ptr, rust_vec_len, data_len),
-62 => wire__crate__api__linked_devices_cubit__LinkedDevicesCubitBase_unlink_device_impl(port, ptr, rust_vec_len, data_len),
-63 => wire__crate__api__logging__LogWriter_write_line_impl(port, ptr, rust_vec_len, data_len),
-64 => wire__crate__api__member_details_cubit__MemberDetailsCubitBase_close_impl(port, ptr, rust_vec_len, data_len),
-68 => wire__crate__api__member_details_cubit__MemberDetailsCubitBase_stream_impl(port, ptr, rust_vec_len, data_len),
-69 => wire__crate__api__message_cubit__MessageCubitBase_close_impl(port, ptr, rust_vec_len, data_len),
-73 => wire__crate__api__message_cubit__MessageCubitBase_stream_impl(port, ptr, rust_vec_len, data_len),
-74 => wire__crate__api__message_list_cubit__MessageListCubitBase_close_impl(port, ptr, rust_vec_len, data_len),
-76 => wire__crate__api__message_list_cubit__MessageListCubitBase_jump_to_bottom_impl(port, ptr, rust_vec_len, data_len),
-77 => wire__crate__api__message_list_cubit__MessageListCubitBase_jump_to_message_impl(port, ptr, rust_vec_len, data_len),
-78 => wire__crate__api__message_list_cubit__MessageListCubitBase_load_newer_impl(port, ptr, rust_vec_len, data_len),
-79 => wire__crate__api__message_list_cubit__MessageListCubitBase_load_older_impl(port, ptr, rust_vec_len, data_len),
-82 => wire__crate__api__message_list_cubit__MessageListCubitBase_stream_impl(port, ptr, rust_vec_len, data_len),
-83 => wire__crate__api__message_list_cubit__MessageListCubitBase_transitions_impl(port, ptr, rust_vec_len, data_len),
-89 => wire__crate__api__notification_context__NotificationContextBase_chat_opened_impl(port, ptr, rust_vec_len, data_len),
-93 => wire__crate__api__share_cubit__ShareCubitBase_close_impl(port, ptr, rust_vec_len, data_len),
-96 => wire__crate__api__share_cubit__ShareCubitBase_link_preview_image_impl(port, ptr, rust_vec_len, data_len),
-99 => wire__crate__api__share_cubit__ShareCubitBase_send_impl(port, ptr, rust_vec_len, data_len),
+40 => wire__crate__api__chats_data_source__ChatsDataSource_close_impl(port, ptr, rust_vec_len, data_len),
+41 => wire__crate__api__chats_data_source__ChatsDataSource_create_contact_chat_impl(port, ptr, rust_vec_len, data_len),
+42 => wire__crate__api__chats_data_source__ChatsDataSource_create_group_chat_impl(port, ptr, rust_vec_len, data_len),
+43 => wire__crate__api__chats_data_source__ChatsDataSource_mute_impl(port, ptr, rust_vec_len, data_len),
+45 => wire__crate__api__chats_data_source__ChatsDataSource_stream_impl(port, ptr, rust_vec_len, data_len),
+47 => wire__crate__api__invitation_codes_cubit__InvitationCodesCubitBase_clear_copied_codes_impl(port, ptr, rust_vec_len, data_len),
+48 => wire__crate__api__invitation_codes_cubit__InvitationCodesCubitBase_close_impl(port, ptr, rust_vec_len, data_len),
+50 => wire__crate__api__invitation_codes_cubit__InvitationCodesCubitBase_mark_invitation_code_as_copied_impl(port, ptr, rust_vec_len, data_len),
+52 => wire__crate__api__invitation_codes_cubit__InvitationCodesCubitBase_request_invitation_code_impl(port, ptr, rust_vec_len, data_len),
+54 => wire__crate__api__invitation_codes_cubit__InvitationCodesCubitBase_stream_impl(port, ptr, rust_vec_len, data_len),
+55 => wire__crate__api__linked_devices_cubit__LinkedDevicesCubitBase_close_impl(port, ptr, rust_vec_len, data_len),
+58 => wire__crate__api__linked_devices_cubit__LinkedDevicesCubitBase_rename_device_impl(port, ptr, rust_vec_len, data_len),
+60 => wire__crate__api__linked_devices_cubit__LinkedDevicesCubitBase_stream_impl(port, ptr, rust_vec_len, data_len),
+61 => wire__crate__api__linked_devices_cubit__LinkedDevicesCubitBase_unlink_device_impl(port, ptr, rust_vec_len, data_len),
+62 => wire__crate__api__logging__LogWriter_write_line_impl(port, ptr, rust_vec_len, data_len),
+63 => wire__crate__api__member_details_cubit__MemberDetailsCubitBase_close_impl(port, ptr, rust_vec_len, data_len),
+67 => wire__crate__api__member_details_cubit__MemberDetailsCubitBase_stream_impl(port, ptr, rust_vec_len, data_len),
+68 => wire__crate__api__message_cubit__MessageCubitBase_close_impl(port, ptr, rust_vec_len, data_len),
+72 => wire__crate__api__message_cubit__MessageCubitBase_stream_impl(port, ptr, rust_vec_len, data_len),
+73 => wire__crate__api__message_list_cubit__MessageListCubitBase_close_impl(port, ptr, rust_vec_len, data_len),
+75 => wire__crate__api__message_list_cubit__MessageListCubitBase_jump_to_bottom_impl(port, ptr, rust_vec_len, data_len),
+76 => wire__crate__api__message_list_cubit__MessageListCubitBase_jump_to_message_impl(port, ptr, rust_vec_len, data_len),
+77 => wire__crate__api__message_list_cubit__MessageListCubitBase_load_newer_impl(port, ptr, rust_vec_len, data_len),
+78 => wire__crate__api__message_list_cubit__MessageListCubitBase_load_older_impl(port, ptr, rust_vec_len, data_len),
+81 => wire__crate__api__message_list_cubit__MessageListCubitBase_stream_impl(port, ptr, rust_vec_len, data_len),
+82 => wire__crate__api__message_list_cubit__MessageListCubitBase_transitions_impl(port, ptr, rust_vec_len, data_len),
+88 => wire__crate__api__notification_context__NotificationContextBase_chat_opened_impl(port, ptr, rust_vec_len, data_len),
+92 => wire__crate__api__share_cubit__ShareCubitBase_close_impl(port, ptr, rust_vec_len, data_len),
+95 => wire__crate__api__share_cubit__ShareCubitBase_link_preview_image_impl(port, ptr, rust_vec_len, data_len),
+98 => wire__crate__api__share_cubit__ShareCubitBase_send_impl(port, ptr, rust_vec_len, data_len),
+99 => wire__crate__api__share_cubit__ShareCubitBase_stage_attachment_impl(port, ptr, rust_vec_len, data_len),
 101 => wire__crate__api__share_cubit__ShareCubitBase_stream_impl(port, ptr, rust_vec_len, data_len),
 102 => wire__crate__api__share_cubit__ShareCubitBase_update_link_previews_impl(port, ptr, rust_vec_len, data_len),
 110 => wire__crate__api__user_cubit__UserCubitBase_account_deletion_abort_reported_impl(port, ptr, rust_vec_len, data_len),
@@ -15191,141 +15237,141 @@ fn pde_ffi_dispatcher_sync_impl(
             rust_vec_len,
             data_len,
         ),
-        45 => wire__crate__api__chats_data_source__ChatsDataSource_new_impl(
+        44 => wire__crate__api__chats_data_source__ChatsDataSource_new_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        47 => wire__crate__api__notifications__DartNotificationService_new_impl(
+        46 => wire__crate__api__notifications__DartNotificationService_new_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        50 => wire__crate__api__invitation_codes_cubit__InvitationCodesCubitBase_is_closed_impl(
+        49 => wire__crate__api__invitation_codes_cubit__InvitationCodesCubitBase_is_closed_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        52 => wire__crate__api__invitation_codes_cubit__InvitationCodesCubitBase_new_impl(
+        51 => wire__crate__api__invitation_codes_cubit__InvitationCodesCubitBase_new_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        54 => wire__crate__api__invitation_codes_cubit__InvitationCodesCubitBase_state_impl(
+        53 => wire__crate__api__invitation_codes_cubit__InvitationCodesCubitBase_state_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        57 => wire__crate__api__linked_devices_cubit__LinkedDevicesCubitBase_is_closed_impl(
+        56 => wire__crate__api__linked_devices_cubit__LinkedDevicesCubitBase_is_closed_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        58 => wire__crate__api__linked_devices_cubit__LinkedDevicesCubitBase_new_impl(
+        57 => wire__crate__api__linked_devices_cubit__LinkedDevicesCubitBase_new_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        60 => wire__crate__api__linked_devices_cubit__LinkedDevicesCubitBase_state_impl(
+        59 => wire__crate__api__linked_devices_cubit__LinkedDevicesCubitBase_state_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        65 => wire__crate__api__member_details_cubit__MemberDetailsCubitBase_is_closed_impl(
+        64 => wire__crate__api__member_details_cubit__MemberDetailsCubitBase_is_closed_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        66 => wire__crate__api__member_details_cubit__MemberDetailsCubitBase_new_impl(
+        65 => wire__crate__api__member_details_cubit__MemberDetailsCubitBase_new_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        67 => wire__crate__api__member_details_cubit__MemberDetailsCubitBase_state_impl(
+        66 => wire__crate__api__member_details_cubit__MemberDetailsCubitBase_state_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        70 => wire__crate__api__message_cubit__MessageCubitBase_is_closed_impl(
+        69 => wire__crate__api__message_cubit__MessageCubitBase_is_closed_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        71 => {
+        70 => {
             wire__crate__api__message_cubit__MessageCubitBase_new_impl(ptr, rust_vec_len, data_len)
         }
-        72 => wire__crate__api__message_cubit__MessageCubitBase_state_impl(
+        71 => wire__crate__api__message_cubit__MessageCubitBase_state_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        75 => wire__crate__api__message_list_cubit__MessageListCubitBase_is_closed_impl(
+        74 => wire__crate__api__message_list_cubit__MessageListCubitBase_is_closed_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        80 => wire__crate__api__message_list_cubit__MessageListCubitBase_new_impl(
+        79 => wire__crate__api__message_list_cubit__MessageListCubitBase_new_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        81 => wire__crate__api__message_list_cubit__MessageListCubitBase_state_impl(
+        80 => wire__crate__api__message_list_cubit__MessageListCubitBase_state_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        84 => wire__crate__api__multi_device__MultiDeviceLinkConfirmation_confirm_impl(
+        83 => wire__crate__api__multi_device__MultiDeviceLinkConfirmation_confirm_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        85 => wire__crate__api__multi_device__MultiDeviceLinkConfirmation_new_impl(
+        84 => wire__crate__api__multi_device__MultiDeviceLinkConfirmation_new_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        86 => wire__crate__api__multi_device__MultiDeviceProvisionedUser_cancel_impl(
+        85 => wire__crate__api__multi_device__MultiDeviceProvisionedUser_cancel_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        87 => wire__crate__api__multi_device__MultiDeviceProvisionedUser_new_impl(
+        86 => wire__crate__api__multi_device__MultiDeviceProvisionedUser_new_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        88 => wire__crate__api__multi_device__MultiDeviceProvisionedUser_take_impl(
+        87 => wire__crate__api__multi_device__MultiDeviceProvisionedUser_take_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        90 => wire__crate__api__notification_context__NotificationContextBase_new_impl(
+        89 => wire__crate__api__notification_context__NotificationContextBase_new_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        91 => wire__crate__api__notification_context__NotificationContextBase_set_policy_impl(
+        90 => wire__crate__api__notification_context__NotificationContextBase_set_policy_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        92 => wire__crate__api__share_cubit__ShareCubitBase_chat_id_for_share_target_impl(
+        91 => wire__crate__api__share_cubit__ShareCubitBase_chat_id_for_share_target_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        94 => wire__crate__api__share_cubit__ShareCubitBase_dismiss_link_preview_impl(
+        93 => wire__crate__api__share_cubit__ShareCubitBase_dismiss_link_preview_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        95 => wire__crate__api__share_cubit__ShareCubitBase_is_closed_impl(
+        94 => wire__crate__api__share_cubit__ShareCubitBase_is_closed_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        97 => wire__crate__api__share_cubit__ShareCubitBase_new_impl(ptr, rust_vec_len, data_len),
-        98 => wire__crate__api__share_cubit__ShareCubitBase_reset_send_status_impl(
+        96 => wire__crate__api__share_cubit__ShareCubitBase_new_impl(ptr, rust_vec_len, data_len),
+        97 => wire__crate__api__share_cubit__ShareCubitBase_reset_send_status_impl(
             ptr,
             rust_vec_len,
             data_len,
@@ -17844,6 +17890,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::message_content::UiImageMetad
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::types::UiImagePixels {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.width.into_into_dart().into_dart(),
+            self.height.into_into_dart().into_dart(),
+            self.rgba.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::types::UiImagePixels
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::types::UiImagePixels>
+    for crate::api::types::UiImagePixels
+{
+    fn into_into_dart(self) -> crate::api::types::UiImagePixels {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::types::UiInReplyToMessage {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
@@ -18250,11 +18318,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::chat_details_cubit::UiSendMes
             crate::api::chat_details_cubit::UiSendMessageError::EditLimitReached => {
                 [1.into_dart()].into_dart()
             }
-            crate::api::chat_details_cubit::UiSendMessageError::AttachmentDecoding => {
-                [2.into_dart()].into_dart()
-            }
             crate::api::chat_details_cubit::UiSendMessageError::Other { message } => {
-                [3.into_dart(), message.into_into_dart().into_dart()].into_dart()
+                [2.into_dart(), message.into_into_dart().into_dart()].into_dart()
             }
             _ => {
                 unimplemented!("");
@@ -20318,16 +20383,6 @@ impl SseEncode for Vec<crate::api::types::UiReaction> {
     }
 }
 
-impl SseEncode for Vec<crate::api::share_cubit::UiSharedAttachment> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <i32>::sse_encode(self.len() as _, serializer);
-        for item in self {
-            <crate::api::share_cubit::UiSharedAttachment>::sse_encode(item, serializer);
-        }
-    }
-}
-
 impl SseEncode for Vec<crate::api::chat_details_cubit::UiStagedAttachment> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -21027,6 +21082,16 @@ impl SseEncode for Option<crate::api::message_content::UiImageMetadata> {
     }
 }
 
+impl SseEncode for Option<crate::api::types::UiImagePixels> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::types::UiImagePixels>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::types::UiInReplyToMessage> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -21701,6 +21766,15 @@ impl SseEncode for crate::api::message_content::UiImageMetadata {
     }
 }
 
+impl SseEncode for crate::api::types::UiImagePixels {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u32>::sse_encode(self.width, serializer);
+        <u32>::sse_encode(self.height, serializer);
+        <Vec<u8>>::sse_encode(self.rgba, serializer);
+    }
+}
+
 impl SseEncode for crate::api::types::UiInReplyToMessage {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -21947,11 +22021,8 @@ impl SseEncode for crate::api::chat_details_cubit::UiSendMessageError {
             crate::api::chat_details_cubit::UiSendMessageError::EditLimitReached => {
                 <i32>::sse_encode(1, serializer);
             }
-            crate::api::chat_details_cubit::UiSendMessageError::AttachmentDecoding => {
-                <i32>::sse_encode(2, serializer);
-            }
             crate::api::chat_details_cubit::UiSendMessageError::Other { message } => {
-                <i32>::sse_encode(3, serializer);
+                <i32>::sse_encode(2, serializer);
                 <String>::sse_encode(message, serializer);
             }
             _ => {

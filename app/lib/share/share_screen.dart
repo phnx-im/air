@@ -13,7 +13,9 @@ import 'package:air/ds/patterns/message_input/message_input_link_preview.dart';
 import 'package:air/ds/patterns/modal/modal.dart';
 import 'package:air/ds/patterns/modal/modal_stack.dart';
 import 'package:air/ds/patterns/modal/modal_tokens.dart';
-import 'package:air/features/attachments/attachment_file_view.dart';
+import 'package:air/ds/patterns/media_message/file_message.dart';
+import 'package:air/features/attachments/attachment_file.dart';
+import 'package:air/features/attachments/still_picture.dart';
 import 'package:air/features/chat_details/member_search_field.dart';
 import 'package:air/features/message_list/link_preview_data.dart';
 import 'package:air/features/user/avatar.dart';
@@ -96,6 +98,7 @@ class _ShareScreenViewState extends State<ShareScreenView> {
     _captionController.addListener(
       () => _linkPreviewDebouncer.run(_updateLinkPreview),
     );
+    context.read<IOSShareCubit>().stageAttachments(widget.payload.attachments);
   }
 
   @override
@@ -165,7 +168,6 @@ class _ShareScreenViewState extends State<ShareScreenView> {
     // hands over the full selection again.
     cubit.send(
       chatIds: _selectedChatIds.toList(),
-      attachments: widget.payload.attachments,
       message: message.isEmpty ? null : message,
     );
   }
@@ -499,12 +501,12 @@ class _AttachmentPreview extends StatelessWidget {
       return ClipRRect(
         borderRadius: BorderRadius.circular(CornerRadius.px12),
         child: Image(
-          image: ResizeImage(
-            FileImage(File(attachment.path)),
-            width: pixels,
-            height: pixels,
-            policy: .fit,
-            allowUpscaling: false,
+          // One at a time: a picture that cannot be decoded at a reduced
+          // size takes its full size in memory while it is decoded.
+          image: StillFileImage(
+            attachment.path,
+            shortEdge: pixels,
+            sequential: true,
           ),
           width: _stripHeight,
           height: _stripHeight,
@@ -530,7 +532,6 @@ class _FileBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = SemanticPalette.of(context);
     final file = File(attachment.path);
     final int fileSize;
     try {
@@ -538,6 +539,7 @@ class _FileBubble extends StatelessWidget {
     } on FileSystemException {
       return const SizedBox.shrink();
     }
+    final filename = file.uri.pathSegments.lastOrNull ?? attachment.path;
 
     // The strip is as tall as a thumbnail, which leaves the bubble room over.
     // A width factor keeps the alignment from claiming the unbounded width the
@@ -548,15 +550,15 @@ class _FileBubble extends StatelessWidget {
         constraints: BoxConstraints(maxWidth: maxWidth),
         child: MessageBubble(
           isSelf: true,
-          child: AttachmentFileView(
-            leading: AppIcon.paperclip(
-              size: S.s32,
-              color: palette.message.selfText,
+          child: FileMessage(
+            leading: const AttachmentFileGlyph(),
+            filename: filename,
+            meta: attachmentFileMeta(
+              AppLocalizations.of(context),
+              filename,
+              fileSize,
             ),
-            filename: file.uri.pathSegments.lastOrNull ?? attachment.path,
-            size: fileSize,
-            color: palette.message.selfText,
-            maxLines: 1,
+            tile: false,
           ),
         ),
       ),

@@ -5,11 +5,11 @@
 import 'package:air/app.dart';
 import 'package:air/core/frb_generated.dart' show RustLib;
 import 'package:air/features/you/rust_licenses.dart';
+import 'package:air/l10n/intl_locale.dart';
 import 'package:air/platform/logging.dart';
 import 'package:air/platform/method_channel.dart';
 import 'package:air/share/share.dart' as share;
 import 'package:flutter/widgets.dart';
-import 'package:intl/date_symbol_data_local.dart';
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 
@@ -17,7 +17,7 @@ void main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   registerRustLicenses();
 
-  await initializeDateFormatting();
+  await initializeIntlData();
   await RustLib.init();
 
   final cacheDir = await getCacheDirectory();

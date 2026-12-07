@@ -20,11 +20,13 @@
 		<string>et</string>
 		<string>fi</string>
 		<string>fr</string>
+		<string>ga</string>
 		<string>hr</string>
 		<string>hu</string>
 		<string>hy</string>
 		<string>it</string>
 		<string>ka</string>
+		<string>lb</string>
 		<string>lt</string>
 		<string>lv</string>
 		<string>mk</string>
@@ -41,6 +43,7 @@
 		<string>sr</string>
 		<string>sr-Latn</string>
 		<string>sv</string>
+		<string>sw</string>
 		<string>tr</string>
 		<string>uk</string>
 		<string>zh-Hans</string>

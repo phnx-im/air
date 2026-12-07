@@ -310,6 +310,10 @@ message InitListenPayload {
   QsClientId client_id = 2;
   // Sequence number to start listening from (inclusive)
   uint64 sequence_number_start = 3;
+  // Interval in seconds after which the server sends a keep-alive when it had
+  // nothing else to send. 0 disables keep-alives. The server clamps the value
+  // and confirms the effective interval with a keep-alive right away.
+  uint32 keep_alive_interval_secs = 4;
 }
 
 message AckListenRequest {
@@ -332,7 +336,18 @@ message ListenResponse {
     QueueEventPayload payload = 3;
     VersionStatus version_status = 4;
     SiblingClientState sibling_client_state = 5;
+    KeepAliveListenResponse keep_alive = 6;
   }
+}
+
+// Sent after the keep-alive interval without any other response, and right after
+// `InitListenPayload` to confirm the requested interval.
+//
+// Lets a client that sends nothing detect a dead connection, and keeps proxies
+// and NATs from closing an idle one.
+message KeepAliveListenResponse {
+  // The effective interval in seconds
+  uint32 interval_secs = 1;
 }
 
 message SiblingClientState {
