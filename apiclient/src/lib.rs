@@ -102,7 +102,8 @@ impl ApiClient {
 
     /// Creates a client whose connection sends no HTTP/2 PINGs.
     ///
-    /// For a phone listening in the background, where every packet it sends wakes the radio.
+    /// For a phone listening in the background, where every packet it sends
+    /// wakes the radio.
     pub fn without_keep_alive(url: &Url) -> Result<Self, ApiClientInitError> {
         Self::with_endpoint_and_keep_alive(url, None)
     }

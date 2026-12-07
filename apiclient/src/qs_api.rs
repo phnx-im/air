@@ -394,8 +394,9 @@ impl ApiClient {
     /// The connection to server is bound to the lifetime of the stream. When the stream has ended
     /// or is dropped, the connection is closed. In this case, the [`QsListenResponder`] is closed.
     ///
-    /// With a `server_keep_alive`, the server sends a keep-alive after that long without other
-    /// responses, and the client sends nothing while idle. Otherwise, the client sends keep-alives.
+    /// With a `server_keep_alive`, the server sends a keep-alive after that long
+    /// without other responses, and the client sends nothing while idle.
+    /// Otherwise, the client sends keep-alives.
     pub async fn qs_listen_queue(
         &self,
         client_id: QsClientId,

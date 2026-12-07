@@ -821,11 +821,12 @@ impl CoreUser {
         self.listen_queue_with(api_client, None).await
     }
 
-    /// Like [`Self::listen_queue`], but for listening in the background without push
-    /// notifications.
+    /// Like [`Self::listen_queue`], but for listening in the background without
+    /// push notifications.
     ///
-    /// The server sends a keep-alive after `server_keep_alive` without other events, and the client
-    /// sends nothing while idle. Every call uses a new connection.
+    /// The server sends a keep-alive after `server_keep_alive` without other
+    /// events, and the client sends nothing while idle. Every call uses a new
+    /// connection.
     pub async fn listen_queue_with_server_keep_alive(
         &self,
         server_keep_alive: Duration,

@@ -13,7 +13,7 @@ set shell := ['C:\Program Files\Git\bin\sh.exe', '-c']
 [windows]
 set script-interpreter := ['C:\Program Files\Git\bin\bash.exe', '-eu']
 
-export RUST_BACKTRACE := "0"
+export RUST_BACKTRACE := "1"
 export RUSTFLAGS := "-D warnings"
 
 ci := env("CI", "false")
