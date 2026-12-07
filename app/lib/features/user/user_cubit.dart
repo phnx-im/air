@@ -55,8 +55,14 @@ class UserCubit implements StateStreamableSource<UiUser> {
   @override
   FutureOr<void> close() {
     _appStateSubscription.cancel();
-    onBackgroundWake = null;
-    reconnectQueue = null;
+    // Only clear the hooks if they are still ours
+    // otherwise there's a bug with account switching.
+    if (onBackgroundWake == _impl.onBackgroundWake) {
+      onBackgroundWake = null;
+    }
+    if (reconnectQueue == _impl.reconnectQueue) {
+      reconnectQueue = null;
+    }
     if (_badgeCountSubscription case final subscription?) {
       subscription.cancel();
       unawaited(setBadgeCount(0));
