@@ -91,6 +91,10 @@ flutter:
   assets:
     - assets/images/logo.svg
     - assets/licenses/rust_licenses.json
+    - path: assets/fonts/Noto-COLRv1.ttf
+      platforms: [linux]
+    - path: assets/fonts/Noto-COLRv1.LICENSE.txt
+      platforms: [linux]
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/assets-and-images/#resolution-aware.
