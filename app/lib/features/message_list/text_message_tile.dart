@@ -4,7 +4,6 @@
 
 import 'dart:async' show unawaited;
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:air/core/core.dart';
 import 'package:air/ds/components/button/button.dart';
@@ -15,8 +14,6 @@ import 'package:air/ds/foundations/foundations.dart';
 import 'package:air/ds/patterns/adaptive_modal/adaptive_modal.dart';
 import 'package:air/ds/patterns/link_preview/link_preview.dart';
 import 'package:air/ds/patterns/link_preview/link_preview_tokens.dart';
-import 'package:air/ds/patterns/media_message/media_message.dart';
-import 'package:air/ds/patterns/media_message/media_message_tokens.dart';
 import 'package:air/ds/patterns/message_bubble/message_bubble.dart';
 import 'package:air/ds/patterns/message_bubble/message_bubble_tokens.dart';
 import 'package:air/ds/patterns/message_meta/message_meta.dart';
@@ -26,14 +23,13 @@ import 'package:air/ds/patterns/message_text/message_text.dart';
 import 'package:air/ds/patterns/popup_menu/popup_menu.dart';
 import 'package:air/ds/patterns/reply_block/reply_block.dart';
 import 'package:air/features/attachments/attachment_actions.dart';
-import 'package:air/features/attachments/attachment_file.dart';
 import 'package:air/features/attachments/attachment_image.dart';
 import 'package:air/features/chat/chat_details_cubit.dart';
 import 'package:air/features/emoji/emoji_picker.dart';
 import 'package:air/features/emoji/emoji_repository.dart';
 import 'package:air/features/emoji/jumbo_emoji.dart';
+import 'package:air/features/message_list/attachment_message_bubble.dart';
 import 'package:air/features/message_list/delete_for_me_dialog.dart';
-import 'package:air/features/message_list/image_viewer.dart';
 import 'package:air/features/message_list/jump_highlight.dart';
 import 'package:air/features/message_list/link_preview_data.dart';
 import 'package:air/features/message_list/message_band.dart';
@@ -528,50 +524,47 @@ class _MessageShell extends StatelessWidget {
   double get _hoverSlot =>
       isMobilePlatform ? 0.0 : 2 * (_hoverTokens.size + _hoverTokens.gap);
 
+  /// Built when a menu opens at [position], so it acts on the attachment there.
+  List<MessageAction> _actions(BuildContext context, Offset position) =>
+      _messageActions(
+        context,
+        commands: commands,
+        pressedAttachment: attachmentAt(context, position),
+        content: contentMessage.content,
+        editableUntil: contentMessage.editableUntil,
+        isSender: isSender,
+        isDeleted: isDeleted,
+        isReplyable: isReplyable,
+        isSent: isSent,
+      );
+
   @override
   Widget build(BuildContext context) {
-    final actions = _messageActions(
-      context,
-      commands: commands,
-      content: contentMessage.content,
-      editableUntil: contentMessage.editableUntil,
-      isSender: isSender,
-      isDeleted: isDeleted,
-      isReplyable: isReplyable,
-      isSent: isSent,
-    );
-
     return LayoutBuilder(
       builder: (_, constraints) {
         // The row's column already stops short of the far edge. The hover
         // buttons share it with the bubble, so they come off it first.
         final bubbleMaxWidth = constraints.maxWidth - _hoverSlot;
         return isMobilePlatform
-            ? _mobileTile(context, actions, bubbleMaxWidth)
-            : _desktopTile(context, actions, bubbleMaxWidth);
+            ? _mobileTile(context, bubbleMaxWidth)
+            : _desktopTile(context, bubbleMaxWidth);
       },
     );
   }
 
-  Widget _mobileTile(
-    BuildContext context,
-    List<MessageAction> actions,
-    double bubbleMaxWidth,
-  ) {
+  Widget _mobileTile(BuildContext context, double bubbleMaxWidth) {
     final tile = _spanRow(
       _unit(
         context,
         bubbleMaxWidth: bubbleMaxWidth,
-        onLongPress: actions.isEmpty
-            ? null
-            : () => _openMobileActions(
-                context,
-                actions: actions,
-                overlayContent: _content(
-                  bubbleMaxWidth: bubbleMaxWidth,
-                  enableSelection: false,
-                ),
-              ),
+        onLongPressStart: (details) => _openMobileActions(
+          context,
+          actions: _actions(context, details.globalPosition),
+          overlayContent: _content(
+            bubbleMaxWidth: bubbleMaxWidth,
+            enableSelection: false,
+          ),
+        ),
         onSecondaryTapDown: null,
         enableSelection: false,
         detached: isDetached.value,
@@ -582,11 +575,7 @@ class _MessageShell extends StatelessWidget {
         : tile;
   }
 
-  Widget _desktopTile(
-    BuildContext context,
-    List<MessageAction> actions,
-    double bubbleMaxWidth,
-  ) {
+  Widget _desktopTile(BuildContext context, double bubbleMaxWidth) {
     return MouseRegion(
       onEnter: (_) => isHovered.value = true,
       onExit: (_) => isHovered.value = false,
@@ -594,10 +583,12 @@ class _MessageShell extends StatelessWidget {
         _unit(
           context,
           bubbleMaxWidth: bubbleMaxWidth,
-          onLongPress: null,
-          onSecondaryTapDown: actions.isEmpty
-              ? null
-              : (details) => _openContextMenu(context, details, actions),
+          onLongPressStart: null,
+          onSecondaryTapDown: (details) => _openContextMenu(
+            context,
+            details,
+            _actions(context, details.globalPosition),
+          ),
           enableSelection: isDesktopPlatform,
           detached: false,
           // Always hung on a desktop row: a message nobody can reply to still
@@ -655,7 +646,7 @@ class _MessageShell extends StatelessWidget {
   Widget _unit(
     BuildContext context, {
     required double bubbleMaxWidth,
-    required VoidCallback? onLongPress,
+    required GestureLongPressStartCallback? onLongPressStart,
     required GestureTapDownCallback? onSecondaryTapDown,
     required bool enableSelection,
     required bool detached,
@@ -724,7 +715,7 @@ class _MessageShell extends StatelessWidget {
             child: GestureDetector(
               behavior: .deferToChild,
               onTap: isHidden ? () => isRevealed.value = true : null,
-              onLongPress: onLongPress,
+              onLongPressStart: onLongPressStart,
               child: band,
             ),
           ),
@@ -957,6 +948,7 @@ const double _menuIconSize = 16;
 List<MessageAction> _messageActions(
   BuildContext context, {
   required _MessageCommands commands,
+  required UiAttachment? pressedAttachment,
   required UiMimiContent content,
   required DateTime? editableUntil,
   required bool isSender,
@@ -968,6 +960,10 @@ List<MessageAction> _messageActions(
   final palette = SemanticPalette.of(context);
   final plainBody = content.plainBody?.trim();
   final attachments = content.attachments;
+  // The attachment pressed, or the only one.
+  final menuAttachment =
+      pressedAttachment ??
+      (attachments.length == 1 ? attachments.single : null);
   final messageId = commands.messageId;
   final now = AppClock.maybeOf(context)?.value ?? DateTime.now();
   final isEditable = editableUntil != null && now.isBefore(editableUntil);
@@ -1016,17 +1012,22 @@ List<MessageAction> _messageActions(
         }
       },
     ),
-    if (attachments.isNotEmpty && !Platform.isIOS)
+    if (menuAttachment != null && !Platform.isIOS)
       MessageAction(
         label: loc.messageContextMenu_save,
         leading: const AppIcon.download(size: _menuIconSize),
-        onSelected: () => unawaited(saveAttachment(context, attachments.first)),
+        onSelected: () => unawaited(saveAttachment(context, menuAttachment)),
       ),
     if (attachments.isNotEmpty && Platform.isIOS)
       MessageAction(
         label: loc.messageContextMenu_share,
         leading: const AppIcon.share(size: _menuIconSize),
-        onSelected: () => unawaited(shareAttachments(context, attachments)),
+        onSelected: () => unawaited(
+          shareAttachments(
+            context,
+            menuAttachment != null ? [menuAttachment] : attachments,
+          ),
+        ),
       ),
   ];
 }
@@ -1153,57 +1154,41 @@ class _MessageContent extends StatelessWidget {
       );
     }
 
-    final attachment = content.attachments.firstOrNull;
-    final imageMetadata = attachment?.imageMetadata;
-    final hasMedia = attachment != null && imageMetadata != null;
+    final hasText = blocks.isNotEmpty;
+    // A message carries attachments or a link preview, never both.
+    if (content.attachments.isNotEmpty) {
+      return _highlighted(
+        context,
+        AttachmentMessageBubble(
+          attachments: content.attachments,
+          isSender: isSender,
+          maxWidth: maxWidth,
+          quote: inReplyTo == null ? null : _reply(context, inReplyTo),
+          caption: hasText ? _selectable(_text(blocks, jumbo: false)) : null,
+        ),
+      );
+    }
+
     final linkPreview = content.linkPreview;
     final linkData = linkPreview?.toData();
     final linkBanner = linkData != null && linkPreviewLeadsWithBanner(linkData);
-    final hasText = blocks.isNotEmpty;
-    // A picture, a banner or the link divider runs to the bubble's edge, so
-    // the blocks beside it carry the inset the bubble would otherwise apply to
-    // all of them.
-    final bleeds = hasMedia || linkBanner;
-    final edgeToEdge = bleeds || linkPreview != null;
+    // A banner or the link divider runs to the bubble's edge, so the blocks
+    // beside it carry the inset the bubble would otherwise apply to all of
+    // them.
+    final edgeToEdge = linkBanner || linkPreview != null;
     final padding = edgeToEdge ? EdgeInsets.zero : MessageBubbleTokens.padding;
     Widget inset(Widget child) => edgeToEdge
         ? Padding(padding: MessageBubbleTokens.padding, child: child)
         : child;
 
-    // Stacked blocks only share a width where they can be measured. A picture
-    // or banner sizes itself against the available width and exposes none.
-    final stretched = (inReplyTo != null || linkPreview != null) && !bleeds;
+    // Stacked blocks only share a width where they can be measured. A banner
+    // sizes itself against the available width and exposes none.
+    final stretched = (inReplyTo != null || linkPreview != null) && !linkBanner;
 
-    // A picture drives the width of its bubble, so a quote or caption beside
-    // it wraps to the picture instead of widening the bubble past it. A small
-    // one leaves room for them.
-    final mediaIsThumbnail =
-        hasMedia &&
-        MediaMessage.isThumbnail(
-          naturalWidth: imageMetadata.width.toDouble(),
-          naturalHeight: imageMetadata.height.toDouble(),
-        );
-    final mediaWidth = hasMedia && !linkBanner
-        ? math.min(
-            maxWidth,
-            math.max(
-              MediaMessageTokens.minScaleWidth,
-              MediaMessage.frameWidth(
-                naturalWidth: imageMetadata.width.toDouble(),
-                naturalHeight: imageMetadata.height.toDouble(),
-                maxWidth: maxWidth,
-              ),
-            ),
-          )
-        : null;
-    // Alone in the bubble, the picture keeps its own frame.
-    final mediaAlone =
-        hasMedia && inReplyTo == null && linkPreview == null && !hasText;
-
-    // The quote already leaves its inset below it. A picture or banner in
-    // between starts a fresh run.
+    // The quote already leaves its inset below it. A banner in between starts
+    // a fresh run.
     const p = MessageBubbleTokens.padding;
-    final linkTop = inReplyTo != null && !bleeds ? S.s0 : p.top;
+    final linkTop = inReplyTo != null && !linkBanner ? S.s0 : p.top;
     final linkCard = linkPreview != null && linkData != null
         ? _link(
             context,
@@ -1226,65 +1211,32 @@ class _MessageContent extends StatelessWidget {
         intrinsicWidth: stretched,
         child: _capped(
           padding,
-          _sized(
-            mediaAlone ? null : mediaWidth,
-            Column(
-              mainAxisSize: .min,
-              crossAxisAlignment:
-                  stretched || (mediaWidth != null && !mediaAlone)
-                  ? .stretch
-                  : .start,
-              spacing: edgeToEdge ? S.s0 : S.s8,
-              children: [
-                if (inReplyTo != null) inset(_reply(context, inReplyTo)),
-                if (hasMedia)
-                  SelectionContainer.disabled(
-                    child: _centered(
-                      mediaIsThumbnail && !mediaAlone,
-                      _media(
-                        context,
-                        attachment,
-                        imageMetadata,
-                        square: !mediaAlone,
-                      ),
-                    ),
-                  ),
-                if (attachment != null && imageMetadata == null)
-                  inset(
-                    SelectionContainer.disabled(
-                      child: _file(context, attachment),
-                    ),
-                  ),
-                if (linkCard != null)
-                  SelectionContainer.disabled(
-                    // Only the banner takes the full width, so a picture above
-                    // it keeps its own size.
-                    child: linkBanner
-                        ? SizedBox(width: double.infinity, child: linkCard)
-                        : linkCard,
-                  ),
-                if (linkPreview != null && hasText)
-                  SizedBox(
-                    width: double.infinity,
-                    height: LinkPreviewTokens.dividerWidth,
-                    child: ColoredBox(
-                      color: LinkPreview.dividerColorOf(context),
-                    ),
-                  ),
-                if (hasText) inset(_selectable(_text(blocks, jumbo: false))),
-              ],
-            ),
+          Column(
+            mainAxisSize: .min,
+            crossAxisAlignment: stretched ? .stretch : .start,
+            spacing: edgeToEdge ? S.s0 : S.s8,
+            children: [
+              if (inReplyTo != null) inset(_reply(context, inReplyTo)),
+              if (linkCard != null)
+                SelectionContainer.disabled(
+                  // Only the banner takes the full width.
+                  child: linkBanner
+                      ? SizedBox(width: double.infinity, child: linkCard)
+                      : linkCard,
+                ),
+              if (linkPreview != null && hasText)
+                SizedBox(
+                  width: double.infinity,
+                  height: LinkPreviewTokens.dividerWidth,
+                  child: ColoredBox(color: LinkPreview.dividerColorOf(context)),
+                ),
+              if (hasText) inset(_selectable(_text(blocks, jumbo: false))),
+            ],
           ),
         ),
       ),
     );
   }
-
-  Widget _sized(double? width, Widget child) =>
-      width == null ? child : SizedBox(width: width, child: child);
-
-  Widget _centered(bool centered, Widget child) =>
-      centered ? Center(child: child) : child;
 
   /// Caps the content rather than the bubble, so the bubble still hugs what it
   /// carries once the text wraps.
@@ -1391,51 +1343,6 @@ class _MessageContent extends StatelessWidget {
         if (uri == null) return;
         unawaited(openMessageLink(context, uri, preview.card.url));
       },
-    );
-  }
-
-  Widget _file(BuildContext context, UiAttachment attachment) {
-    final message = SemanticPalette.of(context).message;
-    return AttachmentFile(
-      attachment: attachment,
-      isSender: isSender,
-      color: isSender ? message.selfText : message.otherText,
-    );
-  }
-
-  Widget _media(
-    BuildContext context,
-    UiAttachment attachment,
-    UiImageMetadata metadata, {
-    required bool square,
-  }) {
-    return Hero(
-      tag: imageViewerHeroTag(attachment),
-      transitionOnUserGestures: true,
-      child: MediaMessage.builder(
-        naturalWidth: metadata.width.toDouble(),
-        naturalHeight: metadata.height.toDouble(),
-        isSelf: isSender,
-        square: square,
-        // The attachment drives its own frames -- an animated picture steps
-        // them one by one -- and takes the fit the chosen branch needs.
-        builder: (fit) => AttachmentImage(
-          attachment: attachment,
-          imageMetadata: metadata,
-          isSender: isSender,
-          fit: fit,
-          onTap: (thumbnail) {
-            FocusScope.of(context).unfocus();
-            Navigator.of(context).push(
-              imageViewerRoute(
-                attachment: attachment,
-                metadata: metadata,
-                thumbnail: thumbnail,
-              ),
-            );
-          },
-        ),
-      ),
     );
   }
 }

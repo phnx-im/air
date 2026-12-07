@@ -57,6 +57,7 @@ use uuid::Uuid;
 use crate::{
     Asset, ChatMuted, PartialContact, StoredRequest, UsernameRecord,
     clients::{
+        attachment::AttachmentLimits,
         event_loop::{EventLoop, EventLoopSender},
         process::process_as::keep_failed_username_message,
     },
@@ -165,6 +166,7 @@ pub(crate) struct CoreUserInner {
     event_loop_sender: EventLoopSender,
     event_loop_cancel: DropGuard,
     pub(crate) self_group_creation: Mutex<()>,
+    pub(crate) attachment_limits: AttachmentLimits,
 }
 
 impl CoreUserInner {

@@ -459,6 +459,7 @@ impl PersistedUserState {
             event_loop_sender,
             event_loop_cancel: event_loop_cancel.drop_guard(),
             self_group_creation: Mutex::new(()),
+            attachment_limits: Default::default(),
         });
 
         event_loop.spawn(Arc::downgrade(&inner));

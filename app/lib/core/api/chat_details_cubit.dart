@@ -21,7 +21,7 @@ import 'user_cubit.dart';
 import 'user_settings_cubit.dart';
 part 'chat_details_cubit.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `can_stage`, `clear_draft`, `has_attachments`, `is_editing`, `keep_as_new_message`, `link_preview_to_send`, `load_and_emit_state`, `load_chat_details`, `load_chat_details`, `new`, `original_preview`, `seed_link_preview_of_edit`, `spawn_upload_handle`, `store_draft_from_state`, `try_send_message`, `update_state_task`, `with_link_preview`, `with_staged_attachments`
+// These functions are ignored because they are not marked as `pub`: `can_stage`, `clear_draft`, `has_attachments`, `is_editing`, `is_full`, `keep_as_new_message`, `link_preview_to_send`, `load_and_emit_state`, `load_chat_details`, `load_chat_details`, `new`, `original_preview`, `seed_link_preview_of_edit`, `spawn_upload_handle`, `store_draft_from_state`, `try_send_message`, `update_state_task`, `with_link_preview`, `with_staged_attachments`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `AcceptContactRequestError`, `ChatDetailsContext`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `into_ui_result`
@@ -145,18 +145,20 @@ abstract class ChatDetailsCubitBase implements RustOpaqueInterface {
   ///    staged.
   /// 3. An edit cannot add attachments. Nothing is staged while a message
   ///    is edited, and starting an edit unstages everything.
-  /// 4. When the limit of staged attachments is reached, the oldest one is
-  ///    replaced.
+  /// 4. At most [`MAX_ATTACHMENTS`] are staged. A new one beyond that is
+  ///    dropped. The composer refuses it before it gets here.
   /// 5. Staged attachments are not part of the draft. They are gone when
   ///    the chat is left.
-  /// 6. A failed send keeps them staged, except for an image that does not
-  ///    decode.
+  /// 6. A failed send keeps them staged.
+  /// 7. An image is attached as one only with its `pixels`. Without them
+  ///    the file is attached as any other file.
   ///
   /// A temp file is taken over. It is deleted when it is not needed
   /// anymore, also when nothing is staged.
   Future<UploadAttachmentError?> stageAttachment({
     required String path,
     required bool isTempFile,
+    UiImagePixels? pixels,
   });
 
   ChatDetailsState get state;
@@ -175,15 +177,6 @@ abstract class ChatDetailsCubitBase implements RustOpaqueInterface {
   /// No link is resolved while attachments are staged or if the edited
   /// message has attachments.
   Future<void> updateLinkPreviews({required String text});
-
-  /// Sends the file at `path` as an attachment.
-  ///
-  /// A temp file is taken over. It is deleted when it is not needed
-  /// anymore, also when sending fails.
-  Future<UploadAttachmentError?> uploadAttachment({
-    required String path,
-    required bool isTempFile,
-  });
 }
 
 class AirComponentDebugInfo {
@@ -606,10 +599,6 @@ sealed class UiSendMessageError
   /// The edited message was edited the maximum number of times.
   const factory UiSendMessageError.editLimitReached() =
       UiSendMessageError_EditLimitReached;
-
-  /// A staged image could not be decoded, so it can never be sent.
-  const factory UiSendMessageError.attachmentDecoding() =
-      UiSendMessageError_AttachmentDecoding;
   const factory UiSendMessageError.other({required String message}) =
       UiSendMessageError_Other;
 }

@@ -20,7 +20,7 @@ import 'types.dart';
 import 'user.dart';
 part 'user_cubit.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `core_user`, `emit_stored_notifications`, `new`, `notification_service`, `reload_account_state`, `show_notifications`, `spawn_emit_stored_notifications`, `spawn_load`, `spawn_reload_account_state`
+// These functions are ignored because they are not marked as `pub`: `core_user`, `effective_notification_policy`, `emit_stored_notifications`, `new`, `notification_service`, `reload_account_state`, `show_notifications`, `spawn_emit_stored_notifications`, `spawn_load`, `spawn_reload_account_state`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `CubitContext`, `UiUserInner`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`
 
@@ -178,7 +178,7 @@ enum AppState {
   mobileBackground,
 
   /// In the mobile background, but still listening to the queue with server
-  /// heartbeats, for devices without push notifications
+  /// keep-alives, for devices without push notifications
   mobileBackgroundListening,
   desktopBackground,
   foreground,

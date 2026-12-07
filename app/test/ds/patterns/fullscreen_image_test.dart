@@ -17,13 +17,13 @@ import '../../helpers.dart';
 /// declared size just has to give the page a frame to lay out.
 FullscreenImageItem _item({Object? heroTag}) => FullscreenImageItem(
   image: MemoryImage(transparentPixelPng),
-  naturalSize: const Size(1, 1),
+  size: const Size(1, 1),
   heroTag: heroTag,
 );
 
 Widget _host(
   List<FullscreenImageItem> items, {
-  VoidCallback? onShare,
+  ValueChanged<int>? onShare,
   FullscreenImageTokens tokens = FullscreenImageTokens.phone,
 }) => MaterialApp(
   theme: testLightTheme,
@@ -81,7 +81,7 @@ void main() {
   ) async {
     sizeView(tester, desktopViewSize);
     await tester.pumpWidget(
-      _host([_item()], onShare: () {}, tokens: FullscreenImageTokens.desktop),
+      _host([_item()], onShare: (_) {}, tokens: FullscreenImageTokens.desktop),
     );
     await tester.pump();
 
@@ -102,7 +102,7 @@ void main() {
         _item(heroTag: 'a'),
         _item(heroTag: 'b'),
         _item(heroTag: 'c'),
-      ], onShare: () {}),
+      ], onShare: (_) {}),
     );
     await tester.pump();
 
@@ -130,7 +130,7 @@ void main() {
     tester,
   ) async {
     sizeView(tester, phoneViewSize);
-    await tester.pumpWidget(_host([_item(), _item()], onShare: () {}));
+    await tester.pumpWidget(_host([_item(), _item()], onShare: (_) {}));
     await tester.pump();
 
     // A page opens at its fit, so the drag is on offer from the start.
@@ -161,7 +161,7 @@ void main() {
     tester,
   ) async {
     sizeView(tester, phoneViewSize);
-    await tester.pumpWidget(_host([_item(), _item()], onShare: () {}));
+    await tester.pumpWidget(_host([_item(), _item()], onShare: (_) {}));
     await tester.pump();
 
     // A page view lays its neighbour out ahead of the swipe, so the page
@@ -184,7 +184,7 @@ void main() {
     tester,
   ) async {
     sizeView(tester, phoneViewSize);
-    await tester.pumpWidget(_host([_item(), _item()], onShare: () {}));
+    await tester.pumpWidget(_host([_item(), _item()], onShare: (_) {}));
     await tester.pump();
 
     await tester.sendKeyEvent(LogicalKeyboardKey.space);

@@ -14,8 +14,8 @@ pub use aircoreclient::{
 };
 use aircoreclient::{
     AttachmentFile, AttachmentId, AttachmentStatus, Chat, ChatId, ChatMessage, ComposedLinkPreview,
-    MarkChatAsRead, MessageEditError, MessageId, MimiContentExt as _, ProvisionAttachmentError,
-    StagedAttachment, UndecodableAttachment, UnreadCounts, UploadHandle, VisitedPart,
+    MAX_ATTACHMENTS, MarkChatAsRead, MessageEditError, MessageId, MimiContentExt as _,
+    ProvisionAttachmentError, StagedAttachment, UnreadCounts, UploadHandle, VisitedPart,
     clients::CoreUser,
     link_preview::{LinkPreview, select_links},
 };
@@ -33,7 +33,7 @@ use crate::{
     StreamSink,
     api::{
         message_content::{UiComposerLinkPreview, UiMimiId, UnresolvedMimiContent},
-        types::{UiChatMessage, UiInReplyToMessage, UiMessageVersion},
+        types::{UiChatMessage, UiImagePixels, UiInReplyToMessage, UiMessageVersion},
     },
     composer_link_preview::{ComposerLinkPreview, OriginalPreview},
     mark_as_read::MarkAsReadState,
@@ -65,8 +65,6 @@ pub enum UiSendMessageError {
     EditWindowPassed,
     /// The edited message was edited the maximum number of times.
     EditLimitReached,
-    /// A staged image could not be decoded, so it can never be sent.
-    AttachmentDecoding,
     Other {
         message: String,
     },
@@ -122,9 +120,6 @@ impl From<&StagedAttachment> for UiStagedAttachment {
         }
     }
 }
-
-/// Number of attachments a message can be sent with.
-const MAX_STAGED_ATTACHMENTS: usize = 1;
 
 /// The cubit responsible for a single chat
 ///
@@ -329,9 +324,6 @@ impl ChatDetailsCubitBase {
         let Err(error) = Box::pin(self.try_send_message(message_text.clone())).await else {
             return Ok(());
         };
-        if error.downcast_ref::<UndecodableAttachment>().is_some() {
-            return Err(UiSendMessageError::AttachmentDecoding);
-        }
         let Some(edit_error) = error.downcast_ref::<MessageEditError>().copied() else {
             return Err(UiSendMessageError::Other {
                 message: error.to_string(),
@@ -456,12 +448,6 @@ impl ChatDetailsCubitBase {
             Ok(composed) => composed,
             Err(error) => {
                 error!(%error, "Failed to send message");
-                // An image that does not decode can never be sent.
-                if let Some(UndecodableAttachment { index }) = error.downcast_ref()
-                    && let Some(undecodable) = attachment_ids.get(*index)
-                {
-                    self.unstage_attachment(*undecodable);
-                }
                 return Err(error);
             }
         };
@@ -559,42 +545,43 @@ impl ChatDetailsCubitBase {
     ///    staged.
     /// 3. An edit cannot add attachments. Nothing is staged while a message
     ///    is edited, and starting an edit unstages everything.
-    /// 4. When the limit of staged attachments is reached, the oldest one is
-    ///    replaced.
+    /// 4. At most [`MAX_ATTACHMENTS`] are staged. A new one beyond that is
+    ///    dropped. The composer refuses it before it gets here.
     /// 5. Staged attachments are not part of the draft. They are gone when
     ///    the chat is left.
-    /// 6. A failed send keeps them staged, except for an image that does not
-    ///    decode.
+    /// 6. A failed send keeps them staged.
+    /// 7. An image is attached as one only with its `pixels`. Without them
+    ///    the file is attached as any other file.
     ///
     /// A temp file is taken over. It is deleted when it is not needed
     /// anymore, also when nothing is staged.
-    //
-    // TODO: Decode the image here and keep its thumbnail. It is decoded on
-    // send, and a second time in Dart to show it in the composer.
     pub async fn stage_attachment(
         &self,
         path: String,
         is_temp_file: bool,
+        pixels: Option<UiImagePixels>,
     ) -> anyhow::Result<Option<UploadAttachmentError>> {
         let file = if is_temp_file {
             AttachmentFile::owned(path)
         } else {
             AttachmentFile::new(path)
         };
-        if !self.can_stage() {
+        if !self.can_stage() || self.is_full() {
             return Ok(None);
         }
-        let staged = match self.context.core_user.stage_attachment(file).await? {
+        let thumbnail = match pixels {
+            Some(pixels) => Some(pixels.into_thumbnail().await?),
+            None => None,
+        };
+        let core_user = &self.context.core_user;
+        let staged = match core_user.stage_attachment(file, thumbnail).await? {
             Ok(staged) => staged,
             Err(error) => return error.into_ui_result(),
         };
         self.with_staged_attachments(|attachments| {
             // The composer may have changed while the file was sniffed
-            if !self.can_stage() {
+            if !self.can_stage() || MAX_ATTACHMENTS <= attachments.len() {
                 return;
-            }
-            if MAX_STAGED_ATTACHMENTS <= attachments.len() {
-                attachments.remove(0);
             }
             attachments.push(staged);
         });
@@ -620,6 +607,10 @@ impl ChatDetailsCubitBase {
         !self.is_editing()
     }
 
+    fn is_full(&self) -> bool {
+        MAX_ATTACHMENTS <= self.staged_attachments.lock().len()
+    }
+
     /// Whether the draft edits a message.
     fn is_editing(&self) -> bool {
         let state = self.core.state_tx().borrow();
@@ -640,49 +631,6 @@ impl ChatDetailsCubitBase {
             state.staged_attachments = ui;
             changed
         });
-    }
-
-    /// Sends the file at `path` as an attachment.
-    ///
-    /// A temp file is taken over. It is deleted when it is not needed
-    /// anymore, also when sending fails.
-    pub async fn upload_attachment(
-        &self,
-        path: String,
-        is_temp_file: bool,
-    ) -> anyhow::Result<Option<UploadAttachmentError>> {
-        let core_user = &self.context.core_user;
-        let file = if is_temp_file {
-            AttachmentFile::owned(path)
-        } else {
-            AttachmentFile::new(path)
-        };
-        let staged = match core_user.stage_attachment(file).await? {
-            Ok(staged) => staged,
-            Err(error) => return error.into_ui_result(),
-        };
-        let composed = Box::pin(
-            core_user
-                .compose(self.context.chat_id)
-                .attachment(staged)
-                .mark_as_read(MarkChatAsRead::Yes)
-                .send(),
-        )
-        .await;
-        let composed = match composed {
-            Ok(composed) => composed,
-            Err(error) => {
-                return match error.downcast_ref::<UndecodableAttachment>() {
-                    Some(_undecodable) => Ok(Some(UploadAttachmentError::DecodingError)),
-                    None => Err(error),
-                };
-            }
-        };
-        // The message is stored, its upload goes on in the background.
-        for upload in composed.uploads {
-            self.spawn_upload_handle(upload);
-        }
-        Ok(None)
     }
 
     pub async fn retry_upload_attachment(

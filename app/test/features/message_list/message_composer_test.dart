@@ -727,6 +727,43 @@ void main() {
           .called(1);
     });
 
+    testWidgets('a full strip refuses a pick before the picker opens', (
+      tester,
+    ) async {
+      stage(
+        attachments: [
+          for (var i = 0; i < 10; i++)
+            UiStagedAttachment(
+              attachmentId: (i + 1).attachmentId(),
+              path: '/tmp/report_$i.pdf',
+              filename: 'report_$i.pdf',
+              contentType: 'application/pdf',
+              size: BigInt.from(2048),
+              isImage: false,
+            ),
+        ],
+      );
+
+      await tester.pumpWidget(buildSubject());
+      await tester.pumpAndSettle();
+
+      await tester.tap(buttonWith(AppIconType.plus));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(loc.attachment_otherFiles));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(loc.composer_error_attachment_limit(10)),
+        findsOneWidget,
+      );
+      verifyNever(
+        () => chatDetailsCubit.stageAttachment(
+          any(),
+          isTempFile: any(named: 'isTempFile'),
+        ),
+      );
+    });
+
     testWidgets('an empty edit reaches the cubit', (tester) async {
       stage(draft: _editDraft);
 
@@ -785,7 +822,9 @@ void main() {
       // The thumbnail decodes from the file, off the fake clock.
       final thumbnail = find.descendant(
         of: find.byType(MessageInputMedia),
-        matching: find.byType(RawImage),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is RawImage && widget.image != null,
+        ),
       );
       for (var i = 0; i < 100 && thumbnail.evaluate().isEmpty; i++) {
         await tester.runAsync(

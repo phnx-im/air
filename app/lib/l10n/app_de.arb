@@ -339,6 +339,7 @@
   "composer_error_attachment": "Anhang konnte nicht hochgeladen werden. Bitte versuche es erneut.",
   "composer_error_attachment_decoding": "Das Bild konnte nicht dekodiert werden. Es ist möglicherweise beschädigt oder hat ein nicht unterstütztes Format.",
   "composer_error_attachment_too_large": "Der Anhang ist zu groß. Die maximale Größe beträgt {maxSize}, die tatsächliche Größe beträgt {actualSize}.",
+  "composer_error_attachment_limit": "{max, plural, one {Eine Nachricht kann bis zu {max} Anhang haben.} other {Eine Nachricht kann bis zu {max} Anhänge haben.}}",
 
   "composer_reply_deleted_message_placeholder": "Ursprüngliche Nachricht gelöscht",
   "composer_reply_noaccess_message_user": "Unbekannter Nutzer",
@@ -349,6 +350,8 @@
   "attachment_camera": "Kamera",
   "attachment_otherFiles": "Andere Dateien",
   "attachment_notFound": "Anhang ist nicht mehr verfügbar.",
+  "attachment_moreCount": "{count, plural, other {+{count} mehr}}",
+  "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Bearbeitet",
   "textMessage_hiddenPlaceholder": "Blockierter Benutzer, tippe, um die Nachricht anzuzeigen",
   "textMessage_hiddenPlaceholder_desktop": "Blockierter Benutzer, klicke, um die Nachricht anzuzeigen",
