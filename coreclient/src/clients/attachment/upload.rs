@@ -9,6 +9,7 @@ use airapiclient::{
     ds_api::{DsAttachmentTarget, ProvisionAttachmentResponse},
 };
 use aircommon::{
+    MAX_ATTACHMENT_ENCRYPTION_OVERHEAD,
     credentials::keys::ClientKeyType,
     crypto::{
         aead::{AeadKey, keys::AttachmentEarKey},
@@ -62,7 +63,7 @@ use crate::{
 /// We don't know how big the image will be after encoding, but still want to prevent
 /// a local denial of service: the real limit is enforced at provisioning time
 /// by the server.
-const MAX_IMAGE_SOURCE_SIZE: u64 = 100 * 1024 * 1024;
+const MAX_IMAGE_SOURCE_SIZE: u64 = 100_000_000;
 
 impl CoreUser {
     /// Uploads an attachment tied to the user (signed with their signing key)
@@ -859,8 +860,14 @@ async fn encrypt_and_provision_with(
         Ok(response) => response,
         Err(error) => {
             return match error.get_attachment_too_large() {
-                Some(attachment_too_large) => Ok(Err(ProvisionAttachmentError::TooLarge(
-                    attachment_too_large,
+                // The server measures the ciphertext.
+                Some(detail) => Ok(Err(ProvisionAttachmentError::TooLarge(
+                    AttachmentTooLargeDetail {
+                        max_size_bytes: detail
+                            .max_size_bytes
+                            .saturating_sub(MAX_ATTACHMENT_ENCRYPTION_OVERHEAD),
+                        actual_size_bytes: content.bytes.as_slice().len().try_into()?,
+                    },
                 ))),
                 None => Err(error.into()),
             };

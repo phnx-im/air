@@ -325,7 +325,7 @@
   "composer_error_editLimitReached": "Поруке можете да измените само 10 пута. Текст је задржан као нова порука.",
   "composer_error_attachment": "Отпремање прилога није успело. Покушајте поново.",
   "composer_error_attachment_decoding": "Декодирање слике није успело. Слика је можда оштећена или у формату који није подржан.",
-  "composer_error_attachment_too_large": "Прилог је превелик. Највећа дозвољена величина је {maxSize}, а стварна величина је {actualSize}.",
+  "composer_error_attachment_too_large": "Прилог је превелик ({actualSize}). Највећа дозвољена величина је {maxSize}.",
   "composer_error_attachment_limit": "{max, plural, one {Свака порука може имати највише {max} прилог.} few {Свака порука може имати највише {max} прилога.} other {Свака порука може имати највише {max} прилога.}}",
   "composer_reply_deleted_message_placeholder": "Оригинална порука је избрисана",
   "composer_reply_noaccess_message_user": "Непознат корисник",
