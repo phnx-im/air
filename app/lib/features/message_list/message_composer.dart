@@ -48,7 +48,7 @@ import 'package:air/share/pending_share.dart';
 import 'package:provider/provider.dart';
 
 import 'package:air/platform/method_channel.dart'
-    show ClipboardImage, getClipboardFilePaths, getClipboardImage;
+    show ClipboardImage, getClipboardFilePaths, getClipboardImage, pastedImages;
 
 import 'package:air/features/message_list/message_renderer.dart';
 
@@ -107,6 +107,7 @@ class _MessageComposerState extends State<MessageComposer>
   int _incomingAttachments = 0;
   late final NavigationCubit _navigationCubit;
   StreamSubscription<NavigationState>? _navigationSubscription;
+  StreamSubscription<ClipboardImage>? _pastedImageSubscription;
   String _inputTextCache = '';
   final LayerLink _inputFieldLink = LayerLink();
   final GlobalKey _inputFieldKey = GlobalKey();
@@ -189,6 +190,11 @@ class _MessageComposerState extends State<MessageComposer>
     _navigationSubscription = _navigationCubit.stream.listen(
       (_) => _maybeApplyPendingShare(),
     );
+    // The keyboard pastes into whichever text field has focus, which need not
+    // be this one.
+    _pastedImageSubscription = pastedImages
+        .where((_) => _focusNode.hasFocus)
+        .listen(_handleImagePaste);
 
     _onLinkPreviewChanged(_chatDetailsCubit.state.linkPreview);
     var hasStagedAttachments =
@@ -338,6 +344,7 @@ class _MessageComposerState extends State<MessageComposer>
 
     _draftLoadingSubscription?.cancel();
     _navigationSubscription?.cancel();
+    _pastedImageSubscription?.cancel();
     _focusNode.dispose();
     super.dispose();
   }

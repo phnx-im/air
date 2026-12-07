@@ -87,6 +87,14 @@ Future<void> _handleMethod(
         _admissionChallenges.add(delivered);
       }
       break;
+    case 'pastedImage':
+      final image = _parseClipboardImage(call.arguments);
+      if (image != null) {
+        _pastedImages.add(image);
+      } else {
+        _log.severe('Pasted image without bytes or mime type');
+      }
+      break;
     default:
       _log.severe('Unknown method called: ${call.method}');
   }
@@ -287,17 +295,25 @@ Future<List<String>?> getClipboardFilePaths() async {
 
 typedef ClipboardImage = ({Uint8List bytes, String mimeType});
 
+final _pastedImages = StreamController<ClipboardImage>.broadcast();
+
+/// Images pasted through the iOS keyboard into whichever text field has focus.
+Stream<ClipboardImage> get pastedImages => _pastedImages.stream;
+
+ClipboardImage? _parseClipboardImage(Object? arguments) {
+  if (arguments is! Map) return null;
+  final bytes = arguments['bytes'];
+  final mimeType = arguments['mimeType'];
+  if (bytes is! Uint8List || bytes.isEmpty || mimeType is! String) return null;
+  return (bytes: bytes, mimeType: mimeType);
+}
+
 Future<ClipboardImage?> getClipboardImage() async {
   if (Platform.isIOS || Platform.isAndroid) {
     try {
-      final map = await platform.invokeMapMethod<String, dynamic>(
-        'getClipboardImage',
+      return _parseClipboardImage(
+        await platform.invokeMethod('getClipboardImage'),
       );
-      if (map == null) return null;
-      final bytes = map['bytes'] as Uint8List?;
-      final mimeType = map['mimeType'] as String?;
-      if (bytes == null || mimeType == null) return null;
-      return (bytes: bytes, mimeType: mimeType);
     } on PlatformException catch (e, stacktrace) {
       _log.severe(
         "Failed to get clipboard image: '${e.message}'.",
