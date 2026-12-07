@@ -55,7 +55,7 @@ impl CubitContext {
         // A missing keep-alive can just be late
         if silent_for >= (server_keep_alive * 5 / 2).as_secs() as i64 {
             warn!(silent_for, "no event on the queue stream, reconnecting");
-            self.queue_restart.notify_one();
+            self.queue_restart.notify_waiters();
         }
         true
     }

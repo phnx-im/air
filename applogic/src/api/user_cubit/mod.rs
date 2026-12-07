@@ -516,7 +516,7 @@ impl UserCubitBase {
 
     /// Reconnects the queue stream, e.g. after a network change.
     pub fn reconnect_queue(&self) {
-        self.context.queue_restart.notify_one();
+        self.context.queue_restart.notify_waiters();
     }
 
     /// Reconnects the queue stream if it went silent, and fetches the username
