@@ -206,7 +206,16 @@ where
                         "background stream backoff"
                     );
                 }
-                time::sleep(timeout).await;
+                tokio::select! {
+                    _ = time::sleep(timeout) => {}
+                    _ = self.context.retry_now() => {
+                        info!(
+                            name = %self.name,
+                            task_id = %self.task_id,
+                            "background stream backoff interrupted"
+                        );
+                    }
+                }
                 State::Initial
             }
         };
@@ -299,13 +308,21 @@ pub(crate) trait BackgroundStreamContext<Event>: Send {
 
     /// Resolves when the app is in the background
     fn in_background(&self) -> impl Future<Output = ()> + Send;
+
+    /// Resolves when a pending backoff should end early.
+    ///
+    /// The backoff timer stops while the device is suspended, so
+    /// we need to reset it when the app is woken up by the OS.
+    fn retry_now(&self) -> impl Future<Output = ()> + Send {
+        std::future::pending()
+    }
 }
 
 #[cfg(test)]
 mod test {
     use anyhow::anyhow;
     use tokio::{
-        sync::{Mutex, mpsc, oneshot, watch},
+        sync::{Mutex, Notify, mpsc, oneshot, watch},
         time::timeout,
     };
     use tokio_stream::wrappers::ReceiverStream;
@@ -338,6 +355,7 @@ mod test {
     struct TestContext {
         app_state_rx: watch::Receiver<AppState>,
         create_stream_rx: Arc<Mutex<mpsc::Receiver<anyhow::Result<TestStream>>>>,
+        retry: Arc<Notify>,
     }
 
     impl TestContext {
@@ -352,6 +370,7 @@ mod test {
                 Self {
                     app_state_rx,
                     create_stream_rx: Arc::new(Mutex::new(create_stream_rx)),
+                    retry: Default::default(),
                 },
                 app_state_tx,
                 create_stream_tx,
@@ -389,6 +408,10 @@ mod test {
                 .clone()
                 .wait_for(|app_state| matches!(app_state, AppState::Background))
                 .await;
+        }
+
+        async fn retry_now(&self) {
+            self.retry.notified().await;
         }
     }
 
@@ -745,5 +768,23 @@ mod test {
             .await
             .expect_err("should timeout because in background");
         assert_state!(task.state, State::Finished); // the future was cancelled
+    }
+
+    #[tokio::test]
+    async fn background_stream_task_retry_now_ends_backoff() {
+        init_test_tracing();
+
+        let (context, _app_state_tx, _create_stream_tx) = TestContext::new();
+        let retry = context.retry.clone();
+        let cancel = CancellationToken::new();
+        let mut task = BackgroundStreamTask::new("test", context, cancel);
+        task.state = State::Backoff {
+            error: None,
+            timeout: Duration::from_secs(60),
+        };
+
+        retry.notify_one();
+        step_with_timeout(&mut task).await;
+        assert_state!(task.state, State::Initial);
     }
 }

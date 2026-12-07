@@ -335,6 +335,10 @@ impl BackgroundStreamContext<ListenResponse> for QueueContext {
             _ = self.cubit_context.queue_restart.notified() => {}
         }
     }
+
+    async fn retry_now(&self) {
+        self.cubit_context.queue_restart.notified().await;
+    }
 }
 
 impl QueueContext {
