@@ -20,9 +20,13 @@
   "@userSettingsScreen_error_updateProfile": {
     "description": "Error snackbar shown when changing the display name or the profile picture fails."
   },
-  "userSettingsScreen_userNamesDescription": "Share usernames with anyone you want to connect with. Usernames aren’t visible to others, even your Air contacts. You can have up to 5 usernames.",
+  "userSettingsScreen_userNamesDescription": "Share usernames or their links with anyone you want to connect with. Usernames aren’t visible to others, even your Air contacts. You can have up to 5 usernames.",
   "@userSettingsScreen_userNamesDescription": {
     "description": "Explains what usernames are for and that they stay private even from contacts. Sits under the Usernames section."
+  },
+  "userSettingsScreen_copyUsernameLink": "Copy link",
+  "@userSettingsScreen_copyUsernameLink": {
+    "description": "Button in each username row of profile and settings. Copies the link others open to send a contact request to this username. Keep it as short as the source, since the row also holds the username and a remove button."
   },
   "userSettingsScreen_help": "Help",
   "@userSettingsScreen_help": {
@@ -1571,9 +1575,62 @@
   "@chatList_newGroup": {
     "description": "Menu item in the chat list header that starts creating a group chat."
   },
-  "chatList_noChats": "Use the compose button to add your first contact and start chatting.",
+  "chatList_noChats": "Add a contact or invite someone to Air",
   "@chatList_noChats": {
-    "description": "Initial state of the chat list, shown before the user has any contacts."
+    "description": "Shown in the middle of the chats list while it has no chats, above the Add contact and Invite to Air buttons."
+  },
+  "chatList_inviteToAir": "Invite to Air",
+  "@chatList_inviteToAir": {
+    "description": "Item in the chats list's compose menu, after the new contact and new group items, and a button on the empty chats list. Opens a sheet with a message that invites someone to Air."
+  },
+  "chatList_addContact": "Add contact",
+  "@chatList_addContact": {
+    "description": "Button on the empty chats list that opens the form to add a contact by username."
+  },
+  "inviteSheet_title": "Invite to Air",
+  "@inviteSheet_title": {
+    "description": "Title of the sheet that prepares a message inviting someone to Air."
+  },
+  "inviteSheet_username": "Username:",
+  "@inviteSheet_username": {
+    "description": "Label before a dropdown in the invite sheet. The dropdown picks which of the user's usernames the message links to."
+  },
+  "inviteSheet_language": "Display message in",
+  "@inviteSheet_language": {
+    "description": "Shown under the invite message in the invite sheet, directly before a dropdown that picks the message's language. The dropdown shows each language by its own name, for example \"Deutsch\" or \"Español\", which never changes form. Word the text to lead into such a name, for example with \"in the language\" where your language needs it, and end it without punctuation."
+  },
+  "inviteSheet_message": "Let's chat on Air: {link}",
+  "@inviteSheet_message": {
+    "description": "One-line message the user sends to someone who is not on Air yet, in the language they pick in the invite sheet. {link} is the link of one of the user's usernames, which opens a page that explains how to get Air. Start with the same words as the invite code message, and use the register your language uses for text the user sends to friends.",
+    "placeholders": {
+      "link": {
+        "type": "String"
+      }
+    }
+  },
+  "inviteSheet_copyHint": "Tap to copy",
+  "@inviteSheet_copyHint": {
+    "description": "Hint under the invite message on phones. Tapping the message copies it."
+  },
+  "inviteSheet_copyHint_desktop": "Click to copy",
+  "@inviteSheet_copyHint_desktop": {
+    "description": "Hint under the invite message on computers. Clicking the message copies it."
+  },
+  "inviteSheet_copiedToClipboard": "Copied to clipboard",
+  "@inviteSheet_copiedToClipboard": {
+    "description": "Confirmation after the invite message was copied to the clipboard."
+  },
+  "inviteSheet_share": "Share",
+  "@inviteSheet_share": {
+    "description": "Button on phones that hands the invite message to another app through the system share sheet."
+  },
+  "inviteSheet_noUsername": "You need a username to invite someone to Air.",
+  "@inviteSheet_noUsername": {
+    "description": "Shown in the invite sheet in place of the message while the user has no username."
+  },
+  "inviteSheet_addUsername": "Add a username",
+  "@inviteSheet_addUsername": {
+    "description": "Button in the invite sheet while the user has no username. Opens the dialog to add one."
   },
 
   "chatList_draft": "Draft",
