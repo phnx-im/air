@@ -16,7 +16,7 @@ const bundledEmojiFontFamily = 'Noto Color Emoji';
 
 // Only bundled on Linux, see the `platforms` key in `pubspec.yaml`.
 const _fontAssetPath = 'assets/fonts/Noto-COLRv1.ttf';
-const _licenseAssetPath = 'assets/fonts/Noto-COLRv1.LICENSE.txt';
+const _licenseAssetPath = 'assets/fonts/Noto-COLRv1.ttf.license';
 
 var _loaded = false;
 

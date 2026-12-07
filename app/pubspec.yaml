@@ -93,7 +93,7 @@ flutter:
     - assets/licenses/rust_licenses.json
     - path: assets/fonts/Noto-COLRv1.ttf
       platforms: [linux]
-    - path: assets/fonts/Noto-COLRv1.LICENSE.txt
+    - path: assets/fonts/Noto-COLRv1.ttf.license
       platforms: [linux]
 
   # An image asset can refer to one or more resolution-specific "variants", see
