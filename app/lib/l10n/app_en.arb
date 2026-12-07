@@ -1814,7 +1814,7 @@
   "@composer_error_attachment_decoding": {
     "description": "Snack bar shown in the composer when an image attachment cannot be decoded before upload. Retrying will not help, so the text does not ask for one."
   },
-  "composer_error_attachment_too_large": "Attachment is too large. The maximum size is {maxSize} and the actual size is {actualSize}.",
+  "composer_error_attachment_too_large": "Attachment is too large ({actualSize}). The maximum allowed is {maxSize}.",
   "@composer_error_attachment_too_large": {
     "description": "Error shown when an attachment exceeds the size limit. Both placeholders are already formatted sizes with their unit.",
     "placeholders": {
@@ -1855,10 +1855,7 @@
     "placeholders": {
       "size": {
         "type": "double",
-        "format": "decimalPatternDigits",
-        "optionalParameters": {
-          "decimalDigits": 2
-        }
+        "format": "decimalPattern"
       },
       "byteUnit": {
         "type": "String"

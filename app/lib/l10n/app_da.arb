@@ -339,7 +339,7 @@
   "composer_error_editLimitReached": "Beskeder kan kun redigeres 10 gange. Din tekst bevares som en ny besked.",
   "composer_error_attachment": "Den vedhæftede fil kunne ikke uploades. Prøv igen.",
   "composer_error_attachment_decoding": "Billedet kunne ikke afkodes. Det er muligvis beskadiget eller i et format der ikke understøttes.",
-  "composer_error_attachment_too_large": "Den vedhæftede fil er for stor. Den maksimale størrelse er {maxSize}, og filens størrelse er {actualSize}.",
+  "composer_error_attachment_too_large": "Den vedhæftede fil er for stor ({actualSize}). Den maksimalt tilladte størrelse er {maxSize}.",
   "composer_error_attachment_limit": "{max, plural, one {Hver besked kan have op til {max} vedhæftet fil.} other {Hver besked kan have op til {max} vedhæftede filer.}}",
   "composer_reply_deleted_message_placeholder": "Den oprindelige besked er slettet",
   "composer_reply_noaccess_message_user": "Ukendt bruger",

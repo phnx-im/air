@@ -338,7 +338,7 @@
   "composer_error_editLimitReached": "Հաղորդագրությունները կարելի է խմբագրել միայն 10 անգամ։ Ձեր տեքստը պահպանվել է որպես նոր հաղորդագրություն։",
   "composer_error_attachment": "Չհաջողվեց վերբեռնել կցորդը։ Կրկին փորձեք։",
   "composer_error_attachment_decoding": "Չհաջողվեց վերծանել պատկերը։ Հնարավոր է, որ այն վնասված է կամ չաջակցվող ձևաչափով է։",
-  "composer_error_attachment_too_large": "Կցորդը չափազանց մեծ է։ Առավելագույն չափ՝ {maxSize}, կցորդի չափ՝ {actualSize}։",
+  "composer_error_attachment_too_large": "Կցորդը չափազանց մեծ է ({actualSize})։ Թույլատրելի առավելագույն չափը {maxSize} է։",
   "composer_error_attachment_limit": "{max, plural, one {Յուրաքանչյուր հաղորդագրություն կարող է ունենալ առավելագույնը {max} կցորդ։} other {Յուրաքանչյուր հաղորդագրություն կարող է ունենալ առավելագույնը {max} կցորդ։}}",
   "composer_reply_deleted_message_placeholder": "Սկզբնական հաղորդագրությունը ջնջվել է",
   "composer_reply_noaccess_message_user": "Անհայտ օգտատեր",

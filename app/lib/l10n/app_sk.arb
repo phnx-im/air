@@ -339,7 +339,7 @@
   "composer_error_editLimitReached": "Správy možno upraviť najviac 10-krát. Váš text sa zachová ako nová správa.",
   "composer_error_attachment": "Nepodarilo sa nahrať prílohu. Skúste to znova.",
   "composer_error_attachment_decoding": "Obrázok sa nepodarilo dekódovať. Môže byť poškodený alebo v nepodporovanom formáte.",
-  "composer_error_attachment_too_large": "Príloha je príliš veľká. Maximálna veľkosť je {maxSize} a skutočná veľkosť je {actualSize}.",
+  "composer_error_attachment_too_large": "Príloha je príliš veľká ({actualSize}). Maximálna povolená veľkosť je {maxSize}.",
   "composer_error_attachment_limit": "{max, plural, one {Každá správa môže mať najviac {max} prílohu.} few {Každá správa môže mať najviac {max} prílohy.} many {Každá správa môže mať najviac {max} prílohy.} other {Každá správa môže mať najviac {max} príloh.}}",
   "composer_reply_deleted_message_placeholder": "Pôvodná správa bola odstránená",
   "composer_reply_noaccess_message_user": "Neznámy používateľ",

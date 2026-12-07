@@ -339,7 +339,7 @@
   "composer_error_editLimitReached": "Ziņojumus var rediģēt tikai 10 reizes. Jūsu teksts ir saglabāts kā jauns ziņojums.",
   "composer_error_attachment": "Neizdevās augšupielādēt pielikumu. Mēģiniet vēlreiz.",
   "composer_error_attachment_decoding": "Attēlu neizdevās dekodēt. Iespējams, tas ir bojāts vai tam ir neatbalstīts formāts.",
-  "composer_error_attachment_too_large": "Pielikums ir pārāk liels. Maksimālais lielums ir {maxSize}, bet faktiskais lielums ir {actualSize}.",
+  "composer_error_attachment_too_large": "Pielikums ir pārāk liels ({actualSize}). Maksimāli atļautais lielums ir {maxSize}.",
   "composer_error_attachment_limit": "{max, plural, zero {Katrā ziņojumā var būt līdz {max} pielikumiem.} one {Katrā ziņojumā var būt līdz {max} pielikumam.} other {Katrā ziņojumā var būt līdz {max} pielikumiem.}}",
   "composer_reply_deleted_message_placeholder": "Sākotnējais ziņojums ir izdzēsts",
   "composer_reply_noaccess_message_user": "Nezināms lietotājs",

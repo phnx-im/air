@@ -339,7 +339,7 @@
   "composer_error_editLimitReached": "Viestejä voi muokata vain 10 kertaa. Tekstisi säilytetään uutena viestinä.",
   "composer_error_attachment": "Liitteen lataaminen palvelimelle epäonnistui. Yritä uudelleen.",
   "composer_error_attachment_decoding": "Kuvan purkaminen epäonnistui. Kuva voi olla vioittunut tai sen muotoa ei tueta.",
-  "composer_error_attachment_too_large": "Liite on liian suuri. Enimmäiskoko on {maxSize} ja liitteen koko {actualSize}.",
+  "composer_error_attachment_too_large": "Liite on liian suuri ({actualSize}). Enimmäiskoko on {maxSize}.",
   "composer_error_attachment_limit": "{max, plural, one {Viestissä voi olla enintään {max} liite.} other {Viestissä voi olla enintään {max} liitettä.}}",
   "composer_reply_deleted_message_placeholder": "Alkuperäinen viesti poistettu",
   "composer_reply_noaccess_message_user": "Tuntematon käyttäjä",
