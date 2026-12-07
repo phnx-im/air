@@ -22,9 +22,6 @@ var _loaded = false;
 
 /// Registers the bundled color emoji font on Linux only.
 ///
-/// fontconfig often resolves emoji to a black and white font (e.g. Symbola),
-/// or the system has no color emoji font at all.
-///
 /// Doing it first in Flutter lets us control what happens before
 /// falling back to fontconfig, which often resolves emojis to the first font
 /// that provides them (for example, Symbola has black & white emojis).
