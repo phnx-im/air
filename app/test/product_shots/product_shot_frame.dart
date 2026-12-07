@@ -4,6 +4,7 @@
 
 import 'dart:math' as math;
 
+import 'package:air/features/home/home_screen.dart';
 import 'package:device_preview/presets.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -20,13 +21,29 @@ class ProductShotGeometry {
     : _w = canvasSize.width,
       _h = canvasSize.height;
 
+  /// The device at [scale] output pixels per logical pixel, as it would sit
+  /// unshrunk on a canvas wide enough for that.
+  factory ProductShotGeometry.atScale({
+    required ProductShotDevice device,
+    required double scale,
+  }) {
+    final widthFraction = _isPhone(device) ? 0.75 : 0.66;
+    final canvasWidth = device.screenSize.width * scale / widthFraction;
+    return ProductShotGeometry(
+      canvasSize: Size(canvasWidth, double.infinity),
+      device: device,
+    );
+  }
+
   final double _w;
   final double _h;
   final ProductShotDevice device;
 
   double get _bottomMargin => _w * 0.08;
 
-  bool get isPhone => switch (device.platform) {
+  bool get isPhone => _isPhone(device);
+
+  static bool _isPhone(ProductShotDevice device) => switch (device.platform) {
     ProductShotPlatform.android || ProductShotPlatform.ios => true,
     _ => false,
   };
@@ -51,10 +68,13 @@ class ProductShotGeometry {
 
   double get bezel => device.bezelWidth * scale;
 
-  /// 0.0915 w for a phone and 0.022 w for a window at full size, shrinking
-  /// with the screen.
-  double get screenRadius =>
-      screenWidth * (isPhone ? 0.0915 / 0.75 : 0.022 / 0.66);
+  /// 0.0915 w for a phone at full size, shrinking with the screen. A window's
+  /// corners are concentric with the app's panels inside it.
+  double get screenRadius => isPhone
+      ? screenWidth * 0.0915 / 0.75
+      : HomeScreenDesktopLayout.windowCornerRadius *
+            (device.interfaceScale ?? 1.0) *
+            scale;
 
   /// The device's outer size, bezel included.
   Size get size =>

@@ -72,6 +72,12 @@ const _shotVariant = String.fromEnvironment(
 
 const _marketingShots = _shotVariant == 'marketing';
 
+/// Output pixels per logical pixel of a device shot. Defaults to the device's
+/// own pixel ratio. Override with `--dart-define=DEVICE_SHOT_SCALE=4`.
+final _deviceShotScale = double.tryParse(
+  const String.fromEnvironment('DEVICE_SHOT_SCALE'),
+);
+
 String _golden(String name) => '$_goldensDir/$name';
 
 const androidPhysicalSize = Size(2160, 3840);
@@ -254,10 +260,9 @@ void _testProductShots(String groupName, _ProductShotSpec spec) {
 
         final device = _deviceFor(platform);
         final canvasSize = _canvasSizeFor(platform);
-        // The device shot is the device as it sits on the marketing canvas.
-        final geometry = ProductShotGeometry(
-          canvasSize: canvasSize,
+        final geometry = ProductShotGeometry.atScale(
           device: device,
+          scale: _deviceShotScale ?? device.pixelRatio,
         );
 
         final Size logicalSize;

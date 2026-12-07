@@ -97,6 +97,11 @@ class HomeScreenDesktopLayout extends StatelessWidget {
   final Widget chatList;
   final Widget chat;
 
+  /// The window corner radius the panel group is concentric with.
+  @visibleForTesting
+  static double get windowCornerRadius =>
+      _Panels._windowInset + _Panels._groupRadius;
+
   @override
   Widget build(BuildContext context) {
     final palette = SemanticPalette.of(context);
