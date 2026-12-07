@@ -35,11 +35,21 @@ pub mod virtual_client;
 
 pub const ACCEPTED_API_VERSIONS_HEADER: &str = "x-accepted-api-versions";
 
-/// Maximum size of an attachment in bytes.
+/// Maximum size of an attachment in bytes, before it is encrypted.
+pub const MAX_ATTACHMENT_SIZE: u64 = 20_000_000;
+
+/// Most bytes encryption adds to an attachment.
+///
+/// A TLS length prefix of up to 4 bytes and an AEAD tag of 16 bytes.
+pub const MAX_ATTACHMENT_ENCRYPTION_OVERHEAD: u64 = 4 + 16;
+
+/// Maximum size of an encrypted attachment in bytes.
 ///
 /// The server takes this as the default for its configurable
-/// `storage.max_attachment_size` and remains the authority.
-pub const DEFAULT_MAX_ATTACHMENT_SIZE: u64 = 20 * 1024 * 1024;
+/// `storage.max_attachment_size` and remains the authority. It fits an
+/// attachment of [`MAX_ATTACHMENT_SIZE`] once encrypted.
+pub const DEFAULT_MAX_ATTACHMENT_SIZE: u64 =
+    MAX_ATTACHMENT_SIZE + MAX_ATTACHMENT_ENCRYPTION_OVERHEAD;
 
 /// Unrecoverable error in this implementation.
 #[derive(Debug, Clone, Error, Serialize, Deserialize)]
