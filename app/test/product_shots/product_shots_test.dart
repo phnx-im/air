@@ -14,9 +14,10 @@ import 'package:air/l10n/localizations_delegates.dart';
 import 'package:air/l10n/supported_locales.dart';
 import 'package:air/features/message_list/message_list_cubit.dart';
 import 'package:air/features/navigation/navigation_cubit.dart';
-import 'package:air/ds/foundations/foundations.dart';
 import 'package:air/features/navigation/app_tab_bar.dart';
 import 'package:air/features/home/home_screen.dart';
+import 'package:air/features/you/linked_devices_cubit.dart';
+import 'package:air/features/you/you_screen.dart';
 import 'package:air/features/user/user_cubit.dart';
 import 'package:air/features/user/user_settings_cubit.dart';
 import 'package:air/features/user/users_cubit.dart';
@@ -38,7 +39,7 @@ import '../mocks.dart';
 import 'content.dart';
 import 'product_shot.dart';
 import 'product_shot_device.dart';
-import 'device_shot.dart';
+import 'product_shot_frame.dart';
 import 'linux_window_frame.dart';
 
 /// Override with `--dart-define=GOLDENS_DIR=path/to/dir`.
@@ -53,9 +54,9 @@ const _renderAllPlatforms = bool.fromEnvironment(
   defaultValue: false,
 );
 
-/// Which shot to record: `marketing` (the store canvas -- headline, subtitle
-/// and the device framed on a coloured background) or `device` (the framed
-/// device alone, on a transparent background).
+/// Which shot to record: `marketing` (the store canvas -- headline and the
+/// framed device on a light background or a color mesh) or `device` (the
+/// framed device alone, on a transparent background).
 ///
 /// The two go to different places, so a run records one or the other, never
 /// both. This repo records the marketing shots; the device shots are recorded
@@ -119,9 +120,9 @@ String _platformSlug(TargetPlatform platform) => switch (platform) {
   _ => throw "Unsupported platform",
 };
 
-/// The hand-declared device the tinted marketing bezel or the Linux window is
-/// drawn around.
-ProductShotDevice _marketingDeviceFor(TargetPlatform platform) =>
+/// The hand-declared device the bezel, window or Linux window frame is drawn
+/// around.
+ProductShotDevice _deviceFor(TargetPlatform platform) =>
     ProductShotDevices.forPlatform(switch (platform) {
       TargetPlatform.android => ProductShotPlatform.android,
       TargetPlatform.iOS => ProductShotPlatform.ios,
@@ -157,9 +158,10 @@ class ProductShotInfo {
 
 /// Providers + app scaffolding shared by every product shot subject.
 ///
-/// [shot] is a [ProductShot] for the marketing variant, or a [DeviceShotFrame]
-/// or [LinuxWindowFrame] for the frameless shots, which also centers it on a
-/// transparent background instead of stretching it under the marketing canvas.
+/// [shot] is a [ProductShot] for the marketing variant, or a
+/// [ProductShotDeviceFrame] or [LinuxWindowFrame] for the frameless shots,
+/// which also centers it on a transparent background instead of stretching it
+/// under the marketing canvas.
 Widget _buildProductShotSubject({
   required List<SingleChildWidget> providers,
   required Widget shot,
@@ -200,40 +202,22 @@ Widget _buildProductShotSubject({
   ),
 );
 
-/// The marketing chrome colors for one brightness variant of a product shot.
-///
-/// [frameColor] tints the bezel the marketing shot draws around the app. The
-/// device shots have no use for it: their bodies are real device artwork.
-class _ShotPalette {
-  const _ShotPalette({
-    required this.backgroundColor,
-    required this.titleColor,
-    required this.subtitleColor,
-    required this.frameColor,
-  });
-
-  final Color frameColor;
-  final Color backgroundColor;
-  final Color titleColor;
-  final Color subtitleColor;
-}
-
 /// Everything one product shot subject (chat list, a private chat, a group
-/// chat, ...) needs: its marketing copy/colors, the providers backing it, and
-/// the screen to depict for a given target platform.
+/// chat, ...) needs: its desktop background, the providers backing it, and the
+/// screen to depict for a given target platform.
 class _ProductShotSpec {
   const _ProductShotSpec({
     required this.goldenPrefix,
-    required this.lightPalette,
-    required this.darkPalette,
+    required this.mesh,
     required this.buildProviders,
     required this.buildScreen,
     this.hasWindowShot = true,
   });
 
   final String goldenPrefix;
-  final _ShotPalette lightPalette;
-  final _ShotPalette darkPalette;
+
+  /// The desktop canvas background. Phones have a plain one.
+  final ShotMesh mesh;
 
   /// Builds fresh mocks/providers for a single test run. Takes the platform
   /// because the desktop shots open a chat the mobile ones do not.
@@ -246,11 +230,8 @@ class _ProductShotSpec {
   final bool hasWindowShot;
 
   /// Read only for the marketing shots, so a content set recording just the
-  /// device shots can leave the copy out.
-  ShotCopy get copy => shotCopy(goldenPrefix);
-
-  _ShotPalette paletteFor(Brightness brightness) =>
-      brightness == Brightness.dark ? darkPalette : lightPalette;
+  /// device shots can leave the headline out.
+  String get title => shotTitle(goldenPrefix);
 }
 
 /// Registers the golden tests for [spec] across [_productShotsMatrix], in
@@ -267,38 +248,30 @@ void _testProductShots(String groupName, _ProductShotSpec spec) {
       if (windowShot && (!_marketingShots || !spec.hasWindowShot)) continue;
 
       for (final brightness in Brightness.values) {
-        final palette = spec.paletteFor(brightness);
         final isDark = brightness == Brightness.dark;
         final variantSuffix = isDark ? ', dark' : '';
         final goldenSuffix = isDark ? '.dark' : '';
 
-        final marketingDevice = _marketingDeviceFor(platform);
-        final deviceShotDevice = platform.deviceShot(brightness: brightness);
-        final identifier = _marketingShots
-            ? _platformSlug(platform)
-            : deviceShotDevice.identifier;
-        final name = _marketingShots
-            ? marketingDevice.name
-            : deviceShotDevice.name;
+        final device = _deviceFor(platform);
+        final canvasSize = _canvasSizeFor(platform);
+        // The device shot is the device as it sits on the marketing canvas.
+        final geometry = ProductShotGeometry(
+          canvasSize: canvasSize,
+          device: device,
+        );
 
-        // The marketing canvas is a store-mandated pixel size. The frameless
-        // shots have no such size, so they take the frame scaled by the
-        // device's own pixel ratio, landing near a real screenshot's
-        // resolution.
         final Size logicalSize;
         if (windowShot) {
           logicalSize =
-              LinuxWindowFrame.sizeFor(marketingDevice.screenSize) *
-              marketingDevice.pixelRatio;
+              LinuxWindowFrame.sizeFor(device.screenSize) * device.pixelRatio;
         } else if (_marketingShots) {
-          logicalSize = _canvasSizeFor(platform);
+          logicalSize = canvasSize;
         } else {
-          logicalSize =
-              deviceShotDevice.frameBounds.size * deviceShotDevice.exportScale;
+          logicalSize = geometry.size;
         }
 
         testProductShot(
-          "$groupName ($name$variantSuffix)",
+          "$groupName (${device.name}$variantSuffix)",
           productShotInfo: productShotInfo,
           logicalSize: logicalSize,
           (tester) async {
@@ -306,29 +279,26 @@ void _testProductShots(String groupName, _ProductShotSpec spec) {
             final Widget shot;
             if (windowShot) {
               shot = LinuxWindowFrame(
-                screenSize: marketingDevice.screenSize,
-                devicePixelRatio: marketingDevice.pixelRatio,
+                screenSize: device.screenSize,
+                devicePixelRatio: device.pixelRatio,
                 title: 'Air',
-                scale: marketingDevice.pixelRatio,
+                scale: device.pixelRatio,
                 child: screen,
               );
             } else if (_marketingShots) {
               shot = ProductShot(
-                size: _canvasSizeFor(platform),
-                backgroundColor: palette.backgroundColor,
-                titleColor: palette.titleColor,
-                subtitleColor: palette.subtitleColor,
-                frameColor: palette.frameColor,
-                title: spec.copy.title,
-                subtitle: spec.copy.subtitle,
+                size: canvasSize,
+                title: spec.title,
+                mesh: spec.mesh,
                 brightness: brightness,
-                device: marketingDevice,
+                device: device,
                 child: screen,
               );
             } else {
-              shot = DeviceShotFrame(
-                device: deviceShotDevice,
-                scale: deviceShotDevice.exportScale,
+              shot = ProductShotDeviceFrame(
+                geometry: geometry,
+                brightness: brightness,
+                withShadow: false,
                 child: screen,
               );
             }
@@ -346,7 +316,10 @@ void _testProductShots(String groupName, _ProductShotSpec spec) {
             await expectLater(
               find.byType(shot.runtimeType),
               matchesGoldenFile(
-                _golden("${spec.goldenPrefix}.$identifier$goldenSuffix.png"),
+                _golden(
+                  "${spec.goldenPrefix}.${_platformSlug(platform)}"
+                  "$goldenSuffix.png",
+                ),
               ),
             );
           },
@@ -356,52 +329,35 @@ void _testProductShots(String groupName, _ProductShotSpec spec) {
   });
 }
 
-_ProductShotSpec _chatListSpec() => _ProductShotSpec(
-  goldenPrefix: 'chat_list',
-  // The desktop chat list opens a chat, so its window shot would repeat the
-  // private chat one.
-  hasWindowShot: false,
-  lightPalette: _ShotPalette(
-    backgroundColor: Primitive.neutral(NeutralShade.s100),
-    titleColor: Primitive.neutral(NeutralShade.s800),
-    subtitleColor: Primitive.neutral(NeutralShade.s600),
-    frameColor: Primitive.neutral(NeutralShade.s300),
-  ),
-  darkPalette: _ShotPalette(
-    backgroundColor: Primitive.neutral(NeutralShade.s900),
-    titleColor: Primitive.neutral(NeutralShade.s50),
-    subtitleColor: Primitive.neutral(NeutralShade.s400),
-    frameColor: Primitive.neutral(NeutralShade.s700),
-  ),
-  buildProviders: (platform) {
-    final isDesktop = _isDesktopPlatform(platform);
-    final navigationCubit = MockNavigationCubit();
-    final userCubit = MockUserCubit();
-    final usersCubit = MockUsersCubit();
-    final userSettingsCubit = MockUserSettingsCubit();
-    final attachmentsRepository = MockAttachmentsRepository();
+/// The mocked cubits every shot needs, with navigation in [navigation].
+({
+  MockNavigationCubit navigationCubit,
+  MockAttachmentsRepository attachmentsRepository,
+  List<SingleChildWidget> providers,
+})
+_baseProviders(TargetPlatform platform, {required NavigationState navigation}) {
+  final navigationCubit = MockNavigationCubit();
+  final userCubit = MockUserCubit();
+  final usersCubit = MockUsersCubit();
+  final userSettingsCubit = MockUserSettingsCubit();
+  final attachmentsRepository = MockAttachmentsRepository();
 
-    // Desktop shows a chat beside the list, so point navigation at the one
-    // the shot opens. Mobile has none open, and a selected row would be wrong.
-    when(() => navigationCubit.state).thenReturn(
-      isDesktop
-          ? NavigationState.home(
-              home: HomeNavigationState(chatOpen: true, chatId: privateChat.id),
-            )
-          : const NavigationState.home(),
-    );
-    when(() => userCubit.state).thenReturn(MockUiUser(id: ownIdx));
-    when(
-      () => usersCubit.state,
-    ).thenReturn(MockUsersState(profiles: userProfiles, defaultUserId: ownId));
-    when(() => userSettingsCubit.state).thenReturn(
-      UserSettings(
-        experimentalFeatures: false,
-        interfaceScale: _marketingDeviceFor(platform).interfaceScale,
-      ),
-    );
+  when(() => navigationCubit.state).thenReturn(navigation);
+  when(() => userCubit.state)
+      .thenReturn(MockUiUser(id: ownIdx, maxDevices: maxDevices));
+  when(() => usersCubit.state)
+      .thenReturn(MockUsersState(profiles: userProfiles, defaultUserId: ownId));
+  when(() => userSettingsCubit.state).thenReturn(
+    UserSettings(
+      experimentalFeatures: false,
+      interfaceScale: _deviceFor(platform).interfaceScale,
+    ),
+  );
 
-    return [
+  return (
+    navigationCubit: navigationCubit,
+    attachmentsRepository: attachmentsRepository,
+    providers: [
       RepositoryProvider<AttachmentsRepository>.value(
         value: attachmentsRepository,
       ),
@@ -412,13 +368,37 @@ _ProductShotSpec _chatListSpec() => _ProductShotSpec(
       BlocProvider<UserCubit>.value(value: userCubit),
       BlocProvider<UsersCubit>.value(value: usersCubit),
       BlocProvider<UserSettingsCubit>.value(value: userSettingsCubit),
+    ],
+  );
+}
+
+_ProductShotSpec _chatListSpec() => _ProductShotSpec(
+  goldenPrefix: 'chat_list',
+  mesh: _blueMesh,
+  buildProviders: (platform) {
+    final isDesktop = _isDesktopPlatform(platform);
+    // Desktop shows a chat beside the list, so point navigation at the one
+    // the shot opens. Mobile has none open, and a selected row would be wrong.
+    final base = _baseProviders(
+      platform,
+      navigation: isDesktop
+          ? NavigationState.home(
+              home: HomeNavigationState(
+                chatOpen: true,
+                chatId: chatListChat.id,
+              ),
+            )
+          : const NavigationState.home(),
+    );
+    return [
+      ...base.providers,
       if (isDesktop)
         ..._openChatProviders(
-          chat: privateChat,
-          members: privateChatMembers,
-          messages: privateChatMessages,
-          attachmentImages: privateChatAttachmentImages,
-          attachmentsRepository: attachmentsRepository,
+          chat: chatListChat,
+          members: chatListChatMembers,
+          messages: chatListChatMessages,
+          attachmentImages: chatListChatAttachmentImages,
+          attachmentsRepository: base.attachmentsRepository,
         ),
     ];
   },
@@ -484,54 +464,29 @@ List<SingleChildWidget> _openChatProviders({
 /// depict, so they share this spec and just plug in their own fixtures.
 _ProductShotSpec _chatSpec({
   required String goldenPrefix,
-  required _ShotPalette lightPalette,
-  required _ShotPalette darkPalette,
+  required ShotMesh mesh,
   required UiChatDetails chat,
   required List<UiUserId> members,
   required List<UiChatMessage> messages,
   required Map<AttachmentId, ImageData> attachmentImages,
 }) => _ProductShotSpec(
   goldenPrefix: goldenPrefix,
-  lightPalette: lightPalette,
-  darkPalette: darkPalette,
+  mesh: mesh,
   buildProviders: (platform) {
-    final navigationCubit = MockNavigationCubit();
-    final userCubit = MockUserCubit();
-    final contactsCubit = MockUsersCubit();
-    final userSettingsCubit = MockUserSettingsCubit();
-    final attachmentsRepository = MockAttachmentsRepository();
-
-    when(() => navigationCubit.state).thenReturn(
-      NavigationState.home(
+    final base = _baseProviders(
+      platform,
+      navigation: NavigationState.home(
         home: HomeNavigationState(chatOpen: true, chatId: chat.id),
       ),
     );
-    when(() => userCubit.state).thenReturn(MockUiUser(id: ownIdx));
-    when(() => contactsCubit.state)
-        .thenReturn(MockUsersState(profiles: userProfiles));
-    when(() => userSettingsCubit.state).thenReturn(
-      UserSettings(
-        interfaceScale: _marketingDeviceFor(platform).interfaceScale,
-      ),
-    );
-
     return [
-      RepositoryProvider<AttachmentsRepository>.value(
-        value: attachmentsRepository,
-      ),
-      RepositoryProvider<chats_repository.ChatsRepository>.value(
-        value: FakeChatsRepository(chats),
-      ),
-      BlocProvider<NavigationCubit>.value(value: navigationCubit),
-      BlocProvider<UserCubit>.value(value: userCubit),
-      BlocProvider<UsersCubit>.value(value: contactsCubit),
-      BlocProvider<UserSettingsCubit>.value(value: userSettingsCubit),
+      ...base.providers,
       ..._openChatProviders(
         chat: chat,
         members: members,
         messages: messages,
         attachmentImages: attachmentImages,
-        attachmentsRepository: attachmentsRepository,
+        attachmentsRepository: base.attachmentsRepository,
       ),
     ];
   },
@@ -543,18 +498,7 @@ _ProductShotSpec _chatSpec({
 
 _ProductShotSpec _privateChatSpec() => _chatSpec(
   goldenPrefix: 'private_chat',
-  lightPalette: _ShotPalette(
-    backgroundColor: Primitive.chromatic(Hue.orange, Shade.s50),
-    titleColor: Primitive.chromatic(Hue.orange, Shade.s800),
-    subtitleColor: Primitive.chromatic(Hue.orange, Shade.s600),
-    frameColor: Primitive.chromatic(Hue.orange, Shade.s300),
-  ),
-  darkPalette: _ShotPalette(
-    backgroundColor: Primitive.chromatic(Hue.orange, Shade.s900),
-    titleColor: Primitive.chromatic(Hue.orange, Shade.s50),
-    subtitleColor: Primitive.chromatic(Hue.orange, Shade.s300),
-    frameColor: Primitive.chromatic(Hue.orange, Shade.s700),
-  ),
+  mesh: _purpleMesh,
   chat: privateChat,
   members: privateChatMembers,
   messages: privateChatMessages,
@@ -563,22 +507,86 @@ _ProductShotSpec _privateChatSpec() => _chatSpec(
 
 _ProductShotSpec _groupChatSpec() => _chatSpec(
   goldenPrefix: 'group_chat',
-  lightPalette: _ShotPalette(
-    backgroundColor: Primitive.chromatic(Hue.blue, Shade.s50),
-    titleColor: Primitive.chromatic(Hue.blue, Shade.s800),
-    subtitleColor: Primitive.chromatic(Hue.blue, Shade.s600),
-    frameColor: Primitive.chromatic(Hue.blue, Shade.s300),
-  ),
-  darkPalette: _ShotPalette(
-    backgroundColor: Primitive.chromatic(Hue.blue, Shade.s900),
-    titleColor: Primitive.chromatic(Hue.blue, Shade.s50),
-    subtitleColor: Primitive.chromatic(Hue.blue, Shade.s300),
-    frameColor: Primitive.chromatic(Hue.blue, Shade.s700),
-  ),
+  mesh: _orangeMesh,
   chat: groupChat,
   members: groupChatMembers,
   messages: groupChatMessages,
   attachmentImages: groupChatAttachmentImages,
+);
+
+/// You -> Devices: the phone's pushed section screen, or the desktop's You
+/// pane with Devices selected.
+_ProductShotSpec _linkedDevicesSpec() => _ProductShotSpec(
+  goldenPrefix: 'linked_devices',
+  mesh: _cyanMesh,
+  // Flathub keeps its window shots of the chats.
+  hasWindowShot: false,
+  buildProviders: (platform) {
+    final isDesktop = _isDesktopPlatform(platform);
+    final linkedDevicesCubit = MockLinkedDevicesCubit();
+    when(() => linkedDevicesCubit.state)
+        .thenReturn(linkedDevices(desktop: isDesktop));
+    final base = _baseProviders(
+      platform,
+      navigation: const NavigationState.home(
+        home: HomeNavigationState(
+          activeTab: HomeTab.profile,
+          youSection: YouSection.devices,
+        ),
+      ),
+    );
+    return [
+      ...base.providers,
+      BlocProvider<LinkedDevicesCubit>.value(value: linkedDevicesCubit),
+    ];
+  },
+  buildScreen: (platform) => _isDesktopPlatform(platform)
+      ? const HomeScreenDesktopLayout(
+          chatList: SizedBox.shrink(),
+          chat: SizedBox.shrink(),
+        )
+      : const YouSectionScreen(section: YouSection.devices),
+);
+
+/// The desktop backgrounds, one hue per shot.
+const _blueMesh = ShotMesh(
+  base: Color(0xFF3171B2),
+  spots: [
+    Color(0xFF66A0C8),
+    Color(0xFF3AA99F),
+    Color(0xFF92BFDB),
+    Color(0xFF205EA6),
+  ],
+);
+
+const _purpleMesh = ShotMesh(
+  base: Color(0xFF735EB5),
+  spots: [
+    Color(0xFFA699D0),
+    Color(0xFFCE5D97),
+    Color(0xFFE47DA8),
+    Color(0xFFB74583),
+  ],
+);
+
+const _orangeMesh = ShotMesh(
+  base: Color(0xFFCB6120),
+  spots: [
+    Color(0xFFEC8B49),
+    Color(0xFFD0A215),
+    Color(0xFFD14D41),
+    Color(0xFFDA702C),
+  ],
+);
+
+const _cyanMesh = ShotMesh(
+  base: Color(0xFF2F968D),
+  spots: [
+    Color(0xFF5ABDAC),
+    Color(0xFFA0AF54),
+    Color(0xFF879A39),
+    Color(0xFF3AA99F),
+  ],
 );
 
 void main() {
@@ -599,6 +607,7 @@ void main() {
   _testProductShots('Chat List', _chatListSpec());
   _testProductShots('Private Chat', _privateChatSpec());
   _testProductShots('Group Chat', _groupChatSpec());
+  _testProductShots('Linked Devices', _linkedDevicesSpec());
 }
 
 /// Stubs each attachment id to its own image, since the mocked repository

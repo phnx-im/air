@@ -2,298 +2,193 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
-import 'package:device_preview/presets.dart';
+import 'package:air/ds/foundations/foundations.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'product_shot_frame.dart';
 import 'product_shot_device.dart';
-import 'status_bar.dart';
+import 'product_shot_frame.dart';
 
+/// The store canvas: a headline above the device.
+///
+/// Phones sit on a plain light background, desktop windows on [mesh]. The
+/// canvas is the same in light and dark, only the app inside follows
+/// [brightness].
 class ProductShot extends StatelessWidget {
   const ProductShot({
     super.key,
     required this.size,
-    required this.backgroundColor,
-    required this.titleColor,
-    required this.subtitleColor,
     required this.title,
-    required this.subtitle,
+    required this.device,
+    required this.mesh,
     required this.child,
-    required this.frameColor,
-    this.device,
     this.brightness = Brightness.light,
   });
 
   final Size size;
-  final Color backgroundColor;
-  final Color titleColor;
-  final Color subtitleColor;
-  final String title;
-  final String subtitle;
-  final ProductShotDevice? device;
-  final Color frameColor;
-  final Widget child;
 
-  /// Drives the drawn-on status bar icon color, matching the depicted OS
-  /// chrome to the brightness of the app screen inside the frame.
+  /// The headline. `**...**` marks bold runs, line breaks are kept.
+  final String title;
+  final ProductShotDevice device;
+  final ShotMesh mesh;
+  final Widget child;
   final Brightness brightness;
 
   @override
   Widget build(BuildContext context) {
-    final platform = device?.platform ?? _defaultPlatform();
-    final dev = device ?? ProductShotDevices.forPlatform(platform);
-    final frameStyle = _frameStyleFor(dev.platform, frameColor);
-    final statusBarHeight = _statusBarHeightFor(dev);
-    final statusBar = _statusBarFor(dev.platform, brightness);
-    final resolvedSafeArea = EdgeInsets.only(
-      left: dev.safeArea.left,
-      top: math.max(dev.safeArea.top, statusBarHeight),
-      right: dev.safeArea.right,
-      bottom: dev.safeArea.bottom,
-    );
+    final w = size.width;
+    final geometry = ProductShotGeometry(canvasSize: size, device: device);
+    final isPhone = geometry.isPhone;
 
-    // Landscape canvases (desktop store screenshots) get their own spacing:
-    // the portrait fractions are tuned for phone shots and would overflow.
-    final isLandscape = size.width > size.height;
-
-    return Center(
-      child: Container(
-        width: size.width,
-        height: size.height,
-        color: backgroundColor,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final outerPadding = EdgeInsets.all(
-              isLandscape ? size.height * 0.05 : size.width * 0.1,
-            );
-            final frameHeightFraction = isLandscape ? 0.62 : 0.7;
-            final frameHeight = size.height * frameHeightFraction;
-            final scaleY = frameHeight / dev.screenSize.height;
-
-            const frameWidthFraction = 0.9;
-            final frameWidth = size.width * frameWidthFraction;
-            final scaleX = frameWidth / dev.screenSize.width;
-
-            final scaleFactor = math.min(scaleX, scaleY);
-
-            final headerHeight = isLandscape
-                ? size.height * 0.24
-                : size.height * (1 - frameHeightFraction - 0.1);
-            // Font sizes derive from the canvas width, which is far too large
-            // on a landscape canvas, so reference the height there instead.
-            final fontReference = isLandscape ? size.height : size.width;
-
-            return Padding(
-              padding: outerPadding,
-              child: Column(
-                crossAxisAlignment: .center,
-                children: [
-                  SizedBox(
-                    height: headerHeight,
-                    child: Align(
-                      alignment: Alignment.topCenter,
-                      child: FittedBox(
-                        fit: .scaleDown,
-                        child: Column(
-                          mainAxisAlignment: .start,
-                          crossAxisAlignment: .center,
-                          children: [
-                            SizedBox(height: headerHeight * 0.05),
-                            _ShotTitle(
-                              text: title,
-                              color: titleColor,
-                              size: fontReference,
-                            ),
-                            SizedBox(height: headerHeight * 0.05),
-                            _ShotSubtitle(
-                              text: subtitle,
-                              color: subtitleColor,
-                              size: fontReference,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  Align(
-                    alignment: Alignment.topCenter,
-                    child: Transform.scale(
-                      scale: scaleFactor,
-                      alignment: Alignment.topCenter,
-                      child: ProductShotFrame(
-                        statusBar: statusBar,
-                        statusBarHeight: statusBarHeight,
-                        screenSize: dev.screenSize,
-                        devicePixelRatio: dev.pixelRatio,
-                        safeArea: resolvedSafeArea,
-                        borderWidth: frameStyle.borderWidth,
-                        cornerRadius: frameStyle.cornerRadius,
-                        frameColor: frameStyle.frameColor,
-                        child: child,
-                      ),
-                    ),
-                  ),
-                ],
+    return SizedBox.fromSize(
+      size: size,
+      child: Stack(
+        clipBehavior: .hardEdge,
+        children: [
+          Positioned.fill(
+            child: isPhone
+                ? ColoredBox(color: Primitive.neutral(NeutralShade.s50))
+                : CustomPaint(painter: _MeshPainter(mesh)),
+          ),
+          // The headline is centered in a fixed zone, so the device stays put
+          // whether it takes one line or two.
+          Positioned(
+            top: w * (isPhone ? 0.08 : 0.04),
+            height: w * (isPhone ? 0.26 : 0.075),
+            left: w * (isPhone ? 0.09 : 0.12),
+            right: w * (isPhone ? 0.09 : 0.12),
+            child: Center(
+              child: _ShotHeadline(
+                text: title,
+                fontSize: w / (isPhone ? 17 : 33),
+                letterSpacing: -w * (isPhone ? 0.0004 : 0.0002),
+                color: Primitive.neutral(
+                  isPhone ? NeutralShade.s900 : NeutralShade.s50,
+                ),
               ),
-            );
-          },
-        ),
+            ),
+          ),
+          Positioned(
+            top: geometry.screenTop - geometry.bezel,
+            left: (w - geometry.size.width) / 2,
+            child: ProductShotDeviceFrame(
+              geometry: geometry,
+              brightness: brightness,
+              child: child,
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-/// Large store headline used in product shots.
-class _ShotTitle extends StatelessWidget {
-  const _ShotTitle({
+/// One text block, regular weight, with `**...**` runs in bold.
+class _ShotHeadline extends StatelessWidget {
+  const _ShotHeadline({
     required this.text,
+    required this.fontSize,
+    required this.letterSpacing,
     required this.color,
-    required this.size,
   });
 
   final String text;
+  final double fontSize;
+  final double letterSpacing;
   final Color color;
-  final double size;
 
   @override
   Widget build(BuildContext context) {
-    final fontSize = size / 16;
-    final textStyle = TextStyle(
-      fontSize: fontSize,
-      fontWeight: .w800,
-      height: 1.3,
-      letterSpacing: -fontSize / 128,
-      color: color,
-    );
-    return DefaultTextStyle.merge(
-      style: textStyle,
-      child: Text(text, maxLines: 2, textAlign: .center, overflow: .ellipsis),
+    final parts = text.split('**');
+    return Text.rich(
+      TextSpan(
+        children: [
+          for (final (i, part) in parts.indexed)
+            TextSpan(
+              text: part,
+              // Odd parts sit between a pair of `**`.
+              style: i.isOdd ? const TextStyle(fontWeight: .w700) : null,
+            ),
+        ],
+      ),
+      textAlign: .center,
+      style: TextStyle(
+        fontSize: fontSize,
+        fontWeight: .w400,
+        height: 1.25,
+        letterSpacing: letterSpacing,
+        color: color,
+      ),
     );
   }
 }
 
-/// Large store headline used in product shots.
-class _ShotSubtitle extends StatelessWidget {
-  const _ShotSubtitle({
-    required this.text,
-    required this.color,
-    required this.size,
-  });
+/// A desktop canvas background: soft spots of color over a base.
+class ShotMesh {
+  const ShotMesh({required this.base, required this.spots});
 
-  final String text;
-  final Color color;
-  final double size;
+  final Color base;
+
+  /// One color per spot of [_meshSpots], in order.
+  final List<Color> spots;
+}
+
+/// Where a mesh spot sits, as fractions of the canvas, and how far out it
+/// fades, as a fraction of its radius.
+typedef _MeshSpot = ({double x, double y, double fade});
+
+const List<_MeshSpot> _meshSpots = [
+  (x: 0.12, y: 0.18, fade: 0.55),
+  (x: 0.88, y: 0.12, fade: 0.50),
+  (x: 0.78, y: 0.92, fade: 0.55),
+  (x: 0.08, y: 0.96, fade: 0.50),
+];
+
+/// Paints a [ShotMesh] like the CSS `radial-gradient(at x y, color 0,
+/// transparent fade)` layers of the store shot mockup: elliptical spots sized
+/// to the farthest corner, the first spot on top.
+class _MeshPainter extends CustomPainter {
+  _MeshPainter(this.mesh) : assert(mesh.spots.length == _meshSpots.length);
+
+  final ShotMesh mesh;
 
   @override
-  Widget build(BuildContext context) {
-    final fontSize = size / 24;
-    final textStyle = TextStyle(
-      fontSize: fontSize,
-      fontWeight: .w500,
-      height: 1.3,
-      letterSpacing: -fontSize / 128,
-      color: color,
-    );
-    return DefaultTextStyle.merge(
-      style: textStyle,
-      child: Text(text, maxLines: 2, textAlign: .center, overflow: .ellipsis),
-    );
-  }
-}
+  void paint(Canvas canvas, Size size) {
+    final bounds = Offset.zero & size;
+    canvas.drawRect(bounds, Paint()..color = mesh.base);
 
-ProductShotPlatform _defaultPlatform() {
-  return Platform.isAndroid
-      ? ProductShotPlatform.android
-      : ProductShotPlatform.ios;
-}
+    for (final (i, spot) in _meshSpots.indexed.toList().reversed) {
+      final center = Offset(spot.x * size.width, spot.y * size.height);
+      // CSS sizes a farthest-corner ellipse like a farthest-side one, scaled
+      // by sqrt(2) so it passes through the corner.
+      final rx = math.sqrt2 * math.max(center.dx, size.width - center.dx);
+      final ry = math.sqrt2 * math.max(center.dy, size.height - center.dy);
+      final color = mesh.spots[i];
 
-_FrameStyle _frameStyleFor(ProductShotPlatform platform, Color frameColor) {
-  switch (platform) {
-    case ProductShotPlatform.android:
-      return _FrameStyle(
-        borderWidth: 20,
-        cornerRadius: 48,
-        frameColor: frameColor,
-        frameHeightFraction: 0.94,
-        verticalOffsetFraction: 0.12,
+      canvas.save();
+      canvas.translate(center.dx, center.dy);
+      canvas.scale(rx, ry);
+      canvas.drawRect(
+        bounds.shift(-center).scale(1 / rx, 1 / ry),
+        Paint()
+          ..shader = ui.Gradient.radial(
+            Offset.zero,
+            1,
+            [color, color.withAlpha(0)],
+            [0, spot.fade],
+          ),
       );
-    case ProductShotPlatform.ios:
-      return _FrameStyle(
-        borderWidth: 18,
-        cornerRadius: 64,
-        frameColor: frameColor,
-        frameHeightFraction: 0.94,
-        verticalOffsetFraction: 0.12,
-      );
-    case ProductShotPlatform.macos:
-      return _FrameStyle(
-        borderWidth: 28,
-        cornerRadius: 48,
-        frameColor: frameColor,
-        frameHeightFraction: 0.82,
-        verticalOffsetFraction: 0.12,
-      );
-    case ProductShotPlatform.windows:
-    case ProductShotPlatform.linux:
-      return _FrameStyle(
-        frameColor: frameColor,
-        frameHeightFraction: 0.82,
-        verticalOffsetFraction: 0.12,
-      );
+      canvas.restore();
+    }
   }
+
+  @override
+  bool shouldRepaint(_MeshPainter oldDelegate) => oldDelegate.mesh != mesh;
 }
 
-double _statusBarHeightFor(ProductShotDevice device) {
-  if (device.statusBarHeight != null) {
-    return device.statusBarHeight!;
-  }
-  if (device.safeArea.top > 0) {
-    return device.safeArea.top;
-  }
-
-  switch (device.platform) {
-    case ProductShotPlatform.android:
-      return 40.0;
-    case ProductShotPlatform.ios:
-      return 44.0;
-    case ProductShotPlatform.macos:
-    case ProductShotPlatform.windows:
-    case ProductShotPlatform.linux:
-      return 0.0;
-  }
-}
-
-Widget _statusBarFor(ProductShotPlatform platform, Brightness brightness) {
-  final preset = switch (platform) {
-    ProductShotPlatform.android => DevicePresets.pixel9,
-    ProductShotPlatform.ios => DevicePresets.iPhone17,
-    ProductShotPlatform.macos ||
-    ProductShotPlatform.windows ||
-    ProductShotPlatform.linux => null,
-  };
-  final bar = preset == null ? null : fullBatteryStatusBar(preset);
-  if (bar == null) return const SizedBox.shrink();
-  return StatusBarArtwork(
-    bar: bar,
-    color: brightness == Brightness.light ? Colors.black : Colors.white,
-  );
-}
-
-class _FrameStyle {
-  const _FrameStyle({
-    this.borderWidth = 32,
-    this.cornerRadius = 80,
-    this.frameColor = Colors.black,
-    this.frameHeightFraction = 0.80,
-    this.verticalOffsetFraction = 0.20,
-  });
-
-  final double borderWidth;
-  final double cornerRadius;
-  final Color frameColor;
-  final double frameHeightFraction;
-  final double verticalOffsetFraction;
+extension on Rect {
+  Rect scale(double sx, double sy) =>
+      Rect.fromLTRB(left * sx, top * sy, right * sx, bottom * sy);
 }

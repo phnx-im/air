@@ -17,6 +17,7 @@ class ProductShotDevice {
     this.safeArea = EdgeInsets.zero,
     this.statusBarHeight,
     this.interfaceScale,
+    this.bezelWidth = 0,
   });
 
   final ProductShotPlatform platform;
@@ -28,6 +29,10 @@ class ProductShotDevice {
 
   /// UI scale shots of this device render the interface at, for legibility.
   final double? interfaceScale;
+
+  /// The phone bezel, in logical pixels of the device. Desktop windows have
+  /// none.
+  final double bezelWidth;
 }
 
 /// Predefined devices that roughly match popular configurations.
@@ -39,6 +44,7 @@ abstract final class ProductShotDevices {
     pixelRatio: 3.8,
     safeArea: EdgeInsets.only(top: 54.0),
     statusBarHeight: 54.0,
+    bezelWidth: 9.0,
   );
 
   static const ProductShotDevice iosPhone = ProductShotDevice(
@@ -48,6 +54,7 @@ abstract final class ProductShotDevices {
     pixelRatio: 3.0,
     safeArea: EdgeInsets.only(top: 53.0, bottom: 36.0),
     statusBarHeight: 36.0,
+    bezelWidth: 8.1,
   );
 
   static const ProductShotDevice macOsWindow = ProductShotDevice(
