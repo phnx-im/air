@@ -326,7 +326,7 @@
   "composer_error_editLimitReached": "Повідомлення можна редагувати не більше 10 разів. Ваш текст збережено як нове повідомлення.",
   "composer_error_attachment": "Не вдалося завантажити вкладення. Спробуйте ще раз.",
   "composer_error_attachment_decoding": "Не вдалося обробити зображення. Можливо, воно пошкоджене або має непідтримуваний формат.",
-  "composer_error_attachment_too_large": "Вкладення завелике. Максимальний розмір {maxSize}, а розмір файлу {actualSize}.",
+  "composer_error_attachment_too_large": "Вкладення завелике ({actualSize}). Максимально допустимий розмір: {maxSize}.",
   "composer_error_attachment_limit": "{max, plural, one {В одному повідомленні може бути не більше {max} вкладення.} few {В одному повідомленні може бути не більше {max} вкладень.} many {В одному повідомленні може бути не більше {max} вкладень.} other {В одному повідомленні може бути не більше {max} вкладення.}}",
   "composer_reply_deleted_message_placeholder": "Початкове повідомлення видалено",
   "composer_reply_noaccess_message_user": "Невідомий користувач",

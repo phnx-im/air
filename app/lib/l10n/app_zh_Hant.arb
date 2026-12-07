@@ -326,7 +326,7 @@
   "composer_error_editLimitReached": "每則訊息最多只能編輯 10 次。你的文字已保留為新訊息。",
   "composer_error_attachment": "附件上傳失敗。請再試一次。",
   "composer_error_attachment_decoding": "無法解碼這張圖片。它可能已損毀或格式不受支援。",
-  "composer_error_attachment_too_large": "附件太大。最大允許 {maxSize}，實際大小為 {actualSize}。",
+  "composer_error_attachment_too_large": "附件太大（{actualSize}）。最大允許 {maxSize}。",
   "composer_error_attachment_limit": "{max, plural, other {每則訊息最多可以包含 {max} 個附件。}}",
   "composer_reply_deleted_message_placeholder": "原始訊息已刪除",
   "composer_reply_noaccess_message_user": "不明的使用者",
