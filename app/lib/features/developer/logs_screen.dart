@@ -32,7 +32,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:intl/intl.dart';
-import 'package:share_plus/share_plus.dart';
 
 /// Pushes the log viewer.
 ///
@@ -725,8 +724,7 @@ class FilterPill extends StatelessWidget {
   }
 }
 
-/// Save, share, send, upload, reload and clear: the actions on the whole
-/// buffer.
+/// Save, send, upload, reload and clear: the actions on the whole buffer.
 class _LogsMenuButton extends StatelessWidget {
   const _LogsMenuButton({required this.onReload, required this.onClear});
 
@@ -751,14 +749,12 @@ class _LogsMenuButton extends StatelessWidget {
     // Uploading and sending need a loaded user, which the logs can be read
     // without.
     UserCubit? userCubit;
-    NavigationCubit? navigationCubit;
     try {
       userCubit = context.read<UserCubit>();
-      navigationCubit = context.read<NavigationCubit>();
     } on ProviderNotFoundException {
       userCubit = null;
-      navigationCubit = null;
     }
+    final navigationCubit = context.read<NavigationCubit>();
     final navigator = Navigator.of(context);
 
     unawaited(
@@ -773,17 +769,11 @@ class _LogsMenuButton extends StatelessWidget {
               icon: AppIconType.download,
               onPressed: _saveLogs,
             ),
-          if (DeviceType.isPhone)
-            MenuItem(
-              label: 'Share',
-              icon: AppIconType.share,
-              onPressed: _shareLogs,
-            ),
-          if (navigationCubit != null)
+          if (userCubit != null)
             MenuItem(
               label: 'Send to chat',
               icon: AppIconType.messageCircle,
-              onPressed: () => _sendLogsToChat(navigationCubit!, navigator),
+              onPressed: () => _sendLogsToChat(navigationCubit, navigator),
             ),
           if (userCubit != null)
             MenuItem(
@@ -804,14 +794,6 @@ class _LogsMenuButton extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-
-  void _shareLogs() async {
-    final data = await tarLogs(cacheDir: await getCacheDirectory());
-    final file = XFile.fromData(data, mimeType: 'application/gzip');
-    SharePlus.instance.share(
-      ShareParams(files: [file], fileNameOverrides: ['logs.tar.gz']),
     );
   }
 
