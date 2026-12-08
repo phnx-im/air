@@ -56,6 +56,7 @@ private let kProtectedBlockedCategory = "protected-blocked"
         methodChannel.setMethodCallHandler(handleMethodCall)
 
         storeNotificationsChannel = methodChannel
+        KeyboardImagePaste.install(channel: methodChannel)
         let observer = Unmanaged.passUnretained(self).toOpaque()
         CFNotificationCenterAddObserver(
             CFNotificationCenterGetDarwinNotifyCenter(),
@@ -287,37 +288,7 @@ private let kProtectedBlockedCategory = "protected-blocked"
                         details: nil))
             }
         } else if call.method == "getClipboardImage" {
-            let pasteboard = UIPasteboard.general
-            // Animated formats and formats image-rs supports are passed to Rust
-            // directly.
-            let preferred: [(uti: String, mime: String)] = [
-                ("com.compuserve.gif", "image/gif"),
-                ("org.webmproject.webp", "image/webp"),
-                ("public.png", "image/png"),
-                ("public.jpeg", "image/jpeg"),
-            ]
-            var payload: [String: Any]?
-            for (uti, mime) in preferred {
-                if let data = pasteboard.data(forPasteboardType: uti) {
-                    payload = [
-                        "bytes": FlutterStandardTypedData(bytes: data),
-                        "mimeType": mime,
-                    ]
-                    break
-                }
-            }
-            // Fallback for HEIC and other formats UIImage decodes but the
-            // Rust image crate does not.
-            if payload == nil,
-                let image = pasteboard.image,
-                let png = image.pngData()
-            {
-                payload = [
-                    "bytes": FlutterStandardTypedData(bytes: png),
-                    "mimeType": "image/png",
-                ]
-            }
-            result(payload)
+            result(clipboardImagePayload())
         } else if call.method == "beginBackgroundTask" {
             let taskId = self.beginBackgroundTask()
             result(Int(taskId.rawValue))
@@ -625,5 +596,126 @@ struct PendingAdmissionChallenge {
 
     var channelArguments: [String: String] {
         ["sessionId": sessionId, "challenge": challenge]
+    }
+}
+
+/// The general pasteboard's image as the `bytes` and `mimeType` map that the
+/// Dart side reads as a `ClipboardImage`, or nil when it holds no image.
+private func clipboardImagePayload() -> [String: Any]? {
+    let pasteboard = UIPasteboard.general
+    // Animated formats and formats image-rs supports are passed to Rust
+    // directly.
+    let preferred: [(uti: String, mime: String)] = [
+        ("com.compuserve.gif", "image/gif"),
+        ("org.webmproject.webp", "image/webp"),
+        ("public.png", "image/png"),
+        ("public.jpeg", "image/jpeg"),
+    ]
+    for (uti, mime) in preferred {
+        if let data = pasteboard.data(forPasteboardType: uti) {
+            return [
+                "bytes": FlutterStandardTypedData(bytes: data),
+                "mimeType": mime,
+            ]
+        }
+    }
+    // Fallback for HEIC and other formats UIImage decodes but the Rust image
+    // crate does not.
+    if let image = pasteboard.image, let png = image.pngData() {
+        return [
+            "bytes": FlutterStandardTypedData(bytes: png),
+            "mimeType": "image/png",
+        ]
+    }
+    return nil
+}
+
+/// Sends images pasted through UIKit to the composer as `pastedImage` calls. We
+/// need to implement this manually, because Flutter's input fields only signal
+/// support for content that is text.
+private enum KeyboardImagePaste {
+    private static var channel: FlutterMethodChannel?
+    private static var isInstalled = false
+
+    private static let pasteSelector =
+        #selector(UIResponderStandardEditActions.paste(_:))
+    private static let canPerformSelector =
+        #selector(UIResponder.canPerformAction(_:withSender:))
+
+    static func install(channel: FlutterMethodChannel) {
+        self.channel = channel
+        guard !isInstalled else { return }
+        isInstalled = true
+
+        guard let viewClass = NSClassFromString("FlutterTextInputView"),
+            let paste = class_getInstanceMethod(viewClass, pasteSelector),
+            let canPerform = class_getInstanceMethod(
+                viewClass, canPerformSelector)
+        else {
+            NSLog("KeyboardImagePaste: FlutterTextInputView changed, skipping")
+            return
+        }
+        patchPaste(paste, of: viewClass)
+        patchCanPerformAction(canPerform, of: viewClass)
+    }
+
+    // Detection only. Unlike reading the pasteboard, it never shows the paste
+    // prompt.
+    private static var pasteboardHoldsImageOnly: Bool {
+        let pasteboard = UIPasteboard.general
+        return pasteboard.hasImages && !pasteboard.hasStrings
+    }
+
+    private static func patchPaste(_ method: Method, of viewClass: AnyClass) {
+        typealias Paste =
+            @convention(c) (AnyObject, Selector, AnyObject?) -> Void
+        typealias Replacement =
+            @convention(block) (AnyObject, AnyObject?) -> Void
+
+        let original = unsafeBitCast(
+            method_getImplementation(method), to: Paste.self)
+        let replacement: Replacement = { view, sender in
+            if Self.pasteboardHoldsImageOnly,
+                let payload = clipboardImagePayload()
+            {
+                Self.channel?.invokeMethod("pastedImage", arguments: payload)
+            } else {
+                original(view, Self.pasteSelector, sender)
+            }
+        }
+        let block = unsafeBitCast(replacement, to: AnyObject.self)
+        replace(method, of: viewClass, with: block)
+    }
+
+    private static func patchCanPerformAction(
+        _ method: Method, of viewClass: AnyClass
+    ) {
+        typealias CanPerform =
+            @convention(c) (AnyObject, Selector, Selector, AnyObject?) -> Bool
+        typealias Replacement =
+            @convention(block) (AnyObject, Selector, AnyObject?) -> Bool
+
+        let original = unsafeBitCast(
+            method_getImplementation(method), to: CanPerform.self)
+        // UIKit asks this on every menu and shortcut bar update. Asking the
+        // original first answers the text case with one pasteboard query.
+        let replacement: Replacement = { view, action, sender in
+            if original(view, Self.canPerformSelector, action, sender) {
+                return true
+            }
+            return action == Self.pasteSelector && Self.pasteboardHoldsImageOnly
+        }
+        let block = unsafeBitCast(replacement, to: AnyObject.self)
+        replace(method, of: viewClass, with: block)
+    }
+
+    // class_replaceMethod adds an override when the method is inherited, which
+    // keeps the patch off UIResponder itself.
+    private static func replace(
+        _ method: Method, of viewClass: AnyClass, with block: AnyObject
+    ) {
+        class_replaceMethod(
+            viewClass, method_getName(method),
+            imp_implementationWithBlock(block), method_getTypeEncoding(method))
     }
 }

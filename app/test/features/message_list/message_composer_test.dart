@@ -4,7 +4,6 @@
 
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:air/app.dart' show scaffoldMessengerKey;
@@ -30,8 +29,11 @@ import 'package:air/features/user/user_cubit.dart';
 import 'package:air/features/user/user_settings_cubit.dart';
 import 'package:air/features/user/users_cubit.dart';
 import 'package:air/l10n/l10n.dart';
+import 'package:air/platform/method_channel.dart';
 import 'package:air/share/pending_share.dart';
+import 'package:bloc_test/bloc_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -106,6 +108,20 @@ final _editDraft = UiMessageDraft(
   updatedAt: DateTime.parse('2023-01-01T00:00:00.000Z'),
   isCommitted: true,
 );
+
+const _pathProviderChannel = MethodChannel('plugins.flutter.io/path_provider');
+
+List<UiStagedAttachment> _stagedPdfs(int count) => [
+  for (var i = 0; i < count; i++)
+    UiStagedAttachment(
+      attachmentId: (i + 1).attachmentId(),
+      path: '/tmp/report_$i.pdf',
+      filename: 'report_$i.pdf',
+      contentType: 'application/pdf',
+      size: BigInt.from(2048),
+      isImage: false,
+    ),
+];
 
 void main() {
   late AppLocalizations loc;
@@ -730,19 +746,7 @@ void main() {
     testWidgets('a full strip refuses a pick before the picker opens', (
       tester,
     ) async {
-      stage(
-        attachments: [
-          for (var i = 0; i < 10; i++)
-            UiStagedAttachment(
-              attachmentId: (i + 1).attachmentId(),
-              path: '/tmp/report_$i.pdf',
-              filename: 'report_$i.pdf',
-              contentType: 'application/pdf',
-              size: BigInt.from(2048),
-              isImage: false,
-            ),
-        ],
-      );
+      stage(attachments: _stagedPdfs(10));
 
       await tester.pumpWidget(buildSubject());
       await tester.pumpAndSettle();
@@ -856,6 +860,294 @@ void main() {
     });
   });
 
+  group('MessageComposer file drop', () {
+    late Directory directory;
+
+    setUp(() {
+      directory = Directory.systemTemp.createTempSync('file_drop');
+      addTearDown(() => directory.deleteSync(recursive: true));
+      when(
+        () => chatDetailsCubit.stageAttachment(
+          any(),
+          isTempFile: any(named: 'isTempFile'),
+          pixels: any(named: 'pixels'),
+        ),
+      ).thenAnswer((_) async => null);
+    });
+
+    String createFile(String name) {
+      final file = File('${directory.path}/$name')..writeAsStringSync(name);
+      return file.path;
+    }
+
+    void verifyNothingStaged() => verifyNever(
+      () => chatDetailsCubit.stageAttachment(
+        any(),
+        isTempFile: any(named: 'isTempFile'),
+        pixels: any(named: 'pixels'),
+      ),
+    );
+
+    /// Delivers a call from the plugin's native side, the way a drag does.
+    Future<void> nativeCall(
+      WidgetTester tester,
+      String method, [
+      Object? arguments,
+    ]) => tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      'desktop_drop',
+      const StandardMethodCodec().encodeMethodCall(
+        MethodCall(method, arguments),
+      ),
+      (_) {},
+    );
+
+    Future<void> dragOverChat(WidgetTester tester) {
+      final center = tester.getCenter(find.byType(ChatScreenView));
+      return nativeCall(tester, 'entered', [center.dx, center.dy]);
+    }
+
+    /// Drops the [arguments] of [method] on the middle of the chat.
+    ///
+    /// Staging reads the file system, which runs off the fake clock, while its
+    /// continuations wait for a pump. Each round gives both a turn.
+    Future<void> drop(
+      WidgetTester tester, {
+      String method = 'performOperation',
+      required Object arguments,
+    }) async {
+      await tester.runAsync(() async {
+        await dragOverChat(tester);
+        await nativeCall(tester, method, arguments);
+      });
+      for (var i = 0; i < 10; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('shows the overlay while files are dragged over the chat', (
+      tester,
+    ) async {
+      await tester.pumpWidget(buildSubject());
+      await tester.pumpAndSettle();
+
+      await dragOverChat(tester);
+      await tester.pump();
+      expect(find.text(loc.chatScreen_dropFiles), findsOneWidget);
+
+      await nativeCall(tester, 'exited');
+      await tester.pump();
+      expect(find.text(loc.chatScreen_dropFiles), findsNothing);
+    }, variant: desktopPlatform);
+
+    testWidgets('stages the dropped files in order and skips folders', (
+      tester,
+    ) async {
+      final first = createFile('notes.txt');
+      final folder = Directory('${directory.path}/photos')..createSync();
+      final second = createFile('report.pdf');
+
+      await tester.pumpWidget(buildSubject());
+      await tester.pumpAndSettle();
+      await drop(tester, arguments: [first, folder.path, second]);
+
+      expect(find.text(loc.chatScreen_dropFiles), findsNothing);
+      verifyInOrder([
+        () => chatDetailsCubit.stageAttachment(first, isTempFile: false),
+        () => chatDetailsCubit.stageAttachment(second, isTempFile: false),
+      ]);
+      verifyNever(
+        () => chatDetailsCubit.stageAttachment(
+          folder.path,
+          isTempFile: any(named: 'isTempFile'),
+          pixels: any(named: 'pixels'),
+        ),
+      );
+    }, variant: desktopPlatform);
+
+    testWidgets('hands a promised file to the cubit as a temp file', (
+      tester,
+    ) async {
+      final promised = createFile('mail_attachment.pdf');
+
+      await tester.pumpWidget(buildSubject());
+      await tester.pumpAndSettle();
+      await drop(
+        tester,
+        method: 'performOperation_macos',
+        arguments: [
+          {'path': promised, 'isDirectory': false, 'fromPromise': true},
+        ],
+      );
+
+      verify(() => chatDetailsCubit.stageAttachment(promised, isTempFile: true))
+          .called(1);
+    }, variant: desktopPlatform);
+
+    testWidgets('refuses a drop over the limit and deletes promised files', (
+      tester,
+    ) async {
+      when(() => chatDetailsCubit.state).thenReturn(
+        ChatDetailsState(
+          chat: _chat,
+          members: _members,
+          stagedAttachments: _stagedPdfs(9),
+        ),
+      );
+      final local = createFile('notes.txt');
+      final promised = createFile('mail_attachment.pdf');
+
+      await tester.pumpWidget(buildSubject());
+      await tester.pumpAndSettle();
+      await drop(
+        tester,
+        method: 'performOperation_macos',
+        arguments: [
+          {'path': local, 'isDirectory': false, 'fromPromise': false},
+          {'path': promised, 'isDirectory': false, 'fromPromise': true},
+        ],
+      );
+
+      expect(
+        find.text(loc.composer_error_attachment_limit(10)),
+        findsOneWidget,
+      );
+      verifyNothingStaged();
+      expect(File(local).existsSync(), isTrue);
+      expect(File(promised).existsSync(), isFalse);
+    }, variant: desktopPlatform);
+
+    testWidgets('ignores files dragged over a message being edited', (
+      tester,
+    ) async {
+      when(() => chatDetailsCubit.state).thenReturn(
+        ChatDetailsState(chat: _chatWithDraft(_editDraft), members: _members),
+      );
+      final file = createFile('notes.txt');
+
+      await tester.pumpWidget(buildSubject());
+      await tester.pumpAndSettle();
+
+      await dragOverChat(tester);
+      await tester.pump();
+      expect(find.text(loc.chatScreen_dropFiles), findsNothing);
+
+      await drop(tester, arguments: [file]);
+      verifyNothingStaged();
+    }, variant: desktopPlatform);
+
+    testWidgets('ignores files dragged while a dialog covers the chat', (
+      tester,
+    ) async {
+      final file = createFile('notes.txt');
+
+      await tester.pumpWidget(buildSubject());
+      await tester.pumpAndSettle();
+      final context = tester.element(find.byType(ChatScreenView));
+      unawaited(
+        showDialog<void>(
+          context: context,
+          builder: (_) => const SizedBox.square(dimension: 100),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await dragOverChat(tester);
+      await tester.pump();
+      expect(find.text(loc.chatScreen_dropFiles), findsNothing);
+
+      await drop(tester, arguments: [file]);
+      verifyNothingStaged();
+    }, variant: desktopPlatform);
+
+    testWidgets('renders the overlay over the chat', (tester) async {
+      sizeView(tester, desktopViewSize);
+      await tester.pumpWidget(buildSubject());
+      await tester.pumpAndSettle();
+
+      await dragOverChat(tester);
+      await tester.pump();
+
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/composer_file_drop_overlay.png'),
+      );
+    }, variant: desktopPlatform);
+
+    testWidgets('hides the overlay when a dialog opens mid-drag', (
+      tester,
+    ) async {
+      await tester.pumpWidget(buildSubject());
+      await tester.pumpAndSettle();
+
+      await dragOverChat(tester);
+      await tester.pump();
+      expect(find.text(loc.chatScreen_dropFiles), findsOneWidget);
+
+      final context = tester.element(find.byType(ChatScreenView));
+      unawaited(
+        showDialog<void>(
+          context: context,
+          builder: (_) => const SizedBox.square(dimension: 100),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(loc.chatScreen_dropFiles), findsNothing);
+    }, variant: desktopPlatform);
+
+    testWidgets('hides the overlay when an edit starts mid-drag', (
+      tester,
+    ) async {
+      final states = StreamController<ChatDetailsState>();
+      addTearDown(states.close);
+      whenListen(
+        chatDetailsCubit,
+        states.stream,
+        initialState: ChatDetailsState(chat: _chat, members: _members),
+      );
+
+      await tester.pumpWidget(buildSubject());
+      await tester.pumpAndSettle();
+
+      await dragOverChat(tester);
+      await tester.pump();
+      expect(find.text(loc.chatScreen_dropFiles), findsOneWidget);
+
+      states.add(
+        ChatDetailsState(chat: _chatWithDraft(_editDraft), members: _members),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(loc.chatScreen_dropFiles), findsNothing);
+    }, variant: desktopPlatform);
+
+    testWidgets('deletes a promised folder it skips', (tester) async {
+      final promised = createFile('mail_attachment.pdf');
+      final folder = Directory('${directory.path}/album')..createSync();
+      File('${folder.path}/photo.jpg').writeAsStringSync('photo');
+
+      await tester.pumpWidget(buildSubject());
+      await tester.pumpAndSettle();
+      await drop(
+        tester,
+        method: 'performOperation_macos',
+        arguments: [
+          {'path': promised, 'isDirectory': false, 'fromPromise': true},
+          {'path': folder.path, 'isDirectory': true, 'fromPromise': true},
+        ],
+      );
+
+      verify(() => chatDetailsCubit.stageAttachment(promised, isTempFile: true))
+          .called(1);
+      expect(File(promised).existsSync(), isTrue);
+      expect(folder.existsSync(), isFalse);
+    }, variant: desktopPlatform);
+  });
+
   group('MessageComposer attach menu', () {
     testWidgets('keeps the keyboard up when opened', (tester) async {
       await tester.pumpWidget(buildSubject());
@@ -915,6 +1207,128 @@ void main() {
         ),
         findsOneWidget,
       );
+    });
+  });
+
+  group('MessageComposer keyboard image paste', () {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    late Directory tempDir;
+    late Completer<void> staged;
+
+    setUp(() {
+      tempDir = Directory.systemTemp.createTempSync('composer_paste_test');
+      messenger.setMockMethodCallHandler(
+        _pathProviderChannel,
+        (call) async => tempDir.path,
+      );
+      initMethodChannel(
+        StreamController<ChatId>().sink,
+        StreamController<ShareHandoff>().sink,
+        StreamController<String>().sink,
+      );
+      staged = Completer();
+      when(
+        () => chatDetailsCubit.stageAttachment(
+          any(),
+          isTempFile: any(named: 'isTempFile'),
+          pixels: any(named: 'pixels'),
+        ),
+      ).thenAnswer((_) async {
+        staged.complete();
+        return null;
+      });
+    });
+
+    tearDown(() {
+      platform.setMethodCallHandler(null);
+      messenger.setMockMethodCallHandler(_pathProviderChannel, null);
+      tempDir.deleteSync(recursive: true);
+    });
+
+    // Sends what the iOS side sends when the keyboard pastes an image, then
+    // gives the composer time to write the image to disk and stage it.
+    Future<void> pasteFromKeyboard(
+      WidgetTester tester, {
+      List<int> bytes = const [1, 2, 3],
+      String? mimeType = 'image/png',
+    }) async {
+      final message = const StandardMethodCodec().encodeMethodCall(
+        MethodCall('pastedImage', {
+          'bytes': Uint8List.fromList(bytes),
+          'mimeType': ?mimeType,
+        }),
+      );
+      await tester.runAsync(
+        () => messenger.handlePlatformMessage(platform.name, message, (_) {}),
+      );
+      for (var i = 0; i < 10 && !staged.isCompleted; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+    }
+
+    void verifyNothingStaged() {
+      verifyNever(
+        () => chatDetailsCubit.stageAttachment(
+          any(),
+          isTempFile: any(named: 'isTempFile'),
+          pixels: any(named: 'pixels'),
+        ),
+      );
+    }
+
+    testWidgets('stages the image when the composer has focus', (tester) async {
+      await tester.pumpWidget(buildSubject());
+      await tester.pump();
+      await tester.showKeyboard(find.byType(TextField));
+
+      await pasteFromKeyboard(tester);
+
+      final path =
+          verify(
+                () => chatDetailsCubit.stageAttachment(
+                  captureAny(),
+                  isTempFile: true,
+                  pixels: any(named: 'pixels'),
+                ),
+              ).captured.single
+              as String;
+      expect(path, endsWith('.png'));
+      expect(File(path).readAsBytesSync(), [1, 2, 3]);
+    });
+
+    testWidgets('ignores the paste when the composer has no focus', (
+      tester,
+    ) async {
+      await tester.pumpWidget(buildSubject());
+      await tester.pump();
+
+      await pasteFromKeyboard(tester);
+
+      verifyNothingStaged();
+    });
+
+    testWidgets('ignores a paste without a mime type', (tester) async {
+      await tester.pumpWidget(buildSubject());
+      await tester.pump();
+      await tester.showKeyboard(find.byType(TextField));
+
+      await pasteFromKeyboard(tester, mimeType: null);
+
+      verifyNothingStaged();
+    });
+
+    testWidgets('ignores a paste without bytes', (tester) async {
+      await tester.pumpWidget(buildSubject());
+      await tester.pump();
+      await tester.showKeyboard(find.byType(TextField));
+
+      await pasteFromKeyboard(tester, bytes: const []);
+
+      verifyNothingStaged();
     });
   });
 }

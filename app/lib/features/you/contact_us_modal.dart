@@ -16,8 +16,8 @@ import 'package:air/ds/patterns/modal/modal.dart';
 import 'package:air/ds/patterns/modal/modal_guard.dart';
 import 'package:air/ds/patterns/modal/modal_route.dart';
 import 'package:air/ds/patterns/popup_menu/popup_menu.dart';
+import 'package:air/features/user/upload_logs.dart';
 import 'package:air/features/user/user_cubit.dart';
-import 'package:air/util/scaffold_messenger.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -91,14 +91,9 @@ class _EmailForm extends HookWidget {
       }
       isUploadingLogs.value = true;
       try {
-        debugLogsUrl.value = await context.read<UserCubit>().uploadLogs();
-      } catch (e) {
-        _log.severe("Failed to upload logs: $e", e);
-        showSnackBarStandalone(
-          (loc) => loc.contactUsScreen_errorUploadingLogs,
-          tone: .danger,
+        debugLogsUrl.value = await uploadLogsOrReport(
+          context.read<UserCubit>(),
         );
-        debugLogsUrl.value = null;
       } finally {
         isUploadingLogs.value = false;
       }

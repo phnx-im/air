@@ -6,21 +6,29 @@ import 'dart:async';
 
 import 'package:bloc_test/bloc_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:air/app.dart';
 import 'package:air/core/core.dart';
+import 'package:air/core/frb_generated.dart';
+import 'package:air/ds/components/button_icon/button_icon.dart';
 import 'package:air/l10n/l10n.dart';
 import 'package:air/features/navigation/navigation_state.dart';
 import 'package:air/features/you/invitation_codes_cubit.dart';
 import 'package:air/features/user/user_cubit.dart';
 import 'package:air/features/user/user_settings_cubit.dart';
+import 'package:air/features/you/remove_username_dialog.dart';
+import 'package:air/features/you/you_fields.dart';
 import 'package:air/features/you/you_screen.dart';
 import 'package:air/features/user/users_cubit.dart';
 
 import '../../helpers.dart';
 import '../../mocks.dart';
 import 'invitation_codes_modal_test.dart';
+
+class _MockRustLibApi extends Mock implements RustLibApi {}
 
 void main() {
   group('YouSection', () {
@@ -66,6 +74,7 @@ void main() {
         builder: (context) {
           return MaterialApp(
             debugShowCheckedModeBanner: false,
+            scaffoldMessengerKey: scaffoldMessengerKey,
             theme: testThemeData(MediaQuery.platformBrightnessOf(context)),
             localizationsDelegates: appLocalizationsDelegates,
             home: YouSectionView(section: section),
@@ -127,6 +136,103 @@ void main() {
           find.byType(MaterialApp),
           matchesGoldenFile('goldens/you_profile_all_usernames.png'),
         );
+      });
+
+      Finder inUsernameRow(String username, Finder finder) => find.descendant(
+        of: find.ancestor(
+          of: find.text(username),
+          matching: find.byType(FieldContainer),
+        ),
+        matching: finder,
+      );
+
+      testWidgets('Copy link copies the link of its username', (tester) async {
+        scaffoldMessengerKey.currentState?.clearSnackBars();
+        when(() => userCubit.state).thenReturn(
+          MockUiUser(
+            id: 1,
+            usernames: [
+              const UiUsername(plaintext: "ellie"),
+              const UiUsername(plaintext: "firefly"),
+            ],
+          ),
+        );
+        final api = _MockRustLibApi();
+        when(
+          () => api.crateApiContactLinkContactLink(
+            username: const UiUsername(plaintext: "firefly"),
+          ),
+        ).thenReturn("https://air.ms/u/#firefly");
+        RustLib.initMock(api: api);
+        addTearDown(RustLib.dispose);
+
+        String? copied;
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async {
+            if (call.method == 'Clipboard.setData') {
+              copied = (call.arguments as Map)['text'] as String;
+            }
+            return null;
+          },
+        );
+        addTearDown(
+          () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            SystemChannels.platform,
+            null,
+          ),
+        );
+
+        await pumpSection(tester, YouSection.profile);
+        await tester.tap(inUsernameRow("firefly", find.text("Copy link")));
+        await tester.pumpAndSettle();
+
+        expect(copied, "https://air.ms/u/#firefly");
+        expect(find.text("Copied to clipboard"), findsOneWidget);
+
+        scaffoldMessengerKey.currentState?.removeCurrentSnackBar();
+        await tester.pumpAndSettle();
+      });
+
+      testWidgets('the remove button asks before removing its username', (
+        tester,
+      ) async {
+        when(() => userCubit.state).thenReturn(
+          MockUiUser(
+            id: 1,
+            usernames: [
+              const UiUsername(plaintext: "ellie"),
+              const UiUsername(plaintext: "firefly"),
+            ],
+          ),
+        );
+
+        await pumpSection(tester, YouSection.profile);
+        await tester.tap(inUsernameRow("firefly", find.byType(ButtonIcon)));
+        await tester.pumpAndSettle();
+
+        final dialog = tester.widget<RemoveUsernameDialog>(
+          find.byType(RemoveUsernameDialog),
+        );
+        expect(dialog.username, const UiUsername(plaintext: "firefly"));
+        verifyNever(
+          () =>
+              userCubit.removeUsername(const UiUsername(plaintext: "firefly")),
+        );
+      });
+
+      testWidgets('a username of the maximum length fits its row', (
+        tester,
+      ) async {
+        final longest = "a" * 63;
+        when(() => userCubit.state).thenReturn(
+          MockUiUser(id: 1, usernames: [UiUsername(plaintext: longest)]),
+        );
+
+        await pumpSection(tester, YouSection.profile);
+
+        expect(tester.takeException(), isNull);
+        expect(inUsernameRow(longest, find.text("Copy link")), findsOneWidget);
       });
     });
 

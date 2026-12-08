@@ -63,9 +63,13 @@ ThemeData themeData(Brightness brightness) {
     ),
   );
 
+  final textTheme = withBundledEmojiFont(base.textTheme);
+
   return base.copyWith(
+    textTheme: textTheme,
+    primaryTextTheme: withBundledEmojiFont(base.primaryTextTheme),
     appBarTheme: base.appBarTheme.copyWith(
-      titleTextStyle: base.textTheme.bodyLarge?.copyWith(
+      titleTextStyle: textTheme.bodyLarge?.copyWith(
         color: palette.text.primary,
       ),
     ),
