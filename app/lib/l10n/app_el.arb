@@ -343,6 +343,7 @@
   "composer_error_attachment": "Η μεταφόρτωση του συνημμένου απέτυχε. Δοκιμάστε ξανά.",
   "composer_error_attachment_decoding": "Δεν ήταν δυνατή η αποκωδικοποίηση της εικόνας. Μπορεί να είναι κατεστραμμένη ή σε μη υποστηριζόμενη μορφή.",
   "composer_error_attachment_too_large": "Το συνημμένο είναι πολύ μεγάλο ({actualSize}). Το μέγιστο επιτρεπόμενο μέγεθος είναι {maxSize}.",
+  "composer_error_upload_quota_exceeded": "Έχετε φτάσει το όριο μεταφόρτωσης. Δοκιμάστε ξανά αργότερα.",
   "composer_error_attachment_limit": "{max, plural, one {Κάθε μήνυμα μπορεί να έχει έως {max} συνημμένο.} other {Κάθε μήνυμα μπορεί να έχει έως {max} συνημμένα.}}",
   "composer_reply_deleted_message_placeholder": "Το αρχικό μήνυμα διαγράφηκε",
   "composer_reply_noaccess_message_user": "Άγνωστο άτομο",

@@ -1325,6 +1325,9 @@ impl IntoUiResult for ProvisionAttachmentError {
             ProvisionAttachmentError::DecodingError => {
                 Ok(Some(UploadAttachmentError::DecodingError))
             }
+            ProvisionAttachmentError::QuotaExceeded(_) => {
+                Ok(Some(UploadAttachmentError::QuotaExceeded))
+            }
         }
     }
 }
@@ -1338,6 +1341,8 @@ pub enum UploadAttachmentError {
         max_size_bytes: u64,
         actual_size_bytes: u64,
     },
+    /// The user's upload quota has no room for the attachment.
+    QuotaExceeded,
 }
 
 /// The outcome of accepting a contact request.

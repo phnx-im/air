@@ -777,6 +777,8 @@ class _ComposeFooter extends StatelessWidget {
           loc.bytesToHumanReadable(actualSizeBytes.toInt()),
           loc.bytesToHumanReadable(maxSizeBytes.toInt()),
         ),
+      UiShareSendStatus_Failed(error: UiShareSendError_UploadQuotaExceeded()) =>
+        loc.composer_error_upload_quota_exceeded,
       UiShareSendStatus_Failed(
         error: UiShareSendError_TooManyAttachments(:final max),
       ) =>

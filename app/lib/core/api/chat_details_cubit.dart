@@ -629,4 +629,8 @@ sealed class UploadAttachmentError with _$UploadAttachmentError {
     required BigInt maxSizeBytes,
     required BigInt actualSizeBytes,
   }) = UploadAttachmentError_TooLarge;
+
+  /// The user's upload quota has no room for the attachment.
+  const factory UploadAttachmentError.quotaExceeded() =
+      UploadAttachmentError_QuotaExceeded;
 }

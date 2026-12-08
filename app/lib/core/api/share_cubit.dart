@@ -111,6 +111,8 @@ sealed class UiShareSendError with _$UiShareSendError {
     required BigInt maxSizeBytes,
     required BigInt actualSizeBytes,
   }) = UiShareSendError_AttachmentTooLarge;
+  const factory UiShareSendError.uploadQuotaExceeded() =
+      UiShareSendError_UploadQuotaExceeded;
   const factory UiShareSendError.tooManyAttachments({required int max}) =
       UiShareSendError_TooManyAttachments;
   const factory UiShareSendError.other() = UiShareSendError_Other;

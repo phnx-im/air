@@ -14733,12 +14733,15 @@ impl SseDecode for crate::api::share_cubit::UiShareSendError {
                 };
             }
             2 => {
+                return crate::api::share_cubit::UiShareSendError::UploadQuotaExceeded;
+            }
+            3 => {
                 let mut var_max = <u32>::sse_decode(deserializer);
                 return crate::api::share_cubit::UiShareSendError::TooManyAttachments {
                     max: var_max,
                 };
             }
-            3 => {
+            4 => {
                 return crate::api::share_cubit::UiShareSendError::Other;
             }
             _ => {
@@ -15036,6 +15039,9 @@ impl SseDecode for crate::api::chat_details_cubit::UploadAttachmentError {
                     max_size_bytes: var_maxSizeBytes,
                     actual_size_bytes: var_actualSizeBytes,
                 };
+            }
+            2 => {
+                return crate::api::chat_details_cubit::UploadAttachmentError::QuotaExceeded;
             }
             _ => {
                 unimplemented!("");
@@ -18464,10 +18470,13 @@ impl flutter_rust_bridge::IntoDart for crate::api::share_cubit::UiShareSendError
                 actual_size_bytes.into_into_dart().into_dart(),
             ]
             .into_dart(),
-            crate::api::share_cubit::UiShareSendError::TooManyAttachments { max } => {
-                [2.into_dart(), max.into_into_dart().into_dart()].into_dart()
+            crate::api::share_cubit::UiShareSendError::UploadQuotaExceeded => {
+                [2.into_dart()].into_dart()
             }
-            crate::api::share_cubit::UiShareSendError::Other => [3.into_dart()].into_dart(),
+            crate::api::share_cubit::UiShareSendError::TooManyAttachments { max } => {
+                [3.into_dart(), max.into_into_dart().into_dart()].into_dart()
+            }
+            crate::api::share_cubit::UiShareSendError::Other => [4.into_dart()].into_dart(),
             _ => {
                 unimplemented!("");
             }
@@ -18802,6 +18811,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::chat_details_cubit::UploadAtt
                 actual_size_bytes.into_into_dart().into_dart(),
             ]
             .into_dart(),
+            crate::api::chat_details_cubit::UploadAttachmentError::QuotaExceeded => {
+                [2.into_dart()].into_dart()
+            }
             _ => {
                 unimplemented!("");
             }
@@ -22178,12 +22190,15 @@ impl SseEncode for crate::api::share_cubit::UiShareSendError {
                 <u64>::sse_encode(max_size_bytes, serializer);
                 <u64>::sse_encode(actual_size_bytes, serializer);
             }
-            crate::api::share_cubit::UiShareSendError::TooManyAttachments { max } => {
+            crate::api::share_cubit::UiShareSendError::UploadQuotaExceeded => {
                 <i32>::sse_encode(2, serializer);
+            }
+            crate::api::share_cubit::UiShareSendError::TooManyAttachments { max } => {
+                <i32>::sse_encode(3, serializer);
                 <u32>::sse_encode(max, serializer);
             }
             crate::api::share_cubit::UiShareSendError::Other => {
-                <i32>::sse_encode(3, serializer);
+                <i32>::sse_encode(4, serializer);
             }
             _ => {
                 unimplemented!("");
@@ -22445,6 +22460,9 @@ impl SseEncode for crate::api::chat_details_cubit::UploadAttachmentError {
                 <i32>::sse_encode(1, serializer);
                 <u64>::sse_encode(max_size_bytes, serializer);
                 <u64>::sse_encode(actual_size_bytes, serializer);
+            }
+            crate::api::chat_details_cubit::UploadAttachmentError::QuotaExceeded => {
+                <i32>::sse_encode(2, serializer);
             }
             _ => {
                 unimplemented!("");

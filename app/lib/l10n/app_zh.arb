@@ -343,6 +343,7 @@
   "composer_error_attachment": "附件上传失败。请重试。",
   "composer_error_attachment_decoding": "无法解码该图片。它可能已损坏或格式不受支持。",
   "composer_error_attachment_too_large": "附件过大（{actualSize}）。最大允许 {maxSize}。",
+  "composer_error_upload_quota_exceeded": "你已达到上传上限，请稍后再试。",
   "composer_error_attachment_limit": "{max, plural, other {每条消息最多可以包含 {max} 个附件。}}",
   "composer_reply_deleted_message_placeholder": "原消息已删除",
   "composer_reply_noaccess_message_user": "未知用户",

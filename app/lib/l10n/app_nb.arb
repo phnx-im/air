@@ -343,6 +343,7 @@
   "composer_error_attachment": "Kunne ikke laste opp vedlegget. Prøv igjen.",
   "composer_error_attachment_decoding": "Bildet kunne ikke dekodes. Det kan være skadet eller i et format som ikke støttes.",
   "composer_error_attachment_too_large": "Vedlegget er for stort ({actualSize}). Maksimal tillatt størrelse er {maxSize}.",
+  "composer_error_upload_quota_exceeded": "Du har nådd opplastingsgrensen. Prøv igjen senere.",
   "composer_error_attachment_limit": "{max, plural, one {Hver melding kan ha opptil {max} vedlegg.} other {Hver melding kan ha opptil {max} vedlegg.}}",
   "composer_reply_deleted_message_placeholder": "Den opprinnelige meldingen er slettet",
   "composer_reply_noaccess_message_user": "Ukjent bruker",

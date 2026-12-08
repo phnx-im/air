@@ -343,6 +343,7 @@
   "composer_error_attachment": "Ek yüklenemedi. Tekrar deneyin.",
   "composer_error_attachment_decoding": "Görsel açılamadı. Görsel bozuk veya desteklenmeyen bir biçimde olabilir.",
   "composer_error_attachment_too_large": "Ek çok büyük ({actualSize}). İzin verilen en büyük boyut {maxSize}.",
+  "composer_error_upload_quota_exceeded": "Yükleme sınırınıza ulaştınız. Lütfen daha sonra tekrar deneyin.",
   "composer_error_attachment_limit": "{max, plural, one {Her mesajda en fazla {max} ek olabilir.} other {Her mesajda en fazla {max} ek olabilir.}}",
   "composer_reply_deleted_message_placeholder": "Asıl mesaj silindi",
   "composer_reply_noaccess_message_user": "Bilinmeyen kullanıcı",

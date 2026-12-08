@@ -343,6 +343,7 @@
   "composer_error_attachment": "Nepavyko įkelti priedo. Bandykite dar kartą.",
   "composer_error_attachment_decoding": "Nepavyko iškoduoti vaizdo. Jis gali būti sugadintas arba nepalaikomo formato.",
   "composer_error_attachment_too_large": "Priedas per didelis ({actualSize}). Didžiausias leidžiamas dydis yra {maxSize}.",
+  "composer_error_upload_quota_exceeded": "Pasiekėte įkėlimo limitą. Bandykite dar kartą vėliau.",
   "composer_error_attachment_limit": "{max, plural, one {Kiekvienoje žinutėje gali būti iki {max} priedo.} few {Kiekvienoje žinutėje gali būti iki {max} priedų.} many {Kiekvienoje žinutėje gali būti iki {max} priedo.} other {Kiekvienoje žinutėje gali būti iki {max} priedų.}}",
   "composer_reply_deleted_message_placeholder": "Pradinė žinutė ištrinta",
   "composer_reply_noaccess_message_user": "Nežinomas naudotojas",

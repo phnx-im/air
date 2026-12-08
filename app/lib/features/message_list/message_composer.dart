@@ -909,6 +909,11 @@ class _MessageComposerState extends State<MessageComposer>
           (loc) => loc.composer_error_attachment_decoding,
           tone: .danger,
         );
+      case UploadAttachmentError_QuotaExceeded():
+        showSnackBarStandalone(
+          (loc) => loc.composer_error_upload_quota_exceeded,
+          tone: .danger,
+        );
       case null:
     }
   }

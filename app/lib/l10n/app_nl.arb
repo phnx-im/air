@@ -343,6 +343,7 @@
   "composer_error_attachment": "Kan de bijlage niet uploaden. Probeer het opnieuw.",
   "composer_error_attachment_decoding": "Kan de afbeelding niet decoderen. Mogelijk is de afbeelding beschadigd of wordt het formaat niet ondersteund.",
   "composer_error_attachment_too_large": "De bijlage is te groot ({actualSize}). De maximaal toegestane grootte is {maxSize}.",
+  "composer_error_upload_quota_exceeded": "Je hebt je uploadlimiet bereikt. Probeer het later opnieuw.",
   "composer_error_attachment_limit": "{max, plural, one {Elk bericht kan maximaal {max} bijlage hebben.} other {Elk bericht kan maximaal {max} bijlagen hebben.}}",
   "composer_reply_deleted_message_placeholder": "Oorspronkelijk bericht verwijderd",
   "composer_reply_noaccess_message_user": "Onbekende gebruiker",
