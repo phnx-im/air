@@ -31,6 +31,7 @@ export 'package:air/ds/foundations/chrome.dart';
 export 'package:air/ds/foundations/device_type.dart';
 export 'package:air/ds/foundations/dimensions.dart';
 export 'package:air/ds/foundations/effects.dart';
+export 'package:air/ds/foundations/emoji_font.dart';
 export 'package:air/ds/foundations/icons.dart';
 export 'package:air/ds/foundations/keyboard_focus.dart';
 export 'package:air/ds/foundations/monospace.dart';
