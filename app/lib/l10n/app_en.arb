@@ -1875,17 +1875,17 @@
     }
   },
 
-  "attachment_images": "Images",
-  "@attachment_images": {
-    "description": "Attachment menu item for picking images from the photo library."
+  "attachment_photos": "Photos",
+  "@attachment_photos": {
+    "description": "Attachment menu item for picking several photos from the photo library."
   },
   "attachment_camera": "Camera",
   "@attachment_camera": {
     "description": "Attachment menu item for taking a new photo."
   },
-  "attachment_otherFiles": "Other files",
-  "@attachment_otherFiles": {
-    "description": "Attachment menu item for picking any other kind of file."
+  "attachment_files": "Files",
+  "@attachment_files": {
+    "description": "Attachment menu item for picking several files of any type."
   },
   "attachment_notFound": "Attachment is no longer available.",
   "@attachment_notFound": {

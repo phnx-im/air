@@ -362,9 +362,9 @@
   "composer_reply_noaccess_message_placeholder": "Du hast keinen Zugriff auf diese Nachricht.",
 
   "attachmentSize": "{size} {byteUnit}",
-  "attachment_images": "Bilder",
+  "attachment_photos": "Fotos",
   "attachment_camera": "Kamera",
-  "attachment_otherFiles": "Andere Dateien",
+  "attachment_files": "Dateien",
   "attachment_notFound": "Anhang ist nicht mehr verfügbar.",
   "attachment_moreCount": "{count, plural, other {+{count} mehr}}",
   "attachment_fileMeta": "{ext} • {size}",

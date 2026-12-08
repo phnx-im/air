@@ -671,12 +671,12 @@ class _MessageComposerState extends State<MessageComposer>
               onPressed: () => pick(_AttachmentCategory.camera),
             ),
           MenuItem(
-            label: loc.attachment_images,
+            label: loc.attachment_photos,
             leading: const AppIcon.image(size: 16),
             onPressed: () => pick(_AttachmentCategory.gallery),
           ),
           MenuItem(
-            label: loc.attachment_otherFiles,
+            label: loc.attachment_files,
             leading: const AppIcon.paperclip(size: 16),
             onPressed: () => pick(_AttachmentCategory.file),
           ),
@@ -695,19 +695,14 @@ class _MessageComposerState extends State<MessageComposer>
       return;
     }
 
-    Future<List<XFile>> pickImage(ImageSource source) async =>
-        switch (await ImagePicker().pickImage(source: source)) {
-          final file? => [file],
-          null => [],
-        };
-
     // Note: using imageQuality triggers re-encoding, which loses animation
     // properties from GIFs or other animated formats.
     final List<XFile> files = switch (category) {
-      // The multi picker takes no limit below 2.
-      .gallery when room == 1 => await pickImage(.gallery),
       .gallery => await ImagePicker().pickMultiImage(limit: room),
-      .camera => await pickImage(.camera),
+      .camera => switch (await ImagePicker().pickImage(source: .camera)) {
+        final file? => [file],
+        null => [],
+      },
       .file => await openFiles(),
     };
 
