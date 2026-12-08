@@ -223,10 +223,10 @@ pub(super) enum ProvisionObjectError {
     ContentLengthRequired,
     /// Attachment is too large: {actual_size} bytes > {max_size} bytes
     DataTooLarge { max_size: u64, actual_size: u64 },
-    /// Upload quota of {limit_bytes} bytes exceeded, retry after {retry_after_secs} s
+    /// Upload quota of {limit_bytes} bytes exceeded
     QuotaExceeded {
         limit_bytes: u64,
-        retry_after_secs: u64,
+        retry_after_secs: Option<u64>,
     },
 }
 

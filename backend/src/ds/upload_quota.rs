@@ -51,7 +51,7 @@ impl Ds {
             RlDecision::Allowed => Ok(()),
             RlDecision::Denied { retry_at } => Err(ProvisionObjectError::QuotaExceeded {
                 limit_bytes: quota.limit,
-                retry_after_secs: retry_at.map_or(0, |retry_at| seconds_until(now, retry_at)),
+                retry_after_secs: retry_at.map(|retry_at| seconds_until(now, retry_at)),
             }),
         }
     }
