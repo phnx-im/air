@@ -5,6 +5,7 @@
 import 'dart:async';
 
 import 'package:air/core/core.dart';
+import 'package:air/ds/components/button/button.dart';
 import 'package:air/ds/components/counter/counter.dart';
 import 'package:air/ds/components/counter/counter_tokens.dart';
 import 'package:air/ds/components/menu/menu.dart';
@@ -22,6 +23,8 @@ import 'package:air/ds/patterns/popup_menu/popup_menu.dart';
 import 'package:air/features/chat/chat_list_item_cubit.dart';
 import 'package:air/features/chat/chats_repository.dart';
 import 'package:air/features/chat/mute_chat_sheet.dart';
+import 'package:air/features/chat_list/add_contact_dialog.dart';
+import 'package:air/features/chat_list/invite_sheet.dart';
 import 'package:air/features/chat_list/update_reminder.dart';
 import 'package:air/features/message_list/display_message_tile.dart';
 import 'package:air/features/navigation/navigation_cubit.dart';
@@ -33,7 +36,7 @@ import 'package:air/l10n/app_localizations.dart';
 import 'package:air/platform/haptics.dart';
 import 'package:air/util/time/app_clock.dart';
 import 'package:air/util/time/time_labels.dart';
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 
@@ -158,13 +161,109 @@ class _NoChats extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
-    return Container(
-      alignment: AlignmentDirectional.center,
-      padding: const EdgeInsets.symmetric(horizontal: S.s16),
-      child: Text(
-        shareMode ? loc.shareScreen_noChats : loc.chatList_noChats,
-        style: TextStyle(color: SemanticPalette.of(context).text.secondary),
+    final palette = SemanticPalette.of(context);
+    if (shareMode) {
+      return Container(
+        alignment: AlignmentDirectional.center,
+        padding: const EdgeInsets.symmetric(horizontal: S.s16),
+        child: Text(
+          loc.shareScreen_noChats,
+          style: TextStyle(color: palette.text.secondary),
+        ),
+      );
+    }
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: S.s32),
+        child: Column(
+          mainAxisSize: .min,
+          children: [
+            _BalancedText(
+              loc.chatList_noChats,
+              style: typeScale.header.m.style(color: palette.text.quaternary),
+            ),
+            const SizedBox(height: S.s24),
+            // Each button as wide as the wider one, which makes the pair read
+            // as one block. Both are primary since the two ways out weigh the
+            // same.
+            IntrinsicWidth(
+              child: Column(
+                mainAxisSize: .min,
+                crossAxisAlignment: .stretch,
+                spacing: S.s12,
+                children: [
+                  Button(
+                    size: ButtonSize.current,
+                    type: .primary,
+                    label: loc.chatList_addContact,
+                    onPressed: () => showDialog(
+                      context: context,
+                      builder: (context) => const AddContactDialog(),
+                    ),
+                  ),
+                  Button(
+                    size: ButtonSize.current,
+                    type: .primary,
+                    label: loc.chatList_inviteToAir,
+                    onPressed: () => showInviteSheet(context),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
+    );
+  }
+}
+
+/// Centered text at the narrowest width that keeps its natural line count.
+///
+/// The lines come out even, and a lone last word moves up to the line before
+/// it. Flutter has no balanced wrapping of its own, which is why this measures
+/// with a [TextPainter] and searches for that width.
+class _BalancedText extends StatelessWidget {
+  const _BalancedText(this.text, {required this.style});
+
+  final String text;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final direction = Directionality.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxWidth = constraints.maxWidth;
+        final text = Text(this.text, style: style, textAlign: .center);
+        if (maxWidth == double.infinity) return text;
+
+        final painter = TextPainter(
+          text: TextSpan(text: this.text, style: style),
+          textAlign: .center,
+          textDirection: direction,
+          textScaler: scaler,
+        );
+        painter.layout(maxWidth: maxWidth);
+        final lines = painter.computeLineMetrics().length;
+
+        var low = 0.0;
+        var high = maxWidth;
+        // 14 halvings get within a fraction of a pixel of any screen width.
+        for (var i = 0; i < 14; i++) {
+          final mid = (low + high) / 2;
+          painter.layout(maxWidth: mid);
+          if (painter.computeLineMetrics().length <= lines) {
+            high = mid;
+          } else {
+            low = mid;
+          }
+        }
+        painter.dispose();
+
+        return SizedBox(width: high, child: text);
+      },
     );
   }
 }

@@ -5,7 +5,7 @@
 name: "air"
 arch: "${PKG_ARCH}"
 platform: "linux"
-version: 0.27.0
+version: 0.28.0
 release: "${RELEASE}"
 section: "misc"
 maintainer: "Phoenix R&D GmbH <hello@phnx.im>"
@@ -17,7 +17,7 @@ license: "AGPL-3.0-or-later"
 overrides:
   rpm:
     contents:
-      - src: ../build/linux/${LINUX_ARCH}/${APP_FLAVOR}/release/bundle/air
+      - src: ../build/linux/${LINUX_ARCH}/${FLAVOR}/release/bundle/air
         expand: true
         dst: /usr/lib64/air/air
         file_info:
@@ -25,11 +25,11 @@ overrides:
       - src: /usr/lib64/air/air
         dst: /usr/bin/air
         type: symlink
-      - src: ../build/linux/${LINUX_ARCH}/${APP_FLAVOR}/release/bundle/data
+      - src: ../build/linux/${LINUX_ARCH}/${FLAVOR}/release/bundle/data
         expand: true
         dst: /usr/lib64/air/data
         type: tree
-      - src: ../build/linux/${LINUX_ARCH}/${APP_FLAVOR}/release/bundle/lib
+      - src: ../build/linux/${LINUX_ARCH}/${FLAVOR}/release/bundle/lib
         expand: true
         dst: /usr/lib64/air/lib
         type: tree
@@ -45,7 +45,7 @@ overrides:
       - gtk3 >= 3.24.51
   deb:
     contents:
-      - src: ../build/linux/${LINUX_ARCH}/${APP_FLAVOR}/release/bundle/air
+      - src: ../build/linux/${LINUX_ARCH}/${FLAVOR}/release/bundle/air
         expand: true
         dst: /usr/lib/air/air
         file_info:
@@ -53,11 +53,11 @@ overrides:
       - src: /usr/lib/air/air
         dst: /usr/bin/air
         type: symlink
-      - src: ../build/linux/${LINUX_ARCH}/${APP_FLAVOR}/release/bundle/data
+      - src: ../build/linux/${LINUX_ARCH}/${FLAVOR}/release/bundle/data
         expand: true
         dst: /usr/lib/air/data
         type: tree
-      - src: ../build/linux/${LINUX_ARCH}/${APP_FLAVOR}/release/bundle/lib
+      - src: ../build/linux/${LINUX_ARCH}/${FLAVOR}/release/bundle/lib
         expand: true
         dst: /usr/lib/air/lib
         type: tree

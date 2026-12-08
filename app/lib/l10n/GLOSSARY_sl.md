@@ -140,8 +140,6 @@ Veji `=1` in `=2` v prevodu ne uporabljamo. Orodje `flutter gen-l10n` ju prevede
 
 `shareScreen_recipients` ima v predlogi veji `=1` in `=2`. V prevodu sta to veji `one` in `two`. Ograda {count} tu ni potrebna, ker so klepeti tu največ trije in daljši seznam uporabi `shareScreen_recipientsMore`: `{count, plural, one {Za: {first}} two {Za: {first} in {second}} other {Za: {first}, {second} in {third}}}`.
 
-`groupCreationDetails_membersNotAddedMessage` števila ne prikaže, pokaže le imena. Veja `one` je zato brez ograde {count} in govori o eni osebi: »vendar te osebe ni bilo mogoče dodati: {memberNames}.« Pri 101 osebi bi se brala v ednini. Da dodajanje ob ustvarjanju skupine ne uspe natanko pri 101 osebi, je nerealno, zato to sprejmemo.
-
 Če je besedilo v vseh oblikah enako, zadošča ena veja `other`.
 
 ## Air

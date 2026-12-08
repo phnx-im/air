@@ -9,6 +9,7 @@ use airapiclient::{
     ds_api::{DsAttachmentTarget, ProvisionAttachmentResponse},
 };
 use aircommon::{
+    MAX_ATTACHMENT_ENCRYPTION_OVERHEAD,
     credentials::keys::ClientKeyType,
     crypto::{
         aead::{AeadKey, keys::AttachmentEarKey},
@@ -54,7 +55,7 @@ use crate::{
     media_type,
     outbound_service::chat_message_queue::ChatMessageQueue,
     utils::image::{
-        ImageProcessingCancellation, ReencodedAttachmentImage, probe_attachment_image,
+        ImageProcessingCancellation, ProbedImage, ReencodedAttachmentImage, probe_attachment_image,
         reencode_attachment_image,
     },
 };
@@ -62,7 +63,7 @@ use crate::{
 /// We don't know how big the image will be after encoding, but still want to prevent
 /// a local denial of service: the real limit is enforced at provisioning time
 /// by the server.
-const MAX_IMAGE_SOURCE_SIZE: u64 = 100 * 1024 * 1024;
+const MAX_IMAGE_SOURCE_SIZE: u64 = 100_000_000;
 
 impl CoreUser {
     /// Uploads an attachment tied to the user (signed with their signing key)
@@ -157,6 +158,8 @@ impl CoreUser {
         progress_tx: AttachmentProgressSender,
     ) -> anyhow::Result<Result<(), ProvisionAttachmentError>> {
         let attachment_id = reference.attachment_id;
+        // Waiting uploads report `Uploading` with no progress yet
+        let _upload = self.inner.attachment_limits.uploads.acquire().await?;
 
         let mut read = self.db().read().await?;
         let group = Group::load_ref_with_chat_id(&mut read, chat_id)
@@ -167,6 +170,13 @@ impl CoreUser {
 
         let (content, metadata): (AttachmentBytes, _) = match source {
             AttachmentSource::File { file, spec } => {
+                // Also bounds the source bytes held in memory
+                let processing = self
+                    .inner
+                    .attachment_limits
+                    .image_processing
+                    .acquire()
+                    .await?;
                 let path = file.path();
                 let bytes = tokio::fs::read(path)
                     .await
@@ -184,6 +194,7 @@ impl CoreUser {
                         return Ok(Err(ProvisionAttachmentError::DecodingError));
                     }
                 };
+                drop(processing);
                 let Some(metadata) = self
                     .persist_processed_part(reference, &processed, &group.group_id)
                     .await?
@@ -339,11 +350,7 @@ impl CoreUser {
             .context("Processed part has no remote record")?;
         remote.store(&mut *txn, reference.attachment_id).await?;
 
-        // A part without a hash is not processed yet
-        let is_final = parts.iter().all(|part| match part.part {
-            NestedPart::ExternalPart { content_hash, .. } => !content_hash.is_empty(),
-            _ => true,
-        });
+        let is_final = parts.iter().all(AttachmentPart::is_processed);
         drop(parts);
 
         if is_final {
@@ -600,7 +607,7 @@ pub(crate) struct ProbedAttachment {
     pub(crate) filename: String,
     pub(crate) content_type: String,
     pub(crate) size: u64,
-    pub(crate) image_dimensions: Option<(u32, u32)>,
+    pub(crate) image: Option<ProbedImage>,
 }
 
 impl ProbedAttachment {
@@ -608,8 +615,8 @@ impl ProbedAttachment {
         path: PathBuf,
     ) -> anyhow::Result<Result<Self, ProvisionAttachmentError>> {
         let size = std::fs::metadata(&path)?.len();
-        let image_dimensions = match probe_attachment_image(&path)? {
-            Ok(dimensions) => dimensions,
+        let image = match probe_attachment_image(&path)? {
+            Ok(image) => image,
             Err(error) => {
                 // The file looks like an image but its header does not decode.
                 error!(%error, "failed to probe attachment image");
@@ -617,7 +624,7 @@ impl ProbedAttachment {
             }
         };
 
-        if image_dimensions.is_some() && size > MAX_IMAGE_SOURCE_SIZE {
+        if image.is_some() && size > MAX_IMAGE_SOURCE_SIZE {
             return Ok(Err(ProvisionAttachmentError::TooLarge(
                 AttachmentTooLargeDetail {
                     max_size_bytes: MAX_IMAGE_SOURCE_SIZE,
@@ -641,12 +648,12 @@ impl ProbedAttachment {
             filename,
             content_type,
             size,
-            image_dimensions,
+            image,
         }))
     }
 
     pub(crate) fn is_image(&self) -> bool {
-        self.image_dimensions.is_some()
+        self.image.is_some()
     }
 }
 
@@ -892,8 +899,14 @@ async fn encrypt_and_provision_with(
         Ok(response) => response,
         Err(error) => {
             return match error.get_attachment_too_large() {
-                Some(attachment_too_large) => Ok(Err(ProvisionAttachmentError::TooLarge(
-                    attachment_too_large,
+                // The server measures the ciphertext.
+                Some(detail) => Ok(Err(ProvisionAttachmentError::TooLarge(
+                    AttachmentTooLargeDetail {
+                        max_size_bytes: detail
+                            .max_size_bytes
+                            .saturating_sub(MAX_ATTACHMENT_ENCRYPTION_OVERHEAD),
+                        actual_size_bytes: content.bytes.as_slice().len().try_into()?,
+                    },
                 ))),
                 None => Err(error.into()),
             };

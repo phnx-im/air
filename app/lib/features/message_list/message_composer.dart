@@ -5,8 +5,8 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:air/features/attachments/attachment_upload_view.dart';
-import 'package:air/features/chat/share_target_publisher.dart';
+import 'package:air/features/attachments/attachment_file.dart';
+import 'package:air/features/attachments/still_picture.dart';
 import 'package:air/features/emoji/emoji_data.dart';
 import 'package:air/l10n/app_localizations_extension.dart';
 import 'package:air/features/emoji/emoji_autocomplete.dart';
@@ -20,8 +20,10 @@ import 'package:air/ds/patterns/message_input/message_input_quote.dart';
 import 'package:air/ds/patterns/popup_menu/popup_menu.dart';
 import 'package:air/ds/patterns/message_input/message_input_tokens.dart';
 import 'package:air/ds/foundations/foundations.dart';
+import 'package:air/features/message_list/file_drop_controller.dart';
 import 'package:air/features/message_list/link_preview_data.dart';
 import 'package:air/features/message_list/scroll_to_bottom_controller.dart';
+import 'package:desktop_drop/desktop_drop.dart' show DropItem;
 import 'package:flutter_blurhash/flutter_blurhash.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:air/features/user/user_cubit.dart';
@@ -37,6 +39,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:logging/logging.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:air/features/chat/chat_details_cubit.dart';
+import 'package:air/features/chat/share_target_publisher.dart';
 import 'package:air/features/navigation/navigation_cubit.dart';
 import 'package:air/core/core.dart';
 import 'package:air/features/message_list/message_list_cubit.dart';
@@ -45,11 +48,14 @@ import 'package:air/share/pending_share.dart';
 import 'package:provider/provider.dart';
 
 import 'package:air/platform/method_channel.dart'
-    show ClipboardImage, getClipboardFilePaths, getClipboardImage;
+    show ClipboardImage, getClipboardFilePaths, getClipboardImage, pastedImages;
 
 import 'package:air/features/message_list/message_renderer.dart';
 
 final _log = Logger("MessageComposer");
+
+/// Copy of `MAX_ATTACHMENTS` in coreclient.
+const _maxStagedAttachments = 10;
 
 /// Where an attachment comes from. Camera is a phone-only source.
 enum _AttachmentCategory { gallery, camera, file }
@@ -58,10 +64,12 @@ class MessageComposer extends StatefulWidget {
   const MessageComposer({
     super.key,
     this.scrollToBottomController,
+    this.fileDropController,
     this.textEditingController,
   });
 
   final ScrollToBottomController? scrollToBottomController;
+  final FileDropController? fileDropController;
   final TextEditingController? textEditingController;
 
   @override
@@ -93,8 +101,13 @@ class _MessageComposerState extends State<MessageComposer>
   bool _inputIsEmpty = true;
   // A send keeps the staged attachments until the message is stored.
   bool _isSending = false;
+  // Done when the attachments on their way into the composer are staged.
+  Future<void> _staging = Future<void>.value();
+  // Attachments on their way into the strip, not yet in the cubit state.
+  int _incomingAttachments = 0;
   late final NavigationCubit _navigationCubit;
   StreamSubscription<NavigationState>? _navigationSubscription;
+  StreamSubscription<ClipboardImage>? _pastedImageSubscription;
   String _inputTextCache = '';
   final LayerLink _inputFieldLink = LayerLink();
   final GlobalKey _inputFieldKey = GlobalKey();
@@ -128,6 +141,8 @@ class _MessageComposerState extends State<MessageComposer>
     _scrollBackState = Listenable.merge([
       widget.scrollToBottomController?.showButton,
     ]);
+    widget.fileDropController?.onDrop = (items) =>
+        unawaited(_stageDroppedFiles(items));
 
     _chatDetailsCubit = context.read<ChatDetailsCubit>();
 
@@ -175,6 +190,11 @@ class _MessageComposerState extends State<MessageComposer>
     _navigationSubscription = _navigationCubit.stream.listen(
       (_) => _maybeApplyPendingShare(),
     );
+    // The keyboard pastes into whichever text field has focus, which need not
+    // be this one.
+    _pastedImageSubscription = pastedImages
+        .where((_) => _focusNode.hasFocus)
+        .listen(_handleImagePaste);
 
     _onLinkPreviewChanged(_chatDetailsCubit.state.linkPreview);
     var hasStagedAttachments =
@@ -233,14 +253,13 @@ class _MessageComposerState extends State<MessageComposer>
   }
 
   /// Stages the share navigation is holding for this chat: the shared text
-  /// goes into the input field and the shared files run through the regular
-  /// attachment upload preview, one after the other, as if picked in-app.
+  /// goes into the input field and the shared files are staged in the
+  /// attachment strip, as if picked in-app.
   void _maybeApplyPendingShare() {
     final chat = _chatDetailsCubit.state.chat;
     if (chat == null || !mounted) {
       return;
     }
-    final loc = AppLocalizations.of(context);
     final navigationState = _navigationCubit.state;
     final share = navigationState.pendingShare;
     // The share is addressed by navigation, not by this widget: it belongs to
@@ -271,40 +290,41 @@ class _MessageComposerState extends State<MessageComposer>
     }
     if (share.attachments.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        unawaited(_stageSharedAttachments(share.attachments, chat.title(loc)));
+        unawaited(_stageSharedAttachments(share.attachments));
       });
     }
   }
 
-  /// Runs each shared file through the upload preview in turn. Backing out
-  /// of a preview drops that file and the remaining ones.
+  /// Stages each shared file in the attachment strip, in order.
+  ///
+  /// The cubit owns and deletes the shared temp files from there.
   Future<void> _stageSharedAttachments(
     List<UiSharedAttachment> attachments,
-    String chatTitle,
   ) async {
-    for (var index = 0; index < attachments.length; index++) {
-      final attachment = attachments[index];
-      var uploaded = false;
-      if (mounted) {
-        uploaded = await _navigateToUploadPreview(
-          context,
-          XFile(attachment.path, mimeType: attachment.mimeType),
-          isTempFile: true,
-          chatTitle: chatTitle,
+    if (!_reserveAttachments(attachments.length)) {
+      await deleteShareFiles(attachments);
+      return;
+    }
+    for (final attachment in attachments) {
+      if (!mounted) {
+        await deleteShareFiles(
+          attachments.sublist(attachments.indexOf(attachment)),
         );
-      }
-      if (!uploaded) {
-        // An uploaded file is deleted by the cubit, a dropped one and the
-        // not yet previewed rest are deleted here.
-        await deleteShareFiles(attachments.sublist(index));
         return;
       }
+      await _stageAttachment(
+        XFile(attachment.path, mimeType: attachment.mimeType),
+        isTempFile: true,
+        requestFocus: false,
+      );
     }
+    if (mounted) _focusNode.requestFocus();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.fileDropController?.onDrop = null;
 
     _storeDraftDebouncer.dispose();
     _linkPreviewDebouncer.dispose();
@@ -324,6 +344,7 @@ class _MessageComposerState extends State<MessageComposer>
 
     _draftLoadingSubscription?.cancel();
     _navigationSubscription?.cancel();
+    _pastedImageSubscription?.cancel();
     _focusNode.dispose();
     super.dispose();
   }
@@ -413,7 +434,7 @@ class _MessageComposerState extends State<MessageComposer>
             onSubmitMessage: () =>
                 _submitMessage(context.read<ChatDetailsCubit>()),
             onImagePasted: _handleImagePaste,
-            onFilePasted: _handleFilePaste,
+            onFilePasted: _handleFilesPaste,
             onContentInserted: _handleContentInserted,
           ),
         ),
@@ -491,7 +512,7 @@ class _MessageComposerState extends State<MessageComposer>
     if (_canAttach) {
       final filePaths = await getClipboardFilePaths();
       if (filePaths != null && filePaths.isNotEmpty) {
-        _handleFilePaste(filePaths.first);
+        _handleFilesPaste(filePaths);
         return;
       }
 
@@ -525,6 +546,14 @@ class _MessageComposerState extends State<MessageComposer>
     if (_isSending) {
       return;
     }
+    // The message takes the attachments that are still being staged.
+    _isSending = true;
+    try {
+      await _staging;
+    } finally {
+      _isSending = false;
+    }
+    if (!mounted) return;
     final messageText = _inputController.text.trim();
     // The staged attachments are sent with the text as their caption.
     final isEditing = chatDetailsCubit.state.chat?.draft?.editingId != null;
@@ -562,8 +591,6 @@ class _MessageComposerState extends State<MessageComposer>
             loc.composer_error_editWindowPassed,
           UiSendMessageError_EditLimitReached() =>
             loc.composer_error_editLimitReached,
-          UiSendMessageError_AttachmentDecoding() =>
-            loc.composer_error_attachment_decoding,
           _ => loc.composer_error_sendMessage,
         },
         tone: .danger,
@@ -644,12 +671,12 @@ class _MessageComposerState extends State<MessageComposer>
               onPressed: () => pick(_AttachmentCategory.camera),
             ),
           MenuItem(
-            label: loc.attachment_images,
+            label: loc.attachment_photos,
             leading: const AppIcon.image(size: 16),
             onPressed: () => pick(_AttachmentCategory.gallery),
           ),
           MenuItem(
-            label: loc.attachment_otherFiles,
+            label: loc.attachment_files,
             leading: const AppIcon.paperclip(size: 16),
             onPressed: () => pick(_AttachmentCategory.file),
           ),
@@ -662,15 +689,24 @@ class _MessageComposerState extends State<MessageComposer>
     BuildContext context,
     _AttachmentCategory category,
   ) async {
+    final room = _attachmentRoom;
+    if (room <= 0) {
+      _showAttachmentLimit();
+      return;
+    }
+
     // Note: using imageQuality triggers re-encoding, which loses animation
     // properties from GIFs or other animated formats.
-    final XFile? file = switch (category) {
-      .gallery => await ImagePicker().pickImage(source: .gallery),
-      .camera => await ImagePicker().pickImage(source: .camera),
-      .file => await openFile(),
+    final List<XFile> files = switch (category) {
+      .gallery => await ImagePicker().pickMultiImage(limit: room),
+      .camera => switch (await ImagePicker().pickImage(source: .camera)) {
+        final file? => [file],
+        null => [],
+      },
+      .file => await openFiles(),
     };
 
-    if (file == null) {
+    if (files.isEmpty) {
       return;
     }
 
@@ -678,21 +714,115 @@ class _MessageComposerState extends State<MessageComposer>
       return;
     }
 
-    await _stageAttachment(file);
+    await _stageAttachments(files);
+  }
+
+  /// Free slots in the strip.
+  int get _attachmentRoom =>
+      _maxStagedAttachments -
+      _chatDetailsCubit.state.stagedAttachments.length -
+      _incomingAttachments;
+
+  /// Reserves room in the strip for [count] attachments.
+  ///
+  /// When they don't all fit, none is taken and the limit is shown. Each
+  /// reserved attachment must go through [_stageAttachment].
+  bool _reserveAttachments(int count) {
+    if (_attachmentRoom < count) {
+      _showAttachmentLimit();
+      return false;
+    }
+    _incomingAttachments += count;
+    return true;
+  }
+
+  void _showAttachmentLimit() {
+    showSnackBarStandalone(
+      (loc) => loc.composer_error_attachment_limit(_maxStagedAttachments),
+      tone: .danger,
+    );
+  }
+
+  /// Stages the files in their order. Their pictures are decoded at once.
+  ///
+  /// Returns false and stages none of them when they don't all fit.
+  Future<bool> _stageAttachments(List<XFile> files) async {
+    if (!_reserveAttachments(files.length)) return false;
+    for (final file in files) {
+      unawaited(
+        _stageAttachment(
+          file,
+          isTempFile: file is DropItem && file.fromPromise,
+          requestFocus: false,
+        ),
+      );
+    }
+    await _staging;
+    if (mounted) _focusNode.requestFocus();
+    return true;
+  }
+
+  /// Decodes a picture for its thumbnail and for the strip.
+  ///
+  /// Gives nothing for any other file and for a picture that cannot be
+  /// shown. Those are attached as files.
+  Future<UiImagePixels?> _decodePicture(String path) async {
+    final stripEdge = _stripPictureEdge(context);
+    try {
+      if (!await isImageFile(path: path)) return null;
+    } catch (error, stackTrace) {
+      _log.warning('Failed to probe file to attach', error, stackTrace);
+      return null;
+    }
+    return decodePictureToAttach(path, previewShortEdge: stripEdge);
   }
 
   /// An edit cannot add attachments. Attaching drops the link preview.
-  bool get _canAttach => _chatDetailsCubit.state.chat?.draft?.editingId == null;
+  bool get _canAttach => _chatDetailsCubit.state.canAttach;
 
-  void _handleFilePaste(String filePath) {
+  /// Stages the files dropped on the chat, in their order. Folders and
+  /// anything else that is not a file are skipped.
+  ///
+  /// The cubit owns the staged files. Any other promised item is deleted here.
+  Future<void> _stageDroppedFiles(List<DropItem> items) async {
+    final files = [
+      for (final item in items)
+        // Windows and Linux report a dropped folder as a file.
+        if (await FileSystemEntity.type(item.path) == .file) item,
+    ];
+    final staged =
+        files.isNotEmpty &&
+        mounted &&
+        _canAttach &&
+        await _stageAttachments(files);
+    await _deletePromisedFiles([
+      for (final item in items)
+        if (!staged || !files.contains(item)) item,
+    ]);
+  }
+
+  /// Deletes the copies a promise wrote to the temp directory, a promised
+  /// folder with its contents.
+  Future<void> _deletePromisedFiles(List<DropItem> items) async {
+    for (final item in items.where((item) => item.fromPromise)) {
+      try {
+        // A recursive delete removes both folders and files.
+        await File(item.path).delete(recursive: true);
+      } catch (e) {
+        _log.warning("Failed to delete promised file: $e");
+      }
+    }
+  }
+
+  void _handleFilesPaste(List<String> filePaths) {
     if (!_canAttach) return;
 
-    final file = XFile(filePath);
-    unawaited(_stageAttachment(file));
+    unawaited(_stageAttachments([for (final path in filePaths) XFile(path)]));
   }
 
   void _handleImagePaste(ClipboardImage image) async {
     if (!_canAttach) return;
+    if (!_reserveAttachments(1)) return;
 
     final ext = image.mimeType.split('/').last;
     final tempDir = await getTemporaryDirectory();
@@ -708,6 +838,7 @@ class _MessageComposerState extends State<MessageComposer>
     final data = content.data;
     if (data == null || data.isEmpty) return;
     if (!_canAttach) return;
+    if (!_reserveAttachments(1)) return;
 
     final ext = content.mimeType.split('/').last;
     final tempDir = await getTemporaryDirectory();
@@ -719,14 +850,33 @@ class _MessageComposerState extends State<MessageComposer>
     await _stageAttachment(file, isTempFile: true);
   }
 
-  /// Stages the file in the composer.
-  Future<void> _stageAttachment(XFile file, {bool isTempFile = false}) async {
+  /// Stages the file in the composer, in the room reserved for it, after the
+  /// ones before it.
+  Future<void> _stageAttachment(
+    XFile file, {
+    bool isTempFile = false,
+    bool requestFocus = true,
+  }) {
+    // Decoded right away, not when it is the turn of the file.
+    final pixels = _decodePicture(file.path);
+    return _staging = _staging.then(
+      (_) => _stage(file, isTempFile, requestFocus, pixels),
+    );
+  }
+
+  Future<void> _stage(
+    XFile file,
+    bool isTempFile,
+    bool requestFocus,
+    Future<UiImagePixels?> pixels,
+  ) async {
     final cubit = _chatDetailsCubit;
     try {
       // A temp file is deleted by the cubit from here on.
       final error = await cubit.stageAttachment(
         file.path,
         isTempFile: isTempFile,
+        pixels: await pixels,
       );
       _showAttachmentError(error);
     } catch (e) {
@@ -735,8 +885,10 @@ class _MessageComposerState extends State<MessageComposer>
         (loc) => loc.composer_error_attachment,
         tone: .danger,
       );
+    } finally {
+      _incomingAttachments--;
     }
-    if (mounted) _focusNode.requestFocus();
+    if (requestFocus && mounted) _focusNode.requestFocus();
   }
 
   void _showAttachmentError(UploadAttachmentError? error) {
@@ -761,69 +913,11 @@ class _MessageComposerState extends State<MessageComposer>
     }
   }
 
-  /// Returns whether the user confirmed the upload, as opposed to backing
-  /// out of the preview.
-  Future<bool> _navigateToUploadPreview(
-    BuildContext context,
-    XFile file, {
-    bool isTempFile = false,
-    required String chatTitle,
-  }) async {
-    final cubit = context.read<ChatDetailsCubit>();
-    final shareTargetPublisher = context.read<ShareTargetPublisher>();
-
-    var uploaded = false;
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => AttachmentUploadView(
-          title: chatTitle,
-          file: file,
-          onUpload: () async {
-            uploaded = true;
-            try {
-              // A temp file is deleted by the cubit from here on.
-              final error = await cubit.uploadAttachment(
-                file.path,
-                isTempFile: isTempFile,
-              );
-              _showAttachmentError(error);
-              if (error == null) {
-                final chatId = cubit.state.chat?.id;
-                if (chatId != null) {
-                  shareTargetPublisher.reportUsed(chatId);
-                }
-              }
-            } catch (e) {
-              _log.severe("Failed to upload attachment: $e", e);
-              showSnackBarStandalone(
-                (loc) => loc.composer_error_attachment,
-                tone: .danger,
-              );
-            }
-          },
-        ),
-      ),
-    );
-
-    if (isTempFile && !uploaded) {
-      await _deleteTempFile(file.path);
-    }
-    return uploaded;
-  }
-
   /// A sent file outlives the preview until it is uploaded, so each one
   /// needs a path of its own.
   String _uniqueTempPath(Directory dir, String prefix, String ext) {
     final suffix = DateTime.now().microsecondsSinceEpoch;
     return '${dir.path}/${prefix}_$suffix.$ext';
-  }
-
-  Future<void> _deleteTempFile(String path) async {
-    try {
-      await File(path).delete();
-    } catch (e) {
-      _log.warning("Failed to delete temp file: $e", e);
-    }
   }
 
   void _onTextChanged() {
@@ -959,6 +1053,12 @@ class _ReplyPreview extends StatelessWidget {
   }
 }
 
+/// Short edge of a staged picture in the strip, in pixels.
+int _stripPictureEdge(BuildContext context) =>
+    (MessageInputMediaTokens.thumbnailSize *
+            MediaQuery.devicePixelRatioOf(context))
+        .round();
+
 /// The attachments the next message is sent with, shown above the field.
 class _StagedAttachments extends StatelessWidget {
   const _StagedAttachments();
@@ -971,30 +1071,26 @@ class _StagedAttachments extends StatelessWidget {
     );
     if (staged.isEmpty) return const SizedBox.shrink();
 
+    final pictureEdge = _stripPictureEdge(context);
     return MessageInputMedia(
       items: [
         for (final attachment in staged)
           MessageInputMediaItem(
-            imagePath: attachment.isImage ? attachment.path : null,
+            image: attachment.isImage
+                ? StillFileImage(attachment.path, shortEdge: pictureEdge)
+                : null,
             fileName: attachment.filename,
-            fileMeta: _fileMeta(loc, attachment),
+            fileMeta: attachmentFileMeta(
+              loc,
+              attachment.filename,
+              attachment.size.toInt(),
+            ),
           ),
       ],
       onRemove: (index) => context.read<ChatDetailsCubit>().unstageAttachment(
         staged[index].attachmentId,
       ),
     );
-  }
-
-  /// "{EXT} • {size}", without the extension when the name has none.
-  String _fileMeta(AppLocalizations loc, UiStagedAttachment attachment) {
-    final name = attachment.filename;
-    final dot = name.lastIndexOf('.');
-    final hasExtension = dot > 0 && dot < name.length - 1;
-    return [
-      if (hasExtension) name.substring(dot + 1).toUpperCase(),
-      loc.bytesToHumanReadable(attachment.size.toInt()),
-    ].join(' • ');
   }
 }
 
@@ -1100,7 +1196,7 @@ class _ComposerField extends StatelessWidget {
   final GlobalKey inputKey;
   final VoidCallback onSubmitMessage;
   final ValueChanged<ClipboardImage> onImagePasted;
-  final ValueChanged<String> onFilePasted;
+  final ValueChanged<List<String>> onFilePasted;
   final ValueChanged<KeyboardInsertedContent> onContentInserted;
 
   @override
@@ -1176,7 +1272,7 @@ class _ComposerField extends StatelessWidget {
             final filePaths = await getClipboardFilePaths();
             if (filePaths != null && filePaths.isNotEmpty) {
               editableTextState.hideToolbar();
-              onFilePasted(filePaths.first);
+              onFilePasted(filePaths);
               return;
             }
             final image = await getClipboardImage();
@@ -1203,7 +1299,7 @@ class _ComposerField extends StatelessWidget {
             final filePaths = await getClipboardFilePaths();
             if (filePaths != null && filePaths.isNotEmpty) {
               editableTextState.hideToolbar();
-              onFilePasted(filePaths.first);
+              onFilePasted(filePaths);
               return;
             }
             final image = await getClipboardImage();

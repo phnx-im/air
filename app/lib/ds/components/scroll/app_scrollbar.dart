@@ -149,7 +149,8 @@ class _Thumb extends StatelessWidget {
     final top = trackTop + AppScrollbarTokens.trackInset;
     final bottom = trackBottom + AppScrollbarTokens.trackInset;
     final trackHeight = thumb.viewportHeight - top - bottom;
-    if (trackHeight <= 0) return const SizedBox.shrink();
+    // Too short for a thumb of the minimum height
+    if (trackHeight < tokens.minThumbHeight) return const SizedBox.shrink();
 
     final height = (thumb.extentRatio * trackHeight).clamp(
       tokens.minThumbHeight,

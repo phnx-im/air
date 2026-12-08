@@ -299,6 +299,9 @@ class MockUserSettingsCubit extends MockCubit<UserSettings>
 
 class MockShareTargetPublisher extends Mock implements ShareTargetPublisher {}
 
+class MockChatsRepository extends Mock
+    implements chats_repository.ChatsRepository {}
+
 /// A [chats_repository.ChatsRepository] serving a fixed set of chats.
 ///
 /// [members] are the group members by chat, null for chats not listed. A test

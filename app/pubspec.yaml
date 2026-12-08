@@ -19,7 +19,7 @@ publish_to: "none" # Remove this line if you wish to publish to pub.dev
 # In iOS, build-name is used as CFBundleShortVersionString while build-number used as CFBundleVersion.
 # Read more about iOS versioning at
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
-version: 0.27.0+1
+version: 0.28.0+1
 
 environment:
   sdk: ">=3.13.0 <4.0.0"
@@ -44,6 +44,7 @@ dependencies:
   path: ^1.9.1
   share_plus: ^13.3.0
   file_selector: ^1.0.3
+  desktop_drop: ^0.8.4
   flutter_blurhash: ^0.9.1
   flutter_svg: ^2.0.13
   flutter_hooks: ^0.21.3+1
@@ -91,6 +92,10 @@ flutter:
   assets:
     - assets/images/logo.svg
     - assets/licenses/rust_licenses.json
+    - path: assets/fonts/Noto-COLRv1.ttf
+      platforms: [linux]
+    - path: assets/fonts/Noto-COLRv1.ttf.license
+      platforms: [linux]
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/assets-and-images/#resolution-aware.

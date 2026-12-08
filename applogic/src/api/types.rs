@@ -19,12 +19,14 @@ use aircoreclient::{
     Asset, ChatAttributes, ChatMessage, ChatMuted, ChatStatus, ChatType, Contact,
     ContactVerificationStatus, ContentMessage, DisplayName, ErrorMessage, EventMessage,
     InReplyToMessage, InactiveChat, LastReaction, Message, MessageAttachments, MessageDraft,
-    MessageVersion, SystemMessage, TargetedMessageContact, UserProfile, clients::CoreUser,
+    MessageVersion, SourceThumbnail, SystemMessage, TargetedMessageContact, UserProfile,
+    clients::CoreUser,
 };
 use chrono::{DateTime, Local, Utc};
 use flutter_rust_bridge::frb;
 use indexmap::IndexMap;
 use mimi_content::MessageStatus;
+use tokio::task::spawn_blocking;
 use uuid::Uuid;
 
 use crate::api::{
@@ -32,6 +34,32 @@ use crate::api::{
     message_content::{UiMimiContent, UiMimiId, UnresolvedMimiContent},
 };
 use crate::message_content::MimiContentExt as _;
+
+/// Decoded pixels of an image to attach.
+///
+/// Only goes from Dart to Rust: Flutter decodes the image and hands the
+/// pixels over with the attachment.
+///
+/// `rgba` holds `width` x `height` straight RGBA pixels of the upright image,
+/// or of the first frame of an animated one. The thumbnail of the attachment
+/// is made from them, so more than 1024 pixels on the long edge are not
+/// needed.
+pub struct UiImagePixels {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+impl UiImagePixels {
+    pub(crate) async fn into_thumbnail(self) -> anyhow::Result<SourceThumbnail> {
+        let Self {
+            width,
+            height,
+            rgba,
+        } = self;
+        spawn_blocking(move || SourceThumbnail::from_rgba(width, height, rgba)).await?
+    }
+}
 
 /// Mode for deleting a message
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]

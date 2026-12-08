@@ -394,11 +394,15 @@ class _CreateGroupDetailsPane extends HookWidget {
       context: context,
       builder: (context) => ConfirmDialog(
         title: loc.groupCreationDetails_membersNotAddedTitle,
-        message: loc.groupCreationDetails_membersNotAddedMessage(
-          names.length,
-          groupName,
-          memberNames,
-        ),
+        message: names.length == 1
+            ? loc.groupCreationDetails_oneMemberNotAddedMessage(
+                groupName,
+                names.single,
+              )
+            : loc.groupCreationDetails_membersNotAddedMessage(
+                groupName,
+                memberNames,
+              ),
         confirm: loc.groupCreationDetails_membersNotAddedConfirm,
       ),
     );

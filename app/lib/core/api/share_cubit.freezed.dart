@@ -15,7 +15,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$ShareState {
 
- bool get loaded; bool get signedIn; List<UiChatDetails> get chats; UiShareSendStatus get sendStatus;
+ bool get loaded; bool get signedIn; List<UiChatDetails> get chats; UiShareSendStatus get sendStatus; UiComposerLinkPreview? get linkPreview;
 /// Create a copy of ShareState
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -27,20 +27,20 @@ $ShareStateCopyWith<ShareState> get copyWith => _$ShareStateCopyWithImpl<ShareSt
 @override
 bool operator ==(Object other) {
   final _this = this as ShareState;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ShareState&&(identical(other.loaded, _this.loaded) || other.loaded == _this.loaded)&&(identical(other.signedIn, _this.signedIn) || other.signedIn == _this.signedIn)&&const DeepCollectionEquality().equals(other.chats, _this.chats)&&(identical(other.sendStatus, _this.sendStatus) || other.sendStatus == _this.sendStatus));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ShareState&&(identical(other.loaded, _this.loaded) || other.loaded == _this.loaded)&&(identical(other.signedIn, _this.signedIn) || other.signedIn == _this.signedIn)&&const DeepCollectionEquality().equals(other.chats, _this.chats)&&(identical(other.sendStatus, _this.sendStatus) || other.sendStatus == _this.sendStatus)&&(identical(other.linkPreview, _this.linkPreview) || other.linkPreview == _this.linkPreview));
 }
 
 
 @override
 int get hashCode {
   final _this = this as ShareState;
-  return Object.hash(runtimeType,_this.loaded,_this.signedIn,const DeepCollectionEquality().hash(_this.chats),_this.sendStatus);
+  return Object.hash(runtimeType,_this.loaded,_this.signedIn,const DeepCollectionEquality().hash(_this.chats),_this.sendStatus,_this.linkPreview);
 }
 
 @override
 String toString() {
   final _this = this as ShareState;
-  return 'ShareState(loaded: ${_this.loaded}, signedIn: ${_this.signedIn}, chats: ${_this.chats}, sendStatus: ${_this.sendStatus})';
+  return 'ShareState(loaded: ${_this.loaded}, signedIn: ${_this.signedIn}, chats: ${_this.chats}, sendStatus: ${_this.sendStatus}, linkPreview: ${_this.linkPreview})';
 }
 
 
@@ -51,11 +51,11 @@ abstract mixin class $ShareStateCopyWith<$Res>  {
   factory $ShareStateCopyWith(ShareState value, $Res Function(ShareState) _then) = _$ShareStateCopyWithImpl;
 @useResult
 $Res call({
- bool loaded, bool signedIn, List<UiChatDetails> chats, UiShareSendStatus sendStatus
+ bool loaded, bool signedIn, List<UiChatDetails> chats, UiShareSendStatus sendStatus, UiComposerLinkPreview? linkPreview
 });
 
 
-$UiShareSendStatusCopyWith<$Res> get sendStatus;
+$UiShareSendStatusCopyWith<$Res> get sendStatus;$UiComposerLinkPreviewCopyWith<$Res>? get linkPreview;
 
 }
 /// @nodoc
@@ -68,13 +68,14 @@ class _$ShareStateCopyWithImpl<$Res>
 
 /// Create a copy of ShareState
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? loaded = null,Object? signedIn = null,Object? chats = null,Object? sendStatus = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? loaded = null,Object? signedIn = null,Object? chats = null,Object? sendStatus = null,Object? linkPreview = freezed,}) {
   return _then(ShareState(
 loaded: null == loaded ? _self.loaded : loaded // ignore: cast_nullable_to_non_nullable
 as bool,signedIn: null == signedIn ? _self.signedIn : signedIn // ignore: cast_nullable_to_non_nullable
 as bool,chats: null == chats ? _self.chats : chats // ignore: cast_nullable_to_non_nullable
 as List<UiChatDetails>,sendStatus: null == sendStatus ? _self.sendStatus : sendStatus // ignore: cast_nullable_to_non_nullable
-as UiShareSendStatus,
+as UiShareSendStatus,linkPreview: freezed == linkPreview ? _self.linkPreview : linkPreview // ignore: cast_nullable_to_non_nullable
+as UiComposerLinkPreview?,
   ));
 }
 /// Create a copy of ShareState
@@ -86,6 +87,18 @@ $UiShareSendStatusCopyWith<$Res> get sendStatus {
   return $UiShareSendStatusCopyWith<$Res>(_self.sendStatus, (value) {
     return _then(_self.copyWith(sendStatus: value));
   });
+}/// Create a copy of ShareState
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$UiComposerLinkPreviewCopyWith<$Res>? get linkPreview {
+    if (_self.linkPreview == null) {
+    return null;
+  }
+
+  return $UiComposerLinkPreviewCopyWith<$Res>(_self.linkPreview!, (value) {
+    return _then(_self.copyWith(linkPreview: value));
+  });
 }
 }
 
@@ -95,7 +108,7 @@ $UiShareSendStatusCopyWith<$Res> get sendStatus {
 
 
 class _ShareState extends ShareState {
-  const _ShareState({required this.loaded, required this.signedIn, required  List<UiChatDetails> chats, required this.sendStatus}): _chats = chats,super._();
+  const _ShareState({required this.loaded, required this.signedIn, required  List<UiChatDetails> chats, required this.sendStatus, this.linkPreview}): _chats = chats,super._();
   
 
 @override final  bool loaded;
@@ -108,6 +121,7 @@ class _ShareState extends ShareState {
 }
 
 @override final  UiShareSendStatus sendStatus;
+@override final  UiComposerLinkPreview? linkPreview;
 
 /// Create a copy of ShareState
 /// with the given fields replaced by the non-null parameter values.
@@ -119,18 +133,18 @@ _$ShareStateCopyWith<_ShareState> get copyWith => __$ShareStateCopyWithImpl<_Sha
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _ShareState&&(identical(other.loaded, loaded) || other.loaded == loaded)&&(identical(other.signedIn, signedIn) || other.signedIn == signedIn)&&const DeepCollectionEquality().equals(other.chats, _chats)&&(identical(other.sendStatus, sendStatus) || other.sendStatus == sendStatus));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _ShareState&&(identical(other.loaded, loaded) || other.loaded == loaded)&&(identical(other.signedIn, signedIn) || other.signedIn == signedIn)&&const DeepCollectionEquality().equals(other.chats, _chats)&&(identical(other.sendStatus, sendStatus) || other.sendStatus == sendStatus)&&(identical(other.linkPreview, linkPreview) || other.linkPreview == linkPreview));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,loaded,signedIn,const DeepCollectionEquality().hash(_chats),sendStatus);
+    return Object.hash(runtimeType,loaded,signedIn,const DeepCollectionEquality().hash(_chats),sendStatus,linkPreview);
 }
 
 @override
 String toString() {
-    return 'ShareState(loaded: $loaded, signedIn: $signedIn, chats: $chats, sendStatus: $sendStatus)';
+    return 'ShareState(loaded: $loaded, signedIn: $signedIn, chats: $chats, sendStatus: $sendStatus, linkPreview: $linkPreview)';
 }
 
 
@@ -141,11 +155,11 @@ abstract mixin class _$ShareStateCopyWith<$Res> implements $ShareStateCopyWith<$
   factory _$ShareStateCopyWith(_ShareState value, $Res Function(_ShareState) _then) = __$ShareStateCopyWithImpl;
 @override @useResult
 $Res call({
- bool loaded, bool signedIn, List<UiChatDetails> chats, UiShareSendStatus sendStatus
+ bool loaded, bool signedIn, List<UiChatDetails> chats, UiShareSendStatus sendStatus, UiComposerLinkPreview? linkPreview
 });
 
 
-@override $UiShareSendStatusCopyWith<$Res> get sendStatus;
+@override $UiShareSendStatusCopyWith<$Res> get sendStatus;@override $UiComposerLinkPreviewCopyWith<$Res>? get linkPreview;
 
 }
 /// @nodoc
@@ -158,13 +172,14 @@ class __$ShareStateCopyWithImpl<$Res>
 
 /// Create a copy of ShareState
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? loaded = null,Object? signedIn = null,Object? chats = null,Object? sendStatus = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? loaded = null,Object? signedIn = null,Object? chats = null,Object? sendStatus = null,Object? linkPreview = freezed,}) {
   return _then(_ShareState(
 loaded: null == loaded ? _self.loaded : loaded // ignore: cast_nullable_to_non_nullable
 as bool,signedIn: null == signedIn ? _self.signedIn : signedIn // ignore: cast_nullable_to_non_nullable
 as bool,chats: null == chats ? _self._chats : chats // ignore: cast_nullable_to_non_nullable
 as List<UiChatDetails>,sendStatus: null == sendStatus ? _self.sendStatus : sendStatus // ignore: cast_nullable_to_non_nullable
-as UiShareSendStatus,
+as UiShareSendStatus,linkPreview: freezed == linkPreview ? _self.linkPreview : linkPreview // ignore: cast_nullable_to_non_nullable
+as UiComposerLinkPreview?,
   ));
 }
 
@@ -176,6 +191,18 @@ $UiShareSendStatusCopyWith<$Res> get sendStatus {
   
   return $UiShareSendStatusCopyWith<$Res>(_self.sendStatus, (value) {
     return _then(_self.copyWith(sendStatus: value));
+  });
+}/// Create a copy of ShareState
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$UiComposerLinkPreviewCopyWith<$Res>? get linkPreview {
+    if (_self.linkPreview == null) {
+    return null;
+  }
+
+  return $UiComposerLinkPreviewCopyWith<$Res>(_self.linkPreview!, (value) {
+    return _then(_self.copyWith(linkPreview: value));
   });
 }
 }

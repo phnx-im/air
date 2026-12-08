@@ -2,9 +2,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'dart:io';
-
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:air/features/chat_list/chat_list_view.dart';
 import 'package:air/features/chat/chat_screen.dart';
@@ -97,6 +94,11 @@ class HomeScreenDesktopLayout extends StatelessWidget {
   final Widget chatList;
   final Widget chat;
 
+  /// The window corner radius the panel group is concentric with.
+  @visibleForTesting
+  static double get windowCornerRadius =>
+      Chrome.windowInset + Chrome.panelRadius;
+
   @override
   Widget build(BuildContext context) {
     final palette = SemanticPalette.of(context);
@@ -108,20 +110,12 @@ class HomeScreenDesktopLayout extends StatelessWidget {
     );
     final onChats = activeTab == HomeTab.chats;
 
-    // Panels carry a translucent fill over the window. Nothing blurs behind
-    // them, so the panes paint the composite instead: identical pixels, and a
-    // color that gradients and blended text can actually match.
-    final panelSurface = Color.alphaBlend(
-      palette.fill.tertiary,
-      palette.backgroundBase.quinary,
-    );
-
     return Scaffold(
       backgroundColor: palette.backgroundBase.quinary,
       body: _Panels(
         list: onChats ? chatList : const YouMenuPane(),
         content: onChats ? chat : const YouDetailPane(),
-        panelSurface: panelSurface,
+        panelSurface: PanelSurface.shellPanelColor(palette),
         background: palette.backgroundBase.quinary,
       ),
     );
@@ -145,14 +139,6 @@ class _Panels extends StatelessWidget {
   /// Color of the window the panels sit on.
   final Color background;
 
-  /// Inset between the window edge and the panel group.
-  static const _windowInset = S.s8;
-
-  /// Corner radius of the panel group holding the rail and the list. It follows
-  /// the window's corners, which macOS 26 rounds more than any other system.
-  static double get _groupRadius =>
-      _isMacOS26 ? CornerRadius.px20 : CornerRadius.px8;
-
   /// Width the content pane keeps when the window narrows. The list panel
   /// gives way first, down to its own minimum.
   static const _minContentWidth = Measure.m400;
@@ -167,7 +153,7 @@ class _Panels extends StatelessWidget {
     // here and it also pushes the content pane down, which runs to the
     // window's top and bottom edge.
     return Padding(
-      padding: const EdgeInsets.only(left: _windowInset),
+      padding: const EdgeInsets.only(left: Chrome.windowInset),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final maxListWidth =
@@ -178,10 +164,10 @@ class _Panels extends StatelessWidget {
             onResizeEnd: (width) =>
                 context.read<UserSettingsCubit>().setSidebarWidth(value: width),
             panelBuilder: (context, width) => Container(
-              margin: const EdgeInsets.symmetric(vertical: _windowInset),
+              margin: const EdgeInsets.symmetric(vertical: Chrome.windowInset),
               clipBehavior: .antiAlias,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(_groupRadius),
+                borderRadius: BorderRadius.circular(Chrome.panelRadius),
               ),
               // Stretched so a pane that shrink-wraps its content (a short
               // menu, say) still paints its surface over the whole group
@@ -208,13 +194,4 @@ class _Panels extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Returns true if the current platform is macOS 26.
-bool get _isMacOS26 {
-  if (defaultTargetPlatform != TargetPlatform.macOS || !Platform.isMacOS) {
-    return false;
-  }
-  final major = RegExp(r'\d+').firstMatch(Platform.operatingSystemVersion);
-  return major?.group(0) == '26';
 }

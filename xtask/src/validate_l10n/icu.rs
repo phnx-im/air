@@ -13,12 +13,25 @@ use std::collections::BTreeSet;
 /// position is either an explicit `=N` match or a typo.
 const CLDR_CATEGORIES: &[&str] = &["zero", "one", "two", "few", "many", "other"];
 
-/// What one message uses: the placeholders it interpolates and the plural or
-/// select constructs it opens.
+/// What one message uses: the placeholders it interpolates, the plural or
+/// select constructs it opens and the text a reader sees.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct ParsedMessage {
     pub(crate) placeholders: BTreeSet<String>,
+    /// Every argument in the order it opens, at the top level or in an arm.
+    pub(crate) arguments: Vec<Argument>,
     pub(crate) choices: Vec<Choice>,
+    /// The literal text of the message and of every arm, with a space in
+    /// place of each argument so words on either side stay apart.
+    pub(crate) text: String,
+}
+
+/// One argument such as `{name}` or `{count, plural, ...}`.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Argument {
+    pub(crate) name: String,
+    /// The byte offset of its opening brace in the message.
+    pub(crate) offset: usize,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -75,12 +88,17 @@ impl Parser {
         while let Some(ch) = self.peek() {
             match ch {
                 '{' => {
+                    let offset = self.byte_offset();
                     self.index += 1;
-                    self.parse_argument()?;
+                    self.out.text.push(' ');
+                    self.parse_argument(offset)?;
                 }
                 '}' if depth > 0 => return Ok(()),
                 '}' => return Err("unmatched '}'".to_owned()),
-                _ => self.index += 1,
+                _ => {
+                    self.index += 1;
+                    self.out.text.push(ch);
+                }
             }
         }
         if depth > 0 {
@@ -89,10 +107,14 @@ impl Parser {
         Ok(())
     }
 
-    fn parse_argument(&mut self) -> Result<(), String> {
+    fn parse_argument(&mut self, offset: usize) -> Result<(), String> {
         let name = self.read_until(&[',', '}'])?.trim().to_owned();
         validate_name(&name)?;
         self.out.placeholders.insert(name.clone());
+        self.out.arguments.push(Argument {
+            name: name.clone(),
+            offset,
+        });
         match self.next() {
             Some('}') => Ok(()),
             Some(',') => self.parse_typed_argument(name),
@@ -129,6 +151,7 @@ impl Parser {
                 return Err(format!("empty arm selector in '{kind}' for '{name}'"));
             }
             self.index += 1;
+            self.out.text.push(' ');
             self.parse_body(1)?;
             if self.next() != Some('}') {
                 return Err(format!(
@@ -178,6 +201,13 @@ impl Parser {
         while self.peek().is_some_and(char::is_whitespace) {
             self.index += 1;
         }
+    }
+
+    fn byte_offset(&self) -> usize {
+        self.chars[..self.index]
+            .iter()
+            .map(|ch| ch.len_utf8())
+            .sum()
     }
 
     fn peek(&self) -> Option<char> {
@@ -250,6 +280,38 @@ mod tests {
         assert_eq!(choice.selectors, ["=0", "one", "other"]);
         assert!(choice.has_catch_all());
         assert!(choice.unknown_selectors().is_empty());
+    }
+
+    #[test]
+    fn text_keeps_literals_and_arm_bodies_only() {
+        let parsed = parse("Hi {name}! {count, plural, one {{count} file} other {{count} files}}")
+            .expect("should parse");
+        let words: Vec<&str> = parsed.text.split_whitespace().collect();
+        assert_eq!(words, ["Hi", "!", "file", "files"]);
+    }
+
+    #[test]
+    fn text_separates_words_around_arguments() {
+        let parsed = parse("Air{name}Air").expect("should parse");
+        assert_eq!(
+            parsed.text.split_whitespace().collect::<Vec<_>>(),
+            ["Air", "Air"]
+        );
+    }
+
+    #[test]
+    fn arguments_point_at_their_opening_brace() {
+        let text = "Ní {name} {count, plural, admin {{count} í} other {x}}";
+        let parsed = parse(text).expect("should parse");
+        let found: Vec<(&str, usize)> = parsed
+            .arguments
+            .iter()
+            .map(|argument| (argument.name.as_str(), argument.offset))
+            .collect();
+        assert_eq!(found, [("name", 4), ("count", 11), ("count", 34)]);
+        for (_, offset) in found {
+            assert_eq!(&text[offset..=offset], "{");
+        }
     }
 
     #[test]
