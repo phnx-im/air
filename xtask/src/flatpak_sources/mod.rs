@@ -193,7 +193,6 @@ pub(crate) fn run(args: FlatpakSourcesArgs) -> Result<()> {
         app_id: flavor.app_id(),
         flavor,
         build_number,
-        commit: &commit,
         rust_channel: &rust_channel,
     }
     .render()?;
@@ -218,7 +217,6 @@ struct ManifestTemplate<'a> {
     app_id: &'a str,
     flavor: Flavor,
     build_number: u64,
-    commit: &'a str,
     rust_channel: &'a str,
 }
 
@@ -345,7 +343,6 @@ mod tests {
             app_id: Flavor::Staging.app_id(),
             flavor: Flavor::Staging,
             build_number: 1490,
-            commit: "0123456789abcdef",
             rust_channel: "1.96.0",
         }
         .render()
@@ -355,8 +352,11 @@ mod tests {
             panic!("expected one YAML document");
         };
         assert_eq!(doc["id"].as_str(), Some("ms.air.Air.Staging"));
-        assert!(manifest.contains("--flavor staging --no-pub --build-number=1490"));
-        assert!(manifest.contains(r#""AIR_REFRESH_BUILD_METADATA": "0123456789abcdef""#));
+        assert_eq!(
+            doc["modules"][2]["build-options"]["env"]["AIR_BUILD_NUMBER"].as_str(),
+            Some("1490")
+        );
+        assert!(manifest.contains("--flavor staging --no-pub"));
         assert!(!manifest.contains("{{"));
         assert_eq!(doc["rename-icon"].as_str(), Some("ms.air.Air"));
     }
@@ -367,7 +367,6 @@ mod tests {
             app_id: Flavor::Production.app_id(),
             flavor: Flavor::Production,
             build_number: 1490,
-            commit: "0123456789abcdef",
             rust_channel: "1.96.0",
         }
         .render()
