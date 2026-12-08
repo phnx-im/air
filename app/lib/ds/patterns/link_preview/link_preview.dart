@@ -408,8 +408,9 @@ class _LinkBannerImage extends StatelessWidget {
   }
 }
 
-/// Text block with a square thumbnail trailing it. A profile clips round, like
-/// an avatar.
+/// Text block with a square thumbnail trailing it, as wide as its content.
+///
+/// A profile clips round, like an avatar.
 class _LinkThumbnailRow extends StatelessWidget {
   const _LinkThumbnailRow({required this.data, required this.imageBuilder});
 
@@ -427,11 +428,13 @@ class _LinkThumbnailRow extends StatelessWidget {
         compactBadge: true,
       ),
     );
+    // Hugs the text. Given more width, the thumbnail keeps to the far edge.
     return Row(
       mainAxisSize: .min,
+      mainAxisAlignment: .spaceBetween,
       crossAxisAlignment: .start,
       children: [
-        Expanded(child: _LinkTextBlock(data: data)),
+        Flexible(child: _LinkTextBlock(data: data)),
         const SizedBox(width: LinkPreviewTokens.thumbGap),
         if (data.kind == LinkPreviewKind.profile)
           ClipOval(child: image)
