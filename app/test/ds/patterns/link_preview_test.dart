@@ -114,11 +114,16 @@ void main() {
     );
 
     group('shape', () {
-      LinkPreviewData sized(double width, double height) => LinkPreviewData(
+      LinkPreviewData sized(
+        double width,
+        double height, {
+        LinkPreviewKind kind = LinkPreviewKind.standard,
+      }) => LinkPreviewData(
         url: _url,
         title: 'Title',
         imageWidth: width,
         imageHeight: height,
+        kind: kind,
       );
 
       test('a wide landscape image leads with a banner', () {
@@ -131,9 +136,35 @@ void main() {
       });
 
       test('an aspect out of range is a thumbnail', () {
-        expect(linkPreviewLeadsWithBanner(sized(1200, 1000)), isFalse);
+        expect(linkPreviewLeadsWithBanner(sized(1000, 1000)), isTrue);
+        expect(linkPreviewLeadsWithBanner(sized(1000, 1001)), isFalse);
         expect(linkPreviewLeadsWithBanner(sized(2000, 500)), isTrue);
         expect(linkPreviewLeadsWithBanner(sized(2001, 500)), isFalse);
+      });
+
+      test('a video leads with a banner at any shape if wide enough', () {
+        const video = LinkPreviewKind.video;
+        expect(
+          linkPreviewLeadsWithBanner(sized(300, 600, kind: video)),
+          isTrue,
+        );
+        expect(
+          linkPreviewLeadsWithBanner(sized(3000, 500, kind: video)),
+          isTrue,
+        );
+        expect(
+          linkPreviewLeadsWithBanner(sized(299, 150, kind: video)),
+          isFalse,
+        );
+      });
+
+      test('a banner limits the width to the image and the maximum', () {
+        expect(linkPreviewMaxWidth(sized(320, 200)), 320);
+        expect(linkPreviewMaxWidth(sized(1200, 630)), 430);
+        // Held to the attachment's height cap.
+        expect(linkPreviewMaxWidth(sized(1000, 1000)), 400);
+        expect(linkPreviewMaxWidth(_thumbnail), double.infinity);
+        expect(linkPreviewMaxWidth(sized(0, 0)), 430);
       });
 
       test('a profile is a thumbnail however wide', () {
@@ -180,6 +211,54 @@ void main() {
         expect(banner(), findsNothing);
         expect(image(), findsNothing);
         expect(find.text(_banner.title), findsOneWidget);
+      });
+    });
+
+    group('banner size', () {
+      Future<Size> bannerSize(
+        WidgetTester tester,
+        double w,
+        double h, {
+        LinkPreviewKind kind = LinkPreviewKind.standard,
+      }) async {
+        await pumpCard(
+          tester,
+          LinkPreviewData(
+            url: _url,
+            title: 'Title',
+            imageWidth: w,
+            imageHeight: h,
+            kind: kind,
+          ),
+        );
+        return tester.getSize(image());
+      }
+
+      testWidgets('keeps the image shape', (tester) async {
+        expect(await bannerSize(tester, 1000, 1000), const Size(360, 360));
+        expect(await bannerSize(tester, 1200, 400), const Size(360, 120));
+      });
+
+      testWidgets('is never wider than the image', (tester) async {
+        expect(await bannerSize(tester, 320, 160), const Size(320, 160));
+      });
+
+      testWidgets('crops a video to the aspect range', (tester) async {
+        const video = LinkPreviewKind.video;
+        expect(
+          await bannerSize(tester, 1000, 2000, kind: video),
+          const Size(360, 360),
+        );
+        expect(
+          await bannerSize(tester, 3000, 500, kind: video),
+          const Size(360, 90),
+        );
+      });
+
+      testWidgets('is 1.91:1 when the size is bogus', (tester) async {
+        final size = await bannerSize(tester, 0, 0);
+        expect(size.width, 360);
+        expect(size.height, closeTo(360 / 1.91, 0.01));
       });
     });
 
@@ -253,10 +332,12 @@ void main() {
       expect(taps, 1);
     });
 
-    Widget shapes({required bool isSelf}) => SizedBox(
-      width: 360,
+    Widget shapes({required bool isSelf, double width = 360}) => SizedBox(
+      width: width,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: width > 360
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
           for (final data in [
@@ -293,6 +374,17 @@ void main() {
         );
       });
     }
+
+    testWidgets('renders every shape (self, wide)', (tester) async {
+      sizeView(tester, const Size(1280, 1200));
+      await tester.pumpWidget(buildSubject(shapes(isSelf: true, width: 1248)));
+      await tester.pumpAndSettle();
+
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/link_preview_self_wide.png'),
+      );
+    });
 
     testWidgets('renders every shape (dark mode)', (tester) async {
       sizeView(tester, const Size(400, 1080));
