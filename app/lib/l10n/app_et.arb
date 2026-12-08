@@ -328,6 +328,7 @@
   "composer_error_attachment": "Manuse üleslaadimine ebaõnnestus. Proovi uuesti.",
   "composer_error_attachment_decoding": "Pilti ei õnnestunud dekodeerida. See võib olla kahjustatud või toetamata vormingus.",
   "composer_error_attachment_too_large": "Manus on liiga suur. Suurim lubatud suurus on {maxSize}, manuse suurus on {actualSize}.",
+  "composer_error_upload_quota_exceeded": "Oled jõudnud üleslaadimise piirini. Proovi hiljem uuesti.",
   "composer_reply_deleted_message_placeholder": "Algne sõnum on kustutatud",
   "composer_reply_noaccess_message_user": "Tundmatu kasutaja",
   "composer_reply_noaccess_message_placeholder": "Sul ei ole sellele sõnumile juurdepääsu.",

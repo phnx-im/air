@@ -676,7 +676,7 @@ async fn oversized_attachment_is_rejected() {
             assert_eq!(detail.max_size_bytes, MAX_ATTACHMENT_SIZE);
             assert_eq!(detail.actual_size_bytes, encrypted_size);
         }
-        ProvisionAttachmentError::DecodingError => {
+        ProvisionAttachmentError::DecodingError | ProvisionAttachmentError::QuotaExceeded(_) => {
             panic!("wrong error");
         }
     }

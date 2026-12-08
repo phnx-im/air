@@ -328,6 +328,7 @@
   "composer_error_attachment": "Priloge ni bilo mogoče naložiti. Poskusite znova.",
   "composer_error_attachment_decoding": "Slike ni bilo mogoče dekodirati. Morda je poškodovana ali v nepodprti obliki zapisa.",
   "composer_error_attachment_too_large": "Priloga je prevelika. Največja velikost je {maxSize}, dejanska velikost pa {actualSize}.",
+  "composer_error_upload_quota_exceeded": "Dosegli ste omejitev nalaganja. Poskusite znova pozneje.",
   "composer_reply_deleted_message_placeholder": "Izvirno sporočilo je izbrisano",
   "composer_reply_noaccess_message_user": "Neznan uporabnik",
   "composer_reply_noaccess_message_placeholder": "Do tega sporočila nimate dostopa.",

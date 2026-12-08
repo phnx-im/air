@@ -339,6 +339,7 @@
   "composer_error_attachment": "Não foi possível carregar o anexo. Tenta de novo.",
   "composer_error_attachment_decoding": "Não foi possível descodificar a imagem. Pode estar danificada ou num formato não suportado.",
   "composer_error_attachment_too_large": "O anexo é demasiado grande. O tamanho máximo é {maxSize} e o do ficheiro é {actualSize}.",
+  "composer_error_upload_quota_exceeded": "Atingiste o teu limite de carregamento. Tenta de novo mais tarde.",
   "composer_reply_deleted_message_placeholder": "Mensagem original eliminada",
   "composer_reply_noaccess_message_user": "Utilizador desconhecido",
   "composer_reply_noaccess_message_placeholder": "Não tens acesso a esta mensagem.",

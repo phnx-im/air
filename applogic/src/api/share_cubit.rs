@@ -59,6 +59,7 @@ pub enum UiShareSendError {
         max_size_bytes: u64,
         actual_size_bytes: u64,
     },
+    UploadQuotaExceeded,
     TooManyAttachments {
         max: u32,
     },
@@ -567,6 +568,7 @@ fn provision_error(error: ProvisionAttachmentError) -> UiShareSendError {
             actual_size_bytes: detail.actual_size_bytes,
         },
         ProvisionAttachmentError::DecodingError => UiShareSendError::DecodingError,
+        ProvisionAttachmentError::QuotaExceeded(_) => UiShareSendError::UploadQuotaExceeded,
     }
 }
 

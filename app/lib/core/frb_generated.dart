@@ -12729,10 +12729,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           actualSizeBytes: dco_decode_u_64(raw[2]),
         );
       case 2:
+        return UiShareSendError_UploadQuotaExceeded();
+      case 3:
         return UiShareSendError_TooManyAttachments(
           max: dco_decode_u_32(raw[1]),
         );
-      case 3:
+      case 4:
         return UiShareSendError_Other();
       default:
         throw Exception("unreachable");
@@ -12957,6 +12959,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           maxSizeBytes: dco_decode_u_64(raw[1]),
           actualSizeBytes: dco_decode_u_64(raw[2]),
         );
+      case 2:
+        return UploadAttachmentError_QuotaExceeded();
       default:
         throw Exception("unreachable");
     }
@@ -17326,9 +17330,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           actualSizeBytes: var_actualSizeBytes,
         );
       case 2:
+        return UiShareSendError_UploadQuotaExceeded();
+      case 3:
         var var_max = sse_decode_u_32(deserializer);
         return UiShareSendError_TooManyAttachments(max: var_max);
-      case 3:
+      case 4:
         return UiShareSendError_Other();
       default:
         throw UnimplementedError('');
@@ -17579,6 +17585,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           maxSizeBytes: var_maxSizeBytes,
           actualSizeBytes: var_actualSizeBytes,
         );
+      case 2:
+        return UploadAttachmentError_QuotaExceeded();
       default:
         throw UnimplementedError('');
     }
@@ -21979,11 +21987,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         sse_encode_i_32(1, serializer);
         sse_encode_u_64(maxSizeBytes, serializer);
         sse_encode_u_64(actualSizeBytes, serializer);
-      case UiShareSendError_TooManyAttachments(max: final max):
+      case UiShareSendError_UploadQuotaExceeded():
         sse_encode_i_32(2, serializer);
+      case UiShareSendError_TooManyAttachments(max: final max):
+        sse_encode_i_32(3, serializer);
         sse_encode_u_32(max, serializer);
       case UiShareSendError_Other():
-        sse_encode_i_32(3, serializer);
+        sse_encode_i_32(4, serializer);
     }
   }
 
@@ -22213,6 +22223,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         sse_encode_i_32(1, serializer);
         sse_encode_u_64(maxSizeBytes, serializer);
         sse_encode_u_64(actualSizeBytes, serializer);
+      case UploadAttachmentError_QuotaExceeded():
+        sse_encode_i_32(2, serializer);
     }
   }
 

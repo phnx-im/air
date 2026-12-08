@@ -1779,6 +1779,11 @@
     }
   },
 
+  "composer_error_upload_quota_exceeded": "You have reached your upload limit. Please try again later.",
+  "@composer_error_upload_quota_exceeded": {
+    "description": "Error shown when the server refuses an attachment because the user's upload quota is used up."
+  },
+
   "composer_reply_deleted_message_placeholder": "Original message deleted",
   "@composer_reply_deleted_message_placeholder": {
     "description": "Stands in for the quoted message in a reply whose original was deleted."

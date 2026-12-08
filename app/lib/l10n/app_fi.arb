@@ -328,6 +328,7 @@
   "composer_error_attachment": "Liitteen lataaminen palvelimelle epäonnistui. Yritä uudelleen.",
   "composer_error_attachment_decoding": "Kuvan purkaminen epäonnistui. Kuva voi olla vioittunut tai sen muotoa ei tueta.",
   "composer_error_attachment_too_large": "Liite on liian suuri. Enimmäiskoko on {maxSize} ja liitteen koko {actualSize}.",
+  "composer_error_upload_quota_exceeded": "Olet saavuttanut palvelimelle lataamisen rajan. Yritä myöhemmin uudelleen.",
   "composer_reply_deleted_message_placeholder": "Alkuperäinen viesti poistettu",
   "composer_reply_noaccess_message_user": "Tuntematon käyttäjä",
   "composer_reply_noaccess_message_placeholder": "Sinulla ei ole pääsyä tähän viestiin.",

@@ -670,4 +670,36 @@ as BigInt,
 
 }
 
+/// @nodoc
+
+
+class UploadAttachmentError_QuotaExceeded extends UploadAttachmentError {
+  const UploadAttachmentError_QuotaExceeded(): super._();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is UploadAttachmentError_QuotaExceeded);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+    return 'UploadAttachmentError.quotaExceeded()';
+}
+
+
+}
+
+
+
+
 // dart format on

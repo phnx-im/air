@@ -328,6 +328,7 @@
   "composer_error_attachment": "No s'ha pogut pujar l'adjunt. Torneu-ho a provar.",
   "composer_error_attachment_decoding": "No s'ha pogut descodificar la imatge. És possible que estigui malmesa o que tingui un format no compatible.",
   "composer_error_attachment_too_large": "L'adjunt és massa gran. La mida màxima és {maxSize} i la mida real és {actualSize}.",
+  "composer_error_upload_quota_exceeded": "Heu arribat al límit de pujades. Torneu-ho a provar més tard.",
   "composer_reply_deleted_message_placeholder": "S'ha suprimit el missatge original",
   "composer_reply_noaccess_message_user": "Usuari desconegut",
   "composer_reply_noaccess_message_placeholder": "No teniu accés a aquest missatge.",

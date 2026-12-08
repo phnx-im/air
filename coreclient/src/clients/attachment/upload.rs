@@ -18,7 +18,8 @@ use aircommon::{
     identifiers::{RemoteAttachmentId, UserId},
 };
 use airprotos::{
-    common::v1::AttachmentTooLargeDetail, delivery_service::v1::StorageObjectType,
+    common::v1::{AttachmentTooLargeDetail, UploadQuotaExceededDetail},
+    delivery_service::v1::StorageObjectType,
     validation::MissingFieldExt,
 };
 use anyhow::{Context, bail, ensure};
@@ -839,6 +840,8 @@ impl AttachmentMetadata {
 pub enum ProvisionAttachmentError {
     DecodingError,
     TooLarge(AttachmentTooLargeDetail),
+    /// The user's upload quota has no room for the attachment.
+    QuotaExceeded(UploadQuotaExceededDetail),
 }
 
 enum AttachmentTarget<'a> {
@@ -891,12 +894,15 @@ async fn encrypt_and_provision_with(
     {
         Ok(response) => response,
         Err(error) => {
-            return match error.get_attachment_too_large() {
-                Some(attachment_too_large) => Ok(Err(ProvisionAttachmentError::TooLarge(
+            if let Some(attachment_too_large) = error.get_attachment_too_large() {
+                return Ok(Err(ProvisionAttachmentError::TooLarge(
                     attachment_too_large,
-                ))),
-                None => Err(error.into()),
-            };
+                )));
+            }
+            if let Some(quota_exceeded) = error.get_upload_quota_exceeded() {
+                return Ok(Err(ProvisionAttachmentError::QuotaExceeded(quota_exceeded)));
+            }
+            return Err(error.into());
         }
     };
 
