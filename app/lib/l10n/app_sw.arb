@@ -342,6 +342,7 @@
   "composer_error_attachment": "Imeshindwa kupakia kiambatisho. Jaribu tena.",
   "composer_error_attachment_decoding": "Picha haikuweza kusomwa. Huenda imeharibika au iko katika muundo usiotumika.",
   "composer_error_attachment_too_large": "Kiambatisho ni kikubwa mno. Ukubwa wa juu ni {maxSize} na ukubwa wake ni {actualSize}.",
+  "composer_error_upload_quota_exceeded": "Umefikia kikomo chako cha kupakia. Jaribu tena baadaye.",
   "composer_error_attachment_limit": "{max, plural, one {Kila ujumbe unaweza kuwa na hadi kiambatisho {max}.} other {Kila ujumbe unaweza kuwa na hadi viambatisho {max}.}}",
   "composer_reply_deleted_message_placeholder": "Ujumbe asili umefutwa",
   "composer_reply_noaccess_message_user": "Mtumiaji asiyejulikana",

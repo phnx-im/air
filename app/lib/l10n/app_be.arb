@@ -342,6 +342,7 @@
   "composer_error_attachment": "Не атрымалася запампаваць далучэнне. Паўтарыце спробу.",
   "composer_error_attachment_decoding": "Не атрымалася апрацаваць відарыс. Магчыма, ён пашкоджаны або мае фармат, які не падтрымліваецца.",
   "composer_error_attachment_too_large": "Далучэнне занадта вялікае ({actualSize}). Максімальна дапушчальны памер: {maxSize}.",
+  "composer_error_upload_quota_exceeded": "Вы дасягнулі ліміту запампоўкі. Паспрабуйце пазней.",
   "composer_error_attachment_limit": "{max, plural, one {Паведамленне можа мець не больш за {max} далучэнне.} few {Паведамленне можа мець не больш за {max} далучэнні.} many {Паведамленне можа мець не больш за {max} далучэнняў.} other {Паведамленне можа мець не больш за {max} далучэння.}}",
   "composer_reply_deleted_message_placeholder": "Зыходнае паведамленне выдалена",
   "composer_reply_noaccess_message_user": "Невядомы карыстальнік",

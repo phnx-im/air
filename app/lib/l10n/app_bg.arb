@@ -342,6 +342,7 @@
   "composer_error_attachment": "Качването на прикачения файл не бе успешно. Опитайте отново.",
   "composer_error_attachment_decoding": "Изображението не можа да бъде декодирано. Възможно е да е повредено или в неподдържан формат.",
   "composer_error_attachment_too_large": "Прикаченият файл е твърде голям ({actualSize}). Максимално позволеният размер е {maxSize}.",
+  "composer_error_upload_quota_exceeded": "Достигнахте лимита си за качване. Опитайте отново по-късно.",
   "composer_error_attachment_limit": "{max, plural, one {Всяко съобщение може да има до {max} прикачен файл.} other {Всяко съобщение може да има до {max} прикачени файла.}}",
   "composer_reply_deleted_message_placeholder": "Оригиналното съобщение е изтрито",
   "composer_reply_noaccess_message_user": "Неизвестен потребител",

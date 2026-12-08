@@ -342,6 +342,7 @@
   "composer_error_attachment": "Bashkëngjitja nuk u ngarkua. Provoni sërish.",
   "composer_error_attachment_decoding": "Imazhi nuk u dekodua. Mund të jetë i dëmtuar ose në një format që nuk mbështetet.",
   "composer_error_attachment_too_large": "Bashkëngjitja është shumë e madhe ({actualSize}). Madhësia maksimale e lejuar është {maxSize}.",
+  "composer_error_upload_quota_exceeded": "Keni arritur kufirin e ngarkimit. Provoni sërish më vonë.",
   "composer_error_attachment_limit": "{max, plural, one {Çdo mesazh mund të ketë deri në {max} bashkëngjitje.} other {Çdo mesazh mund të ketë deri në {max} bashkëngjitje.}}",
   "composer_reply_deleted_message_placeholder": "Mesazhi origjinal u fshi",
   "composer_reply_noaccess_message_user": "Përdorues i panjohur",

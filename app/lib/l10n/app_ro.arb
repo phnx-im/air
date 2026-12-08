@@ -342,6 +342,7 @@
   "composer_error_attachment": "Încărcarea atașamentului nu a reușit. Încercați din nou.",
   "composer_error_attachment_decoding": "Nu s-a putut decoda imaginea. Este posibil să fie deteriorată sau să aibă un format neacceptat.",
   "composer_error_attachment_too_large": "Atașamentul este prea mare ({actualSize}). Dimensiunea maximă permisă este {maxSize}.",
+  "composer_error_upload_quota_exceeded": "Ați atins limita de încărcare. Încercați din nou mai târziu.",
   "composer_error_attachment_limit": "{max, plural, one {Fiecare mesaj poate avea cel mult {max} atașament.} few {Fiecare mesaj poate avea cel mult {max} atașamente.} other {Fiecare mesaj poate avea cel mult {max} de atașamente.}}",
   "composer_reply_deleted_message_placeholder": "Mesajul original a fost șters",
   "composer_reply_noaccess_message_user": "Utilizator necunoscut",
