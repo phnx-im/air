@@ -13,9 +13,9 @@ pub use aircoreclient::{
     GroupDebugInfo, PqGroupDebugInfo, RequiredDebugCapabilities, ResyncDebugInfo,
 };
 use aircoreclient::{
-    AttachmentFile, AttachmentId, AttachmentStatus, Chat, ChatId, ChatMessage, ComposedLinkPreview,
-    MAX_ATTACHMENTS, MarkChatAsRead, MessageEditError, MessageId, MimiContentExt as _,
-    ProvisionAttachmentError, StagedAttachment, UnreadCounts, UploadHandle, VisitedPart,
+    AttachmentFile, AttachmentId, Chat, ChatId, ChatMessage, ComposedLinkPreview, MAX_ATTACHMENTS,
+    MarkChatAsRead, MessageEditError, MessageId, MimiContentExt as _, ProvisionAttachmentError,
+    StagedAttachment, UnreadCounts, UploadHandle, VisitedPart,
     clients::CoreUser,
     link_preview::{LinkPreview, select_links},
 };
@@ -633,25 +633,23 @@ impl ChatDetailsCubitBase {
         });
     }
 
-    pub async fn retry_upload_attachment(
-        &self,
-        attachment_id: AttachmentId,
-    ) -> anyhow::Result<Option<UploadAttachmentError>> {
-        let core_user = &self.context.core_user;
-        // The attachment may have uploaded successfully and only be
-        // displayed as failed (e.g. shared from the iOS share extension).
-        // There is nothing to upload again; the outbound service's recovery
-        // pass hands the message over for sending.
-        if let Some(AttachmentStatus::Ready) = core_user.attachment_status(attachment_id).await? {
-            return Ok(None);
-        }
-        let Some(message_id) = core_user.attachment_message_id(attachment_id).await? else {
-            return Ok(None);
-        };
-        for upload in core_user.retry_message(message_id).await? {
+    /// Retries the failed uploads of a held message and queues it again.
+    pub async fn retry_message(&self, message_id: MessageId) -> anyhow::Result<()> {
+        for upload in self.context.core_user.retry_message(message_id).await? {
             self.spawn_upload_handle(upload);
         }
-        Ok(None)
+        Ok(())
+    }
+
+    /// Sends a held message without the attachments that failed to upload.
+    pub async fn send_without_failed_attachments(
+        &self,
+        message_id: MessageId,
+    ) -> anyhow::Result<()> {
+        self.context
+            .core_user
+            .send_without_failed_attachments(message_id)
+            .await
     }
 
     fn spawn_upload_handle(&self, upload: UploadHandle) {

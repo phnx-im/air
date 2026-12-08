@@ -117,6 +117,27 @@ impl MessageAttachmentRecord {
         Ok(())
     }
 
+    /// Moves the reference of a message part to another part index.
+    ///
+    /// The target index must be free.
+    pub(crate) async fn update_part_index(
+        mut connection: impl WriteConnection,
+        message_id: MessageId,
+        from: PartIndex,
+        to: PartIndex,
+    ) -> sqlx::Result<()> {
+        query!(
+            "UPDATE message_attachment SET part_index = ?
+            WHERE message_id = ? AND part_index = ?",
+            to,
+            message_id,
+            from,
+        )
+        .execute(connection.as_mut())
+        .await?;
+        Ok(())
+    }
+
     /// Loads the first reference to the attachment.
     pub(crate) async fn load_first(
         mut connection: impl ReadConnection,

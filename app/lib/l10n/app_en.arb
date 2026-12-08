@@ -1554,6 +1554,14 @@
   "@messageBubble_failedToSend": {
     "description": "Delivery status when a message could not be sent."
   },
+  "messageBubble_clickToRetry": "Click to retry",
+  "@messageBubble_clickToRetry": {
+    "description": "Hint beside the failed delivery status of a message on desktop, tapping it opens the menu to retry sending. Reads after \"Failed to send\"."
+  },
+  "messageBubble_tapToRetry": "Tap to retry",
+  "@messageBubble_tapToRetry": {
+    "description": "Hint beside the failed delivery status of a message on mobile, tapping it opens the menu to retry sending. Reads after \"Failed to send\"."
+  },
   "messageBubble_sent": "Sent",
   "@messageBubble_sent": {
     "description": "Delivery status once the server has the message. Use the glossary term for sent."
@@ -1979,6 +1987,14 @@
   "messageContextMenu_info": "Info",
   "@messageContextMenu_info": {
     "description": "Message context menu item that opens the message details, which show the message and, once it was edited, every version of it with the time it was sent or edited. Keep it as short as the source."
+  },
+  "messageContextMenu_retrySending": "Retry sending",
+  "@messageContextMenu_retrySending": {
+    "description": "Menu item of a message that failed to send, which tries to send it again, uploading its failed attachments again."
+  },
+  "messageContextMenu_sendWithoutFailedAttachments": "Send without failed attachments",
+  "@messageContextMenu_sendWithoutFailedAttachments": {
+    "description": "Menu item of a message that failed to send, which sends it without the attachments that failed to upload."
   },
   "messageDetails_title": "Message details",
   "@messageDetails_title": {

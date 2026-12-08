@@ -13,7 +13,8 @@ use mimi_content::{
 
 use crate::{
     AttachmentContent, AttachmentId, AttachmentProgress, AttachmentStatus, BlockedContactError,
-    Chat, ChatId, ChatMessage, MarkChatAsRead, MessageId, UploadTaskError,
+    Chat, ChatId, ChatMessage, ContentMessage, MarkChatAsRead, MessageId, PartIndex,
+    UploadTaskError,
     chats::messages::content::{MimiContentExt as _, is_caption_slot},
     clients::{
         CoreUser,
@@ -108,6 +109,79 @@ impl CoreUser {
                 self.upload_handle(chat_id, reference, AttachmentSource::Processed(bytes))
             })
             .collect())
+    }
+
+    /// Sends a held message without the attachments whose upload failed.
+    ///
+    /// The failed attachments are removed from the message. Fails if the
+    /// message would be left empty.
+    pub async fn send_without_failed_attachments(
+        &self,
+        message_id: MessageId,
+    ) -> anyhow::Result<()> {
+        self.db()
+            .with_write_transaction(async |txn| -> anyhow::Result<()> {
+                let mut message = ChatMessage::load(&mut *txn, message_id)
+                    .await?
+                    .context("Message not found")?;
+                ensure!(!message.is_sent(), "Message is already sent");
+                ensure!(
+                    !AttachmentTransferRecord::has_active_upload(&mut *txn, message_id).await?,
+                    "Message is still uploading"
+                );
+                let chat_id = message.chat_id();
+
+                let failed =
+                    AttachmentTransferRecord::load_failed_uploads(&mut *txn, message_id).await?;
+                ensure!(!failed.is_empty(), "Message has no failed attachment");
+                let mut failed_parts = Vec::with_capacity(failed.len());
+                for attachment_id in failed {
+                    let reference = MessageAttachmentRecord::load_first(&mut *txn, attachment_id)
+                        .await?
+                        .context("Attachment without a message")?;
+                    failed_parts.push(reference.part_index);
+                }
+
+                let original = message
+                    .message()
+                    .mimi_content()
+                    .context("Attachment message without content")?;
+                let (content, moved) = without_failed_attachments(original, &failed_parts)?;
+
+                // The triggers and cascades delete the attachments and their
+                // transfers, content, remote records and thumbnails
+                for part_index in failed_parts {
+                    MessageAttachmentRecord::delete(&mut *txn, message_id, part_index).await?;
+                }
+                // Ascending order: an index only decreases and moves to a free slot
+                for (from, to) in moved {
+                    MessageAttachmentRecord::update_part_index(&mut *txn, message_id, from, to)
+                        .await?;
+                }
+
+                let is_final = AttachmentPart::collect(&content)?
+                    .iter()
+                    .all(AttachmentPart::is_processed);
+                ensure!(is_final, "all failed attachments were removed");
+
+                let group_id = Chat::load_group_id(&mut *txn, chat_id)
+                    .await?
+                    .context("Group of the message is gone")?;
+                message.set_content_message(ContentMessage::new(
+                    self.user_id().clone(),
+                    false,
+                    content,
+                    &group_id,
+                ));
+                // Holding the message marked it as failed
+                message.set_status(MessageStatus::Unread);
+                message.update(&mut *txn).await?;
+                self.outbound_service()
+                    .enqueue_chat_message_in_chat(txn, chat_id, message_id)
+                    .await?;
+                Ok(())
+            })
+            .await
     }
 
     /// Restarts the uploads of queued messages that a killed process left
@@ -604,6 +678,69 @@ fn build_caption_edit_layout(
     Ok((content, Vec::new()))
 }
 
+/// The message body without the items of the attachments at `failed`.
+///
+/// Also returns the moved attachment parts as (old, new) part indices, in
+/// ascending order. Without an attachment item left, the body is the plain
+/// caption.
+fn without_failed_attachments(
+    original: &MimiContent,
+    failed: &[PartIndex],
+) -> anyhow::Result<(MimiContent, Vec<(PartIndex, PartIndex)>)> {
+    let failed_parts = failed
+        .iter()
+        .map(|&index| original.part_at(index).context("failed part is missing"))
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    // An image item holds its external part first, a file item is the part
+    let is_failed = |item: &NestedPart| {
+        let external = match item {
+            NestedPart::MultiPart { parts, .. } => parts.first(),
+            part => Some(part),
+        };
+        external.is_some_and(|part| failed_parts.contains(&part))
+    };
+
+    let mut content = original.clone();
+    content.salt = Secret::<16>::random()?.secret().to_vec();
+    let NestedPart::MultiPart {
+        disposition: Disposition::Render,
+        part_semantics: PartSemantics::ProcessAll,
+        parts,
+        ..
+    } = &mut content.nested_part
+    else {
+        bail!("the message has no caption slot");
+    };
+    ensure!(
+        parts.first().is_some_and(is_caption_slot),
+        "the message has no caption slot"
+    );
+    let count = parts.len();
+    parts.retain(|part| !is_failed(part));
+    ensure!(parts.len() < count, "no attachment item to remove");
+
+    if parts.len() == 1 {
+        let caption = original.caption().unwrap_or_default();
+        ensure!(!caption.is_empty(), "the message would be empty");
+        // Only the body is taken, the content keeps its fresh salt
+        content.nested_part =
+            MimiContent::simple_markdown_message(caption.to_owned(), [0; 16]).nested_part;
+        return Ok((content, Vec::new()));
+    }
+
+    // The remaining attachment parts keep their order
+    let old = AttachmentPart::collect(original)?
+        .into_iter()
+        .filter(|part| !failed.contains(&part.index));
+    let new = AttachmentPart::collect(&content)?;
+    let moved = old
+        .zip(new)
+        .map(|(old, new)| (old.index, new.index))
+        .filter(|(old, new)| old != new)
+        .collect();
+    Ok((content, moved))
+}
+
 /// Caption slot part, a null part for an empty caption.
 fn caption_slot(caption: String) -> NestedPart {
     if caption.is_empty() {
@@ -667,6 +804,8 @@ struct PlannedUpload {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use tempfile::{TempDir, tempdir};
 
     use super::*;
@@ -841,6 +980,99 @@ mod tests {
             ..Default::default()
         };
         assert!(build_caption_edit_layout("caption".to_owned(), &original).is_err());
+        Ok(())
+    }
+
+    fn layout_of(
+        staged: Vec<StagedAttachment>,
+        caption: Option<&str>,
+    ) -> anyhow::Result<MimiContent> {
+        let (content, _uploads) =
+            build_attachments_layout(staged, caption.map(str::to_owned), MessageId::random())?;
+        Ok(content)
+    }
+
+    #[test]
+    fn removing_the_middle_attachment_shifts_the_later_parts() -> anyhow::Result<()> {
+        let directory = tempdir()?;
+        let content = layout_of(
+            vec![
+                staged_image(&directory)?,
+                staged_file(&directory)?,
+                staged_image(&directory)?,
+            ],
+            Some("hello"),
+        )?;
+        let (_texts, before) = visit(&content);
+        let indices: Vec<_> = before.iter().map(|(index, _)| *index).collect();
+        assert_eq!(indices, [PartIndex(3), PartIndex(5), PartIndex(7)]);
+
+        let (without, moved) = without_failed_attachments(&content, &[PartIndex(5)])?;
+
+        let (texts, attachments) = visit(&without);
+        assert_eq!(texts, ["hello"]);
+        let [(first, first_blurhash), (second, second_blurhash)] = attachments.as_slice() else {
+            panic!("expected exactly two attachments");
+        };
+        assert_eq!((*first, *second), (PartIndex(3), PartIndex(6)));
+        assert_eq!(first_blurhash, &before[0].1);
+        assert_eq!(second_blurhash, &before[2].1);
+        assert_eq!(moved, [(PartIndex(7), PartIndex(6))]);
+        assert_ne!(without.salt, content.salt);
+        Ok(())
+    }
+
+    #[test]
+    fn removing_the_only_attachment_leaves_the_plain_caption() -> anyhow::Result<()> {
+        let directory = tempdir()?;
+        let content = layout_of(vec![staged_image(&directory)?], Some("hello"))?;
+
+        let (without, moved) = without_failed_attachments(&content, &[PartIndex(3)])?;
+
+        assert!(moved.is_empty());
+        assert_eq!(without.markdown_text(), Some("hello"));
+        assert_eq!(
+            without.nested_part,
+            MimiContent::simple_markdown_message("hello".to_owned(), [0; 16]).nested_part
+        );
+        assert_ne!(without.salt, content.salt);
+        Ok(())
+    }
+
+    #[test]
+    fn removing_the_only_attachment_without_caption_fails() -> anyhow::Result<()> {
+        let directory = tempdir()?;
+        let content = layout_of(vec![staged_file(&directory)?], None)?;
+
+        assert!(without_failed_attachments(&content, &[PartIndex(2)]).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn remaining_image_without_caption_keeps_the_nested_shape() -> anyhow::Result<()> {
+        let directory = tempdir()?;
+        let content = layout_of(
+            vec![staged_image(&directory)?, staged_image(&directory)?],
+            None,
+        )?;
+
+        let (without, moved) = without_failed_attachments(&content, &[PartIndex(3)])?;
+
+        let (texts, attachments) = visit(&without);
+        assert!(texts.is_empty());
+        let [(index, blurhash)] = attachments.as_slice() else {
+            panic!("expected exactly one attachment");
+        };
+        assert_eq!(*index, PartIndex(3));
+        assert!(blurhash.is_some());
+        assert_eq!(moved, [(PartIndex(6), PartIndex(3))]);
+        let NestedPart::MultiPart { parts, .. } = &without.nested_part else {
+            panic!("expected the root container");
+        };
+        assert_matches!(
+            parts.as_slice(),
+            [NestedPart::NullPart { .. }, NestedPart::MultiPart { .. }]
+        );
         Ok(())
     }
 }
