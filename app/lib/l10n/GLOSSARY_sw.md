@@ -388,7 +388,7 @@ Vifupisho: ng. = ngeli, wing. = wingi, kit. = kitenzi.
 | **Shiriki** | kit. | Kupeleka maudhui kwa programu nyingine, gumzo au watu | Kitufe “Shiriki”, “Shiriki kupitia Air”, “Shiriki misimbo hii na marafiki zako”, “Shiriki kumbukumbu zako”, “Maudhui haya hayakuweza kushirikiwa kupitia Air.” Kama Android. Baada ya kitenzi huja mtendwa, “na” kabla ya watu, au “kupitia”, si “kwenye”. “Shiriki kwenye Air” ingesomeka kama kushiriki katika jambo. Si “Tuma”, ambayo ni “send”. Menyu ya Material ya Flutter inaonyesha “Tuma” kwa share, Air haiigi |
 | **Nakili** | kit. | Kunakili kwenye ubao wa kunakili | “Nakili”, “Nakili yote”, “Imenakiliwa kwenye ubao wa kunakili”. Kama Flutter |
 | **Ubao wa kunakili** | ubao: ng. 11, wing. mbao | Kiingereza “clipboard” | Kama Android |
-| **Picha** | ng. 9/10, wing. picha | Kuchagua picha kwenye maktaba ya picha | “Kamera” kwa picha mpya, “Faili nyingine” kwa faili nyingine |
+| **Picha** | ng. 9/10, wing. picha | Kuchagua picha kwenye maktaba ya picha | “Kamera” kwa picha mpya, “Faili” kwa faili za aina yoyote |
 | **Kamera** | ng. 9/10, wing. kamera | Kiingereza “camera” | Pia kwenye maandishi ya ruhusa: “Kamera haipatikani.” |
 | **Faili** | ng. 9/10, wing. faili | Kiingereza “file” | Kama Android (“faili zote”). “Faili ni nyingi mno.” |
 | **GIF** | ng. 9/10, wing. GIF | Picha inayosonga | Bila kiambishi: “Punguza kucheza GIF kiotomatiki” |
