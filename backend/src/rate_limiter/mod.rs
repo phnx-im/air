@@ -7,6 +7,7 @@
 use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta, Utc};
+use metrics::{counter, describe_counter};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use tracing::error;
@@ -18,6 +19,15 @@ mod persistence;
 use persistence::RlBucket;
 
 pub(crate) const BUCKET_SWEEP_INTERVAL: Duration = Duration::from_hours(1);
+
+const METRIC_STORAGE_ERRORS: &str = "air_rate_limit_storage_errors_total";
+
+pub(crate) fn describe_metrics() {
+    describe_counter!(
+        METRIC_STORAGE_ERRORS,
+        "Rate limit charges allowed because the database failed, by operation"
+    );
+}
 
 /// Deletes empty buckets every `period`, so keys that stop sending requests do
 /// not keep their rows forever.
@@ -73,19 +83,20 @@ impl RlOperation {
         }
     }
 
-    fn rpc_name(self) -> &'static [u8] {
+    fn rpc_name(self) -> &'static str {
         match self {
-            RlOperation::ReserveGroupId => b"reserve_group_id",
-            RlOperation::RelayProvision => b"multi_device_provision_client",
-            RlOperation::RelayLink => b"multi_device_link_client",
-            RlOperation::ProvisionUpload => b"provision_upload",
-            RlOperation::ProvisionDebugLogs => b"provision_debug_logs",
+            RlOperation::ReserveGroupId => "reserve_group_id",
+            RlOperation::RelayProvision => "multi_device_provision_client",
+            RlOperation::RelayLink => "multi_device_link_client",
+            RlOperation::ProvisionUpload => "provision_upload",
+            RlOperation::ProvisionDebugLogs => "provision_debug_logs",
         }
     }
 }
 
 #[derive(Debug, Clone)]
 pub(crate) struct RlKey {
+    operation: RlOperation,
     key: [u8; 32],
 }
 
@@ -94,7 +105,7 @@ impl RlKey {
         let key = {
             let mut hasher = Sha256::new();
 
-            for part in [operation.service_name(), operation.rpc_name()]
+            for part in [operation.service_name(), operation.rpc_name().as_bytes()]
                 .into_iter()
                 .chain(custom.iter().copied())
             {
@@ -105,7 +116,7 @@ impl RlKey {
             hasher.finalize().into()
         };
 
-        RlKey { key }
+        RlKey { operation, key }
     }
 
     pub(crate) fn serialize(&self) -> &[u8] {
@@ -136,6 +147,7 @@ pub(crate) async fn charge(
         .await
         .unwrap_or_else(|error| {
             error!(%error, "Failed to charge rate limit bucket");
+            counter!(METRIC_STORAGE_ERRORS, "operation" => key.operation.rpc_name()).increment(1);
             RlDecision::Allowed
         })
 }

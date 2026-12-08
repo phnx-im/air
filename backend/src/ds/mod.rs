@@ -24,7 +24,7 @@ use crate::{
         storage::Storage,
     },
     pseudonym::Pseudonymizer,
-    rate_limiter::{BUCKET_SWEEP_INTERVAL, sweep_empty_buckets},
+    rate_limiter::{self, BUCKET_SWEEP_INTERVAL, sweep_empty_buckets},
     settings::DsSettings,
     version::VersionPolicy,
 };
@@ -126,6 +126,7 @@ impl BackendService for Ds {
     fn describe_metrics() {
         GroupIdReservations::describe_metrics();
         create_group_stream::describe_metrics();
+        rate_limiter::describe_metrics();
     }
 }
 
