@@ -340,6 +340,7 @@ impl MessageComposer<'_> {
                         .store_provisional_message(
                             txn,
                             self.chat_id,
+                            &group_id,
                             message_id,
                             content,
                             self.mark_as_read,

@@ -7,7 +7,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use airapiclient::{ApiClient, ApiClientInitError};
+use airapiclient::{ApiClient, ApiClientInitError, ConnectionConfig, domain_url};
 use aircommon::identifiers::Fqdn;
 use url::Url;
 
@@ -52,6 +52,19 @@ impl ApiClients {
 
     pub(crate) fn default_client(&self) -> Result<ApiClient, ApiClientInitError> {
         self.get(&self.own_domain)
+    }
+
+    /// A new, uncached client for the own domain.
+    ///
+    /// Uncached, so that every call gets its own connection.
+    pub(crate) fn new_default_client(
+        &self,
+        config: ConnectionConfig,
+    ) -> Result<ApiClient, ApiClientInitError> {
+        match self.own_endpoint.as_ref() {
+            Some(endpoint) => ApiClient::with_config(endpoint, config),
+            None => ApiClient::with_config(&domain_url(&self.own_domain)?, config),
+        }
     }
 
     pub(crate) fn own_domain(&self) -> &Fqdn {

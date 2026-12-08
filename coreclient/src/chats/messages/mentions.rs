@@ -184,6 +184,56 @@ mod tests {
     }
 
     #[test]
+    fn valid_mentions_in_caption() {
+        use mimi_content::{
+            Disposition,
+            content_container::{NestedPart, PartSemantics},
+        };
+        let alice = alice();
+        let caption = format!("look [@Alice]({})", alice.uri());
+        let content = MimiContent {
+            salt: vec![0; 16],
+            nested_part: NestedPart::MultiPart {
+                disposition: Disposition::Render,
+                part_semantics: PartSemantics::ProcessAll,
+                language: String::new(),
+                parts: vec![
+                    NestedPart::SinglePart {
+                        disposition: Disposition::Render,
+                        language: String::new(),
+                        content_type: "text/markdown".to_owned(),
+                        content: caption.into_bytes(),
+                    },
+                    NestedPart::ExternalPart {
+                        disposition: Disposition::Attachment,
+                        language: String::new(),
+                        content_type: "application/pdf".to_owned(),
+                        url: crate::clients::attachment::AttachmentUrl::new(
+                            aircommon::identifiers::RemoteAttachmentId::new(uuid!(
+                                "00000000-0000-0000-0000-0000000000aa"
+                            )),
+                            None,
+                        )
+                        .to_string(),
+                        expires: 0,
+                        size: 1,
+                        enc_alg: mimi_content::content_container::EncryptionAlgorithm::Custom(0),
+                        key: vec![1],
+                        nonce: vec![1],
+                        aad: Vec::new(),
+                        hash_alg: mimi_content::content_container::HashAlgorithm::Custom(0),
+                        content_hash: vec![1],
+                        description: Default::default(),
+                        filename: "a.pdf".to_owned(),
+                    },
+                ],
+            },
+            ..Default::default()
+        };
+        assert_eq!(valid_mentions(&content, [alice.clone()]), vec![alice]);
+    }
+
+    #[test]
     fn valid_mentions_empty_without_mentions() {
         let content = MimiContent::simple_markdown_message("no mention here".to_owned(), [0; 16]);
         assert_eq!(valid_mentions(&content, [alice()]), vec![]);

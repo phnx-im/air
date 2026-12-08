@@ -19,6 +19,15 @@ class PanelSurface extends InheritedWidget {
 
   final Color color;
 
+  /// The composite a desktop shell panel paints, its translucent fill over the
+  /// window.
+  ///
+  /// Nothing blurs behind a panel, which lets the panes paint the composite
+  /// instead. The pixels are the same, and gradients and blended text get a
+  /// color they can match.
+  static Color shellPanelColor(SemanticPalette palette) =>
+      Color.alphaBlend(palette.fill.tertiary, palette.backgroundBase.quinary);
+
   /// The surrounding surface, or null outside the desktop shell (a full-screen
   /// phone layout).
   static Color? maybeOf(BuildContext context) =>
