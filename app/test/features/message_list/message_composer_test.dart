@@ -6,7 +6,6 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:air/app.dart' show scaffoldMessengerKey;
 import 'package:air/core/api/markdown.dart';
 import 'package:air/core/core.dart';
 import 'package:air/core/lib.dart' show U8Array32;
@@ -35,6 +34,7 @@ import 'package:bloc_test/bloc_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:air/util/scaffold_messenger.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -196,9 +196,9 @@ void main() {
     child: Builder(
       builder: (context) => MaterialApp(
         debugShowCheckedModeBanner: false,
-        scaffoldMessengerKey: scaffoldMessengerKey,
         theme: testThemeData(MediaQuery.platformBrightnessOf(context)),
         localizationsDelegates: appLocalizationsDelegates,
+        builder: (context, child) => RootScaffold(child: child!),
         home: Scaffold(
           body: ChatScreenView(
             createMessageCubit: createMockMessageCubit,

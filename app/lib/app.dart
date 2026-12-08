@@ -39,8 +39,6 @@ import 'package:uuid/uuid.dart';
 
 final _appRouter = AppRouter();
 
-final scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
-
 class App extends StatefulWidget {
   const App({super.key, this.clientRecordId, this.headless = false});
 
@@ -232,7 +230,6 @@ class _AppState extends State<App> {
 
                 return MaterialApp.router(
                   scrollBehavior: const AppScrollBehavior(),
-                  scaffoldMessengerKey: scaffoldMessengerKey,
                   onGenerateTitle: (context) =>
                       AppLocalizations.of(context).appTitle,
                   localizationsDelegates: appLocalizationsDelegates,

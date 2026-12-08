@@ -63,6 +63,13 @@ abstract final class SnackbarTokens {
     bottom: S.s96,
   );
 
+  /// How long the pill takes to slide in and out.
+  static const Duration motionDuration = Duration(milliseconds: 240);
+
+  /// How far below its resting place the pill starts, as a fraction of its
+  /// height.
+  static const double slideOffset = 0.4;
+
   static const Duration duration = Duration(seconds: 4);
 
   /// How long a pill with a close button stays up.

@@ -4,7 +4,6 @@
 
 import 'dart:async';
 
-import 'package:air/app.dart';
 import 'package:air/core/core.dart';
 import 'package:air/core/frb_generated.dart';
 import 'package:air/ds/components/dropdown/dropdown.dart';
@@ -15,6 +14,7 @@ import 'package:air/l10n/l10n.dart';
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:air/util/scaffold_messenger.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
@@ -62,9 +62,9 @@ void main() {
               debugShowCheckedModeBanner: false,
               theme: testThemeData(MediaQuery.platformBrightnessOf(context)),
               localizationsDelegates: appLocalizationsDelegates,
+              builder: (context, child) => RootScaffold(child: child!),
               supportedLocales: AppLocalizations.supportedLocales,
               locale: locale,
-              scaffoldMessengerKey: scaffoldMessengerKey,
               home: Scaffold(
                 body: Builder(
                   builder: (context) => Center(
@@ -205,7 +205,7 @@ void main() {
       expect(find.text("Copied to clipboard"), findsOneWidget);
       expect(find.byType(InviteView), findsOneWidget);
 
-      scaffoldMessengerKey.currentState?.removeCurrentSnackBar();
+      clearSnackBarStandalone();
       await tester.pumpAndSettle();
     });
 

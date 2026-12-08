@@ -8,9 +8,9 @@ import 'package:bloc_test/bloc_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:air/util/scaffold_messenger.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:air/app.dart';
 import 'package:air/core/core.dart';
 import 'package:air/core/frb_generated.dart';
 import 'package:air/ds/components/button_icon/button_icon.dart';
@@ -74,9 +74,9 @@ void main() {
         builder: (context) {
           return MaterialApp(
             debugShowCheckedModeBanner: false,
-            scaffoldMessengerKey: scaffoldMessengerKey,
             theme: testThemeData(MediaQuery.platformBrightnessOf(context)),
             localizationsDelegates: appLocalizationsDelegates,
+            builder: (context, child) => RootScaffold(child: child!),
             home: YouSectionView(section: section),
           );
         },
@@ -147,7 +147,7 @@ void main() {
       );
 
       testWidgets('Copy link copies the link of its username', (tester) async {
-        scaffoldMessengerKey.currentState?.clearSnackBars();
+        clearSnackBarStandalone();
         when(() => userCubit.state).thenReturn(
           MockUiUser(
             id: 1,
@@ -190,7 +190,7 @@ void main() {
         expect(copied, "https://air.ms/u/#firefly");
         expect(find.text("Copied to clipboard"), findsOneWidget);
 
-        scaffoldMessengerKey.currentState?.removeCurrentSnackBar();
+        clearSnackBarStandalone();
         await tester.pumpAndSettle();
       });
 

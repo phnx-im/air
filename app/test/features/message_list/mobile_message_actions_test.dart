@@ -9,7 +9,6 @@ import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:air/app.dart' show scaffoldMessengerKey;
 import 'package:air/features/chat/chat_details_cubit.dart';
 import 'package:air/core/core.dart';
 import 'package:air/l10n/l10n.dart';
@@ -18,6 +17,7 @@ import 'package:air/features/message_list/message_list_view.dart';
 import 'package:air/features/message_list/message_list_cubit.dart';
 import 'package:air/features/message_list/message_cubit.dart';
 import 'package:air/features/message_list/widgets/user_mention_pill.dart';
+import 'package:air/util/scaffold_messenger.dart';
 import 'package:air/features/user/user_cubit.dart';
 import 'package:air/features/user/user_settings_cubit.dart';
 import 'package:air/features/user/users_cubit.dart';
@@ -261,7 +261,7 @@ void main() {
                 ).copyWith(platform: platform);
                 return MaterialApp(
                   debugShowCheckedModeBanner: false,
-                  scaffoldMessengerKey: scaffoldMessengerKey,
+                  builder: (context, child) => RootScaffold(child: child!),
                   theme: theme,
                   localizationsDelegates: appLocalizationsDelegates,
                   home: const Scaffold(
@@ -518,7 +518,7 @@ void main() {
         messageListCubit.setState([_attachmentMessage]);
       });
 
-      tearDown(() => scaffoldMessengerKey.currentState?.clearSnackBars());
+      tearDown(clearSnackBarStandalone);
 
       /// Asserts that [labels] are shown top to bottom.
       void expectInOrder(WidgetTester tester, List<String> labels) {
