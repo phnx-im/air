@@ -20,8 +20,10 @@ import 'package:air/ds/patterns/message_input/message_input_quote.dart';
 import 'package:air/ds/patterns/popup_menu/popup_menu.dart';
 import 'package:air/ds/patterns/message_input/message_input_tokens.dart';
 import 'package:air/ds/foundations/foundations.dart';
+import 'package:air/features/message_list/file_drop_controller.dart';
 import 'package:air/features/message_list/link_preview_data.dart';
 import 'package:air/features/message_list/scroll_to_bottom_controller.dart';
+import 'package:desktop_drop/desktop_drop.dart' show DropItem;
 import 'package:flutter_blurhash/flutter_blurhash.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:air/features/user/user_cubit.dart';
@@ -46,7 +48,7 @@ import 'package:air/share/pending_share.dart';
 import 'package:provider/provider.dart';
 
 import 'package:air/platform/method_channel.dart'
-    show ClipboardImage, getClipboardFilePaths, getClipboardImage;
+    show ClipboardImage, getClipboardFilePaths, getClipboardImage, pastedImages;
 
 import 'package:air/features/message_list/message_renderer.dart';
 
@@ -62,10 +64,12 @@ class MessageComposer extends StatefulWidget {
   const MessageComposer({
     super.key,
     this.scrollToBottomController,
+    this.fileDropController,
     this.textEditingController,
   });
 
   final ScrollToBottomController? scrollToBottomController;
+  final FileDropController? fileDropController;
   final TextEditingController? textEditingController;
 
   @override
@@ -103,6 +107,7 @@ class _MessageComposerState extends State<MessageComposer>
   int _incomingAttachments = 0;
   late final NavigationCubit _navigationCubit;
   StreamSubscription<NavigationState>? _navigationSubscription;
+  StreamSubscription<ClipboardImage>? _pastedImageSubscription;
   String _inputTextCache = '';
   final LayerLink _inputFieldLink = LayerLink();
   final GlobalKey _inputFieldKey = GlobalKey();
@@ -136,6 +141,8 @@ class _MessageComposerState extends State<MessageComposer>
     _scrollBackState = Listenable.merge([
       widget.scrollToBottomController?.showButton,
     ]);
+    widget.fileDropController?.onDrop = (items) =>
+        unawaited(_stageDroppedFiles(items));
 
     _chatDetailsCubit = context.read<ChatDetailsCubit>();
 
@@ -183,6 +190,11 @@ class _MessageComposerState extends State<MessageComposer>
     _navigationSubscription = _navigationCubit.stream.listen(
       (_) => _maybeApplyPendingShare(),
     );
+    // The keyboard pastes into whichever text field has focus, which need not
+    // be this one.
+    _pastedImageSubscription = pastedImages
+        .where((_) => _focusNode.hasFocus)
+        .listen(_handleImagePaste);
 
     _onLinkPreviewChanged(_chatDetailsCubit.state.linkPreview);
     var hasStagedAttachments =
@@ -312,6 +324,7 @@ class _MessageComposerState extends State<MessageComposer>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.fileDropController?.onDrop = null;
 
     _storeDraftDebouncer.dispose();
     _linkPreviewDebouncer.dispose();
@@ -331,6 +344,7 @@ class _MessageComposerState extends State<MessageComposer>
 
     _draftLoadingSubscription?.cancel();
     _navigationSubscription?.cancel();
+    _pastedImageSubscription?.cancel();
     _focusNode.dispose();
     super.dispose();
   }
@@ -735,13 +749,22 @@ class _MessageComposerState extends State<MessageComposer>
   }
 
   /// Stages the files in their order. Their pictures are decoded at once.
-  Future<void> _stageAttachments(List<XFile> files) async {
-    if (!_reserveAttachments(files.length)) return;
+  ///
+  /// Returns false and stages none of them when they don't all fit.
+  Future<bool> _stageAttachments(List<XFile> files) async {
+    if (!_reserveAttachments(files.length)) return false;
     for (final file in files) {
-      unawaited(_stageAttachment(file, requestFocus: false));
+      unawaited(
+        _stageAttachment(
+          file,
+          isTempFile: file is DropItem && file.fromPromise,
+          requestFocus: false,
+        ),
+      );
     }
     await _staging;
     if (mounted) _focusNode.requestFocus();
+    return true;
   }
 
   /// Decodes a picture for its thumbnail and for the strip.
@@ -760,7 +783,41 @@ class _MessageComposerState extends State<MessageComposer>
   }
 
   /// An edit cannot add attachments. Attaching drops the link preview.
-  bool get _canAttach => _chatDetailsCubit.state.chat?.draft?.editingId == null;
+  bool get _canAttach => _chatDetailsCubit.state.canAttach;
+
+  /// Stages the files dropped on the chat, in their order. Folders and
+  /// anything else that is not a file are skipped.
+  ///
+  /// The cubit owns the staged files. Any other promised item is deleted here.
+  Future<void> _stageDroppedFiles(List<DropItem> items) async {
+    final files = [
+      for (final item in items)
+        // Windows and Linux report a dropped folder as a file.
+        if (await FileSystemEntity.type(item.path) == .file) item,
+    ];
+    final staged =
+        files.isNotEmpty &&
+        mounted &&
+        _canAttach &&
+        await _stageAttachments(files);
+    await _deletePromisedFiles([
+      for (final item in items)
+        if (!staged || !files.contains(item)) item,
+    ]);
+  }
+
+  /// Deletes the copies a promise wrote to the temp directory, a promised
+  /// folder with its contents.
+  Future<void> _deletePromisedFiles(List<DropItem> items) async {
+    for (final item in items.where((item) => item.fromPromise)) {
+      try {
+        // A recursive delete removes both folders and files.
+        await File(item.path).delete(recursive: true);
+      } catch (e) {
+        _log.warning("Failed to delete promised file: $e");
+      }
+    }
+  }
 
   void _handleFilesPaste(List<String> filePaths) {
     if (!_canAttach) return;

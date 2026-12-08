@@ -148,16 +148,19 @@ impl CoreUser {
         &self,
         txn: &mut WriteDbTransaction<'_>,
         chat_id: ChatId,
+        group_id: &GroupId,
         message_id: MessageId,
         content: MimiContent,
         mark_as_read: MarkChatAsRead,
     ) -> anyhow::Result<ChatMessage> {
-        let message = ChatMessage::new_provisional_message(
+        let mentions = sent_mentions(txn, &content, group_id).await?;
+        let mut message = ChatMessage::new_provisional_message(
             self.user_id().clone(),
             chat_id,
             message_id,
             content,
         );
+        message.set_mentions(mentions);
         message.store(&mut *txn).await?;
         self.mark_as_read_until_message(txn, &message, mark_as_read)
             .await?;
@@ -186,6 +189,24 @@ impl CoreUser {
     }
 }
 
+/// Mentions of chat members in the content of a message we send.
+async fn sent_mentions(
+    txn: &mut WriteDbTransaction<'_>,
+    content: &MimiContent,
+    group_id: &GroupId,
+) -> anyhow::Result<Vec<UserId>> {
+    // Loading the group is costly. We only do it when there are mentions to
+    // check against the members.
+    let mut mentions = content.extract_mentioned_users();
+    if !mentions.is_empty() {
+        let group = Group::load_clean(&mut *txn, group_id)
+            .await?
+            .with_context(|| format!("Can't find group with id {group_id:?}"))?;
+        mentions::retain_members(&mut mentions, group.members());
+    }
+    Ok(mentions)
+}
+
 pub(crate) struct UnsentContent {
     pub(crate) chat_id: ChatId,
     pub(crate) message_id: MessageId,
@@ -206,15 +227,7 @@ impl UnsentContent {
             mut content,
         } = self;
 
-        // Loading the group is costly. We only do it when there are mentions to
-        // check against the members.
-        let mut mentions = content.extract_mentioned_users();
-        if !mentions.is_empty() {
-            let group = Group::load_clean(&mut *txn, group_id)
-                .await?
-                .with_context(|| format!("Can't find group with id {group_id:?}"))?;
-            mentions::retain_members(&mut mentions, group.members());
-        }
+        let mentions = sent_mentions(txn, &content, group_id).await?;
 
         let is_deletion = content.nested_part.is_null_part();
 

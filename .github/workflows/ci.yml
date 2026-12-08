@@ -44,7 +44,7 @@ jobs:
             sccache-size: 1g
           - name: Rust licenses shipped in the app
             just: check-licenses
-            cargo-binstall-tools: cargo-about@0.9.2
+            cargo-binstall-tools: cargo-about@0.9.3
           - name: Unused crates
             just: check-cargo-machete
             cargo-binstall-tools: cargo-machete@0.10.1
