@@ -1,5 +1,6 @@
 import Flutter
 import Intents
+import Photos
 import UIKit
 
 private let kProtectedBlockedCategory = "protected-blocked"
@@ -307,6 +308,30 @@ private let kProtectedBlockedCategory = "protected-blocked"
             result(nil)
         } else if call.method == "donateShareTarget" {
             donateShareTarget(call: call, result: result)
+        } else if call.method == "saveToPhotos" {
+            if let args = call.arguments as? [String: Any],
+                let path = args["path"] as? String,
+                let isVideo = args["isVideo"] as? Bool
+            {
+                AttachmentSaver.saveToPhotos(
+                    path: path, isVideo: isVideo, result: result)
+            } else {
+                result(
+                    FlutterError(
+                        code: "INVALID_ARGUMENT",
+                        message: "Invalid or missing arguments", details: nil))
+            }
+        } else if call.method == "exportFiles" {
+            if let args = call.arguments as? [String: Any],
+                let paths = args["paths"] as? [String]
+            {
+                AttachmentSaver.exportFiles(paths: paths, result: result)
+            } else {
+                result(
+                    FlutterError(
+                        code: "INVALID_ARGUMENT",
+                        message: "Invalid or missing arguments", details: nil))
+            }
         } else if call.method == "clearShareTargets" {
             INInteraction.deleteAll { error in
                 if let error {
@@ -717,5 +742,111 @@ private enum KeyboardImagePaste {
         class_replaceMethod(
             viewClass, method_getName(method),
             imp_implementationWithBlock(block), method_getTypeEncoding(method))
+    }
+}
+
+/// Saves attachments to Photos, or to a folder the user picks in Files.
+private final class AttachmentSaver: NSObject, UIDocumentPickerDelegate {
+    /// The export in progress, kept alive while its picker is up.
+    private static var pendingExport: AttachmentSaver?
+
+    private let result: FlutterResult
+
+    private init(result: @escaping FlutterResult) {
+        self.result = result
+    }
+
+    /// Adds the photo or video at `path` to Photos.
+    static func saveToPhotos(
+        path: String, isVideo: Bool, result: @escaping FlutterResult
+    ) {
+        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+            guard status == .authorized || status == .limited else {
+                DispatchQueue.main.async {
+                    result(
+                        FlutterError(
+                            code: "PERMISSION_DENIED",
+                            message: "No permission to add to Photos",
+                            details: nil))
+                }
+                return
+            }
+            let url = URL(fileURLWithPath: path)
+            PHPhotoLibrary.shared().performChanges({
+                let options = PHAssetResourceCreationOptions()
+                options.originalFilename = url.lastPathComponent
+                PHAssetCreationRequest.forAsset().addResource(
+                    with: isVideo ? .video : .photo, fileURL: url,
+                    options: options)
+            }) { success, error in
+                DispatchQueue.main.async {
+                    if success {
+                        result(nil)
+                    } else {
+                        result(
+                            FlutterError(
+                                code: "SAVE_ERROR",
+                                message: error?.localizedDescription,
+                                details: nil))
+                    }
+                }
+            }
+        }
+    }
+
+    /// Opens the Files save picker for the files at `paths`.
+    ///
+    /// Completes with whether the user saved them, false if they cancelled.
+    static func exportFiles(paths: [String], result: @escaping FlutterResult) {
+        guard pendingExport == nil else {
+            result(
+                FlutterError(
+                    code: "BUSY", message: "An export is already in progress",
+                    details: nil))
+            return
+        }
+        guard let presenter = topViewController() else {
+            result(
+                FlutterError(
+                    code: "NO_VIEW_CONTROLLER",
+                    message: "No view controller to present from",
+                    details: nil))
+            return
+        }
+        let picker = UIDocumentPickerViewController(
+            forExporting: paths.map { URL(fileURLWithPath: $0) }, asCopy: true)
+        let saver = AttachmentSaver(result: result)
+        picker.delegate = saver
+        pendingExport = saver
+        presenter.present(picker, animated: true)
+    }
+
+    private static func topViewController() -> UIViewController? {
+        let window = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+            .first { $0.isKeyWindow }
+        var top = window?.rootViewController
+        while let presented = top?.presentedViewController {
+            top = presented
+        }
+        return top
+    }
+
+    func documentPicker(
+        _ controller: UIDocumentPickerViewController,
+        didPickDocumentsAt urls: [URL]
+    ) {
+        finish(exported: true)
+    }
+
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController)
+    {
+        finish(exported: false)
+    }
+
+    private func finish(exported: Bool) {
+        result(exported)
+        Self.pendingExport = nil
     }
 }

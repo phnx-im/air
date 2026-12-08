@@ -35,10 +35,17 @@ class RootScaffold extends StatelessWidget {
 ///
 /// This function does not require a [BuildContext] to show a snackbar. The
 /// label is resolved in the app's locale when the snackbar is shown.
+///
+/// [detail] adds a second line, and [onTap] makes that line tappable. A tap
+/// on it also hides the snackbar. A [dismissible] snackbar gets a close button
+/// and stays up for [SnackbarTokens.stickyDuration] unless [duration] is given.
 void showSnackBarStandalone(
   String Function(AppLocalizations) label, {
   required SnackbarTone tone,
-  Duration duration = SnackbarTokens.duration,
+  Duration? duration,
+  String Function(AppLocalizations)? detail,
+  VoidCallback? onTap,
+  bool dismissible = false,
 }) {
   final messenger = scaffoldMessengerKey.currentState;
   if (messenger == null) {
@@ -51,6 +58,7 @@ void showSnackBarStandalone(
       content: ValueListenableBuilder(
         valueListenable: _clearanceWidgets,
         builder: (context, clearanceWidgets, _) {
+          final loc = AppLocalizations.of(context);
           final keyboard = MediaQuery.viewInsetsOf(context).bottom;
           return Padding(
             // RootScaffold does not resize for the keyboard. Clear it by the
@@ -67,14 +75,27 @@ void showSnackBarStandalone(
             child: Align(
               heightFactor: 1,
               child: Snackbar(
-                label: label(AppLocalizations.of(context)),
+                label: label(loc),
                 tone: tone,
+                detail: detail?.call(loc),
+                onTap: onTap == null
+                    ? null
+                    : () {
+                        messenger.hideCurrentSnackBar();
+                        onTap();
+                      },
+                onDismiss: dismissible ? messenger.hideCurrentSnackBar : null,
+                dismissLabel: loc.snackbar_dismiss,
               ),
             ),
           );
         },
       ),
-      duration: duration,
+      duration:
+          duration ??
+          (dismissible
+              ? SnackbarTokens.stickyDuration
+              : SnackbarTokens.duration),
       backgroundColor: Colors.transparent,
       elevation: 0,
       behavior: .floating,
