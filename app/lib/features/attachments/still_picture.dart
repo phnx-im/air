@@ -26,7 +26,6 @@ Future<UiImagePixels?> decodePictureToAttach(
   int? previewShortEdge,
   bool sequential = false,
 }) async {
-  _log.info('DEBUG decodePictureToAttach $path edge=$previewShortEdge');
   try {
     final decoded = await _decode(
       path,
@@ -142,9 +141,7 @@ Future<void> _cachePreview(ui.Image image, String path, int shortEdge) async {
   // Replaces any earlier preview, since the file at a path can change
   // between two stagings.
   final key = StillFileImage(path, shortEdge: shortEdge);
-  final cache = PaintingBinding.instance.imageCache;
-  final evicted = cache.evict(key);
-  _log.info('DEBUG _cachePreview $key evicted=$evicted ${image.width}x${image.height}');
+  final cache = PaintingBinding.instance.imageCache..evict(key);
   cache.putIfAbsent(
     key,
     () => OneFrameImageStreamCompleter(
@@ -191,7 +188,6 @@ class StillFileImage extends ImageProvider<StillFileImage> {
   );
 
   static Future<ImageInfo> _load(StillFileImage key) async {
-    _log.info('DEBUG StillFileImage._load (lazy, from file) $key');
     try {
       final image = await _decode(
         key.path,
