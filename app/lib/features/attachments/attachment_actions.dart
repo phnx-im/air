@@ -15,6 +15,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 final _log = Logger('AttachmentActions');
@@ -186,7 +187,7 @@ Future<_SaveResult> _saveAndroid(List<_LoadedAttachment> files) async {
 /// picker, along with anything Photos rejected.
 Future<_SaveResult?> _saveIos(List<_LoadedAttachment> files) async {
   // Photos and Files both read from disk.
-  final dir = await Directory.systemTemp.createTemp('save_attachments');
+  final dir = await _iosSaveDir();
   try {
     final written = await _saveEach(
       await _targetsIn(dir.path, files),
@@ -218,7 +219,39 @@ Future<_SaveResult?> _saveIos(List<_LoadedAttachment> files) async {
     }
     return total == 0 ? null : _SaveResult(saved: saved, total: total);
   } finally {
-    dir.delete(recursive: true).ignore();
+    await _deleteSaveDir(dir);
+  }
+}
+
+/// A new folder for one save on iOS, under a parent shared by all saves.
+///
+/// Folders a killed save left behind are deleted first. They hold decrypted
+/// attachments, so they are not left for iOS to clear out of `tmp` some day.
+/// Only folders older than an hour go, so a save still in progress keeps its
+/// own.
+Future<Directory> _iosSaveDir() async {
+  final parent = Directory(
+    p.join((await getTemporaryDirectory()).path, 'attachment_saves'),
+  );
+  if (await parent.exists()) {
+    final cutoff = DateTime.now().subtract(const Duration(hours: 1));
+    await for (final entry in parent.list()) {
+      if (entry is Directory &&
+          (await entry.stat()).modified.isBefore(cutoff)) {
+        await _deleteSaveDir(entry);
+      }
+    }
+  } else {
+    await parent.create(recursive: true);
+  }
+  return parent.createTemp();
+}
+
+Future<void> _deleteSaveDir(Directory dir) async {
+  try {
+    await dir.delete(recursive: true);
+  } catch (e, stackTrace) {
+    _log.severe("Failed to delete ${dir.path}: $e", e, stackTrace);
   }
 }
 

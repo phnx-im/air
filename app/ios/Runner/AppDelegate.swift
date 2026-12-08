@@ -746,7 +746,9 @@ private enum KeyboardImagePaste {
 }
 
 /// Saves attachments to Photos, or to a folder the user picks in Files.
-private final class AttachmentSaver: NSObject, UIDocumentPickerDelegate {
+private final class AttachmentSaver: NSObject, UIDocumentPickerDelegate,
+    UIAdaptivePresentationControllerDelegate
+{
     /// The export in progress, kept alive while its picker is up.
     private static var pendingExport: AttachmentSaver?
 
@@ -817,6 +819,8 @@ private final class AttachmentSaver: NSObject, UIDocumentPickerDelegate {
             forExporting: paths.map { URL(fileURLWithPath: $0) }, asCopy: true)
         let saver = AttachmentSaver(result: result)
         picker.delegate = saver
+        // Reports a swipe-down dismissal too, so Dart always hears back.
+        picker.presentationController?.delegate = saver
         pendingExport = saver
         presenter.present(picker, animated: true)
     }
@@ -845,8 +849,16 @@ private final class AttachmentSaver: NSObject, UIDocumentPickerDelegate {
         finish(exported: false)
     }
 
+    func presentationControllerDidDismiss(
+        _ presentationController: UIPresentationController
+    ) {
+        finish(exported: false)
+    }
+
+    /// Answers Dart once, whichever callback comes first.
     private func finish(exported: Bool) {
-        result(exported)
+        guard Self.pendingExport === self else { return }
         Self.pendingExport = nil
+        result(exported)
     }
 }
