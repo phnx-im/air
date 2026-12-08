@@ -506,6 +506,49 @@ impl CoreUser {
         request.body(content).send().await?.error_for_status()?;
         Ok(())
     }
+
+    /// Provisions an attachment upload of `declared_size` bytes in the chat's group whose request
+    /// names the leaf of `member` as the sender, but is signed with this client's own key. Fails
+    /// if `member` has no leaf in the group, and with a [`airapiclient::ds_api::DsRequestError`]
+    /// when the DS rejects the provisioning.
+    pub async fn provision_attachment_as_member(
+        &self,
+        chat_id: ChatId,
+        member: &UserId,
+        declared_size: i64,
+    ) -> anyhow::Result<()> {
+        let group = Group::load_with_chat_id(self.db().read().await?, chat_id)
+            .await?
+            .with_context(|| format!("Can't find group with id {chat_id:?}"))?;
+        let member_index = group
+            .leaf_indices_of(vec![member.clone()])?
+            .into_iter()
+            .next()
+            .with_context(|| format!("{member:?} has no leaf in the group"))?;
+
+        let own_target = DsAttachmentTarget::Group {
+            group_state_ear_key: group.group_state_ear_key(),
+            group_id: group.group_id(),
+            sender_index: group.own_index(),
+        };
+        let signer = self.attachment_signer(&own_target).await?;
+        let signer = signer.as_ref();
+        let forged_target = DsAttachmentTarget::Group {
+            group_state_ear_key: group.group_state_ear_key(),
+            group_id: group.group_id(),
+            sender_index: member_index,
+        };
+        self.api_client()?
+            .ds_provision_attachment(
+                &signer,
+                forged_target,
+                declared_size,
+                Uuid::new_v4(),
+                StorageObjectType::Attachment,
+            )
+            .await?;
+        Ok(())
+    }
 }
 
 /// Holds the message as failed once none of its uploads is in flight and at

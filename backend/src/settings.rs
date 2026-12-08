@@ -166,6 +166,14 @@ pub struct StorageSettings {
     /// Path prefixes in the bucket for different storage object types
     #[serde(default)]
     pub storage_paths: StoragePaths,
+    /// Bytes a user may provision for attachments and profiles at once, which
+    /// become available again over the window. No quota when absent.
+    #[serde(default)]
+    pub upload_quota: Option<WindowLimit>,
+    /// Bytes a user may provision for debug logs at once, which become
+    /// available again over the window. No quota when absent.
+    #[serde(default)]
+    pub debug_logs_upload_quota: Option<WindowLimit>,
 }
 
 #[derive(Debug, Deserialize, Clone, Zeroize)]
@@ -346,12 +354,12 @@ pub struct RegistrationSettings {
     /// gate closes for it. Any window closes the gate, and an empty list never
     /// does.
     #[serde(default = "default_perip_thresholds")]
-    pub perip: Vec<RegistrationThreshold>,
+    pub perip: Vec<WindowLimit>,
     /// Challenge-free registrations the deployment may complete before the gate
     /// closes for everyone. Any window closes the gate, and an empty list never
     /// does.
     #[serde(default = "default_total_thresholds")]
-    pub total: Vec<RegistrationThreshold>,
+    pub total: Vec<WindowLimit>,
     /// Terms of the push-admission challenge, which is only offered while
     /// `admissionsession` is among the challenges.
     #[serde(default)]
@@ -384,10 +392,10 @@ pub struct AdmissionSettings {
     pub sessionlifetime: Duration,
     /// Challenges one endpoint may have sent to it.
     #[serde(default = "default_send_throttle")]
-    pub sendthrottle: RegistrationThreshold,
+    pub sendthrottle: WindowLimit,
     /// Registrations one endpoint admits. Every window applies.
     #[serde(default = "default_endpoint_quotas")]
-    pub quotas: Vec<RegistrationThreshold>,
+    pub quotas: Vec<WindowLimit>,
 }
 
 impl Default for AdmissionSettings {
@@ -413,11 +421,11 @@ pub enum RegistrationPolicy {
 }
 
 /// A limit and the rolling window it applies to.
-#[derive(Debug, Deserialize, Clone, Copy)]
-pub struct RegistrationThreshold {
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
+pub struct WindowLimit {
     pub limit: u64,
-    /// Required, since the two dimensions count over windows orders of
-    /// magnitude apart.
+    /// Length of the rolling window, in seconds. Required, since windows of
+    /// the same limit can be orders of magnitude apart.
     #[serde(with = "duration_seconds")]
     pub window: Duration,
 }
@@ -426,34 +434,34 @@ fn default_challenges() -> Vec<ChallengeKind> {
     vec![ChallengeKind::InvitationCode]
 }
 
-fn default_perip_thresholds() -> Vec<RegistrationThreshold> {
+fn default_perip_thresholds() -> Vec<WindowLimit> {
     vec![
-        RegistrationThreshold {
+        WindowLimit {
             limit: 3,
             window: Duration::seconds(10),
         },
-        RegistrationThreshold {
+        WindowLimit {
             limit: 10,
             window: Duration::hours(1),
         },
-        RegistrationThreshold {
+        WindowLimit {
             limit: 20,
             window: Duration::days(1),
         },
     ]
 }
 
-fn default_total_thresholds() -> Vec<RegistrationThreshold> {
+fn default_total_thresholds() -> Vec<WindowLimit> {
     vec![
-        RegistrationThreshold {
+        WindowLimit {
             limit: 100,
             window: Duration::seconds(60),
         },
-        RegistrationThreshold {
+        WindowLimit {
             limit: 300,
             window: Duration::hours(1),
         },
-        RegistrationThreshold {
+        WindowLimit {
             limit: 1000,
             window: Duration::days(1),
         },
@@ -464,8 +472,8 @@ fn default_session_lifetime() -> Duration {
     Duration::minutes(5)
 }
 
-fn default_send_throttle() -> RegistrationThreshold {
-    RegistrationThreshold {
+fn default_send_throttle() -> WindowLimit {
+    WindowLimit {
         limit: 10,
         window: Duration::hours(1),
     }
@@ -473,13 +481,13 @@ fn default_send_throttle() -> RegistrationThreshold {
 
 /// An honest signup needs one account, so the day window is what an attacker
 /// runs into and the month window caps what token rotation buys.
-fn default_endpoint_quotas() -> Vec<RegistrationThreshold> {
+fn default_endpoint_quotas() -> Vec<WindowLimit> {
     vec![
-        RegistrationThreshold {
+        WindowLimit {
             limit: 5,
             window: Duration::days(1),
         },
-        RegistrationThreshold {
+        WindowLimit {
             limit: 10,
             window: Duration::days(7),
         },
@@ -589,6 +597,49 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    fn storage_settings(extra: serde_json::Value) -> StorageSettings {
+        let mut value = json!({
+            "endpoint": "http://localhost:9000",
+            "region": "eu-west-1",
+            "access_key_id": "key",
+            "secret_access_key": "secret",
+        });
+        value
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        serde_json::from_value(value).unwrap()
+    }
+
+    #[test]
+    fn upload_quotas_are_absent_by_default() {
+        let settings = storage_settings(json!({}));
+        assert_eq!(settings.upload_quota, None);
+        assert_eq!(settings.debug_logs_upload_quota, None);
+    }
+
+    #[test]
+    fn upload_quotas_parse_bytes_and_window_seconds() {
+        let settings = storage_settings(json!({
+            "upload_quota": { "limit": 2_147_483_648_u64, "window": 604_800 },
+            "debug_logs_upload_quota": { "limit": 209_715_200, "window": 86_400 },
+        }));
+        assert_eq!(
+            settings.upload_quota,
+            Some(WindowLimit {
+                limit: 2_147_483_648,
+                window: Duration::days(7),
+            })
+        );
+        assert_eq!(
+            settings.debug_logs_upload_quota,
+            Some(WindowLimit {
+                limit: 209_715_200,
+                window: Duration::days(1),
+            })
+        );
+    }
 
     #[test]
     fn version_expiration_accepts_date_and_timestamp() {
