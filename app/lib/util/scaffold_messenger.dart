@@ -37,8 +37,9 @@ class RootScaffold extends StatelessWidget {
 /// label is resolved in the app's locale when the snackbar is shown.
 ///
 /// [detail] adds a second line, and [onTap] makes that line tappable. A tap
-/// on it also hides the snackbar. A [dismissible] snackbar gets a close button
-/// and stays up for [SnackbarTokens.stickyDuration] unless [duration] is given.
+/// on it also hides the snackbar. A [dismissible] or danger snackbar gets a
+/// close button and stays up for [SnackbarTokens.stickyDuration] unless
+/// [duration] is given.
 void showSnackBarStandalone(
   String Function(AppLocalizations) label, {
   required SnackbarTone tone,
@@ -52,6 +53,7 @@ void showSnackBarStandalone(
     _log.severe("No messenger when showing a snackbar");
     return;
   }
+  final hasClose = dismissible || tone == .danger;
   messenger.removeCurrentSnackBar();
   messenger.showSnackBar(
     SnackBar(
@@ -84,7 +86,7 @@ void showSnackBarStandalone(
                         messenger.hideCurrentSnackBar();
                         onTap();
                       },
-                onDismiss: dismissible ? messenger.hideCurrentSnackBar : null,
+                onDismiss: hasClose ? messenger.hideCurrentSnackBar : null,
                 dismissLabel: loc.snackbar_dismiss,
               ),
             ),
@@ -93,9 +95,7 @@ void showSnackBarStandalone(
       ),
       duration:
           duration ??
-          (dismissible
-              ? SnackbarTokens.stickyDuration
-              : SnackbarTokens.duration),
+          (hasClose ? SnackbarTokens.stickyDuration : SnackbarTokens.duration),
       backgroundColor: Colors.transparent,
       elevation: 0,
       behavior: .floating,

@@ -87,6 +87,60 @@ void main() {
       );
     });
 
+    testWidgets('renders the detail line and close button variants', (
+      tester,
+    ) async {
+      sizeView(tester, const Size(SnackbarTokens.maxWidth + 32, 360));
+      await tester.pumpWidget(
+        Builder(
+          builder: (context) => MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: testThemeData(MediaQuery.platformBrightnessOf(context)),
+            localizationsDelegates: appLocalizationsDelegates,
+            home: Scaffold(
+              body: Center(
+                child: Builder(
+                  builder: (context) {
+                    final loc = AppLocalizations.of(context);
+                    return Column(
+                      mainAxisSize: .min,
+                      spacing: 16,
+                      children: [
+                        Snackbar(
+                          label: loc.attachmentSave_saved(3),
+                          detail: loc.attachmentSave_showInFolder,
+                          onTap: () {},
+                          onDismiss: () {},
+                          dismissLabel: loc.snackbar_dismiss,
+                        ),
+                        Snackbar(
+                          label: loc.attachmentSave_partial(2, 3),
+                          tone: .danger,
+                          onDismiss: () {},
+                          dismissLabel: loc.snackbar_dismiss,
+                        ),
+                        Snackbar(
+                          label: tooLarge(loc),
+                          tone: .danger,
+                          onDismiss: () {},
+                          dismissLabel: loc.snackbar_dismiss,
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/snackbar_dismiss_variants.png'),
+      );
+    });
+
     testWidgets('holds the pill height once past the line cap', (tester) async {
       sizeView(tester, _pillViewSize);
 

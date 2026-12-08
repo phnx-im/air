@@ -59,26 +59,20 @@ class Snackbar extends StatelessWidget {
     final onTap = this.onTap;
     final onDismiss = this.onDismiss;
 
+    final labelText = Text(
+      label,
+      softWrap: true,
+      maxLines: SnackbarTokens.maxLines,
+      overflow: .ellipsis,
+      style: labelStyle,
+    );
     final Widget text = detail == null
-        ? Text(
-            label,
-            softWrap: true,
-            maxLines: SnackbarTokens.maxLines,
-            overflow: .ellipsis,
-            textAlign: onDismiss == null ? null : .center,
-            style: labelStyle,
-          )
+        ? labelText
         : Column(
             mainAxisSize: .min,
+            crossAxisAlignment: .start,
             children: [
-              Text(
-                label,
-                maxLines: 1,
-                softWrap: false,
-                overflow: .ellipsis,
-                textAlign: .center,
-                style: labelStyle,
-              ),
+              labelText,
               const SizedBox(height: SnackbarTokens.detailGap),
               _DetailLine(
                 text: detail,
@@ -88,23 +82,20 @@ class Snackbar extends StatelessWidget {
             ],
           );
 
-    // The × sits in the top-right corner and the text keeps clear of it. The
-    // same room is kept on the left, so the text stays centered on the pill.
-    const dismissRoom =
-        SnackbarTokens.dismissInset +
-        SnackbarTokens.dismissButtonSize +
-        SnackbarTokens.textDismissGap;
+    // The × sits in the top-right corner and the text keeps clear of it.
     final content = Padding(
       padding: onDismiss == null
           ? SnackbarTokens.padding
           : SnackbarTokens.padding.copyWith(
-              left: dismissRoom,
-              right: dismissRoom,
+              right:
+                  SnackbarTokens.dismissInset +
+                  SnackbarTokens.dismissButtonSize +
+                  SnackbarTokens.textDismissGap,
             ),
       child: text,
     );
 
-    return ConstrainedBox(
+    final pill = ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: SnackbarTokens.maxWidth),
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -121,6 +112,8 @@ class Snackbar extends StatelessWidget {
                     top: SnackbarTokens.dismissInset,
                     right: SnackbarTokens.dismissInset,
                     child: Semantics(
+                      // Its own node, not merged into the live region.
+                      container: true,
                       button: true,
                       label: dismissLabel,
                       excludeSemantics: true,
@@ -146,6 +139,8 @@ class Snackbar extends StatelessWidget {
               ),
       ),
     );
+    // Announces the text to screen readers as the pill appears.
+    return Semantics(container: true, liveRegion: true, child: pill);
   }
 }
 
@@ -175,7 +170,6 @@ class _DetailLineState extends State<_DetailLine> {
       maxLines: 1,
       softWrap: false,
       overflow: .ellipsis,
-      textAlign: .center,
       style: _hovered
           ? widget.style.copyWith(
               decoration: .underline,

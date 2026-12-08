@@ -66,5 +66,5 @@ abstract final class SnackbarTokens {
   static const Duration duration = Duration(seconds: 4);
 
   /// How long a pill with a close button stays up.
-  static const Duration stickyDuration = Duration(seconds: 5);
+  static const Duration stickyDuration = Duration(seconds: 8);
 }
