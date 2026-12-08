@@ -42,11 +42,14 @@ final _appRouter = AppRouter();
 final scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
 
 class App extends StatefulWidget {
-  const App({super.key, this.clientRecordId});
+  const App({super.key, this.clientRecordId, this.headless = false});
 
   /// When set, this client record is opened at startup instead of the default
   /// one.
   final UuidValue? clientRecordId;
+
+  /// Started without UI, to keep the background connection, see `AirEngine.kt`
+  final bool headless;
 
   @override
   State<App> createState() => _AppState();
@@ -54,7 +57,10 @@ class App extends StatefulWidget {
 
 class _AppState extends State<App> {
   final CoreClient _coreClient = CoreClient();
-  late final _lifecycleHandler = AppLifecycleHandler(coreClient: _coreClient);
+  late final _lifecycleHandler = AppLifecycleHandler(
+    coreClient: _coreClient,
+    headless: widget.headless,
+  );
   final _log = Logger('App');
 
   final StreamController<ChatId> _openedNotificationController =

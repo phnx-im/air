@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
 import 'package:air/core/core.dart';
 import 'package:air/core/api/utils.dart' as rust_utils;
+import 'package:air/platform/background_connection.dart';
 import 'package:air/platform/notifications.dart';
 import 'package:air/share/pending_share.dart';
 import 'package:path_provider/path_provider.dart';
@@ -71,6 +72,12 @@ Future<void> _handleMethod(
       final taskId = call.arguments['taskId'];
       _log.warning('Background task expired (taskId=$taskId)');
       break;
+    case 'backgroundWake':
+      await onWake?.call(Wake.check);
+      break;
+    case 'reconnectQueue':
+      await onWake?.call(Wake.networkChanged);
+      break;
     case 'processStoreNotifications':
       CoreClient().maybeUser?.signalPendingStoreNotifications();
       break;
@@ -78,6 +85,14 @@ Future<void> _handleMethod(
       final delivered = _parseChallenge(call.arguments);
       if (delivered != null) {
         _admissionChallenges.add(delivered);
+      }
+      break;
+    case 'pastedImage':
+      final image = _parseClipboardImage(call.arguments);
+      if (image != null) {
+        _pastedImages.add(image);
+      } else {
+        _log.severe('Pasted image without bytes or mime type');
       }
       break;
     default:
@@ -280,17 +295,25 @@ Future<List<String>?> getClipboardFilePaths() async {
 
 typedef ClipboardImage = ({Uint8List bytes, String mimeType});
 
+final _pastedImages = StreamController<ClipboardImage>.broadcast();
+
+/// Images pasted through the iOS keyboard into whichever text field has focus.
+Stream<ClipboardImage> get pastedImages => _pastedImages.stream;
+
+ClipboardImage? _parseClipboardImage(Object? arguments) {
+  if (arguments is! Map) return null;
+  final bytes = arguments['bytes'];
+  final mimeType = arguments['mimeType'];
+  if (bytes is! Uint8List || bytes.isEmpty || mimeType is! String) return null;
+  return (bytes: bytes, mimeType: mimeType);
+}
+
 Future<ClipboardImage?> getClipboardImage() async {
   if (Platform.isIOS || Platform.isAndroid) {
     try {
-      final map = await platform.invokeMapMethod<String, dynamic>(
-        'getClipboardImage',
+      return _parseClipboardImage(
+        await platform.invokeMethod('getClipboardImage'),
       );
-      if (map == null) return null;
-      final bytes = map['bytes'] as Uint8List?;
-      final mimeType = map['mimeType'] as String?;
-      if (bytes == null || mimeType == null) return null;
-      return (bytes: bytes, mimeType: mimeType);
     } on PlatformException catch (e, stacktrace) {
       _log.severe(
         "Failed to get clipboard image: '${e.message}'.",

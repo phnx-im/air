@@ -9,10 +9,10 @@ use std::{
 };
 
 pub use airapiclient::as_api::AsListenUsernameResponder;
-pub use airapiclient::qs_api::QsListenResponder;
+pub use airapiclient::qs_api::{QsListenResponder, QueueKeepAlive};
 use airapiclient::{
-    ApiClient, ApiClientInitError, as_api::AsRequestError, ds_api::DsAttachmentTarget,
-    qs_api::QsRequestError,
+    ApiClient, ApiClientInitError, ConnectionConfig, as_api::AsRequestError,
+    ds_api::DsAttachmentTarget, qs_api::QsRequestError,
 };
 use aircommon::{
     credentials::{
@@ -816,19 +816,44 @@ impl CoreUser {
         ),
         ListenQueueError,
     > {
+        self.listen_queue_with(QueueKeepAlive::Client).await
+    }
+
+    /// Like [`Self::listen_queue`], with the given way to keep it alive.
+    ///
+    /// [`QueueKeepAlive::Server`] is for listening in the background without
+    /// push notifications. It uses a new connection without HTTP/2 PINGs on
+    /// every call, since a dead one would go unnoticed otherwise.
+    pub async fn listen_queue_with(
+        &self,
+        keep_alive: QueueKeepAlive,
+    ) -> Result<
+        (
+            impl Stream<Item = Result<ListenResponse, Status>> + use<>,
+            QsListenResponder,
+        ),
+        ListenQueueError,
+    > {
+        let api_clients = &self.inner.api_clients;
+        let api_client = match keep_alive {
+            QueueKeepAlive::Client => api_clients.default_client()?,
+            QueueKeepAlive::Server(_) => api_clients.new_default_client(ConnectionConfig {
+                http2_keep_alive: None,
+            })?,
+        };
         let queue_ratchet = StorableQsQueueRatchet::load(self.db().read().await?).await?;
         let sequence_number_start = queue_ratchet.sequence_number();
         debug!(
             sequence_number_start,
             "listening to QS queue from sequence number"
         );
-        let api_client = self.inner.api_clients.default_client()?;
         let client_signing_key = &self.inner.key_store.qs_client_signing_key;
         let (stream, responder) = api_client
             .qs_listen_queue(
                 self.inner.qs_client_id,
                 sequence_number_start,
                 client_signing_key,
+                keep_alive,
             )
             .await?;
         Ok((stream, responder))

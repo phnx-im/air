@@ -5,6 +5,7 @@
 import 'package:air/app.dart';
 import 'package:air/core/frb_generated.dart' show RustLib;
 import 'package:air/features/you/rust_licenses.dart';
+import 'package:air/platform/background_connection.dart';
 import 'package:air/l10n/intl_locale.dart';
 import 'package:air/platform/logging.dart';
 import 'package:air/platform/method_channel.dart';
@@ -26,7 +27,14 @@ void main(List<String> args) async {
   final logWriter = initRustLogging(logFile: logFile);
   initDartLogging(logWriter);
 
-  runApp(App(clientRecordId: _clientRecordIdArg(args)));
+  if (backgroundConnectionSupported) await loadBackgroundConnectionEnabled();
+
+  runApp(
+    App(
+      clientRecordId: _clientRecordIdArg(args),
+      headless: args.contains('--headless'),
+    ),
+  );
 }
 
 /// Parses `--client-record-id <uuid>` (or `--client-record-id=<uuid>`) from

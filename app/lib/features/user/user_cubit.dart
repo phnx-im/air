@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:air/platform/background_connection.dart';
 import 'package:air/core/core.dart';
 import 'package:air/features/navigation/navigation_cubit.dart';
 import 'package:air/platform/method_channel.dart';
@@ -31,6 +32,7 @@ class UserCubit implements StateStreamableSource<UiUser> {
       _appState = appState;
       _impl.setAppState(appState: appState);
     });
+    onWake = _wake;
     if (Platform.isIOS || Platform.isMacOS) {
       _badgeCountSubscription = _impl.badgeCountStream().listen(
         setBadgeCount,
@@ -49,9 +51,15 @@ class UserCubit implements StateStreamableSource<UiUser> {
   UserCubitBase get impl => _impl;
   AppState get appState => _appState;
 
+  Future<void> _wake(Wake wake) => _impl.onWake(wake: wake);
+
   @override
   FutureOr<void> close() {
     _appStateSubscription.cancel();
+    // Another user's cubit may own the hook after an account switch
+    if (onWake == _wake) {
+      onWake = null;
+    }
     if (_badgeCountSubscription case final subscription?) {
       subscription.cancel();
       unawaited(setBadgeCount(0));

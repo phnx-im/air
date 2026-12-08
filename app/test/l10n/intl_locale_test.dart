@@ -87,6 +87,6 @@ void main() {
 
   test('writes a Luxembourgish attachment size with a decimal comma', () {
     final localizations = lookupAppLocalizations(const Locale('lb'));
-    expect(localizations.attachmentSize(1234.5, 'KB'), contains('1.234,50'));
+    expect(localizations.attachmentSize(1234.5, 'KB'), '1.234,5 KB');
   });
 }

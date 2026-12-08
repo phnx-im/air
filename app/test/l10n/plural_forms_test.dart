@@ -573,4 +573,19 @@ void main() {
     expect(loc.groupDetails_memberCount(1), '1 Persoun');
     expect(loc.groupDetails_memberCount(2), '2 Persounen');
   });
+
+  test('Swahili changes the noun class prefix between one and other', () {
+    final loc = lookupAppLocalizations(const Locale('sw'));
+    expect(
+      loc.linkedDevicesScreen_deviceCount(0),
+      'Hakuna kifaa kilichounganishwa.',
+    );
+    expect(loc.linkedDevicesScreen_deviceCount(1), 'Kifaa 1 kimeunganishwa.');
+    expect(loc.linkedDevicesScreen_deviceCount(2), 'Vifaa 2 vimeunganishwa.');
+    expect(loc.linkedDevicesScreen_deviceCount(21), 'Vifaa 21 vimeunganishwa.');
+    expect(loc.groupDetails_memberCount(0), 'Watu 0');
+    expect(loc.groupDetails_memberCount(1), 'Mtu 1');
+    expect(loc.groupDetails_memberCount(2), 'Watu 2');
+    expect(loc.groupDetails_memberCount(21), 'Watu 21');
+  });
 }
