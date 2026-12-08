@@ -1072,10 +1072,14 @@ class _StagedAttachments extends StatelessWidget {
     if (staged.isEmpty) return const SizedBox.shrink();
 
     final pictureEdge = _stripPictureEdge(context);
+    for (final a in staged) {
+      _log.info('DEBUG strip ${a.attachmentId} ${a.path} edge=$pictureEdge');
+    }
     return MessageInputMedia(
       items: [
         for (final attachment in staged)
           MessageInputMediaItem(
+            id: attachment.attachmentId,
             image: attachment.isImage
                 ? StillFileImage(attachment.path, shortEdge: pictureEdge)
                 : null,

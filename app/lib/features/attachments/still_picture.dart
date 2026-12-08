@@ -26,6 +26,7 @@ Future<UiImagePixels?> decodePictureToAttach(
   int? previewShortEdge,
   bool sequential = false,
 }) async {
+  _log.info('DEBUG decodePictureToAttach $path edge=$previewShortEdge');
   try {
     final decoded = await _decode(
       path,
@@ -138,17 +139,18 @@ Future<void> _cachePreview(ui.Image image, String path, int shortEdge) async {
     }
   }
 
-  var isCached = false;
-  PaintingBinding.instance.imageCache.putIfAbsent(
-    StillFileImage(path, shortEdge: shortEdge),
-    () {
-      isCached = true;
-      return OneFrameImageStreamCompleter(
-        SynchronousFuture(ImageInfo(image: scaled, debugLabel: path)),
-      );
-    },
+  // Replaces any earlier preview, since the file at a path can change
+  // between two stagings.
+  final key = StillFileImage(path, shortEdge: shortEdge);
+  final cache = PaintingBinding.instance.imageCache;
+  final evicted = cache.evict(key);
+  _log.info('DEBUG _cachePreview $key evicted=$evicted ${image.width}x${image.height}');
+  cache.putIfAbsent(
+    key,
+    () => OneFrameImageStreamCompleter(
+      SynchronousFuture(ImageInfo(image: scaled, debugLabel: path)),
+    ),
   );
-  if (!isCached) scaled.dispose();
 }
 
 /// A picture file as a still that covers a square of [shortEdge] pixels.
@@ -189,6 +191,7 @@ class StillFileImage extends ImageProvider<StillFileImage> {
   );
 
   static Future<ImageInfo> _load(StillFileImage key) async {
+    _log.info('DEBUG StillFileImage._load (lazy, from file) $key');
     try {
       final image = await _decode(
         key.path,
