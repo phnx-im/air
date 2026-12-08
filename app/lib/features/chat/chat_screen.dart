@@ -9,6 +9,7 @@ import 'package:air/features/chat/chats_repository.dart';
 import 'package:air/features/developer/chat_debug_info_view.dart';
 import 'package:air/l10n/l10n.dart';
 import 'package:air/features/message_list/message_list_view.dart';
+import 'package:air/features/message_list/file_drop_controller.dart';
 import 'package:air/features/message_list/message_composer.dart';
 import 'package:air/features/message_list/scroll_to_bottom_controller.dart';
 import 'package:air/features/message_list/message_list_cubit.dart';
@@ -17,6 +18,8 @@ import 'package:air/features/navigation/navigation_cubit.dart';
 import 'package:air/ds/foundations/foundations.dart';
 import 'package:air/ds/patterns/chat_header_bar/chat_header_bar.dart';
 import 'package:air/ds/patterns/chat_header_bar/chat_header_bar_tokens.dart';
+import 'package:air/ds/patterns/drop_overlay/drop_overlay.dart';
+import 'package:air/ds/patterns/drop_overlay/drop_overlay_tokens.dart';
 import 'package:air/features/user/contact_verification.dart';
 import 'package:air/features/user/user_cubit.dart';
 import 'package:air/features/user/users_cubit.dart';
@@ -24,6 +27,7 @@ import 'package:air/features/user/user_settings_cubit.dart';
 import 'package:air/features/user/avatar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'package:air/ds/components/button/button.dart';
@@ -174,6 +178,7 @@ class ChatScreenView extends StatefulWidget {
 
 class _ChatScreenViewState extends State<ChatScreenView> {
   final _scrollToBottomController = ScrollToBottomController();
+  final _fileDropController = FileDropController();
 
   @override
   void dispose() {
@@ -199,6 +204,7 @@ class _ChatScreenViewState extends State<ChatScreenView> {
       :isGroupChat,
       :isConfirmed,
       :requestState,
+      :canAttach,
     ) = context.select((ChatDetailsCubit cubit) {
       final chat = cubit.state.chat;
       final status = chat?.status;
@@ -219,6 +225,7 @@ class _ChatScreenViewState extends State<ChatScreenView> {
         },
         isConfirmed: chat?.isConfirmed ?? false,
         requestState: chat?.requestState,
+        canAttach: cubit.state.canAttach,
       );
     });
 
@@ -250,6 +257,7 @@ class _ChatScreenViewState extends State<ChatScreenView> {
 
     Widget footer = MessageComposer(
       scrollToBottomController: _scrollToBottomController,
+      fileDropController: _fileDropController,
       textEditingController: widget.textEditingController,
     );
     if (requestState == ContactRequestState.closed) {
@@ -266,7 +274,7 @@ class _ChatScreenViewState extends State<ChatScreenView> {
       footer = const SizedBox.shrink();
     }
 
-    return Scaffold(
+    final scaffold = Scaffold(
       backgroundColor: MessageListView.backgroundColor(context),
       extendBodyBehindAppBar: true,
       appBar: const _ChatHeader(),
@@ -302,6 +310,67 @@ class _ChatScreenViewState extends State<ChatScreenView> {
               ),
             ),
           ),
+        ],
+      ),
+    );
+    if (!DeviceType.isDesktop) {
+      return scaffold;
+    }
+    return _FileDropArea(
+      enabled: footer is MessageComposer && canAttach,
+      onDrop: _fileDropController.drop,
+      child: scaffold,
+    );
+  }
+}
+
+/// Covers the chat with the drop overlay while files are dragged over it, and
+/// hands the dropped files to [onDrop].
+class _FileDropArea extends StatefulWidget {
+  const _FileDropArea({
+    required this.enabled,
+    required this.onDrop,
+    required this.child,
+  });
+
+  final bool enabled;
+  final ValueSetter<List<DropItem>> onDrop;
+  final Widget child;
+
+  @override
+  State<_FileDropArea> createState() => _FileDropAreaState();
+}
+
+class _FileDropAreaState extends State<_FileDropArea> {
+  bool _dragging = false;
+
+  void _setDragging(bool dragging) {
+    if (_dragging != dragging) setState(() => _dragging = dragging);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // The target goes by its bounds, not by hit testing. A route pushed over
+    // the chat would otherwise still take the drop.
+    final enabled = widget.enabled && (ModalRoute.isCurrentOf(context) ?? true);
+    // A target turned off mid-drag reports the exit while we build. We clear
+    // the flag first, which keeps that exit from calling setState.
+    if (!enabled) _dragging = false;
+    return DropTarget(
+      enable: enabled,
+      onDragEntered: (_) => _setDragging(true),
+      onDragExited: (_) => _setDragging(false),
+      onDragDone: (details) => widget.onDrop(details.files),
+      child: Stack(
+        children: [
+          widget.child,
+          if (_dragging)
+            Positioned.fill(
+              child: DropOverlay(
+                tokens: DropOverlayTokens.defaults(SemanticPalette.of(context)),
+                label: AppLocalizations.of(context).chatScreen_dropFiles,
+              ),
+            ),
         ],
       ),
     );

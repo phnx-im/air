@@ -20,12 +20,13 @@ final _log = Logger('PendingShare');
 /// Mirrors `ShareActivity.SHARE_CACHE_DIR`.
 const _shareCacheDir = 'share';
 
-/// Content handed over from the Android share activity, waiting for a chat's
-/// composer to take it, exactly like an in-app attachment pick.
+/// Content handed over from the Android share activity or from within the
+/// app, waiting for a chat's composer to take it, exactly like an in-app
+/// attachment pick.
 ///
-/// The shared text goes into the composer's input field and each attachment
-/// runs through the regular upload preview. Where it goes is navigation
-/// state, not part of this: see `HomeNavigationState.pendingShare`.
+/// The shared text goes into the composer's input field and the attachments
+/// are staged in its strip. Where it goes is navigation state, not part of
+/// this: see `HomeNavigationState.pendingShare`.
 @freezed
 abstract class PendingShare with _$PendingShare {
   const PendingShare._();
@@ -48,6 +49,22 @@ abstract class PendingShare with _$PendingShare {
 
 /// A share and the chat the share activity launched it for, if any.
 typedef ShareHandoff = ({PendingShare share, ChatId? chatId});
+
+/// Writes [bytes] as a file to share from within the app, laid out like the
+/// files the share activity extracts, so [deleteShareFiles] cleans it up.
+Future<UiSharedAttachment> writeShareFile({
+  required String name,
+  required Uint8List bytes,
+  String? mimeType,
+}) async {
+  final dir = Directory(
+    p.join(await getCacheDirectory(), _shareCacheDir, const Uuid().v4()),
+  );
+  await dir.create(recursive: true);
+  final file = File(p.join(dir.path, name));
+  await file.writeAsBytes(bytes, flush: true);
+  return UiSharedAttachment(path: file.path, mimeType: mimeType);
+}
 
 /// Best-effort delete of files the share activity extracted.
 ///

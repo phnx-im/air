@@ -44,6 +44,9 @@ use airprotos::{
 };
 use apqmls::messages::{ApqKeyPackage, ApqKeyPackageIn};
 use mls_assist::openmls::prelude::KeyPackage;
+use std::time::Duration;
+
+use futures_util::future::Either;
 use thiserror::Error;
 use tokio::sync::mpsc;
 use tokio_stream::{Stream, StreamExt, wrappers::ReceiverStream};
@@ -99,6 +102,15 @@ impl QsRequestError {
             _ => false,
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QueueKeepAlive {
+    /// The client sends keep-alives.
+    Client,
+    /// The server sends a keep-alive after this interval without other
+    /// responses, and the client sends nothing while idle.
+    Server(Duration),
 }
 
 impl ApiClient {
@@ -395,6 +407,7 @@ impl ApiClient {
         client_id: QsClientId,
         sequence_number_start: u64,
         signing_key: &QsClientSigningKey,
+        keep_alive: QueueKeepAlive,
     ) -> Result<
         (
             impl Stream<Item = Result<ListenResponse, Status>> + use<>,
@@ -406,6 +419,12 @@ impl ApiClient {
             client_metadata: Some(self.metadata().clone()),
             client_id: Some(client_id.into()),
             sequence_number_start,
+            keep_alive_interval_secs: match keep_alive {
+                QueueKeepAlive::Client => 0,
+                QueueKeepAlive::Server(interval) => {
+                    interval.as_secs().try_into().unwrap_or(u32::MAX)
+                }
+            },
         };
         let init_request = init_payload.sign(signing_key)?;
         let init_request = ListenRequest {
@@ -419,18 +438,20 @@ impl ApiClient {
         // Cancels the requests stream when the responses stream is ended or was dropped
         let cancel = CancellationToken::new();
 
-        let requests = CancellableStream::new(
-            KeepAliveStream::new(
-                tokio_stream::once(init_request).chain(ReceiverStream::new(rx)),
+        let requests = tokio_stream::once(init_request).chain(ReceiverStream::new(rx));
+        let requests = match keep_alive {
+            QueueKeepAlive::Server(_) => Either::Left(requests),
+            QueueKeepAlive::Client => Either::Right(KeepAliveStream::new(
+                requests,
                 LISTEN_KEEPALIVE_INTERVAL,
                 || ListenRequest {
                     request: Some(listen_request::Request::KeepAlive(
                         KeepAliveListenRequest {},
                     )),
                 },
-            ),
-            cancel.clone(),
-        );
+            )),
+        };
+        let requests = CancellableStream::new(requests, cancel.clone());
 
         let response = self.qs_grpc_client().listen(requests).await?;
         let responses = response.into_inner();

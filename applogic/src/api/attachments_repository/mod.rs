@@ -4,7 +4,7 @@
 
 mod thumbnail_queue;
 
-use std::{fs, io::Write, sync::Arc};
+use std::sync::Arc;
 
 use aircoreclient::{
     AttachmentContent, AttachmentId, AttachmentProgress, AttachmentProgressEvent, AttachmentStatus,
@@ -218,21 +218,6 @@ impl AttachmentsRepository {
         }
     }
 
-    pub async fn save_attachment(
-        &self,
-        attachment_id: AttachmentId,
-        path: String,
-    ) -> anyhow::Result<()> {
-        let data = self
-            .load_attachment(attachment_id)
-            .await?
-            .context("Attachment is not present on the device")?;
-        let mut file = fs::File::create(&path)
-            .with_context(|| format!("Failed to create file at path: {path}"))?;
-        file.write_all(&data)?;
-        Ok(())
-    }
-
     async fn track_attachment_download(
         &self,
         attachment_id: AttachmentId,
@@ -299,7 +284,9 @@ impl AttachmentsRepository {
                 spawn_download().await
             }
             Some(AttachmentStatus::Downloading) => {
-                match self.in_progress.get(&attachment_id).as_deref().cloned() {
+                // Don't hold dashmap ref in the match
+                let handle = self.in_progress.get(&attachment_id).as_deref().cloned();
+                match handle {
                     Some(handle) => self.track_attachment_download(attachment_id, handle).await,
                     // No task tracking it => it may have landed meanwhile
                     None => match self.core_user.attachment_status(attachment_id).await? {
@@ -649,7 +636,7 @@ pub enum UiAttachmentStatus {
 
 #[cfg(test)]
 mod tests {
-    use std::{assert_matches, time::Duration};
+    use std::{assert_matches, sync::mpsc, time::Duration};
 
     use airserver_test_harness::utils::setup::TestBackend;
     use tokio::{
@@ -767,6 +754,81 @@ mod tests {
         let cancel = CancellationToken::new();
         spawn_download_task(&bob, &cancel, None, &in_progress, attachment_id);
         assert_download_completed(&remaining_statuses(&mut statuses).await);
+    }
+
+    #[test]
+    fn waiting_for_running_download_does_not_block_runtime() {
+        // With one worker, a single blocked thread freezes the runtime
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+        // The test server needs the runtime context when dropped
+        let _runtime_context = runtime.enter();
+
+        let (setup, bob, attachment_id) = runtime.block_on(pending_attachment());
+        runtime
+            .block_on(bob.set_attachment_status(attachment_id, AttachmentStatus::Downloading))
+            .unwrap();
+
+        // Never polled, so the download stays running until it is dropped
+        let (progress, download) = bob.download_attachment(attachment_id);
+        let in_progress = InProgressMap::default();
+        in_progress.insert(attachment_id, AttachmentTaskHandle::new(progress));
+
+        let (thumbnail_queue, _thumbnail_worker) = ThumbnailQueue::new(bob.clone());
+        let cancel = CancellationToken::new();
+        let repository = Arc::new(AttachmentsRepository {
+            core_user: bob.clone(),
+            cancel: cancel.clone(),
+            in_progress: in_progress.clone(),
+            thumbnail_queue,
+            _cancel: cancel.drop_guard(),
+        });
+
+        let waiting = runtime.spawn({
+            let repository = repository.clone();
+            async move {
+                repository
+                    .ensure_attachment_content(attachment_id, false)
+                    .await
+            }
+        });
+        // Let the first caller reach the running download
+        runtime.block_on(tokio::time::sleep(Duration::from_millis(200)));
+        assert!(!waiting.is_finished(), "first caller must wait");
+
+        let next = runtime.spawn({
+            let repository = repository.clone();
+            async move {
+                repository
+                    .ensure_attachment_content(attachment_id, false)
+                    .await
+            }
+        });
+        // Let the worker pick up the second caller before probing
+        std::thread::sleep(Duration::from_millis(100));
+
+        // Probed from outside the runtime: its timers stop with a blocked worker
+        let (probe_tx, probe_rx) = mpsc::channel();
+        runtime.spawn(async move {
+            let _ = probe_tx.send(());
+        });
+        if probe_rx.recv_timeout(Duration::from_secs(5)).is_err() {
+            // Dropping would wait for the blocked worker forever
+            runtime.shutdown_background();
+            std::mem::forget((setup, bob, repository, download));
+            panic!("a second caller froze the runtime");
+        }
+
+        // Ends the download, so both callers return
+        drop(download);
+        runtime.block_on(async {
+            let _ = waiting.await.unwrap();
+            let _ = next.await.unwrap();
+            drop((repository, bob, setup));
+        });
     }
 
     #[tokio::test(flavor = "multi_thread")]

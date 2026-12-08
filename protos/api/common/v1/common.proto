@@ -136,8 +136,8 @@ message TokenQuotaExceededDetail {
 }
 
 message UploadQuotaExceededDetail {
-  // Seconds until the upload fits the quota, or 0 if it never fits
-  uint64 retry_after_secs = 1;
+  // Seconds until the upload fits the quota, absent if it never fits
+  optional uint64 retry_after_secs = 1;
   uint64 limit_bytes = 2;
 }
 

@@ -8,7 +8,7 @@ use std::{
     sync::Arc,
 };
 
-use aircommon::{DEFAULT_MAX_ATTACHMENT_SIZE, identifiers::RemoteAttachmentId};
+use aircommon::{MAX_ATTACHMENT_SIZE, identifiers::RemoteAttachmentId};
 use airprotos::common::v1::AttachmentTooLargeDetail;
 use mimi_content::{Disposition, NestedPart};
 use tokio::task::spawn_blocking;
@@ -23,15 +23,14 @@ use crate::{
             upload::ProbedAttachment,
         },
     },
+    utils::image::SourceThumbnail,
 };
-
-/// Largest file that still fits the attachment limit when it is encrypted.
-///
-/// Encryption adds a length prefix of up to 4 bytes and a tag of 16 bytes.
-const MAX_FILE_SIZE: u64 = DEFAULT_MAX_ATTACHMENT_SIZE - 4 - 16;
 
 impl CoreUser {
     /// Sniffs the header of the file.
+    ///
+    /// An image is attached as one only with its `thumbnail`. Without it the
+    /// file is attached as any other file.
     ///
     /// Refuses a file over the attachment limit, and an image whose header
     /// does not decode or whose source is too large. An image is measured
@@ -39,8 +38,9 @@ impl CoreUser {
     pub async fn stage_attachment(
         &self,
         file: AttachmentFile,
+        thumbnail: Option<SourceThumbnail>,
     ) -> anyhow::Result<Result<StagedAttachment, ProvisionAttachmentError>> {
-        spawn_blocking(move || StagedAttachment::from_file(file)).await?
+        spawn_blocking(move || StagedAttachment::from_file(file, thumbnail)).await?
     }
 }
 
@@ -99,20 +99,27 @@ pub struct StagedAttachment {
     id: AttachmentId,
     file: AttachmentFile,
     probed: ProbedAttachment,
+    /// There exactly for an image
+    thumbnail: Option<SourceThumbnail>,
 }
 
 impl StagedAttachment {
     pub(crate) fn from_file(
         file: AttachmentFile,
+        thumbnail: Option<SourceThumbnail>,
     ) -> anyhow::Result<Result<Self, ProvisionAttachmentError>> {
-        let probed = match ProbedAttachment::from_path(file.path().to_owned())? {
+        let mut probed = match ProbedAttachment::from_path(file.path().to_owned())? {
             Ok(probed) => probed,
             Err(error) => return Ok(Err(error)),
         };
-        if !probed.is_image() && MAX_FILE_SIZE < probed.size {
+        if thumbnail.is_none() {
+            probed.image = None;
+        }
+        let thumbnail = thumbnail.filter(|_| probed.is_image());
+        if !probed.is_image() && MAX_ATTACHMENT_SIZE < probed.size {
             return Ok(Err(ProvisionAttachmentError::TooLarge(
                 AttachmentTooLargeDetail {
-                    max_size_bytes: MAX_FILE_SIZE,
+                    max_size_bytes: MAX_ATTACHMENT_SIZE,
                     actual_size_bytes: probed.size,
                 },
             )));
@@ -121,7 +128,17 @@ impl StagedAttachment {
             id: AttachmentId::random(),
             file,
             probed,
+            thumbnail,
         }))
+    }
+
+    /// Thumbnail of an image, `None` for any other file.
+    pub(crate) fn thumbnail(&self) -> Option<&SourceThumbnail> {
+        self.thumbnail.as_ref()
+    }
+
+    pub(crate) fn is_animated(&self) -> Option<bool> {
+        self.probed.image.map(|image| image.is_animated)
     }
 
     /// Id of the attachment, kept when the message is sent.
@@ -150,11 +167,11 @@ impl StagedAttachment {
     }
 
     pub fn is_image(&self) -> bool {
-        self.probed.image_dimensions.is_some()
+        self.probed.image.is_some()
     }
 
     pub fn image_dimensions(&self) -> Option<(u32, u32)> {
-        self.probed.image_dimensions
+        self.probed.image.map(|image| image.dimensions)
     }
 
     /// External part of the attachment before it is processed.
@@ -198,17 +215,17 @@ mod tests {
         let path = directory.path().join("large.bin");
         let file = File::create(&path)?;
 
-        file.set_len(MAX_FILE_SIZE)?;
-        assert!(StagedAttachment::from_file(AttachmentFile::new(&path))?.is_ok());
+        file.set_len(MAX_ATTACHMENT_SIZE)?;
+        assert!(StagedAttachment::from_file(AttachmentFile::new(&path), None)?.is_ok());
 
-        file.set_len(MAX_FILE_SIZE + 1)?;
+        file.set_len(MAX_ATTACHMENT_SIZE + 1)?;
         let Err(ProvisionAttachmentError::TooLarge(detail)) =
-            StagedAttachment::from_file(AttachmentFile::new(path))?
+            StagedAttachment::from_file(AttachmentFile::new(path), None)?
         else {
             panic!("a file over the limit must be refused");
         };
-        assert_eq!(detail.max_size_bytes, MAX_FILE_SIZE);
-        assert_eq!(detail.actual_size_bytes, MAX_FILE_SIZE + 1);
+        assert_eq!(detail.max_size_bytes, MAX_ATTACHMENT_SIZE);
+        assert_eq!(detail.actual_size_bytes, MAX_ATTACHMENT_SIZE + 1);
         Ok(())
     }
 
@@ -218,7 +235,10 @@ mod tests {
         let path = directory.path().join("kept.bin");
         File::create(&path)?;
 
-        drop(StagedAttachment::from_file(AttachmentFile::new(&path))?);
+        drop(StagedAttachment::from_file(
+            AttachmentFile::new(&path),
+            None,
+        )?);
         assert!(path.exists());
         Ok(())
     }

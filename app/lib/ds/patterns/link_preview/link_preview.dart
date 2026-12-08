@@ -7,6 +7,8 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:air/ds/foundations/foundations.dart';
 import 'package:air/ds/patterns/link_preview/link_preview_tokens.dart';
+import 'package:air/ds/patterns/media_message/media_message.dart';
+import 'package:air/ds/patterns/media_message/media_message_tokens.dart';
 import 'package:air/ds/patterns/message_bubble/message_bubble.dart';
 import 'package:flutter/widgets.dart';
 
@@ -62,6 +64,8 @@ _LinkShape _shapeFor(LinkPreviewData d, {required bool hasImage}) {
   // Bogus dimensions get the banner: a wrong guess costs only a crop.
   if (w <= 0 || h <= 0) return _LinkShape.banner;
   if (w < LinkPreviewTokens.bannerMinWidth) return _LinkShape.thumbnail;
+  // A video's image leads at any shape, cropped to the banner's range.
+  if (d.kind == LinkPreviewKind.video) return _LinkShape.banner;
   final aspect = w / h;
   if (aspect < LinkPreviewTokens.bannerMinAspect ||
       aspect > LinkPreviewTokens.bannerMaxAspect) {
@@ -77,6 +81,36 @@ _LinkShape _shapeFor(LinkPreviewData d, {required bool hasImage}) {
 /// image dimensions.
 bool linkPreviewLeadsWithBanner(LinkPreviewData data) =>
     _shapeFor(data, hasImage: true) == _LinkShape.banner;
+
+/// The widest (but never scaled up!) a bubble carrying gets when a link preview
+/// has a banner.
+double linkPreviewMaxWidth(LinkPreviewData data) {
+  if (!linkPreviewLeadsWithBanner(data)) return double.infinity;
+  final natural = _naturalWidth(data);
+  if (natural == null) return MediaMessageTokens.maxWidth;
+  return MediaMessage.singleWidthFor(
+    Size(natural, natural / _bannerAspectFor(data)),
+    maxWidth: double.infinity,
+  );
+}
+
+double? _naturalWidth(LinkPreviewData d) {
+  final w = d.imageWidth;
+  final h = d.imageHeight;
+  return w == null || h == null || w <= 0 || h <= 0 ? null : w;
+}
+
+double _bannerAspectFor(LinkPreviewData d) {
+  final w = d.imageWidth;
+  final h = d.imageHeight;
+  if (w == null || h == null || w <= 0 || h <= 0) {
+    return LinkPreviewTokens.bannerAspect;
+  }
+  return (w / h).clamp(
+    LinkPreviewTokens.bannerMinAspect,
+    LinkPreviewTokens.bannerMaxAspect,
+  );
+}
 
 /// Link preview card.
 ///
@@ -129,7 +163,7 @@ class LinkPreview extends StatelessWidget {
     final d = data;
     final fill = MessageBubble.fillOf(context, isSelf: isSelf);
 
-    final Widget card;
+    Widget card;
     if (d == null) {
       card = _LinkPendingCard(url: url, fill: fill);
     } else {
@@ -161,6 +195,12 @@ class LinkPreview extends StatelessWidget {
           child: _LinkTextBlock(data: d),
         ),
       };
+      if (shape == _LinkShape.banner && !nested) {
+        card = ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: linkPreviewMaxWidth(d)),
+          child: card,
+        );
+      }
     }
 
     // One node for the whole card, read as title, description, address.
@@ -330,7 +370,8 @@ class _RingPainter extends CustomPainter {
       old.progressColor != progressColor;
 }
 
-/// Banner image: 1.91:1 up to the height ceiling, then a wider crop.
+/// Banner image at the image's own shape, so nothing inside the banner's
+/// aspect range is cropped.
 class _LinkBannerImage extends StatelessWidget {
   const _LinkBannerImage({required this.data, required this.imageBuilder});
 
@@ -338,21 +379,38 @@ class _LinkBannerImage extends StatelessWidget {
   final Widget Function(BoxFit fit) imageBuilder;
 
   @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(
-      maxHeight: LinkPreviewTokens.bannerMaxHeight,
-    ),
-    child: AspectRatio(
-      aspectRatio: LinkPreviewTokens.bannerAspect,
-      child: ClipRect(
-        child: _LinkImage(data: data, imageBuilder: imageBuilder),
-      ),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final aspect = _bannerAspectFor(data);
+    final natural = _naturalWidth(data);
+    final image = _LinkImage(data: data, imageBuilder: imageBuilder);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (natural == null || natural >= constraints.maxWidth) {
+          return AspectRatio(
+            aspectRatio: aspect,
+            child: ClipRect(child: image),
+          );
+        }
+        return Center(
+          child: SizedBox(
+            width: natural,
+            height: natural / aspect,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(
+                LinkPreviewTokens.thumbRadius,
+              ),
+              child: image,
+            ),
+          ),
+        );
+      },
+    );
+  }
 }
 
-/// Text block with a square thumbnail trailing it. A profile clips round, like
-/// an avatar.
+/// Text block with a square thumbnail trailing it, as wide as its content.
+///
+/// A profile clips round, like an avatar.
 class _LinkThumbnailRow extends StatelessWidget {
   const _LinkThumbnailRow({required this.data, required this.imageBuilder});
 
@@ -370,11 +428,13 @@ class _LinkThumbnailRow extends StatelessWidget {
         compactBadge: true,
       ),
     );
+    // Hugs the text. Given more width, the thumbnail keeps to the far edge.
     return Row(
       mainAxisSize: .min,
+      mainAxisAlignment: .spaceBetween,
       crossAxisAlignment: .start,
       children: [
-        Expanded(child: _LinkTextBlock(data: data)),
+        Flexible(child: _LinkTextBlock(data: data)),
         const SizedBox(width: LinkPreviewTokens.thumbGap),
         if (data.kind == LinkPreviewKind.profile)
           ClipOval(child: image)

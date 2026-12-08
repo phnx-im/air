@@ -1,3 +1,4 @@
 CFBundleDisplayName = "Air";
 NSCameraUsageDescription = "Air utilise l'appareil photo pour prendre des photos à envoyer dans vos discussions et pour scanner le code QR lorsque vous associez un appareil.";
 NSPhotoLibraryUsageDescription = "Air utilise votre photothèque pour envoyer des photos dans les discussions et pour définir des photos de profil et des images de groupe.";
+NSPhotoLibraryAddUsageDescription = "Air enregistre les photos et vidéos de vos discussions dans votre photothèque.";

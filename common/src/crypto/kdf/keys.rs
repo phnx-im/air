@@ -65,15 +65,18 @@ impl KdfKey for VcApplicationSecret {
     const ADDITIONAL_LABEL: &'static str = "VcApplicationSecret";
 }
 
-/// Secret shared by all clients of a user and unknown to the server.
+/// Random secret shared by all clients of a user and unknown to the server.
 ///
-/// Derived from the user's QS signing key, which all clients of a user share
-/// (see [`crate::crypto::signatures::keys::QsUserSigningKey::derive_sibling_secret`]).
+/// Accounts whose key store lacks it derive it from the QS user signing key
+/// instead (see
+/// [`crate::crypto::signatures::keys::QsUserSigningKey::legacy_sibling_secret`]).
 #[derive(Debug)]
 pub struct SiblingSecretType;
 pub type SiblingSecret = Key<SiblingSecretType>;
 
 impl RawKey for SiblingSecretType {}
+
+impl RandomlyGeneratable for SiblingSecretType {}
 
 impl KdfKey for SiblingSecret {
     const ADDITIONAL_LABEL: &'static str = "SiblingSecret";

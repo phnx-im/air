@@ -93,6 +93,22 @@ class MainFlutterWindow: NSWindow {
       }
     } else if call.method == "requestNotificationPermission" {
       requestNotificationPermission(result: result)
+    } else if call.method == "showInFileManager" {
+      if let args = call.arguments as? [String: Any?],
+        let paths = args["paths"] as? [String]
+      {
+        NSWorkspace.shared.activateFileViewerSelecting(
+          paths.map { URL(fileURLWithPath: $0) })
+        result(nil)
+      } else {
+        result(
+          FlutterError(
+            code: "DecodingError",
+            message: "Failed to decode showInFileManager arguments",
+            details: nil))
+      }
+    } else if call.method == "getInitialLink" {
+      result((NSApp.delegate as? AppDelegate)?.takeInitialLink())
     } else {
       NSLog("Unknown method called: \(call.method)")
       result(FlutterMethodNotImplemented)

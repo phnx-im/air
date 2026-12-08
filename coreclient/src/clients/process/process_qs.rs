@@ -2045,7 +2045,7 @@ mod tests {
             RatchetDecryptionKey,
             aead::keys::{IdentityLinkWrapperKey, PushTokenEarKey, WelcomeAttributionInfoEarKey},
             hpke::ClientIdDecryptionKey,
-            kdf::keys::RatchetSecret,
+            kdf::keys::{RatchetSecret, SiblingSecret},
             signatures::keys::{QsClientSigningKey, QsUserSigningKey},
         },
         identifiers::{QsClientId, QsUserId},
@@ -2084,6 +2084,7 @@ mod tests {
                 .encryption_key()
                 .clone(),
             push_token_ear_key: PushTokenEarKey::random()?,
+            sibling_secret: SiblingSecret::random()?,
             friendship_token: FriendshipToken::random()?,
             wai_ear_key: WelcomeAttributionInfoEarKey::random()?,
         };

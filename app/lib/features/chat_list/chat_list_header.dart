@@ -5,6 +5,7 @@
 import 'dart:async';
 
 import 'package:air/features/chat_list/add_contact_dialog.dart';
+import 'package:air/features/chat_list/invite_sheet.dart';
 import 'package:air/l10n/l10n.dart';
 import 'package:air/features/navigation/navigation_cubit.dart';
 import 'package:air/ds/components/menu/menu.dart';
@@ -75,6 +76,11 @@ class _ComposeButton extends StatelessWidget {
             label: loc.chatList_newGroup,
             leading: const AppIcon.users(size: 16),
             onPressed: () => _newGroup(buttonContext),
+          ),
+          MenuItem(
+            label: loc.chatList_inviteToAir,
+            leading: const AppIcon.userPlus(size: 16),
+            onPressed: () => showInviteSheet(buttonContext),
           ),
         ],
       ),

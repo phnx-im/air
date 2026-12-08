@@ -23,6 +23,7 @@ use aircommon::{
     crypto::{
         aead::{AeadEncryptable, keys::PushTokenEarKey},
         indexed_aead::{ciphertexts::IndexEncryptable, keys::UserProfileKey},
+        kdf::keys::SiblingSecret,
         signatures::{DEFAULT_SIGNATURE_SCHEME, signable::Verifiable},
     },
     messages::{
@@ -57,8 +58,8 @@ fn build_http_client() -> reqwest::Client {
 
 /// State before any network queries
 ///
-// WARNING: This type is stored in sqlite as a blob. If any changes are made
-// a new version in `StorableUserCreationState` must be created.
+// WARNING: This type is stored in sqlite as a blob. Change it only as the
+// comment on `StorableUserCreationState` allows.
 #[derive(Serialize, Deserialize)]
 pub(crate) struct BasicUserData {
     pub(super) user_id: UserId,
@@ -110,6 +111,7 @@ impl BasicUserData {
         let qs_queue_decryption_key = RatchetDecryptionKey::generate()?;
         let qs_client_signing_key = QsClientSigningKey::generate()?;
         let qs_user_signing_key = QsUserSigningKey::generate()?;
+        let sibling_secret = SiblingSecret::random()?;
 
         // TODO: The following keys should be derived from a single
         // friendship key. Once that's done, remove the random constructors.
@@ -123,6 +125,7 @@ impl BasicUserData {
             qs_user_signing_key,
             qs_queue_decryption_key,
             push_token_ear_key,
+            sibling_secret,
             friendship_token,
             wai_ear_key,
             qs_client_id_encryption_key: qs_encryption_key,
@@ -163,8 +166,8 @@ impl BasicUserData {
 }
 
 // State pre-AS Registration
-// WARNING: This type is stored in sqlite as a blob. If any changes are made
-// a new version in `StorableUserCreationState` must be created.
+// WARNING: This type is stored in sqlite as a blob. Change it only as the
+// comment on `StorableUserCreationState` allows.
 #[derive(Serialize, Deserialize)]
 pub(crate) struct InitialUserState {
     // Persisted CBOR field name; predates the rename to user credential.
@@ -219,8 +222,8 @@ impl InitialUserState {
 
 // State after server response to OPAKE initialization
 //
-// WARNING: This type is stored in sqlite as a blob. If any changes are made
-// a new version in `StorableUserCreationState` must be created.
+// WARNING: This type is stored in sqlite as a blob. Change it only as the
+// comment on `StorableUserCreationState` allows.
 #[derive(Serialize, Deserialize)]
 pub(crate) struct PostAsRegistrationState {
     pub(super) initial_user_state: InitialUserState,
@@ -262,6 +265,7 @@ impl PostAsRegistrationState {
             qs_user_signing_key: key_store.qs_user_signing_key,
             qs_queue_decryption_key: key_store.qs_queue_decryption_key,
             push_token_ear_key: key_store.push_token_ear_key,
+            sibling_secret: key_store.sibling_secret,
             friendship_token: key_store.friendship_token,
             wai_ear_key: key_store.wai_ear_key,
             qs_client_id_encryption_key: key_store.qs_client_id_encryption_key,
@@ -284,8 +288,8 @@ impl PostAsRegistrationState {
 
 // State after server response to OPAKE initialization
 //
-// WARNING: This type is stored in sqlite as a blob. If any changes are made
-// a new version in `StorableUserCreationState` must be created.
+// WARNING: This type is stored in sqlite as a blob. Change it only as the
+// comment on `StorableUserCreationState` allows.
 #[derive(Serialize, Deserialize)]
 pub(crate) struct UnfinalizedRegistrationState {
     key_store: MemoryUserKeyStore,
@@ -318,8 +322,8 @@ impl UnfinalizedRegistrationState {
 
 // State after querying finish user registration
 //
-// WARNING: This type is stored in sqlite as a blob. If any changes are made
-// a new version in `StorableUserCreationState` must be created.
+// WARNING: This type is stored in sqlite as a blob. Change it only as the
+// comment on `StorableUserCreationState` allows.
 #[derive(Serialize, Deserialize)]
 pub(crate) struct AsRegisteredUserState {
     key_store: MemoryUserKeyStore,
@@ -369,8 +373,8 @@ impl AsRegisteredUserState {
 
 // State after creating QS user
 //
-// WARNING: This type is stored in sqlite as a blob. If any changes are made
-// a new version in `StorableUserCreationState` must be created.
+// WARNING: This type is stored in sqlite as a blob. Change it only as the
+// comment on `StorableUserCreationState` allows.
 #[derive(Serialize, Deserialize)]
 pub(crate) struct QsRegisteredUserState {
     key_store: MemoryUserKeyStore,
@@ -404,8 +408,8 @@ impl QsRegisteredUserState {
 
 // State after creating QS user
 //
-// WARNING: This type is stored in sqlite as a blob. If any changes are made
-// a new version in `StorableUserCreationState` must be created.
+// WARNING: This type is stored in sqlite as a blob. Change it only as the
+// comment on `StorableUserCreationState` allows.
 #[derive(Serialize, Deserialize)]
 pub(crate) struct PersistedUserState {
     state: QsRegisteredUserState,
@@ -455,6 +459,7 @@ impl PersistedUserState {
             event_loop_sender,
             event_loop_cancel: event_loop_cancel.drop_guard(),
             self_group_creation: Mutex::new(()),
+            attachment_limits: Default::default(),
         });
 
         event_loop.spawn(Arc::downgrade(&inner));

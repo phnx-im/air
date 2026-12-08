@@ -62,11 +62,6 @@ abstract class AttachmentsRepository implements RustOpaqueInterface {
         userCubit: userCubit,
       );
 
-  Future<void> saveAttachment({
-    required AttachmentId attachmentId,
-    required String path,
-  });
-
   /// Reports the attachment's status and follows its upload or download.
   Stream<UiAttachmentStatus> statusStream({required AttachmentId attachmentId});
 }

@@ -995,7 +995,10 @@ impl TestBackend {
         std::fs::write(&path, attachment).unwrap();
 
         let staged = sender
-            .stage_attachment(AttachmentFile::new(path))
+            .stage_attachment(
+                AttachmentFile::new(&path),
+                SourceThumbnail::from_file(&path).ok(),
+            )
             .await
             .expect("fatal error")?;
         let composed = sender

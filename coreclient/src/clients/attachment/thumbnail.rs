@@ -14,7 +14,7 @@ use crate::{
 };
 
 use persistence::load_thumbnail;
-pub(crate) use persistence::store_thumbnail;
+pub(crate) use persistence::{store_ready_thumbnail, store_thumbnail};
 
 /// A locally generated thumbnail of an image attachment
 pub enum AttachmentThumbnail {
@@ -98,7 +98,7 @@ mod persistence {
     }
 
     pub(crate) async fn store_thumbnail(
-        mut connection: impl WriteConnection,
+        connection: impl WriteConnection,
         attachment_id: AttachmentId,
         thumbnail: &AttachmentThumbnail,
     ) -> sqlx::Result<()> {
@@ -107,6 +107,30 @@ mod persistence {
             AttachmentThumbnail::OriginalFits => (ThumbnailState::OriginalFits, None),
             AttachmentThumbnail::Failed => (ThumbnailState::Failed, None),
         };
+        store(connection, attachment_id, state, content).await
+    }
+
+    /// Stores the WebP encoded `bytes` as the ready thumbnail.
+    pub(crate) async fn store_ready_thumbnail(
+        connection: impl WriteConnection,
+        attachment_id: AttachmentId,
+        bytes: &[u8],
+    ) -> sqlx::Result<()> {
+        store(
+            connection,
+            attachment_id,
+            ThumbnailState::Ready,
+            Some(bytes),
+        )
+        .await
+    }
+
+    async fn store(
+        mut connection: impl WriteConnection,
+        attachment_id: AttachmentId,
+        state: ThumbnailState,
+        content: Option<&[u8]>,
+    ) -> sqlx::Result<()> {
         let created_at = Utc::now();
 
         query!(

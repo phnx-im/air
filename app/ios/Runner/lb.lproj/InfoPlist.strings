@@ -1,0 +1,4 @@
+CFBundleDisplayName = "Air";
+NSCameraUsageDescription = "Air benotzt d'Kamera, fir Fotoe fir Är Chats ze maachen an de QR-Code ze scannen, wann Dir e Gerät verknëppt.";
+NSPhotoLibraryUsageDescription = "Air benotzt Är Fotomediathéik, fir Fotoen an de Chats ze schécken a fir Profilbiller a Gruppebiller festzeleeën.";
+NSPhotoLibraryAddUsageDescription = "Air späichert Fotoen a Videoen aus Äre Chats an Ärer Fotomediathéik.";

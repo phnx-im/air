@@ -6,7 +6,8 @@ import 'dart:async';
 import 'package:air/features/attachments/attachment_file.dart';
 import 'package:air/core/core.dart';
 import 'package:air/l10n/l10n.dart';
-import 'package:air/ds/components/button_icon/button_icon.dart';
+import 'package:air/ds/components/progress_ring/progress_ring.dart';
+import 'package:air/ds/components/transfer_badge/transfer_badge.dart';
 import 'package:air/ds/foundations/foundations.dart';
 import 'package:air/ds/patterns/message_bubble/message_bubble.dart';
 import 'package:material_ui/material_ui.dart';
@@ -26,13 +27,10 @@ final file = UiAttachment(
   size: 10 * 1024 * 1024,
 );
 
-List<(Color, Color)> testColors(BuildContext context) {
-  final palette = SemanticPalette.of(context);
-  return [
-    (palette.message.selfText, MessageBubble.fillOf(context, isSelf: true)),
-    (palette.message.otherText, MessageBubble.fillOf(context, isSelf: false)),
-  ];
-}
+List<Color> testFills(BuildContext context) => [
+  MessageBubble.fillOf(context, isSelf: true),
+  MessageBubble.fillOf(context, isSelf: false),
+];
 
 Map<AttachmentId, UiAttachmentStatus> testStatuses = {
   1.attachmentId(): const UiAttachmentStatus.pending(),
@@ -45,13 +43,11 @@ Map<AttachmentId, UiAttachmentStatus> testStatuses = {
 class _FileTestBubble extends StatelessWidget {
   const _FileTestBubble({
     required this.attachmentId,
-    required this.color,
     required this.backgroundColor,
     this.attachment,
   });
 
   final AttachmentId attachmentId;
-  final Color color;
   final Color backgroundColor;
   final UiAttachment? attachment;
 
@@ -66,7 +62,7 @@ class _FileTestBubble extends StatelessWidget {
       child: AttachmentFile(
         attachment: attachment ?? file.copyWith(attachmentId: attachmentId),
         isSender: true,
-        color: color,
+        tile: false,
       ),
     );
   }
@@ -123,11 +119,10 @@ void main() {
         );
 
     List<_FileTestBubble> attachmentPerStatus(context) => [
-      for (final (color, backgroundColor) in testColors(context))
+      for (final backgroundColor in testFills(context))
         for (final attachmentId in testStatuses.keys) ...[
           _FileTestBubble(
             attachmentId: attachmentId,
-            color: color,
             backgroundColor: backgroundColor,
           ),
         ],
@@ -172,10 +167,9 @@ void main() {
       });
 
       List<_FileTestBubble> children(context) => [
-        for (final (color, backgroundColor) in testColors(context))
+        for (final backgroundColor in testFills(context))
           _FileTestBubble(
             attachmentId: 5.attachmentId(),
-            color: color,
             backgroundColor: backgroundColor,
             attachment: file.copyWith(
               filename: 'a_very_long_filename_which_overflows.bin',
@@ -200,7 +194,7 @@ void main() {
           AttachmentFile(
             attachment: file.copyWith(attachmentId: failedAttachmentId),
             isSender: false,
-            color: Colors.black,
+            tile: true,
           ),
         ],
       );
@@ -229,14 +223,14 @@ void main() {
         await tester.pumpWidget(buildFailedAttachment());
         await tester.pumpAndSettle();
 
-        await tester.tap(find.byType(ButtonIcon));
+        await tester.tap(find.byType(TransferBadge));
         await tester.pumpAndSettle();
-        expect(find.byType(CircularProgressIndicator), findsNothing);
+        expect(find.byType(ProgressRing), findsNothing);
 
         registered.complete();
         await tester.pumpAndSettle();
 
-        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        expect(find.byType(ProgressRing), findsOneWidget);
         verify(
           () => attachmentsRepository.downloadAttachment(
             attachmentId: failedAttachmentId,
@@ -254,10 +248,10 @@ void main() {
         await tester.pumpWidget(buildFailedAttachment());
         await tester.pumpAndSettle();
 
-        await tester.tap(find.byType(ButtonIcon));
+        await tester.tap(find.byType(TransferBadge));
         await tester.pumpAndSettle();
 
-        expect(find.byType(ButtonIcon), findsOneWidget);
+        expect(find.byType(TransferBadge), findsOneWidget);
       });
 
       testWidgets('is gone before the download is registered', (tester) async {
@@ -271,7 +265,7 @@ void main() {
         await tester.pumpWidget(buildFailedAttachment());
         await tester.pumpAndSettle();
 
-        await tester.tap(find.byType(ButtonIcon));
+        await tester.tap(find.byType(TransferBadge));
         await tester.pumpWidget(const SizedBox());
         registered.complete();
         await tester.pumpAndSettle();

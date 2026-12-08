@@ -6,7 +6,7 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:air/core/core.dart';
-import 'package:air/features/attachments/attachment_image_overlay.dart';
+import 'package:air/features/attachments/attachment_thumbnail_provider.dart';
 import 'package:air/features/user/user_settings_cubit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -20,13 +20,15 @@ const int _maxAutoLoops = 3;
 /// Plays an animated image attachment from its original bytes.
 ///
 /// The original bytes are read from the database and a fresh codec is
-/// instantiated per mount (and per replay); frames are driven by a [Timer].
+/// instantiated per mount, frames are driven by a [Timer].
 /// Autoplays on mount. With [UserSettings.limitAnimatedImagesLoops]
-/// on, playback stops after [_maxAutoLoops] and freezes on the last frame;
-/// otherwise it loops forever. Tapping toggles playback (running → freeze on
-/// current frame; stopped → replay from the start). Neither bytes nor frames
-/// are held in widget state beyond the current frame; each mount drives its
-/// own animation.
+/// on, playback stops after [_maxAutoLoops] and freezes on the last frame,
+/// otherwise it loops forever. A tap goes to [onTap] with the attachment's
+/// thumbnail. Neither bytes nor frames are held in widget state beyond the
+/// current frame, each mount drives its own animation.
+///
+/// Frames are decoded at the size they are laid out at, never above the
+/// original, so a GIF in a small grid cell does not hold full-size frames.
 ///
 /// Renders nothing until the first frame is decoded, so the caller's
 /// placeholder shows through.
@@ -35,12 +37,14 @@ class AnimatedAttachmentImage extends StatefulWidget {
     super.key,
     required this.attachment,
     required this.fit,
-    required this.isSender,
+    this.onTap,
   });
 
   final UiAttachment attachment;
   final BoxFit fit;
-  final bool isSender;
+
+  /// Receives the attachment's thumbnail, e.g. to open the viewer on it.
+  final void Function(ImageProvider thumbnail)? onTap;
 
   @override
   State<AnimatedAttachmentImage> createState() =>
@@ -53,20 +57,12 @@ class _AnimatedAttachmentImageState extends State<AnimatedAttachmentImage> {
   Timer? _frameTimer;
   int _nextFrameIndex = 0;
   int _completedLoops = 0;
-  bool _stopped = false;
-  Object? _error;
-  bool _initialized = false;
+
+  /// Physical size the frames are decoded for, null before the first layout.
+  Size? _decodeSize;
 
   /// Generation counter for [_instantiateAndPlay].
   int _playGeneration = 0;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_initialized) return;
-    _initialized = true;
-    unawaited(_instantiateAndPlay());
-  }
 
   @override
   void dispose() {
@@ -78,7 +74,7 @@ class _AnimatedAttachmentImageState extends State<AnimatedAttachmentImage> {
 
   /// Loads the original bytes, instantiates a fresh codec and renders the
   /// first frame, then schedules the rest of the animation.
-  Future<void> _instantiateAndPlay({bool userInitiated = false}) async {
+  Future<void> _instantiateAndPlay(Size decodeSize) async {
     if (!mounted) return;
     final repository = context.read<AttachmentsRepository>();
     final gen = ++_playGeneration;
@@ -102,7 +98,11 @@ class _AnimatedAttachmentImageState extends State<AnimatedAttachmentImage> {
         buffer.dispose();
         return;
       }
-      final codec = await ui.instantiateImageCodecFromBuffer(buffer);
+      final codec = await ui.instantiateImageCodecWithSize(
+        buffer,
+        getTargetSize: (width, height) =>
+            _targetSize(width, height, decodeSize, widget.fit),
+      );
       if (gen != _playGeneration || !mounted) {
         codec.dispose();
         return;
@@ -119,33 +119,24 @@ class _AnimatedAttachmentImageState extends State<AnimatedAttachmentImage> {
 
       _codec = codec;
       final old = _currentFrame;
-      setState(() {
-        _currentFrame = first.image;
-        _stopped = false;
-      });
+      setState(() => _currentFrame = first.image);
       old?.dispose();
       _nextFrameIndex = (_nextFrameIndex + 1) % codec.frameCount;
 
       final disableAnimations = MediaQuery.of(context).disableAnimations;
-      if (disableAnimations && !userInitiated) {
-        setState(() => _stopped = true);
-        return;
-      }
+      if (disableAnimations) return;
       _frameTimer = Timer(first.duration, _showNextFrame);
     } catch (e, st) {
       _log.severe('Failed to play attachment animation', e, st);
-      if (mounted && gen == _playGeneration) {
-        setState(() => _error = e);
-      }
     }
   }
 
   /// Renders the next codec frame and schedules the one after it.
   Future<void> _showNextFrame() async {
     final codec = _codec;
-    if (codec == null || _stopped) return;
+    if (codec == null) return;
     final frame = await codec.getNextFrame();
-    if (!mounted || _stopped || _codec != codec) {
+    if (!mounted || _codec != codec) {
       frame.image.dispose();
       return;
     }
@@ -160,35 +151,48 @@ class _AnimatedAttachmentImageState extends State<AnimatedAttachmentImage> {
           .read<UserSettingsCubit>()
           .state
           .limitAnimatedImagesLoops;
-      if (limitLoops && _completedLoops >= _maxAutoLoops) {
-        setState(() => _stopped = true);
-        return;
-      }
+      if (limitLoops && _completedLoops >= _maxAutoLoops) return;
     }
     _frameTimer = Timer(frame.duration, _showNextFrame);
   }
 
-  /// Stops a running animation, or restarts a stopped one from the first frame.
-  void _toggleAnimation() {
-    if (_stopped) {
-      unawaited(_instantiateAndPlay(userInitiated: true));
-    } else {
-      _frameTimer?.cancel();
-      _frameTimer = null;
-      _codec?.dispose();
-      _codec = null;
-      setState(() => _stopped = true);
+  /// Decodes again when the layout needs larger frames than decoded.
+  void _layoutAt(Size decodeSize) {
+    final current = _decodeSize;
+    if (current != null &&
+        decodeSize.width <= current.width &&
+        decodeSize.height <= current.height) {
+      return;
     }
+    _decodeSize = decodeSize;
+    // Not from within layout
+    scheduleMicrotask(() => unawaited(_instantiateAndPlay(decodeSize)));
   }
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      fit: .expand,
-      children: [
-        GestureDetector(
+    final onTap = widget.onTap;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        _layoutAt(
+          Size(
+            constraints.hasBoundedWidth ? constraints.maxWidth * dpr : 0,
+            constraints.hasBoundedHeight ? constraints.maxHeight * dpr : 0,
+          ),
+        );
+        return GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: _toggleAnimation,
+          // Without a handler the tap is left to a host around the image.
+          onTap: onTap == null
+              ? null
+              : () => onTap(
+                  AttachmentThumbnailProvider(
+                    attachmentId: widget.attachment.attachmentId,
+                    attachmentsRepository: context
+                        .read<AttachmentsRepository>(),
+                  ),
+                ),
           child: _currentFrame != null
               ? RawImage(
                   image: _currentFrame,
@@ -196,17 +200,28 @@ class _AnimatedAttachmentImageState extends State<AnimatedAttachmentImage> {
                   alignment: Alignment.center,
                 )
               : const SizedBox.expand(),
-        ),
-        AttachmentImageOverlay(
-          attachmentId: widget.attachment.attachmentId,
-          size: widget.attachment.size,
-          isSender: widget.isSender,
-          isAnimationPaused: _stopped && _error == null,
-          // A known classification implies the content is on device, so a
-          // download can never be offered here.
-          onTapDownload: () {},
-        ),
-      ],
+        );
+      },
     );
   }
+}
+
+/// Decode size of a [width] x [height] image laid out in [box] with [fit].
+///
+/// Keeps the aspect ratio and never scales up. An unbounded side (0 in [box])
+/// does not constrain.
+ui.TargetImageSize _targetSize(int width, int height, Size box, BoxFit fit) {
+  final scaleX = box.width > 0 ? box.width / width : double.infinity;
+  final scaleY = box.height > 0 ? box.height / height : double.infinity;
+  final fitScale = switch (fit) {
+    // Cover fills the box, so the larger scale decides.
+    BoxFit.cover when scaleX.isFinite && scaleY.isFinite =>
+      scaleX > scaleY ? scaleX : scaleY,
+    _ => scaleX < scaleY ? scaleX : scaleY,
+  };
+  final scale = fitScale.isFinite && fitScale < 1 ? fitScale : 1.0;
+  return ui.TargetImageSize(
+    width: (width * scale).ceil(),
+    height: (height * scale).ceil(),
+  );
 }

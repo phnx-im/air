@@ -7,7 +7,10 @@
 
 use std::{assert_matches, collections::HashSet, time::Duration};
 
-use aircommon::crypto::mdl::code::{LinkingCode, MIN_CODE_DIGITS, PASSWORD_DIGITS};
+use aircommon::{
+    crypto::mdl::code::{LinkingCode, MIN_CODE_DIGITS, PASSWORD_DIGITS},
+    messages::client_state::NotificationSuppression,
+};
 use aircoreclient::{
     ChatId, ChatStatus, UserProfile,
     clients::{
@@ -17,7 +20,13 @@ use aircoreclient::{
     },
     current_platform,
 };
-use airprotos::queue_service::v1::{SiblingClientState, sibling_client_state};
+use airprotos::{
+    queue_service::v1::{SiblingClientState, sibling_client_state},
+    relay_service::{
+        mdl::{MDL_PROTOCOL_VERSION, MdlMessage, ProvisionRequest},
+        v1::relay_service_client::RelayServiceClient,
+    },
+};
 use airserver_test_harness::utils::{
     core_user_ext::CoreUserExt,
     setup::{RelaySettings, TestBackend, TestBackendParams},
@@ -25,6 +34,7 @@ use airserver_test_harness::utils::{
 use tempfile::TempDir;
 use tokio_stream::StreamExt;
 use tokio_util::sync::CancellationToken;
+use tonic::{Code, transport::Channel};
 use uuid::Uuid;
 
 use super::{
@@ -775,6 +785,67 @@ async fn sibling_client_state_is_relayed() {
         panic!("expected updated");
     };
     assert_eq!(updated.blob.unwrap().encrypted_blob, b"after");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn a_linked_device_decrypts_the_state_of_its_sibling() {
+    let mut setup = TestBackend::single().await;
+    let alice = setup.add_user().await;
+    let alice2 = alice.add_linked_device().await;
+
+    let (_old_stream, old_responder) = alice.listen_queue().await.unwrap();
+    let (mut new_stream, _new_responder) = alice2.listen_queue().await.unwrap();
+
+    let chat_id = ChatId::new(Uuid::new_v4());
+    let state = alice
+        .encrypt_client_state(NotificationSuppression::Chat(chat_id.uuid()))
+        .unwrap();
+    old_responder.report_client_state(state).await;
+
+    let change = next_sibling_client_state(&mut new_stream).await;
+    let mut states = alice2.sibling_client_states().unwrap();
+    states
+        .try_apply(SiblingClientState {
+            change: Some(change),
+        })
+        .unwrap();
+    assert!(states.suppresses(chat_id));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn the_relay_serves_every_protocol_version_with_the_same_frames() {
+    let setup = TestBackend::single().await;
+    let channel = Channel::from_shared(String::from(setup.server_url()))
+        .unwrap()
+        .connect()
+        .await
+        .unwrap();
+    let mut relay = RelayServiceClient::new(channel);
+    let provision = |version| {
+        let frame = MdlMessage::ProvisionRequest(ProvisionRequest { version })
+            .into_frame()
+            .unwrap();
+        tokio_stream::iter([frame])
+    };
+
+    for version in 1..=MDL_PROTOCOL_VERSION {
+        let mut frames = relay
+            .multi_device_provision_client(provision(version))
+            .await
+            .unwrap()
+            .into_inner();
+        let frame = frames.next().await.unwrap().unwrap();
+        assert_matches!(
+            MdlMessage::from_frame(&frame),
+            Ok(MdlMessage::SessionAssigned(_))
+        );
+    }
+
+    let status = relay
+        .multi_device_provision_client(provision(MDL_PROTOCOL_VERSION + 1))
+        .await
+        .unwrap_err();
+    assert_eq!(status.code(), Code::FailedPrecondition, "{status:?}");
 }
 
 /// The digits of the rendezvous ID a code was issued for.

@@ -239,6 +239,10 @@ pub(crate) async fn spawn_app(
                 interceptor_control_handle.fired();
                 return Err(Status::internal("failed for interop test"));
             }
+            Mode::ExpireNextRequest if interceptor_control_handle.take_armed(path) => {
+                interceptor_control_handle.fired();
+                return Err(Status::deadline_exceeded("expired for interop test"));
+            }
             _ => {}
         }
         Ok(())
@@ -297,6 +301,7 @@ pub(crate) async fn spawn_app(
     storage_config.upload_quota = upload_quota;
     ds.set_storage(Storage::new(storage_config));
     ds.set_settings(ds_settings);
+    ds.set_create_step_fault_hook(fault_hook.clone());
 
     let as_connector = SimpleAsConnector::new(&auth_service);
 

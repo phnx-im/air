@@ -111,9 +111,7 @@ android {
 androidComponents {
     onVariants { variant ->
         variant.sources.kotlin?.addStaticSourceDirectory("$pushSourceDir/kotlin")
-        if (!foss) {
-            variant.sources.manifests.addStaticManifestFile("src/fcm/AndroidManifest.xml")
-        }
+        variant.sources.manifests.addStaticManifestFile("$pushSourceDir/AndroidManifest.xml")
     }
 }
 

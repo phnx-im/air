@@ -158,9 +158,9 @@ pub struct StorageSettings {
     /// Default is the maximum allowed time by the AWS API (1 week).
     #[serde(default = "default_1week", with = "duration_seconds")]
     pub download_debug_logs_expiration: Duration,
-    /// Maximum size of an attachment in bytes
+    /// Maximum size of an encrypted attachment in bytes
     ///
-    /// Default is 20 MiB.
+    /// Default fits an attachment of 20 MB.
     #[serde(default = "default_max_attachment_size")]
     pub max_attachment_size: u64,
     /// Path prefixes in the bucket for different storage object types

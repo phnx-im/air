@@ -10,13 +10,11 @@ use chrono::Utc;
 use mimi_content::{
     Disposition, MessageStatus, MimiContent, NestedPart, content_container::PartSemantics,
 };
-use thiserror::Error;
-use tokio::task::JoinSet;
-use tracing::error;
 
 use crate::{
-    AttachmentContent, AttachmentId, AttachmentProgress, AttachmentStatus, AttachmentThumbnail,
-    BlockedContactError, Chat, ChatId, ChatMessage, MarkChatAsRead, MessageId, UploadTaskError,
+    AttachmentContent, AttachmentId, AttachmentProgress, AttachmentStatus, BlockedContactError,
+    Chat, ChatId, ChatMessage, ContentMessage, MarkChatAsRead, MessageId, PartIndex,
+    UploadTaskError,
     chats::messages::content::{MimiContentExt as _, is_caption_slot},
     clients::{
         CoreUser,
@@ -25,7 +23,7 @@ use crate::{
             persistence::{AttachmentRole, TransferFailure},
             process::AttachmentPart,
             stage::StagedAttachment,
-            thumbnail::store_thumbnail,
+            thumbnail::store_ready_thumbnail,
             upload::{
                 AttachmentMetadata, AttachmentSource, AttachmentSpec,
                 hold_message_with_failed_upload,
@@ -35,7 +33,7 @@ use crate::{
     },
     link_preview::{self, CardImage, FetchedLinkPreview},
     media_type,
-    utils::image::{SourceThumbnail, encode_source_thumbnail},
+    utils::image::SourceThumbnail,
 };
 
 impl CoreUser {
@@ -111,6 +109,79 @@ impl CoreUser {
                 self.upload_handle(chat_id, reference, AttachmentSource::Processed(bytes))
             })
             .collect())
+    }
+
+    /// Sends a held message without the attachments whose upload failed.
+    ///
+    /// The failed attachments are removed from the message. Fails if the
+    /// message would be left empty.
+    pub async fn send_without_failed_attachments(
+        &self,
+        message_id: MessageId,
+    ) -> anyhow::Result<()> {
+        self.db()
+            .with_write_transaction(async |txn| -> anyhow::Result<()> {
+                let mut message = ChatMessage::load(&mut *txn, message_id)
+                    .await?
+                    .context("Message not found")?;
+                ensure!(!message.is_sent(), "Message is already sent");
+                ensure!(
+                    !AttachmentTransferRecord::has_active_upload(&mut *txn, message_id).await?,
+                    "Message is still uploading"
+                );
+                let chat_id = message.chat_id();
+
+                let failed =
+                    AttachmentTransferRecord::load_failed_uploads(&mut *txn, message_id).await?;
+                ensure!(!failed.is_empty(), "Message has no failed attachment");
+                let mut failed_parts = Vec::with_capacity(failed.len());
+                for attachment_id in failed {
+                    let reference = MessageAttachmentRecord::load_first(&mut *txn, attachment_id)
+                        .await?
+                        .context("Attachment without a message")?;
+                    failed_parts.push(reference.part_index);
+                }
+
+                let original = message
+                    .message()
+                    .mimi_content()
+                    .context("Attachment message without content")?;
+                let (content, moved) = without_failed_attachments(original, &failed_parts)?;
+
+                // The triggers and cascades delete the attachments and their
+                // transfers, content, remote records and thumbnails
+                for part_index in failed_parts {
+                    MessageAttachmentRecord::delete(&mut *txn, message_id, part_index).await?;
+                }
+                // Ascending order: an index only decreases and moves to a free slot
+                for (from, to) in moved {
+                    MessageAttachmentRecord::update_part_index(&mut *txn, message_id, from, to)
+                        .await?;
+                }
+
+                let is_final = AttachmentPart::collect(&content)?
+                    .iter()
+                    .all(AttachmentPart::is_processed);
+                ensure!(is_final, "all failed attachments were removed");
+
+                let group_id = Chat::load_group_id(&mut *txn, chat_id)
+                    .await?
+                    .context("Group of the message is gone")?;
+                message.set_content_message(ContentMessage::new(
+                    self.user_id().clone(),
+                    false,
+                    content,
+                    &group_id,
+                ));
+                // Holding the message marked it as failed
+                message.set_status(MessageStatus::Unread);
+                message.update(&mut *txn).await?;
+                self.outbound_service()
+                    .enqueue_chat_message_in_chat(txn, chat_id, message_id)
+                    .await?;
+                Ok(())
+            })
+            .await
     }
 
     /// Restarts the uploads of queued messages that a killed process left
@@ -241,11 +312,8 @@ impl MessageComposer<'_> {
         // checked before any image is decoded
         let shape = self.verify_shape()?;
 
-        // one entry per staged attachment, None for a non-image
-        let thumbnails = decode_thumbnails(shape.attachments()).await?;
-
         // pure, fails before anything is stored
-        let Layout { content, uploads } = self.build_layout(shape, message_id, thumbnails)?;
+        let Layout { content, uploads } = self.build_layout(shape, message_id)?;
 
         // size and hash of a file are unknown until it is processed
         let is_provisional = uploads
@@ -272,6 +340,7 @@ impl MessageComposer<'_> {
                         .store_provisional_message(
                             txn,
                             self.chat_id,
+                            &group_id,
                             message_id,
                             content,
                             self.mark_as_read,
@@ -323,7 +392,7 @@ impl MessageComposer<'_> {
                         }
                     }
                     if let Some(thumbnail) = &upload.thumbnail {
-                        store_thumbnail(&mut *txn, attachment_id, thumbnail).await?;
+                        store_ready_thumbnail(&mut *txn, attachment_id, thumbnail.bytes()).await?;
                     }
                 }
 
@@ -360,10 +429,14 @@ impl MessageComposer<'_> {
             "link preview and attachments are mutually exclusive"
         );
 
-        let mut attachments = std::mem::take(&mut self.attachments).into_iter();
-        match (self.text.take(), attachments.next(), attachments.next()) {
+        let attachments = std::mem::take(&mut self.attachments);
+        ensure!(
+            attachments.len() <= MAX_ATTACHMENTS,
+            "at most {MAX_ATTACHMENTS} attachments are supported"
+        );
+        match (self.text.take(), attachments) {
             // text message with an optional link preview
-            (Some(text), None, _) => {
+            (Some(text), staged) if staged.is_empty() => {
                 let keeps_card = matches!(self.link_preview, Some(ComposedLinkPreview::Original));
                 ensure!(
                     !keeps_card || self.replaces.is_some(),
@@ -392,21 +465,12 @@ impl MessageComposer<'_> {
                 Ok(Shape::Text { text })
             }
             // attachments with a caption text
-            (caption, Some(staged), None) => Ok(Shape::Attachments {
-                staged: vec![staged],
-                caption,
-            }),
-            (None, None, _) => bail!("nothing to send"),
-            _ => bail!("several attachments are not supported yet"),
+            (caption, staged) if !staged.is_empty() => Ok(Shape::Attachments { staged, caption }),
+            _ => bail!("nothing to send"),
         }
     }
 
-    fn build_layout(
-        &self,
-        shape: Shape,
-        message_id: MessageId,
-        thumbnails: Vec<Option<SourceThumbnail>>,
-    ) -> anyhow::Result<Layout> {
+    fn build_layout(&self, shape: Shape, message_id: MessageId) -> anyhow::Result<Layout> {
         let (mut content, uploads) = match shape {
             Shape::Text { text } => build_text_layout(
                 text,
@@ -415,7 +479,7 @@ impl MessageComposer<'_> {
                 message_id,
             )?,
             Shape::Attachments { staged, caption } => {
-                build_attachments_layout(staged, thumbnails, caption, message_id)?
+                build_attachments_layout(staged, caption, message_id)?
             }
             Shape::CaptionEdit { caption } => {
                 let original = self
@@ -495,26 +559,16 @@ fn build_text_layout(
 /// ```
 fn build_attachments_layout(
     staged: Vec<StagedAttachment>,
-    thumbnails: Vec<Option<SourceThumbnail>>,
     caption: Option<String>,
     message_id: MessageId,
 ) -> anyhow::Result<(MimiContent, Vec<PlannedUpload>)> {
-    ensure!(
-        staged.len() == thumbnails.len(),
-        "every attachment needs a thumbnail entry"
-    );
-
     let mut parts = Vec::with_capacity(staged.len() + 1);
     parts.push(caption_slot(caption.unwrap_or_default()));
     let mut attachments = Vec::with_capacity(staged.len());
-    for (staged, thumbnail) in staged.into_iter().zip(thumbnails) {
-        ensure!(
-            staged.is_image() == thumbnail.is_some(),
-            "an image needs its thumbnail"
-        );
+    for staged in staged {
         let mut part = staged.provisional_part();
         AttachmentMetadata::random()?.write_to(&mut part)?;
-        let item = match &thumbnail {
+        let item = match staged.thumbnail() {
             Some(thumbnail) => NestedPart::MultiPart {
                 disposition: Disposition::Inline,
                 part_semantics: PartSemantics::ProcessAll,
@@ -524,7 +578,7 @@ fn build_attachments_layout(
                         disposition: Disposition::Preview,
                         language: String::new(),
                         content_type: media_type::TEXT_BLURHASH.to_owned(),
-                        content: thumbnail.blurhash.clone().into_bytes(),
+                        content: thumbnail.blurhash().as_bytes().to_vec(),
                     },
                 ],
                 language: String::new(),
@@ -532,7 +586,7 @@ fn build_attachments_layout(
             None => part,
         };
         parts.push(item);
-        attachments.push((staged, thumbnail));
+        attachments.push(staged);
     }
     let content = MimiContent {
         salt: Secret::<16>::random()?.secret().to_vec(),
@@ -558,11 +612,12 @@ fn build_attachments_layout(
     let uploads = attachments
         .into_iter()
         .zip(part_indices)
-        .map(|((staged, thumbnail), part_index)| {
+        .map(|(staged, part_index)| {
+            let thumbnail = staged.thumbnail().cloned();
             let blurhash = thumbnail
                 .as_ref()
-                .map(|thumbnail| thumbnail.blurhash.clone());
-            let is_animated = thumbnail.as_ref().map(|thumbnail| thumbnail.is_animated);
+                .map(|thumbnail| thumbnail.blurhash().to_owned());
+            let is_animated = staged.is_animated();
             PlannedUpload {
                 attachment: NewAttachment {
                     attachment_id: staged.id(),
@@ -587,9 +642,7 @@ fn build_attachments_layout(
                     },
                     file: staged.into_file(),
                 },
-                thumbnail: thumbnail.map(|thumbnail| AttachmentThumbnail::Ready {
-                    bytes: thumbnail.bytes,
-                }),
+                thumbnail,
             }
         })
         .collect();
@@ -625,6 +678,69 @@ fn build_caption_edit_layout(
     Ok((content, Vec::new()))
 }
 
+/// The message body without the items of the attachments at `failed`.
+///
+/// Also returns the moved attachment parts as (old, new) part indices, in
+/// ascending order. Without an attachment item left, the body is the plain
+/// caption.
+fn without_failed_attachments(
+    original: &MimiContent,
+    failed: &[PartIndex],
+) -> anyhow::Result<(MimiContent, Vec<(PartIndex, PartIndex)>)> {
+    let failed_parts = failed
+        .iter()
+        .map(|&index| original.part_at(index).context("failed part is missing"))
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    // An image item holds its external part first, a file item is the part
+    let is_failed = |item: &NestedPart| {
+        let external = match item {
+            NestedPart::MultiPart { parts, .. } => parts.first(),
+            part => Some(part),
+        };
+        external.is_some_and(|part| failed_parts.contains(&part))
+    };
+
+    let mut content = original.clone();
+    content.salt = Secret::<16>::random()?.secret().to_vec();
+    let NestedPart::MultiPart {
+        disposition: Disposition::Render,
+        part_semantics: PartSemantics::ProcessAll,
+        parts,
+        ..
+    } = &mut content.nested_part
+    else {
+        bail!("the message has no caption slot");
+    };
+    ensure!(
+        parts.first().is_some_and(is_caption_slot),
+        "the message has no caption slot"
+    );
+    let count = parts.len();
+    parts.retain(|part| !is_failed(part));
+    ensure!(parts.len() < count, "no attachment item to remove");
+
+    if parts.len() == 1 {
+        let caption = original.caption().unwrap_or_default();
+        ensure!(!caption.is_empty(), "the message would be empty");
+        // Only the body is taken, the content keeps its fresh salt
+        content.nested_part =
+            MimiContent::simple_markdown_message(caption.to_owned(), [0; 16]).nested_part;
+        return Ok((content, Vec::new()));
+    }
+
+    // The remaining attachment parts keep their order
+    let old = AttachmentPart::collect(original)?
+        .into_iter()
+        .filter(|part| !failed.contains(&part.index));
+    let new = AttachmentPart::collect(&content)?;
+    let moved = old
+        .zip(new)
+        .map(|(old, new)| (old.index, new.index))
+        .filter(|(old, new)| old != new)
+        .collect();
+    Ok((content, moved))
+}
+
 /// Caption slot part, a null part for an empty caption.
 fn caption_slot(caption: String) -> NestedPart {
     if caption.is_empty() {
@@ -647,6 +763,9 @@ pub struct ComposedMessage {
     pub uploads: Vec<UploadHandle>,
 }
 
+/// Number of attachments a message can have.
+pub const MAX_ATTACHMENTS: usize = 10;
+
 /// Upload of an attachment of a stored message.
 ///
 /// Awaiting `task` uploads the attachment.
@@ -654,14 +773,6 @@ pub struct UploadHandle {
     pub attachment_id: AttachmentId,
     pub progress: AttachmentProgress,
     pub task: Pin<Box<dyn Future<Output = Result<(), UploadTaskError>> + Send>>,
-}
-
-/// A staged image whose body does not decode.
-#[derive(Debug, Error)]
-#[error("attachment {index} cannot be decoded")]
-pub struct UndecodableAttachment {
-    /// Position among the attachments of the message
-    pub index: usize,
 }
 
 /// What a composer holds, once its parts are known to fit together.
@@ -678,15 +789,6 @@ enum Shape {
     },
 }
 
-impl Shape {
-    fn attachments(&self) -> &[StagedAttachment] {
-        match self {
-            Self::Text { .. } | Self::CaptionEdit { .. } => &[],
-            Self::Attachments { staged, .. } => staged,
-        }
-    }
-}
-
 /// Content of a message to store and the uploads it depends on.
 struct Layout {
     content: MimiContent,
@@ -697,55 +799,13 @@ struct Layout {
 struct PlannedUpload {
     attachment: NewAttachment,
     source: AttachmentSource,
-    thumbnail: Option<AttachmentThumbnail>,
-}
-
-/// Decode attachments and produce thumbnails concurrently without blocking the runtime.
-///
-/// Fails with [`UndecodableAttachment`] for an image that does not decode.
-///
-/// Also see [`encode_source_thumbnail`].
-async fn decode_thumbnails(
-    attachments: &[StagedAttachment],
-) -> anyhow::Result<Vec<Option<SourceThumbnail>>> {
-    // Bounds the memory of decoded images held at once.
-    const MAX_PARALLEL_THUMBNAIL_DECODES: usize = 2;
-
-    let mut thumbnails = Vec::new();
-    thumbnails.resize_with(attachments.len(), || None);
-
-    let mut images = attachments
-        .iter()
-        .enumerate()
-        .filter(|(_index, staged)| staged.is_image());
-    let mut tasks = JoinSet::new();
-
-    loop {
-        while tasks.len() < MAX_PARALLEL_THUMBNAIL_DECODES
-            && let Some((index, staged)) = images.next()
-        {
-            let path = staged.path().to_owned();
-            tasks.spawn_blocking(move || (index, encode_source_thumbnail(path)));
-        }
-        let Some(joined) = tasks.join_next().await else {
-            break;
-        };
-        let (index, thumbnail) = joined?;
-        match thumbnail {
-            Ok(thumbnail) => {
-                thumbnails[index] = Some(thumbnail);
-            }
-            Err(error) => {
-                error!(%error, index, "failed to decode attachment image");
-                bail!(UndecodableAttachment { index });
-            }
-        }
-    }
-    Ok(thumbnails)
+    thumbnail: Option<SourceThumbnail>,
 }
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use tempfile::{TempDir, tempdir};
 
     use super::*;
@@ -754,10 +814,15 @@ mod tests {
         clients::attachment::stage::AttachmentFile,
     };
 
-    fn staged(directory: &TempDir, name: &str, bytes: &[u8]) -> anyhow::Result<StagedAttachment> {
+    fn staged(
+        directory: &TempDir,
+        name: &str,
+        bytes: &[u8],
+        thumbnail: Option<SourceThumbnail>,
+    ) -> anyhow::Result<StagedAttachment> {
         let path = directory.path().join(name);
         std::fs::write(&path, bytes)?;
-        match StagedAttachment::from_file(AttachmentFile::new(path))? {
+        match StagedAttachment::from_file(AttachmentFile::new(path), thumbnail)? {
             Ok(staged) => Ok(staged),
             Err(_error) => bail!("attachment must be accepted"),
         }
@@ -768,29 +833,20 @@ mod tests {
         let bytes = webpx::Encoder::new_rgba(&rgba, 16, 16)
             .quality(80.0)
             .encode(webpx::Unstoppable)?;
-        staged(directory, "image.webp", &bytes)
+        let thumbnail = SourceThumbnail::from_rgba(16, 16, rgba)?;
+        staged(directory, "image.webp", &bytes, Some(thumbnail))
     }
 
     fn staged_file(directory: &TempDir) -> anyhow::Result<StagedAttachment> {
-        staged(directory, "note.txt", b"plain file content")
-    }
-
-    fn thumbnail_of(staged: &StagedAttachment) -> anyhow::Result<Option<SourceThumbnail>> {
-        if staged.is_image() {
-            Ok(Some(encode_source_thumbnail(staged.path())?))
-        } else {
-            Ok(None)
-        }
+        staged(directory, "note.txt", b"plain file content", None)
     }
 
     fn attachments_layout(
         staged: StagedAttachment,
         caption: Option<&str>,
     ) -> anyhow::Result<(MimiContent, Vec<PlannedUpload>)> {
-        let thumbnail = thumbnail_of(&staged)?;
         build_attachments_layout(
             vec![staged],
-            vec![thumbnail],
             caption.map(str::to_owned),
             MessageId::random(),
         )
@@ -924,6 +980,99 @@ mod tests {
             ..Default::default()
         };
         assert!(build_caption_edit_layout("caption".to_owned(), &original).is_err());
+        Ok(())
+    }
+
+    fn layout_of(
+        staged: Vec<StagedAttachment>,
+        caption: Option<&str>,
+    ) -> anyhow::Result<MimiContent> {
+        let (content, _uploads) =
+            build_attachments_layout(staged, caption.map(str::to_owned), MessageId::random())?;
+        Ok(content)
+    }
+
+    #[test]
+    fn removing_the_middle_attachment_shifts_the_later_parts() -> anyhow::Result<()> {
+        let directory = tempdir()?;
+        let content = layout_of(
+            vec![
+                staged_image(&directory)?,
+                staged_file(&directory)?,
+                staged_image(&directory)?,
+            ],
+            Some("hello"),
+        )?;
+        let (_texts, before) = visit(&content);
+        let indices: Vec<_> = before.iter().map(|(index, _)| *index).collect();
+        assert_eq!(indices, [PartIndex(3), PartIndex(5), PartIndex(7)]);
+
+        let (without, moved) = without_failed_attachments(&content, &[PartIndex(5)])?;
+
+        let (texts, attachments) = visit(&without);
+        assert_eq!(texts, ["hello"]);
+        let [(first, first_blurhash), (second, second_blurhash)] = attachments.as_slice() else {
+            panic!("expected exactly two attachments");
+        };
+        assert_eq!((*first, *second), (PartIndex(3), PartIndex(6)));
+        assert_eq!(first_blurhash, &before[0].1);
+        assert_eq!(second_blurhash, &before[2].1);
+        assert_eq!(moved, [(PartIndex(7), PartIndex(6))]);
+        assert_ne!(without.salt, content.salt);
+        Ok(())
+    }
+
+    #[test]
+    fn removing_the_only_attachment_leaves_the_plain_caption() -> anyhow::Result<()> {
+        let directory = tempdir()?;
+        let content = layout_of(vec![staged_image(&directory)?], Some("hello"))?;
+
+        let (without, moved) = without_failed_attachments(&content, &[PartIndex(3)])?;
+
+        assert!(moved.is_empty());
+        assert_eq!(without.markdown_text(), Some("hello"));
+        assert_eq!(
+            without.nested_part,
+            MimiContent::simple_markdown_message("hello".to_owned(), [0; 16]).nested_part
+        );
+        assert_ne!(without.salt, content.salt);
+        Ok(())
+    }
+
+    #[test]
+    fn removing_the_only_attachment_without_caption_fails() -> anyhow::Result<()> {
+        let directory = tempdir()?;
+        let content = layout_of(vec![staged_file(&directory)?], None)?;
+
+        assert!(without_failed_attachments(&content, &[PartIndex(2)]).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn remaining_image_without_caption_keeps_the_nested_shape() -> anyhow::Result<()> {
+        let directory = tempdir()?;
+        let content = layout_of(
+            vec![staged_image(&directory)?, staged_image(&directory)?],
+            None,
+        )?;
+
+        let (without, moved) = without_failed_attachments(&content, &[PartIndex(3)])?;
+
+        let (texts, attachments) = visit(&without);
+        assert!(texts.is_empty());
+        let [(index, blurhash)] = attachments.as_slice() else {
+            panic!("expected exactly one attachment");
+        };
+        assert_eq!(*index, PartIndex(3));
+        assert!(blurhash.is_some());
+        assert_eq!(moved, [(PartIndex(6), PartIndex(3))]);
+        let NestedPart::MultiPart { parts, .. } = &without.nested_part else {
+            panic!("expected the root container");
+        };
+        assert_matches!(
+            parts.as_slice(),
+            [NestedPart::NullPart { .. }, NestedPart::MultiPart { .. }]
+        );
         Ok(())
     }
 }

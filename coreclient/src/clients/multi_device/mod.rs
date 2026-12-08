@@ -827,6 +827,7 @@ impl CoreUser {
                 Some(listen_response::Event::Payload(_))
                 | Some(listen_response::Event::VersionStatus(_))
                 | Some(listen_response::Event::SiblingClientState(_))
+                | Some(listen_response::Event::KeepAlive(_))
                 | None => {}
             }
         }
@@ -1180,6 +1181,7 @@ impl CoreUser {
             push_token_ear_key: key_store.push_token_ear_key.clone(),
             wai_ear_key: key_store.wai_ear_key.clone(),
             qs_client_id_encryption_key: key_store.qs_client_id_encryption_key.clone(),
+            sibling_secret: key_store.sibling_secret.clone(),
             qs_client_id,
             qs_client_signing_key,
             qs_queue_decryption_key,
@@ -1377,6 +1379,7 @@ impl CoreUser {
             push_token_ear_key,
             wai_ear_key,
             qs_client_id_encryption_key,
+            sibling_secret,
             qs_client_id,
             qs_client_signing_key,
             qs_queue_decryption_key,
@@ -1401,6 +1404,7 @@ impl CoreUser {
             qs_user_signing_key,
             qs_queue_decryption_key,
             push_token_ear_key,
+            sibling_secret,
             friendship_token,
             wai_ear_key,
             qs_client_id_encryption_key,

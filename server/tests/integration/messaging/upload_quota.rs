@@ -59,7 +59,7 @@ async fn uploads_beyond_the_quota_are_rejected() {
     assert_matches!(
         detail,
         Some(Detail::UploadQuotaExceeded(UploadQuotaExceededDetail {
-            retry_after_secs: 1..=1800,
+            retry_after_secs: Some(1..=1800),
             limit_bytes: LIMIT_BYTES,
         }))
     );

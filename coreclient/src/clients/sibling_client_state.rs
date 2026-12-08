@@ -107,8 +107,8 @@ impl SiblingClientStates {
 
 impl CoreUser {
     fn client_state_key(&self) -> anyhow::Result<ClientStateKey> {
-        let secret = self.key_store().qs_user_signing_key.derive_sibling_secret();
-        ClientStateKey::derive(&secret, &Vec::new()).context("failed to derive client state key")
+        ClientStateKey::derive(&self.key_store().sibling_secret, &Vec::new())
+            .context("failed to derive client state key")
     }
 
     /// Encrypts the state of this client with the notifications it suppresses,
@@ -130,7 +130,7 @@ impl CoreUser {
 
 #[cfg(test)]
 mod tests {
-    use aircommon::crypto::signatures::keys::QsUserSigningKey;
+    use aircommon::crypto::kdf::keys::SiblingSecret;
     use airprotos::queue_service::v1::{
         SiblingClientStateEncryptedBlob, SiblingClientStateRemoved, SiblingClientStateUpdated,
     };
@@ -139,8 +139,7 @@ mod tests {
     use super::*;
 
     fn key() -> ClientStateKey {
-        let signing_key = QsUserSigningKey::generate().unwrap();
-        ClientStateKey::derive(&signing_key.derive_sibling_secret(), &Vec::new()).unwrap()
+        ClientStateKey::derive(&SiblingSecret::random().unwrap(), &Vec::new()).unwrap()
     }
 
     fn updated(
