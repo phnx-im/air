@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT tat FROM rate_limit_bucket WHERE key_value = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "tat",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "rate_limit_bucket",
+            "name": "tat"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3f5c7a06283684fa30bbe556f019393646cae422b2568f6d25f67861319f6af6"
+}

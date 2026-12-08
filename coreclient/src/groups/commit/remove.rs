@@ -62,7 +62,10 @@ impl Group {
     ///
     /// The order of indices is not the same as of `members`. If one of the members is not found, an
     /// error is returned.
-    fn leaf_indices_of(&self, mut members: Vec<UserId>) -> anyhow::Result<Vec<LeafNodeIndex>> {
+    pub(crate) fn leaf_indices_of(
+        &self,
+        mut members: Vec<UserId>,
+    ) -> anyhow::Result<Vec<LeafNodeIndex>> {
         let mut indices = Vec::with_capacity(members.len());
         for member in self.mls_group.members() {
             let credential = LeafCredential::from_credential(&member.credential)?;
