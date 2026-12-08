@@ -1,3 +1,4 @@
 CFBundleDisplayName = "Air";
 NSCameraUsageDescription = "Air e përdor kamerën që të bëni fotografi për bisedat tuaja dhe të skanoni kodin QR kur lidhni një pajisje.";
 NSPhotoLibraryUsageDescription = "Air e përdor galerinë e fotografive që të dërgoni fotografi në biseda dhe të vendosni fotografinë e profilit dhe fotografitë e grupeve.";
+NSPhotoLibraryAddUsageDescription = "Air i ruan fotografitë dhe videot nga bisedat tuaja në galerinë e fotografive.";

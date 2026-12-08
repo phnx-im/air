@@ -2033,13 +2033,40 @@
     "description": "Shown in the message details when the edit history of the message could not be loaded."
   },
 
-  "messageContextMenu_saveError": "Failed to save attachment",
-  "@messageContextMenu_saveError": {
-    "description": "Error shown when saving an attachment to the device fails."
+  "attachmentSave_failed": "Failed to save attachment",
+  "@attachmentSave_failed": {
+    "description": "Error snackbar shown when none of a message's attachments could be saved to the device."
   },
-  "messageContextMenu_saveConfirmation": "Attachment saved",
-  "@messageContextMenu_saveConfirmation": {
-    "description": "Confirmation shown after an attachment is saved to the device."
+  "attachmentSave_saved": "{count, plural, =1 {Attachment saved} other {{count} attachments saved}}",
+  "@attachmentSave_saved": {
+    "description": "Confirmation snackbar shown after all of a message's attachments are saved to the device. The count is the number of attachments saved.",
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "attachmentSave_partial": "{saved} of {total, plural, =1 {{total} attachment saved} other {{total} attachments saved}}",
+  "@attachmentSave_partial": {
+    "description": "Error snackbar shown when only some of a message's attachments could be saved to the device, for example \"2 of 3 attachments saved\".",
+    "placeholders": {
+      "saved": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "attachmentSave_stillDownloading": "Can't save yet. The attachment is still downloading.",
+  "@attachmentSave_stillDownloading": {
+    "description": "Error snackbar shown when the user saves a message's attachments while one of them has not finished downloading."
+  },
+  "attachmentSave_showInFinder": "Click to show in Finder",
+  "@attachmentSave_showInFinder": {
+    "description": "Second line of the snackbar confirming a save on macOS. Clicking it shows the saved file in Finder, the macOS file manager. Keep the name Finder."
+  },
+  "attachmentSave_showInFolder": "Click to show in folder",
+  "@attachmentSave_showInFolder": {
+    "description": "Second line of the snackbar confirming a save on Windows and Linux. Clicking it opens the folder the file was saved to, with the file selected."
+  },
+  "snackbar_dismiss": "Dismiss",
+  "@snackbar_dismiss": {
+    "description": "Screen-reader label of the close button on a snackbar."
   },
 
   "deleteMessageDialog_title": "Delete message?",

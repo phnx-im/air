@@ -41,19 +41,33 @@ class RootScaffold extends StatelessWidget {
 ///
 /// This function does not require a [BuildContext] to show a snackbar. The
 /// label is resolved in the app's locale when the snackbar is shown.
+///
+/// [detail] adds a second line, and [onTap] makes that line tappable. A tap
+/// on it also hides the snackbar. A [dismissible] or danger snackbar gets a
+/// close button and stays up for [SnackbarTokens.stickyDuration] unless
+/// [duration] is given.
 void showSnackBarStandalone(
   String Function(AppLocalizations) label, {
   required SnackbarTone tone,
-  Duration duration = SnackbarTokens.duration,
+  Duration? duration,
+  String Function(AppLocalizations)? detail,
+  VoidCallback? onTap,
+  bool dismissible = false,
 }) {
   if (_hosts == 0) {
     _log.severe("No root scaffold when showing a snackbar");
     return;
   }
+  final hasClose = dismissible || tone == .danger;
   _request.value = _SnackbarRequest(
     label: label,
     tone: tone,
-    duration: duration,
+    detail: detail,
+    onTap: onTap,
+    hasClose: hasClose,
+    duration:
+        duration ??
+        (hasClose ? SnackbarTokens.stickyDuration : SnackbarTokens.duration),
   );
 }
 
@@ -64,11 +78,17 @@ class _SnackbarRequest {
   _SnackbarRequest({
     required this.label,
     required this.tone,
+    required this.detail,
+    required this.onTap,
+    required this.hasClose,
     required this.duration,
   });
 
   final String Function(AppLocalizations) label;
   final SnackbarTone tone;
+  final String Function(AppLocalizations)? detail;
+  final VoidCallback? onTap;
+  final bool hasClose;
   final Duration duration;
 }
 
@@ -183,6 +203,18 @@ class _SnackbarHostState extends State<_SnackbarHost>
                         child: Snackbar(
                           label: request.label(loc),
                           tone: request.tone,
+                          detail: request.detail?.call(loc),
+                          onTap: switch (request.onTap) {
+                            null => null,
+                            final onTap => () {
+                              _hide(request);
+                              onTap();
+                            },
+                          },
+                          onDismiss: request.hasClose
+                              ? () => _hide(request)
+                              : null,
+                          dismissLabel: loc.snackbar_dismiss,
                         ),
                       ),
                     ),

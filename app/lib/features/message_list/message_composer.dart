@@ -1076,6 +1076,7 @@ class _StagedAttachments extends StatelessWidget {
       items: [
         for (final attachment in staged)
           MessageInputMediaItem(
+            id: attachment.attachmentId,
             image: attachment.isImage
                 ? StillFileImage(attachment.path, shortEdge: pictureEdge)
                 : null,

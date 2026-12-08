@@ -5,6 +5,7 @@
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -16,6 +17,7 @@ import 'package:air/features/message_list/message_list_view.dart';
 import 'package:air/features/message_list/message_list_cubit.dart';
 import 'package:air/features/message_list/message_cubit.dart';
 import 'package:air/features/message_list/widgets/user_mention_pill.dart';
+import 'package:air/util/scaffold_messenger.dart';
 import 'package:air/features/user/user_cubit.dart';
 import 'package:air/features/user/user_settings_cubit.dart';
 import 'package:air/features/user/users_cubit.dart';
@@ -169,6 +171,37 @@ UiChatMessage _ownMessage({required DateTime? editableUntil}) {
   );
 }
 
+/// A received message with a caption and two file attachments.
+final _attachmentMessage = UiChatMessage(
+  id: 8.messageId(),
+  chatId: _chatId,
+  timestamp: DateTime.parse('2023-01-01T00:05:00.000Z'),
+  message: UiMessage_Content(
+    UiContentMessage(
+      sender: 2.userId(),
+      sent: true,
+      edited: false,
+      content: UiMimiContent(
+        plainBody: 'The slides from today',
+        topicId: Uint8List(0),
+        content: simpleMessage('The slides from today'),
+        attachments: [
+          for (final id in [1, 2])
+            UiAttachment(
+              attachmentId: id.attachmentId(),
+              filename: 'slides$id.pdf',
+              contentType: 'application/pdf',
+              size: 1024,
+            ),
+        ],
+      ),
+    ),
+  ),
+  status: UiMessageStatus.read,
+  reactions: [],
+  mentions: [],
+);
+
 MessageCubit _createMockMessageCubit({
   required UserCubit userCubit,
   required MessageState initialState,
@@ -178,6 +211,7 @@ void main() {
   setUpAll(() {
     registerFallbackValue(0.messageId());
     registerFallbackValue(0.userId());
+    registerFallbackValue(0.attachmentId());
   });
 
   group('Mobile message actions', () {
@@ -209,35 +243,37 @@ void main() {
       messageListCubit.setState(_mobileMessages);
     });
 
-    Widget buildSubject() => RepositoryProvider<AttachmentsRepository>.value(
-      value: attachmentsRepository,
-      child: MultiBlocProvider(
-        providers: [
-          BlocProvider<UserCubit>.value(value: userCubit),
-          BlocProvider<UsersCubit>.value(value: contactsCubit),
-          BlocProvider<ChatDetailsCubit>.value(value: chatDetailsCubit),
-          BlocProvider<MessageListCubit>.value(value: messageListCubit),
-          BlocProvider<UserSettingsCubit>.value(value: userSettingsCubit),
-        ],
-        child: Builder(
-          builder: (context) {
-            final theme = testThemeData(
-              MediaQuery.platformBrightnessOf(context),
-            ).copyWith(platform: TargetPlatform.android);
-            return MaterialApp(
-              debugShowCheckedModeBanner: false,
-              theme: theme,
-              localizationsDelegates: appLocalizationsDelegates,
-              home: const Scaffold(
-                body: MessageListView(
-                  createMessageCubit: _createMockMessageCubit,
-                ),
-              ),
-            );
-          },
-        ),
-      ),
-    );
+    Widget buildSubject({TargetPlatform platform = TargetPlatform.android}) =>
+        RepositoryProvider<AttachmentsRepository>.value(
+          value: attachmentsRepository,
+          child: MultiBlocProvider(
+            providers: [
+              BlocProvider<UserCubit>.value(value: userCubit),
+              BlocProvider<UsersCubit>.value(value: contactsCubit),
+              BlocProvider<ChatDetailsCubit>.value(value: chatDetailsCubit),
+              BlocProvider<MessageListCubit>.value(value: messageListCubit),
+              BlocProvider<UserSettingsCubit>.value(value: userSettingsCubit),
+            ],
+            child: Builder(
+              builder: (context) {
+                final theme = testThemeData(
+                  MediaQuery.platformBrightnessOf(context),
+                ).copyWith(platform: platform);
+                return MaterialApp(
+                  debugShowCheckedModeBanner: false,
+                  builder: (context, child) => RootScaffold(child: child!),
+                  theme: theme,
+                  localizationsDelegates: appLocalizationsDelegates,
+                  home: const Scaffold(
+                    body: MessageListView(
+                      createMessageCubit: _createMockMessageCubit,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        );
 
     testWidgets('shows overlay on long press', (tester) async {
       tester.view.physicalSize = _testSize;
@@ -470,6 +506,86 @@ void main() {
           emoji: '👍',
         ),
       ).called(1);
+    });
+
+    group('attachments', () {
+      setUp(() {
+        when(
+          () => attachmentsRepository.statusStream(
+            attachmentId: any(named: 'attachmentId'),
+          ),
+        ).thenAnswer((_) => Stream.value(const UiAttachmentStatus.completed()));
+        messageListCubit.setState([_attachmentMessage]);
+      });
+
+      tearDown(clearSnackBarStandalone);
+
+      /// Asserts that [labels] are shown top to bottom.
+      void expectInOrder(WidgetTester tester, List<String> labels) {
+        final tops = [
+          for (final label in labels) tester.getTopLeft(find.text(label)).dy,
+        ];
+        expect(tops, orderedEquals([...tops]..sort()));
+      }
+
+      testWidgets('leads the mobile menu with Save and Share', (tester) async {
+        tester.view.physicalSize = _testSize;
+        addTearDown(tester.view.resetPhysicalSize);
+
+        await tester.pumpWidget(buildSubject());
+        await tester.pump();
+        await tester.longPress(find.text('The slides from today'));
+        await tester.pumpAndSettle();
+
+        expectInOrder(tester, ['Save', 'Share', 'Reply', 'Copy', 'Delete']);
+      });
+
+      testWidgets('leads the desktop menu with Save, then React', (
+        tester,
+      ) async {
+        tester.view.physicalSize = _testSize;
+        addTearDown(tester.view.resetPhysicalSize);
+
+        await tester.pumpWidget(buildSubject(platform: TargetPlatform.macOS));
+        await tester.pump();
+        await tester.tap(
+          find.text('The slides from today'),
+          buttons: kSecondaryButton,
+        );
+        await tester.pumpAndSettle();
+
+        expectInOrder(tester, ['Save', 'React', 'Reply', 'Copy', 'Delete']);
+        expect(find.text('Share'), findsNothing);
+      });
+
+      testWidgets('refuses to save while an attachment is downloading', (
+        tester,
+      ) async {
+        tester.view.physicalSize = _testSize;
+        addTearDown(tester.view.resetPhysicalSize);
+        when(
+          () => attachmentsRepository.loadAttachment(
+            attachmentId: 1.attachmentId(),
+          ),
+        ).thenAnswer((_) async => Uint8List(4));
+        when(
+          () => attachmentsRepository.loadAttachment(
+            attachmentId: 2.attachmentId(),
+          ),
+        ).thenAnswer((_) async => null);
+
+        await tester.pumpWidget(buildSubject());
+        await tester.pump();
+        await tester.longPress(find.text('The slides from today'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Save'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text("Can't save yet. The attachment is still downloading."),
+          findsOneWidget,
+        );
+      });
     });
   });
 }

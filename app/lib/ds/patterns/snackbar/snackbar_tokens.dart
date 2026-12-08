@@ -37,6 +37,19 @@ abstract final class SnackbarTokens {
 
   static const Elevation elevation = Elevation.small;
 
+  /// Space between the label and the optional second line.
+  static const double detailGap = S.s2;
+
+  /// The × on a pill that can be closed by hand, in its top-right corner.
+  static const double dismissButtonSize = S.s24;
+  static const double dismissIconSize = S.s16;
+
+  /// Inset of the × from the pill's top-right corner.
+  static const double dismissInset = S.s4;
+
+  /// Space between the text and the ×.
+  static const double textDismissGap = S.s8;
+
   /// Clearance above the keyboard while no [SnackBarClearance] is on the
   /// current route.
   static const double keyboardGap = S.s16;
@@ -58,4 +71,7 @@ abstract final class SnackbarTokens {
   static const double slideOffset = 0.4;
 
   static const Duration duration = Duration(seconds: 4);
+
+  /// How long a pill with a close button stays up.
+  static const Duration stickyDuration = Duration(seconds: 8);
 }
