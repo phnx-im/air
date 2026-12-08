@@ -32,7 +32,7 @@ class Snackbar extends StatelessWidget {
       SnackbarTone.danger => palette.function.danger,
     };
 
-    return ConstrainedBox(
+    final pill = ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: SnackbarTokens.maxWidth),
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -57,5 +57,7 @@ class Snackbar extends StatelessWidget {
         ),
       ),
     );
+    // Announces the text to screen readers as the pill appears.
+    return Semantics(container: true, liveRegion: true, child: pill);
   }
 }
