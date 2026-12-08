@@ -5,6 +5,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:dbus/dbus.dart';
 import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
 import 'package:air/core/core.dart';
@@ -12,7 +13,9 @@ import 'package:air/core/api/utils.dart' as rust_utils;
 import 'package:air/platform/background_connection.dart';
 import 'package:air/platform/notifications.dart';
 import 'package:air/share/pending_share.dart';
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
 const platform = MethodChannel('ms.air/channel');
@@ -229,6 +232,8 @@ Future<String> getDatabaseDirectoryMobile() async {
 }
 
 /// Saves file data to the appropriate public directory on Android.
+///
+/// Throws a [PlatformException] if the file could not be saved.
 Future<void> saveFileAndroid({
   required String fileName,
   required String mimeType,
@@ -237,14 +242,94 @@ Future<void> saveFileAndroid({
   if (!Platform.isAndroid) {
     throw PlatformException(code: 'unsupported_platform');
   }
+  await platform.invokeMethod('saveFile', {
+    'fileName': fileName,
+    'mimeType': mimeType,
+    'data': data,
+  });
+}
+
+/// Adds the photo or video at [path] to Photos on iOS.
+///
+/// Throws a [PlatformException] if it could not be added, also when the user
+/// denied the permission.
+Future<void> saveToPhotosIos({
+  required String path,
+  required bool isVideo,
+}) async {
+  if (!Platform.isIOS) {
+    throw PlatformException(code: 'unsupported_platform');
+  }
+  await platform.invokeMethod('saveToPhotos', {
+    'path': path,
+    'isVideo': isVideo,
+  });
+}
+
+/// Opens the Files save picker on iOS for the files at [paths].
+///
+/// Returns whether the user saved them, false if they cancelled.
+Future<bool> exportFilesIos(List<String> paths) async {
+  if (!Platform.isIOS) {
+    throw PlatformException(code: 'unsupported_platform');
+  }
+  final exported = await platform.invokeMethod<bool>('exportFiles', {
+    'paths': paths,
+  });
+  return exported ?? false;
+}
+
+/// Shows the files at [paths] in the desktop file manager, selected.
+///
+/// The files are expected in the same folder.
+Future<void> showInFileManager(List<String> paths) async {
+  if (paths.isEmpty) return;
   try {
-    await platform.invokeMethod('saveFile', {
-      'fileName': fileName,
-      'mimeType': mimeType,
-      'data': data,
-    });
-  } on PlatformException catch (e) {
-    _log.severe("Failed to save file: '${e.message}'.");
+    if (Platform.isMacOS) {
+      // The app is sandboxed, so Finder is asked through NSWorkspace.
+      await platform.invokeMethod('showInFileManager', {'paths': paths});
+    } else if (Platform.isWindows) {
+      await Process.run('explorer.exe', ['/select,', paths.first]);
+    } else if (Platform.isLinux) {
+      // The portal selects one file, the others are in the same folder.
+      if (!await _openDirectoryLinux(paths.first)) {
+        await launchUrl(Uri.directory(p.dirname(paths.first)));
+      }
+    }
+  } catch (e, stackTrace) {
+    _log.severe("Failed to show files in file manager: $e", e, stackTrace);
+  }
+}
+
+/// Shows the file at [path] in the file manager, selected, through the
+/// OpenURI portal.
+///
+/// The portal needs no sandbox hole, unlike talking to FileManager1 directly.
+/// Returns false if the portal is missing or too old.
+Future<bool> _openDirectoryLinux(String path) async {
+  final client = DBusClient.session();
+  RandomAccessFile? file;
+  try {
+    file = await File(path).open();
+    await client.callMethod(
+      destination: 'org.freedesktop.portal.Desktop',
+      path: DBusObjectPath('/org/freedesktop/portal/desktop'),
+      interface: 'org.freedesktop.portal.OpenURI',
+      name: 'OpenDirectory',
+      values: [
+        const DBusString(''),
+        DBusUnixFd(ResourceHandle.fromFile(file)),
+        DBusDict.stringVariant({}),
+      ],
+      replySignature: DBusSignature('o'),
+    );
+    return true;
+  } catch (e) {
+    _log.warning("OpenURI portal failed to open directory: $e");
+    return false;
+  } finally {
+    await file?.close();
+    await client.close();
   }
 }
 

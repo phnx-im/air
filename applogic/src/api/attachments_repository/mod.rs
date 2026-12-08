@@ -4,7 +4,7 @@
 
 mod thumbnail_queue;
 
-use std::{fs, io::Write, sync::Arc};
+use std::sync::Arc;
 
 use aircoreclient::{
     AttachmentContent, AttachmentId, AttachmentProgress, AttachmentProgressEvent, AttachmentStatus,
@@ -216,21 +216,6 @@ impl AttachmentsRepository {
         if let Some((_, handle)) = self.in_progress.remove(&attachment_id) {
             handle.cancel.cancel();
         }
-    }
-
-    pub async fn save_attachment(
-        &self,
-        attachment_id: AttachmentId,
-        path: String,
-    ) -> anyhow::Result<()> {
-        let data = self
-            .load_attachment(attachment_id)
-            .await?
-            .context("Attachment is not present on the device")?;
-        let mut file = fs::File::create(&path)
-            .with_context(|| format!("Failed to create file at path: {path}"))?;
-        file.write_all(&data)?;
-        Ok(())
     }
 
     async fn track_attachment_download(

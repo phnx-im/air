@@ -136,6 +136,6 @@ class ImageViewer extends HookWidget {
       unawaited(shareAttachments(context, [picture]));
       return;
     }
-    unawaited(saveAttachment(context, picture));
+    unawaited(saveAttachments(context, [picture]));
   }
 }

@@ -79,6 +79,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Air uses the camera to take photos for your chats and to scan the QR code when you link a device.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Air saves photos and videos from your chats to your photo library.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Air uses your photo library to send photos in chats and to set profile and group pictures.</string>
 	<key>NSUserActivityTypes</key>
