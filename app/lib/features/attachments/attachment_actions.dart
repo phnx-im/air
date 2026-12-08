@@ -60,7 +60,7 @@ Future<void> saveAttachments(
   if (attachments.isEmpty) return;
   final attachmentsRepository = context.read<AttachmentsRepository>();
 
-  final files = <_AttachmentFile>[];
+  final files = <_LoadedAttachment>[];
   for (final attachment in attachments) {
     final Uint8List? data;
     try {
@@ -79,21 +79,16 @@ Future<void> saveAttachments(
       );
       return;
     }
-    files.add((attachment: attachment, data: data));
+    files.add(_LoadedAttachment(attachment, data));
   }
 
-  final _SaveResult? result;
-  if (Platform.isAndroid) {
-    result = await _saveAndroid(files);
-  } else if (Platform.isIOS) {
-    result = await _saveIos(files);
-  } else if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
-    result = await _saveDesktop(files);
-  } else {
-    throw UnsupportedError("Unsupported platform");
-  }
+  final save = Platform.isAndroid
+      ? _saveAndroid
+      : Platform.isIOS
+      ? _saveIos
+      : _saveDesktop;
   // Null when the user cancelled.
-  if (result != null) _showSaveResult(result);
+  if (await save(files) case final result?) _showSaveResult(result);
 }
 
 /// Hands [attachments] to the platform share sheet. Anything that fails to load
@@ -109,7 +104,7 @@ Future<void> shareAttachments(
       final data = await attachmentsRepository.loadAttachment(
         attachmentId: attachment.attachmentId,
       );
-      return data == null ? null : (attachment: attachment, data: data);
+      return data == null ? null : _LoadedAttachment(attachment, data);
     }),
   );
   final files = loaded.nonNulls.toList();
@@ -117,14 +112,30 @@ Future<void> shareAttachments(
 
   final params = ShareParams(
     files: [for (final file in files) XFile.fromData(file.data)],
-    fileNameOverrides: [
-      for (final file in files) p.basename(file.attachment.filename),
-    ],
+    fileNameOverrides: [for (final file in files) file.fileName],
   );
   await SharePlus.instance.share(params);
 }
 
-typedef _AttachmentFile = ({UiAttachment attachment, Uint8List data});
+/// An attachment with its bytes, ready to be saved.
+class _LoadedAttachment {
+  _LoadedAttachment(this.attachment, this.data);
+
+  final UiAttachment attachment;
+  final Uint8List data;
+
+  String get fileName => p.basename(attachment.filename);
+
+  String get _mimeType => attachment.contentType.toLowerCase();
+
+  bool get isVideo => _mimeType.startsWith('video/');
+
+  /// Whether Photos may take it. Photos still rejects formats it can't show.
+  bool get isMedia => isVideo || _mimeType.startsWith('image/');
+}
+
+/// Where an attachment is written to.
+typedef _Target = ({_LoadedAttachment file, String path});
 
 /// How a save went, for its snackbar.
 class _SaveResult {
@@ -141,70 +152,68 @@ class _SaveResult {
   final List<String> savedPaths;
 }
 
-Future<_SaveResult> _saveAndroid(List<_AttachmentFile> files) async {
-  var saved = 0;
-  for (final (:attachment, :data) in files) {
+/// Runs [save] on each of [items] and returns the ones it saved. Failures are
+/// logged and skipped.
+Future<List<T>> _saveEach<T>(
+  Iterable<T> items,
+  Future<void> Function(T item) save,
+) async {
+  final saved = <T>[];
+  for (final item in items) {
     try {
-      await saveFileAndroid(
-        fileName: p.basename(attachment.filename),
-        mimeType: attachment.contentType,
-        data: data,
-      );
-      saved++;
+      await save(item);
+      saved.add(item);
     } catch (e, stackTrace) {
-      _log.severe("Failed to save attachment: $e", e, stackTrace);
+      _log.warning("Failed to save attachment: $e", e, stackTrace);
     }
   }
-  return _SaveResult(saved: saved, total: files.length);
+  return saved;
 }
 
-Future<_SaveResult?> _saveIos(List<_AttachmentFile> files) async {
-  // Photos and Files both read from disk, so the files go to a temporary
-  // folder first.
+Future<_SaveResult> _saveAndroid(List<_LoadedAttachment> files) async {
+  final saved = await _saveEach(
+    files,
+    (file) => saveFileAndroid(
+      fileName: file.fileName,
+      mimeType: file.attachment.contentType,
+      data: file.data,
+    ),
+  );
+  return _SaveResult(saved: saved.length, total: files.length);
+}
+
+/// Adds photos and videos to Photos and offers the rest in the Files save
+/// picker, along with anything Photos rejected.
+Future<_SaveResult?> _saveIos(List<_LoadedAttachment> files) async {
+  // Photos and Files both read from disk.
   final dir = await Directory.systemTemp.createTemp('save_attachments');
   try {
-    var saved = 0;
+    final written = await _saveEach(
+      await _targetsIn(dir.path, files),
+      (target) => File(target.path).writeAsBytes(target.file.data),
+    );
+    final inPhotos = await _saveEach(
+      written.where((target) => target.file.isMedia),
+      (target) =>
+          saveToPhotosIos(path: target.path, isVideo: target.file.isVideo),
+    );
+    final toFiles = [
+      for (final target in written)
+        if (!inPhotos.contains(target)) target.path,
+    ];
+
+    var saved = inPhotos.length;
     var total = files.length;
-    final exportPaths = <String>[];
-    final taken = <String>{};
-    for (final (:attachment, :data) in files) {
-      final path = await _freePath(
-        dir.path,
-        p.basename(attachment.filename),
-        taken,
-      );
+    if (toFiles.isNotEmpty) {
       try {
-        await File(path).writeAsBytes(data);
-      } catch (e, stackTrace) {
-        _log.severe("Failed to write attachment: $e", e, stackTrace);
-        continue;
-      }
-      final mimeType = attachment.contentType.toLowerCase();
-      final isVideo = mimeType.startsWith('video/');
-      if (!isVideo && !mimeType.startsWith('image/')) {
-        exportPaths.add(path);
-        continue;
-      }
-      try {
-        await saveToPhotosIos(path: path, isVideo: isVideo);
-        saved++;
-      } catch (e, stackTrace) {
-        // Photos rejects formats it can't show, and everything without the
-        // permission. Those go to Files instead.
-        _log.warning("Failed to save attachment to Photos: $e", e, stackTrace);
-        exportPaths.add(path);
-      }
-    }
-    if (exportPaths.isNotEmpty) {
-      try {
-        if (await exportFilesIos(exportPaths)) {
-          saved += exportPaths.length;
+        if (await exportFilesIos(toFiles)) {
+          saved += toFiles.length;
         } else {
-          // Cancelled: the files were not meant to be saved after all.
-          total -= exportPaths.length;
+          // Cancelled, so they don't count as failed.
+          total -= toFiles.length;
         }
       } catch (e, stackTrace) {
-        _log.severe("Failed to export attachments: $e", e, stackTrace);
+        _log.warning("Failed to export attachments: $e", e, stackTrace);
       }
     }
     return total == 0 ? null : _SaveResult(saved: saved, total: total);
@@ -213,51 +222,52 @@ Future<_SaveResult?> _saveIos(List<_AttachmentFile> files) async {
   }
 }
 
-Future<_SaveResult?> _saveDesktop(List<_AttachmentFile> files) async {
-  final List<String> paths;
-  if (files.length == 1) {
-    final location = await getSaveLocation(
-      suggestedName: p.basename(files.single.attachment.filename),
-    );
-    if (location == null) return null;
-    paths = [location.path];
-  } else {
-    final dir = await getDirectoryPath();
-    if (dir == null) return null;
-    final taken = <String>{};
-    paths = [
-      for (final file in files)
-        await _freePath(dir, p.basename(file.attachment.filename), taken),
-    ];
-  }
-
-  final savedPaths = <String>[];
-  for (final (i, file) in files.indexed) {
-    try {
-      await File(paths[i]).writeAsBytes(file.data, flush: true);
-      savedPaths.add(paths[i]);
-    } catch (e, stackTrace) {
-      _log.severe("Failed to save attachment: $e", e, stackTrace);
-    }
-  }
+Future<_SaveResult?> _saveDesktop(List<_LoadedAttachment> files) async {
+  final targets = await _pickDesktopTargets(files);
+  if (targets == null) return null;
+  final saved = await _saveEach(
+    targets,
+    (target) => File(target.path).writeAsBytes(target.file.data, flush: true),
+  );
   return _SaveResult(
-    saved: savedPaths.length,
+    saved: saved.length,
     total: files.length,
-    savedPaths: savedPaths,
+    savedPaths: [for (final target in saved) target.path],
   );
 }
 
-/// A path for [fileName] in [dir] that names no existing file nor one in
-/// [taken], numbered like "photo (1).jpg" if needed. Adds it to [taken].
-Future<String> _freePath(String dir, String fileName, Set<String> taken) async {
-  final stem = p.basenameWithoutExtension(fileName);
-  final extension = p.extension(fileName);
-  var path = p.join(dir, fileName);
-  for (var i = 1; taken.contains(path) || await File(path).exists(); i++) {
-    path = p.join(dir, '$stem ($i)$extension');
+/// Asks for a file name for a single attachment, and for a folder for several.
+/// Null if the user cancelled.
+Future<List<_Target>?> _pickDesktopTargets(
+  List<_LoadedAttachment> files,
+) async {
+  if (files case [final file]) {
+    final location = await getSaveLocation(suggestedName: file.fileName);
+    return location == null ? null : [(file: file, path: location.path)];
   }
-  taken.add(path);
-  return path;
+  final dir = await getDirectoryPath();
+  return dir == null ? null : _targetsIn(dir, files);
+}
+
+/// Places [files] in [dir] under their own names, numbered like
+/// "photo (1).jpg" where a name is taken.
+Future<List<_Target>> _targetsIn(
+  String dir,
+  List<_LoadedAttachment> files,
+) async {
+  final targets = <_Target>[];
+  final taken = <String>{};
+  for (final file in files) {
+    final stem = p.basenameWithoutExtension(file.fileName);
+    final extension = p.extension(file.fileName);
+    var path = p.join(dir, file.fileName);
+    for (var i = 1; taken.contains(path) || await File(path).exists(); i++) {
+      path = p.join(dir, '$stem ($i)$extension');
+    }
+    taken.add(path);
+    targets.add((file: file, path: path));
+  }
+  return targets;
 }
 
 void _showSaveResult(_SaveResult result) {
