@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "DELETE FROM allowance_event WHERE expires_at <= $1",
+  "query": "DELETE FROM rate_limit_bucket WHERE tat <= $1",
   "describe": {
     "columns": [],
     "parameters": {
@@ -10,5 +10,5 @@
     },
     "nullable": []
   },
-  "hash": "a7c79d55daa2596fa55b69a4577e6350e9afd5d734d99bdec5687b069abafaf6"
+  "hash": "acb32a5bf6945ad5057c37cdf7d34a6d5047d9d07a5dffb4c53c1a8689e730b5"
 }

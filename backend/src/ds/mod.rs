@@ -24,7 +24,7 @@ use crate::{
         storage::Storage,
     },
     pseudonym::Pseudonymizer,
-    rate_limiter::{ALLOWANCE_SWEEP_INTERVAL, sweep_expired_allowances},
+    rate_limiter::{BUCKET_SWEEP_INTERVAL, sweep_empty_buckets},
     settings::DsSettings,
     version::VersionPolicy,
 };
@@ -102,9 +102,9 @@ impl BackendService for Ds {
                 )),
         );
         let streams_stop = stop.clone();
-        tokio::spawn(stop.run_until_cancelled_owned(sweep_expired_allowances(
+        tokio::spawn(stop.run_until_cancelled_owned(sweep_empty_buckets(
             db_pool.clone(),
-            ALLOWANCE_SWEEP_INTERVAL,
+            BUCKET_SWEEP_INTERVAL,
         )));
 
         let ds = Self {

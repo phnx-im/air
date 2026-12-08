@@ -166,12 +166,12 @@ pub struct StorageSettings {
     /// Path prefixes in the bucket for different storage object types
     #[serde(default)]
     pub storage_paths: StoragePaths,
-    /// Bytes a user may provision for attachments and profiles in a rolling
-    /// window. No quota when absent.
+    /// Bytes a user may provision for attachments and profiles at once, which
+    /// become available again over the window. No quota when absent.
     #[serde(default)]
     pub upload_quota: Option<WindowLimit>,
-    /// Bytes a user may provision for debug logs in a rolling window. No quota
-    /// when absent.
+    /// Bytes a user may provision for debug logs at once, which become
+    /// available again over the window. No quota when absent.
     #[serde(default)]
     pub debug_logs_upload_quota: Option<WindowLimit>,
 }

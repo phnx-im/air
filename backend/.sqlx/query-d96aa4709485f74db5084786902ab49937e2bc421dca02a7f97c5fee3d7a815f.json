@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT key_value FROM allowance_event",
+  "query": "SELECT key_value FROM rate_limit_bucket",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Bytea",
         "origin": {
           "Table": {
-            "table": "allowance_event",
+            "table": "rate_limit_bucket",
             "name": "key_value"
           }
         }
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "0358607536a3335681610286a9ea3d5e2e382fb01e0f0306b9cd065a6e6fd03d"
+  "hash": "d96aa4709485f74db5084786902ab49937e2bc421dca02a7f97c5fee3d7a815f"
 }

@@ -16,7 +16,6 @@ use airserver_test_harness::utils::setup::{TestBackend, TestBackendParams, Windo
 use chrono::Duration;
 use uuid::Uuid;
 
-/// Two charge granules of 64 KiB.
 const LIMIT_BYTES: u64 = 2 * 64 * 1024;
 
 async fn backend_with_quota() -> TestBackend {
@@ -50,23 +49,23 @@ async fn uploads_beyond_the_quota_are_rejected() {
     let [alice, bob] = setup.add_users().await;
     let chat_id = setup.connect_users(&alice, &bob).await;
 
-    // Each upload is charged at least one granule.
-    upload(&alice, chat_id, 1).await.unwrap();
-    upload(&alice, chat_id, 1).await.unwrap();
+    upload(&alice, chat_id, LIMIT_BYTES / 2).await.unwrap();
+    upload(&alice, chat_id, LIMIT_BYTES / 2).await.unwrap();
 
-    let status = ds_status(upload(&alice, chat_id, 1).await.unwrap_err());
+    // Half of the quota drains in half of the window.
+    let status = ds_status(upload(&alice, chat_id, LIMIT_BYTES / 2).await.unwrap_err());
     assert_eq!(status.code(), tonic::Code::ResourceExhausted);
     let detail = StatusDetails::from_status(&status).and_then(|details| details.detail);
     assert_matches!(
         detail,
         Some(Detail::UploadQuotaExceeded(UploadQuotaExceededDetail {
-            retry_after_secs: 1..=3600,
+            retry_after_secs: 1..=1800,
             limit_bytes: LIMIT_BYTES,
         }))
     );
 
     // The quota is per user.
-    upload(&bob, chat_id, 1).await.unwrap();
+    upload(&bob, chat_id, LIMIT_BYTES).await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]

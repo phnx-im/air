@@ -2,135 +2,94 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Postgres storage of the allowances. Each accepted charge is a row that counts
-//! against its key until it ages out of the window.
+//! Postgres storage of the rate limit buckets, one row per key.
 
-use chrono::{DateTime, Utc};
-use sqlx::{PgExecutor, PgPool, query, query_scalar};
+use chrono::{DateTime, TimeDelta, Utc};
+use sqlx::{PgExecutor, postgres::types::PgInterval, query, query_as};
 
-use crate::{
-    errors::StorageError,
-    rate_limiter::{RlDecision, RlKey},
-    settings::WindowLimit,
-    window_counter::bucket_lock_key,
-};
+use super::RlKey;
 
-/// The class of the advisory locks that serialize charges per key. The
-/// two-int form of `pg_advisory_xact_lock` shares one namespace across the
-/// database.
-const CHARGE_LOCK_CLASS: i32 = 0x524c_4556;
+/// A leaky bucket of a key in the database.
+///
+/// - Empty bucket = full allowance.
+/// - Full bucket = no allowance.
+pub(super) struct RlBucket {
+    /// Theoretical arrival time = the time when the bucket is drained empty.
+    pub(super) tat: DateTime<Utc>,
+}
 
-/// Charges `cost` against the allowance of `key` at `now` if it fits in
-/// `limit`. A cost above `limit.limit` never fits, and a cost of 0 always fits
-/// without being recorded.
-pub(super) async fn try_consume(
-    pool: &PgPool,
-    limit: WindowLimit,
-    key: &RlKey,
-    cost: u64,
-    now: DateTime<Utc>,
-) -> Result<RlDecision, StorageError> {
-    if cost > limit.limit {
-        return Ok(RlDecision::Denied { retry_at: None });
-    }
-    if cost == 0 {
-        return Ok(RlDecision::Allowed);
-    }
-    let expires_at = now + limit.window;
-    let limit = saturating_i64(limit.limit);
-    let cost = saturating_i64(cost);
-
-    let mut transaction = pool.begin().await?;
-    query!(
-        "SELECT pg_advisory_xact_lock($1, $2)",
-        CHARGE_LOCK_CLASS,
-        bucket_lock_key(&key.key),
-    )
-    .execute(&mut *transaction)
-    .await?;
-
-    let used = query_scalar!(
-        r#"SELECT COALESCE(SUM(cost), 0)::bigint AS "used!"
-        FROM allowance_event
-        WHERE key_value = $1 AND expires_at > $2"#,
-        key.serialize(),
-        now,
-    )
-    .fetch_one(&mut *transaction)
-    .await?;
-
-    let excess = used.saturating_add(cost).saturating_sub(limit);
-    if excess <= 0 {
-        query!(
-            "INSERT INTO allowance_event (key_value, cost, expires_at)
-            VALUES ($1, $2, $3)",
+impl RlBucket {
+    /// Adds `drain_time` to the bucket of `key` at `now` if it drains empty by `deadline`, that is,
+    /// `tat_new = max(tat, now) + drain_time iff tat_new <= deadline`.
+    ///
+    /// Returns whether it was added.
+    pub(super) async fn try_add(
+        connection: impl PgExecutor<'_>,
+        key: &RlKey,
+        now: DateTime<Utc>,
+        drain_time: TimeDelta,
+        deadline: DateTime<Utc>,
+    ) -> sqlx::Result<bool> {
+        let drain_time = PgInterval::try_from(drain_time).map_err(sqlx::Error::Encode)?;
+        let added = query!(
+            "INSERT INTO rate_limit_bucket (key_value, tat)
+            VALUES ($1, $2::timestamptz + $3::interval)
+            ON CONFLICT (key_value) DO UPDATE
+                SET tat = GREATEST(rate_limit_bucket.tat, $2) + $3
+                WHERE GREATEST(rate_limit_bucket.tat, $2) + $3 <= $4
+            RETURNING tat",
             key.serialize(),
-            cost,
-            expires_at,
+            now,
+            drain_time,
+            deadline
         )
-        .execute(&mut *transaction)
+        .fetch_optional(connection)
         .await?;
-        transaction.commit().await?;
-        return Ok(RlDecision::Allowed);
+        Ok(added.is_some())
     }
 
-    // The charge fits once the oldest charges worth `excess` have expired.
-    // Since `cost` is at most the limit, `excess` is at most `used`, so such
-    // charges exist. The sweep doesn't take the key's lock, so it may have
-    // deleted some of them since the sum; the charge then fits by now.
-    let retry_at = query_scalar!(
-        r#"SELECT expires_at AS "expires_at!"
-        FROM (
-            SELECT
-                expires_at,
-                (SUM(cost) OVER (ORDER BY expires_at))::bigint AS freed
-            FROM allowance_event
-            WHERE key_value = $1 AND expires_at > $2
-        ) AS charges
-        WHERE freed >= $3
-        ORDER BY expires_at
-        LIMIT 1"#,
-        key.serialize(),
-        now,
-        excess,
-    )
-    .fetch_optional(&mut *transaction)
-    .await?;
-    transaction.commit().await?;
-    Ok(RlDecision::Denied {
-        retry_at: Some(retry_at.unwrap_or(now)),
-    })
-}
+    pub(super) async fn load(
+        connection: impl PgExecutor<'_>,
+        key: &RlKey,
+    ) -> sqlx::Result<Option<Self>> {
+        query_as!(
+            RlBucket,
+            "SELECT tat FROM rate_limit_bucket WHERE key_value = $1",
+            key.serialize()
+        )
+        .fetch_optional(connection)
+        .await
+    }
 
-fn saturating_i64(value: u64) -> i64 {
-    value.try_into().unwrap_or(i64::MAX)
-}
-
-/// Deletes all charges expired at `now`.
-pub(super) async fn delete_expired(
-    connection: impl PgExecutor<'_>,
-    now: DateTime<Utc>,
-) -> Result<(), sqlx::Error> {
-    query!("DELETE FROM allowance_event WHERE expires_at <= $1", now)
-        .execute(connection)
-        .await?;
-    Ok(())
+    pub(super) async fn delete_empty(
+        connection: impl PgExecutor<'_>,
+        now: DateTime<Utc>,
+    ) -> sqlx::Result<()> {
+        query!("DELETE FROM rate_limit_bucket WHERE tat <= $1", now)
+            .execute(connection)
+            .await?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
-    use chrono::{SubsecRound, TimeDelta};
+    use chrono::SubsecRound;
+    use sqlx::{PgPool, query_scalar};
 
-    use crate::rate_limiter::{RlOperation, charge, sweep_expired_allowances};
+    use crate::{
+        rate_limiter::{RlDecision, RlOperation, charge, sweep_empty_buckets},
+        settings::WindowLimit,
+    };
 
     use super::*;
 
-    const TIME_WINDOW: TimeDelta = TimeDelta::days(7);
+    /// One unit of `LIMIT` drains in a day.
     const LIMIT: WindowLimit = WindowLimit {
         limit: 10,
-        window: TIME_WINDOW,
+        window: TimeDelta::days(10),
     };
 
     fn test_key(custom: &[u8]) -> RlKey {
@@ -142,8 +101,8 @@ mod tests {
         Utc::now().round_subsecs(6)
     }
 
-    async fn event_count(pool: &PgPool) -> i64 {
-        query_scalar!(r#"SELECT COUNT(*) AS "count!" FROM allowance_event"#)
+    async fn bucket_count(pool: &PgPool) -> i64 {
+        query_scalar!(r#"SELECT COUNT(*) AS "count!" FROM rate_limit_bucket"#)
             .fetch_one(pool)
             .await
             .unwrap()
@@ -157,52 +116,49 @@ mod tests {
         assert!(charge(&pool, LIMIT, &key, 6, now).await.is_allowed());
         assert!(charge(&pool, LIMIT, &key, 4, now).await.is_allowed());
         assert!(!charge(&pool, LIMIT, &key, 1, now).await.is_allowed());
-        assert_eq!(event_count(&pool).await, 2);
+        assert_eq!(bucket_count(&pool).await, 1);
     }
 
     #[sqlx::test]
-    async fn charges_age_out_one_by_one(pool: PgPool) {
+    async fn the_bucket_drains_over_the_window(pool: PgPool) {
         let key = test_key(b"test");
         let start = now();
-        let later = start + TimeDelta::days(1);
+        assert!(charge(&pool, LIMIT, &key, 10, start).await.is_allowed());
 
-        assert!(charge(&pool, LIMIT, &key, 6, start).await.is_allowed());
-        assert!(charge(&pool, LIMIT, &key, 4, later).await.is_allowed());
-        assert!(!charge(&pool, LIMIT, &key, 6, later).await.is_allowed());
+        let later = start + TimeDelta::days(3);
+        assert!(!charge(&pool, LIMIT, &key, 4, later).await.is_allowed());
+        assert!(charge(&pool, LIMIT, &key, 3, later).await.is_allowed());
 
-        // Only the first charge has expired here, which frees 6.
-        let after_first = start + TIME_WINDOW;
-        assert!(
-            !charge(&pool, LIMIT, &key, 7, after_first)
-                .await
-                .is_allowed()
-        );
-        assert!(
-            charge(&pool, LIMIT, &key, 6, after_first)
-                .await
-                .is_allowed()
-        );
+        let drained = later + LIMIT.window;
+        assert!(charge(&pool, LIMIT, &key, 10, drained).await.is_allowed());
     }
 
     #[sqlx::test]
-    async fn a_denial_retries_once_enough_charges_expire(pool: PgPool) {
+    async fn an_idle_bucket_holds_no_more_than_the_limit(pool: PgPool) {
         let key = test_key(b"test");
         let start = now();
+        assert!(charge(&pool, LIMIT, &key, 10, start).await.is_allowed());
 
-        for day in 0..3 {
-            let at = start + TimeDelta::days(day);
-            assert!(charge(&pool, LIMIT, &key, 3, at).await.is_allowed());
-        }
+        let idle = start + LIMIT.window * 3;
+        assert!(charge(&pool, LIMIT, &key, 10, idle).await.is_allowed());
+        assert!(!charge(&pool, LIMIT, &key, 1, idle).await.is_allowed());
+    }
 
-        // 9 of 10 are used. A charge of 5 needs the two oldest charges to
-        // expire.
-        let at = start + TimeDelta::days(3);
+    #[sqlx::test]
+    async fn a_denial_retries_once_the_charge_fits(pool: PgPool) {
+        let key = test_key(b"test");
+        let start = now();
+        assert!(charge(&pool, LIMIT, &key, 9, start).await.is_allowed());
+
+        // 4 of the 5 units have to drain first.
+        let retry_at = start + TimeDelta::days(4);
         assert_eq!(
-            charge(&pool, LIMIT, &key, 5, at).await,
+            charge(&pool, LIMIT, &key, 5, start).await,
             RlDecision::Denied {
-                retry_at: Some(start + TimeDelta::days(1) + TIME_WINDOW)
+                retry_at: Some(retry_at)
             }
         );
+        assert!(charge(&pool, LIMIT, &key, 5, retry_at).await.is_allowed());
     }
 
     #[sqlx::test]
@@ -211,11 +167,11 @@ mod tests {
             charge(&pool, LIMIT, &test_key(b"test"), 11, now()).await,
             RlDecision::Denied { retry_at: None }
         );
-        assert_eq!(event_count(&pool).await, 0);
+        assert_eq!(bucket_count(&pool).await, 0);
     }
 
     #[sqlx::test]
-    async fn keys_have_separate_allowances(pool: PgPool) {
+    async fn keys_have_separate_buckets(pool: PgPool) {
         let now = now();
 
         assert!(
@@ -236,11 +192,11 @@ mod tests {
     }
 
     #[sqlx::test]
-    async fn concurrent_charges_spend_the_allowance_once_each(pool: PgPool) {
+    async fn concurrent_charges_fill_the_bucket_once_each(pool: PgPool) {
         const CHARGES: usize = 20;
         const LIMIT: WindowLimit = WindowLimit {
             limit: 5,
-            window: TIME_WINDOW,
+            window: TimeDelta::days(5),
         };
         let key = test_key(b"test");
         let now = now();
@@ -264,7 +220,7 @@ mod tests {
     }
 
     #[sqlx::test]
-    async fn delete_expired_keeps_live_charges(pool: PgPool) {
+    async fn delete_empty_keeps_filled_buckets(pool: PgPool) {
         let start = now();
         assert!(
             charge(&pool, LIMIT, &test_key(b"old"), 1, start)
@@ -278,13 +234,19 @@ mod tests {
                 .is_allowed()
         );
 
-        delete_expired(&pool, start + TIME_WINDOW).await.unwrap();
+        RlBucket::delete_empty(&pool, later).await.unwrap();
 
-        assert_eq!(event_count(&pool).await, 1);
+        assert_eq!(bucket_count(&pool).await, 1);
+        assert!(
+            RlBucket::load(&pool, &test_key(b"new"))
+                .await
+                .unwrap()
+                .is_some()
+        );
     }
 
     #[sqlx::test]
-    async fn a_charge_of_zero_fits_without_a_record(pool: PgPool) {
+    async fn a_charge_of_zero_fits_without_touching_the_bucket(pool: PgPool) {
         let key = test_key(b"test");
         let now = now();
 
@@ -294,7 +256,10 @@ mod tests {
                 .is_allowed()
         );
         assert!(charge(&pool, LIMIT, &key, 0, now).await.is_allowed());
-        assert_eq!(event_count(&pool).await, 1);
+        assert_eq!(
+            RlBucket::load(&pool, &key).await.unwrap().unwrap().tat,
+            now + LIMIT.window
+        );
     }
 
     #[sqlx::test]
@@ -309,25 +274,22 @@ mod tests {
     }
 
     #[sqlx::test]
-    async fn the_sweep_deletes_expired_charges(pool: PgPool) {
-        let expired = now() - TIME_WINDOW - TimeDelta::minutes(1);
+    async fn the_sweep_deletes_empty_buckets(pool: PgPool) {
+        let drained = now() - TimeDelta::days(2);
         assert!(
-            charge(&pool, LIMIT, &test_key(b"test"), 1, expired)
+            charge(&pool, LIMIT, &test_key(b"test"), 1, drained)
                 .await
                 .is_allowed()
         );
 
-        let sweep = tokio::spawn(sweep_expired_allowances(
-            pool.clone(),
-            Duration::from_millis(10),
-        ));
+        let sweep = tokio::spawn(sweep_empty_buckets(pool.clone(), Duration::from_millis(10)));
         tokio::time::timeout(Duration::from_secs(5), async {
-            while event_count(&pool).await > 0 {
+            while bucket_count(&pool).await > 0 {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
         })
         .await
-        .expect("the sweep did not delete the expired charge");
+        .expect("the sweep did not delete the empty bucket");
         sweep.abort();
     }
 }

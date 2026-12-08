@@ -6,7 +6,7 @@
 
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use tracing::error;
@@ -15,16 +15,18 @@ use crate::settings::WindowLimit;
 
 mod persistence;
 
-pub(crate) const ALLOWANCE_SWEEP_INTERVAL: Duration = Duration::from_hours(1);
+use persistence::RlBucket;
 
-/// Deletes expired charges every `period`, so keys that stop sending requests do
+pub(crate) const BUCKET_SWEEP_INTERVAL: Duration = Duration::from_hours(1);
+
+/// Deletes empty buckets every `period`, so keys that stop sending requests do
 /// not keep their rows forever.
-pub(crate) async fn sweep_expired_allowances(pool: PgPool, period: Duration) {
+pub(crate) async fn sweep_empty_buckets(pool: PgPool, period: Duration) {
     let mut interval = tokio::time::interval(period);
     loop {
         interval.tick().await;
-        if let Err(error) = persistence::delete_expired(&pool, Utc::now()).await {
-            error!(%error, "Failed to delete expired allowances");
+        if let Err(error) = RlBucket::delete_empty(&pool, Utc::now()).await {
+            error!(%error, "Failed to delete empty rate limit buckets");
         }
     }
 }
@@ -111,11 +113,12 @@ impl RlKey {
     }
 }
 
-/// Charges `cost` against the allowance of `key` at `now` if it fits in
-/// `limit`. A charge counts against its key for `limit.window` after it was
-/// accepted. A cost above `limit.limit` never fits, and a cost of 0 always fits.
-/// Allows the charge when the database fails, so an unreachable database does
-/// not lock users out.
+/// Charges `cost` against the bucket of `key` at `now` if it fits in `limit`.
+///
+/// The bucket holds max `limit.limit` and drains it over `limit.window`. When the bucket is full,
+/// nothing can be charged anymore.
+///
+/// A failure in database allows the charge not to lock out users in case of an outage.
 pub(crate) async fn charge(
     pool: &PgPool,
     limit: WindowLimit,
@@ -123,10 +126,86 @@ pub(crate) async fn charge(
     cost: u64,
     now: DateTime<Utc>,
 ) -> RlDecision {
-    persistence::try_consume(pool, limit, key, cost, now)
+    if cost == 0 {
+        return RlDecision::Allowed;
+    }
+    let Some(drain_time) = drain_time(limit, cost) else {
+        return RlDecision::Denied { retry_at: None };
+    };
+    try_charge(pool, limit.window, key, drain_time, now)
         .await
         .unwrap_or_else(|error| {
-            error!(%error, "Failed to charge allowance in Postgres");
+            error!(%error, "Failed to charge rate limit bucket");
             RlDecision::Allowed
         })
+}
+
+async fn try_charge(
+    pool: &PgPool,
+    window: TimeDelta,
+    key: &RlKey,
+    drain_time: TimeDelta,
+    now: DateTime<Utc>,
+) -> sqlx::Result<RlDecision> {
+    if RlBucket::try_add(pool, key, now, drain_time, now + window).await? {
+        return Ok(RlDecision::Allowed);
+    }
+    let retry_at = match RlBucket::load(pool, key).await? {
+        Some(bucket) => bucket.tat.max(now) + drain_time - window,
+        None => now,
+    };
+    Ok(RlDecision::Denied {
+        retry_at: Some(retry_at),
+    })
+}
+
+/// The time `cost` adds to a bucket of `limit`, rounded to whole microseconds.
+///
+/// None if `cost` exceeds the limit and so never fits.
+fn drain_time(limit: WindowLimit, cost: u64) -> Option<TimeDelta> {
+    if cost == 0 {
+        return Some(TimeDelta::zero());
+    }
+    if limit.limit < cost {
+        return None;
+    }
+    let window = limit.window.num_microseconds()?;
+    // u128 arithmetic to avoid overflows
+    let window = u128::try_from(window).ok()?;
+    // window [µs] × cost [some unit] / limit [some unit] = drain_time [µs]
+    let micros = (window * u128::from(cost)).div_ceil(u128::from(limit.limit));
+    Some(TimeDelta::microseconds(i64::try_from(micros).ok()?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn window_limit(limit: u64, window: TimeDelta) -> WindowLimit {
+        WindowLimit { limit, window }
+    }
+
+    #[test]
+    fn drain_time_is_the_share_of_the_window() {
+        let limit = window_limit(10, TimeDelta::days(10));
+        assert_eq!(drain_time(limit, 0), Some(TimeDelta::zero()));
+        assert_eq!(drain_time(limit, 3), Some(TimeDelta::days(3)));
+        assert_eq!(drain_time(limit, 10), Some(TimeDelta::days(10)));
+        assert_eq!(drain_time(limit, 11), None);
+    }
+
+    #[test]
+    fn drain_time_rounds_up_to_a_microsecond() {
+        let limit = window_limit(3, TimeDelta::seconds(1));
+        assert_eq!(drain_time(limit, 1), Some(TimeDelta::microseconds(333_334)));
+
+        let bytes = window_limit(u64::MAX, TimeDelta::days(7));
+        assert_eq!(drain_time(bytes, 1), Some(TimeDelta::microseconds(1)));
+    }
+
+    #[test]
+    fn drain_time_does_not_overflow() {
+        let limit = window_limit(u64::MAX, TimeDelta::microseconds(i64::MAX));
+        assert_eq!(drain_time(limit, u64::MAX), Some(limit.window));
+    }
 }
