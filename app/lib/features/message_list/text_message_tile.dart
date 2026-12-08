@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:math' as math;
 import 'dart:async' show unawaited;
 import 'dart:io';
 
@@ -1251,6 +1252,7 @@ class _MessageContent extends StatelessWidget {
         intrinsicWidth: stretched,
         child: _capped(
           padding,
+          maxWidth: linkBanner ? linkPreviewMaxWidth(linkData) : null,
           Column(
             mainAxisSize: .min,
             crossAxisAlignment: stretched ? .stretch : .start,
@@ -1280,12 +1282,18 @@ class _MessageContent extends StatelessWidget {
 
   /// Caps the content rather than the bubble, so the bubble still hugs what it
   /// carries once the text wraps.
-  Widget _capped(EdgeInsets padding, Widget child) => ConstrainedBox(
-    constraints: BoxConstraints(
-      maxWidth: (maxWidth - padding.horizontal).clamp(0.0, double.infinity),
-    ),
-    child: child,
-  );
+  ///
+  /// A [maxWidth] given here narrows the cap further.
+  Widget _capped(EdgeInsets padding, Widget child, {double? maxWidth}) =>
+      ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: math.min(
+            (this.maxWidth - padding.horizontal).clamp(0.0, double.infinity),
+            maxWidth ?? double.infinity,
+          ),
+        ),
+        child: child,
+      );
 
   Widget _highlighted(BuildContext context, Widget bubble) => JumpHighlight(
     id: messageId,
