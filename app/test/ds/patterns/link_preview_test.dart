@@ -332,10 +332,12 @@ void main() {
       expect(taps, 1);
     });
 
-    Widget shapes({required bool isSelf}) => SizedBox(
-      width: 360,
+    Widget shapes({required bool isSelf, double width = 360}) => SizedBox(
+      width: width,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: width > 360
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
           for (final data in [
@@ -372,6 +374,17 @@ void main() {
         );
       });
     }
+
+    testWidgets('renders every shape (self, wide)', (tester) async {
+      sizeView(tester, const Size(1280, 1200));
+      await tester.pumpWidget(buildSubject(shapes(isSelf: true, width: 1248)));
+      await tester.pumpAndSettle();
+
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/link_preview_self_wide.png'),
+      );
+    });
 
     testWidgets('renders every shape (dark mode)', (tester) async {
       sizeView(tester, const Size(400, 1080));
