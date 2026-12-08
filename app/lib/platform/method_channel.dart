@@ -5,6 +5,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:dbus/dbus.dart';
 import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
 import 'package:air/core/core.dart';
@@ -290,7 +291,8 @@ Future<void> showInFileManager(List<String> paths) async {
     } else if (Platform.isWindows) {
       await Process.run('explorer.exe', ['/select,', paths.first]);
     } else if (Platform.isLinux) {
-      if (!await _showItemsLinux(paths)) {
+      // The portal selects one file, the others are in the same folder.
+      if (!await _openDirectoryLinux(paths.first)) {
         await launchUrl(Uri.directory(p.dirname(paths.first)));
       }
     }
@@ -299,30 +301,35 @@ Future<void> showInFileManager(List<String> paths) async {
   }
 }
 
-/// Selects [paths] in the file manager over the FileManager1 D-Bus interface.
+/// Shows the file at [path] in the file manager, selected, through the
+/// OpenURI portal.
 ///
-/// Returns false if no file manager answered.
-Future<bool> _showItemsLinux(List<String> paths) async {
-  // A GVariant string array. Quotes are legal in a URI path, so encode them.
-  final uris = paths
-      .map((path) => "'${Uri.file(path).toString().replaceAll("'", '%27')}'")
-      .join(', ');
+/// The portal needs no sandbox hole, unlike talking to FileManager1 directly.
+/// Returns false if the portal is missing or too old.
+Future<bool> _openDirectoryLinux(String path) async {
+  final client = DBusClient.session();
+  RandomAccessFile? file;
   try {
-    final result = await Process.run('gdbus', [
-      'call',
-      '--session',
-      '--dest',
-      'org.freedesktop.FileManager1',
-      '--object-path',
-      '/org/freedesktop/FileManager1',
-      '--method',
-      'org.freedesktop.FileManager1.ShowItems',
-      '[$uris]',
-      '',
-    ]);
-    return result.exitCode == 0;
-  } on ProcessException {
+    file = await File(path).open();
+    await client.callMethod(
+      destination: 'org.freedesktop.portal.Desktop',
+      path: DBusObjectPath('/org/freedesktop/portal/desktop'),
+      interface: 'org.freedesktop.portal.OpenURI',
+      name: 'OpenDirectory',
+      values: [
+        const DBusString(''),
+        DBusUnixFd(ResourceHandle.fromFile(file)),
+        DBusDict.stringVariant({}),
+      ],
+      replySignature: DBusSignature('o'),
+    );
+    return true;
+  } catch (e) {
+    _log.warning("OpenURI portal failed to open directory: $e");
     return false;
+  } finally {
+    await file?.close();
+    await client.close();
   }
 }
 
