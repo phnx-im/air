@@ -44,11 +44,11 @@
   "@userSettingsScreen_sendWithEnterDescription": {
     "description": "Explains the Send with Enter toggle. The quoted word is the name of the keyboard key."
   },
-  "userSettingsScreen_backgroundConnection": "Stay connected in background",
+  "userSettingsScreen_backgroundConnection": "Keep server connection open",
   "@userSettingsScreen_backgroundConnection": {
     "description": "Toggle for keeping a connection to the server open while the app is closed, so messages arrive without push notifications. Only on Android builds without Google services."
   },
-  "userSettingsScreen_backgroundConnectionDescription": "Receives messages while Air is closed. Uses some battery and shows a permanent notification, which you can hide in the system notification settings. If turned off, messages arrive when you open Air.",
+  "userSettingsScreen_backgroundConnectionDescription": "If turned on, you'll continue to receive messages while Air is closed. This uses more battery and shows a permanent notification, which you can hide in the system notification settings. If turned off, messages arrive when you open Air.",
   "@userSettingsScreen_backgroundConnectionDescription": {
     "description": "Explains the Stay connected in background toggle."
   },
