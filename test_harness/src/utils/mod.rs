@@ -23,8 +23,8 @@ use airbackend::{
     qs::{PushNotificationError, PushNotificationProvider, Qs},
     relay_service::{RelayLimits, Rs},
     settings::{
-        DatabaseSettings, IdentityRateLimitsSettings, RateLimitsSettings, RegistrationPolicy,
-        WindowLimit,
+        BurstLimit, DatabaseSettings, IdentityRateLimitsSettings, RateLimitsSettings,
+        RegistrationPolicy,
     },
 };
 use aircommon::{
@@ -67,9 +67,9 @@ const TEST_RATE_LIMITS: RateLimitsSettings = RateLimitsSettings {
 
 /// Loose enough that no test hits the identity limits by accident.
 pub const NO_IDENTITY_RATE_LIMITS: IdentityRateLimitsSettings = IdentityRateLimitsSettings {
-    default: WindowLimit {
-        limit: 1_000_000,
-        window: chrono::TimeDelta::seconds(1),
+    default: BurstLimit {
+        burst: 1_000_000,
+        period: Duration::from_micros(1),
     },
     methods: BTreeMap::new(),
 };

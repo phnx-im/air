@@ -175,7 +175,14 @@ pub(crate) async fn charge_identity(
 ) -> Result<(), Status> {
     let key = identity.key(method);
     let now = Utc::now();
-    let decision = charge(db, limits.limit(method.as_str()), &key, 1, now).await;
+    let decision = charge(
+        db,
+        limits.limit(method.as_str()).window_limit(),
+        &key,
+        1,
+        now,
+    )
+    .await;
     check_decision(decision, method, now)
 }
 
@@ -190,7 +197,7 @@ pub(crate) async fn recharge_identity(
     identity: Identity<'_>,
 ) {
     let key = identity.key(method);
-    let limit = limits.limit(method.as_str());
+    let limit = limits.limit(method.as_str()).window_limit();
     let _ = charge(db, limit, &key, 1, Utc::now()).await;
 }
 
@@ -216,22 +223,21 @@ fn check_decision(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::{collections::BTreeMap, time::Duration};
 
-    use chrono::TimeDelta;
     use sqlx::PgPool;
     use tonic::Code;
     use uuid::Uuid;
 
-    use crate::settings::WindowLimit;
+    use crate::settings::BurstLimit;
 
     use super::*;
 
-    fn limits(limit: u64) -> IdentityRateLimitsSettings {
+    fn limits(burst: u64) -> IdentityRateLimitsSettings {
         IdentityRateLimitsSettings {
-            default: WindowLimit {
-                limit,
-                window: TimeDelta::hours(1),
+            default: BurstLimit {
+                burst,
+                period: Duration::from_secs(1800),
             },
             methods: BTreeMap::new(),
         }
@@ -261,7 +267,7 @@ mod tests {
             .unwrap()
             .parse()
             .unwrap();
-        // One request drains in half the window.
+        // One request refills in a period.
         assert!((1..=1800).contains(&retry_after));
     }
 

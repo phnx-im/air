@@ -266,8 +266,9 @@ impl Default for RateLimitsSettings {
 /// Limits per gRPC method and authenticated identity: an AS user or username,
 /// a QS user or client, or a member of a DS group.
 ///
-/// In each limit, `limit` is the burst, which drains over `window`. E.g.
-/// `AIR_RATELIMITS_IDENTITY_METHODS_SENDMESSAGE_LIMIT=50` overrides the burst
+/// Each limit allows bursts of up to `burst` requests and replenishes one
+/// request every `period`, in milliseconds. E.g.
+/// `AIR_RATELIMITS_IDENTITY_METHODS_SENDMESSAGE_BURST=50` overrides the burst
 /// of `SendMessage`. A field left out falls back to the default.
 #[derive(Debug, Deserialize, Clone)]
 pub struct IdentityRateLimitsSettings {
@@ -275,12 +276,12 @@ pub struct IdentityRateLimitsSettings {
         default = "default_identity_limit",
         deserialize_with = "deserialize_identity_default"
     )]
-    pub default: WindowLimit,
+    pub default: BurstLimit,
     /// Overrides by gRPC method name, case-insensitive, since environment
     /// variables arrive lowercased. A name applies in every service with a
     /// method of that name.
     #[serde(default)]
-    pub methods: BTreeMap<String, WindowLimitOverride>,
+    pub methods: BTreeMap<String, BurstLimitOverride>,
 }
 
 impl IdentityRateLimitsSettings {
@@ -289,7 +290,7 @@ impl IdentityRateLimitsSettings {
         methods: BTreeMap::new(),
     };
 
-    pub fn limit(&self, method: &str) -> WindowLimit {
+    pub fn limit(&self, method: &str) -> BurstLimit {
         self.methods
             .iter()
             .find(|(name, _)| name.eq_ignore_ascii_case(method))
@@ -297,28 +298,47 @@ impl IdentityRateLimitsSettings {
     }
 }
 
-/// A [`WindowLimit`] whose fields fall back to another one.
-#[derive(Debug, Deserialize, Clone, Copy, Default, PartialEq, Eq)]
-pub struct WindowLimitOverride {
-    pub limit: Option<u64>,
-    #[serde(default, deserialize_with = "duration_seconds::deserialize_opt")]
-    pub window: Option<Duration>,
+/// A token bucket of `burst` requests that refills one request every `period`.
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
+pub struct BurstLimit {
+    pub burst: u64,
+    #[serde(with = "duration_millis")]
+    pub period: std::time::Duration,
 }
 
-impl WindowLimitOverride {
-    pub fn or(self, fallback: WindowLimit) -> WindowLimit {
+impl BurstLimit {
+    /// The same limit as a bucket that drains a full burst over its window.
+    pub fn window_limit(self) -> WindowLimit {
+        let micros = self.period.as_micros().saturating_mul(self.burst.into());
         WindowLimit {
-            limit: self.limit.unwrap_or(fallback.limit),
-            window: self.window.unwrap_or(fallback.window),
+            limit: self.burst,
+            window: Duration::microseconds(micros.try_into().unwrap_or(i64::MAX)),
         }
     }
 }
 
-fn deserialize_identity_default<'de, D>(d: D) -> Result<WindowLimit, D::Error>
+/// A [`BurstLimit`] whose fields fall back to another one.
+#[derive(Debug, Deserialize, Clone, Copy, Default, PartialEq, Eq)]
+pub struct BurstLimitOverride {
+    pub burst: Option<u64>,
+    #[serde(default, deserialize_with = "duration_millis::deserialize_opt")]
+    pub period: Option<std::time::Duration>,
+}
+
+impl BurstLimitOverride {
+    pub fn or(self, fallback: BurstLimit) -> BurstLimit {
+        BurstLimit {
+            burst: self.burst.unwrap_or(fallback.burst),
+            period: self.period.unwrap_or(fallback.period),
+        }
+    }
+}
+
+fn deserialize_identity_default<'de, D>(d: D) -> Result<BurstLimit, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
-    let limit = WindowLimitOverride::deserialize(d)?;
+    let limit = BurstLimitOverride::deserialize(d)?;
     Ok(limit.or(default_identity_limit()))
 }
 
@@ -606,10 +626,10 @@ fn default_ip_burst() -> u32 {
 }
 
 /// A burst of 200 that refills at 4 requests per second.
-const fn default_identity_limit() -> WindowLimit {
-    WindowLimit {
-        limit: 200,
-        window: Duration::seconds(50),
+const fn default_identity_limit() -> BurstLimit {
+    BurstLimit {
+        burst: 200,
+        period: std::time::Duration::from_millis(250),
     }
 }
 
@@ -645,7 +665,7 @@ mod date_or_datetime {
 }
 
 mod duration_seconds {
-    use serde::{Deserialize, de};
+    use serde::de;
 
     use chrono::Duration;
 
@@ -659,24 +679,10 @@ mod duration_seconds {
             .map_err(|_| de::Error::custom("out of range"))?;
         Ok(Duration::seconds(seconds))
     }
-
-    pub fn deserialize_opt<'de, D>(d: D) -> Result<Option<Duration>, D::Error>
-    where
-        D: de::Deserializer<'de>,
-    {
-        Option::<u64>::deserialize(d)?
-            .map(|seconds| {
-                let seconds: i64 = seconds
-                    .try_into()
-                    .map_err(|_| de::Error::custom("out of range"))?;
-                Ok(Duration::seconds(seconds))
-            })
-            .transpose()
-    }
 }
 
 mod duration_millis {
-    use serde::de;
+    use serde::{Deserialize, de};
 
     use std::time::Duration;
 
@@ -686,6 +692,13 @@ mod duration_millis {
     {
         let millis: u64 = serde::Deserialize::deserialize(d)?;
         Ok(Duration::from_millis(millis))
+    }
+
+    pub fn deserialize_opt<'de, D>(d: D) -> Result<Option<Duration>, D::Error>
+    where
+        D: de::Deserializer<'de>,
+    {
+        Ok(Option::<u64>::deserialize(d)?.map(Duration::from_millis))
     }
 }
 
@@ -742,15 +755,15 @@ mod tests {
     fn identity_limits_override_per_method() {
         let settings: RateLimitsSettings = serde_json::from_value(json!({
             "identity": {
-                "methods": { "sendmessage": { "limit": 50, "window": 10 } },
+                "methods": { "sendmessage": { "burst": 50, "period": 100 } },
             },
         }))
         .unwrap();
         assert_eq!(
             settings.identity.limit("SendMessage"),
-            WindowLimit {
-                limit: 50,
-                window: Duration::seconds(10),
+            BurstLimit {
+                burst: 50,
+                period: std::time::Duration::from_millis(100),
             }
         );
         assert_eq!(settings.identity.limit("Resync"), default_identity_limit());
@@ -760,28 +773,39 @@ mod tests {
     fn identity_limits_partial_overrides_fall_back_to_default() {
         let settings: RateLimitsSettings = serde_json::from_value(json!({
             "identity": {
-                "default": { "limit": 100 },
+                "default": { "burst": 100 },
                 "methods": {
-                    "sendmessage": { "limit": 50 },
-                    "resync": { "window": 10 },
+                    "sendmessage": { "burst": 50 },
+                    "resync": { "period": 10 },
                 },
             },
         }))
         .unwrap();
-        let window = default_identity_limit().window;
+        let period = default_identity_limit().period;
         assert_eq!(
             settings.identity.limit("Listen"),
-            WindowLimit { limit: 100, window }
+            BurstLimit { burst: 100, period }
         );
         assert_eq!(
             settings.identity.limit("SendMessage"),
-            WindowLimit { limit: 50, window }
+            BurstLimit { burst: 50, period }
         );
         assert_eq!(
             settings.identity.limit("Resync"),
+            BurstLimit {
+                burst: 100,
+                period: std::time::Duration::from_millis(10),
+            }
+        );
+    }
+
+    #[test]
+    fn burst_limit_drains_a_full_burst_over_its_window() {
+        assert_eq!(
+            default_identity_limit().window_limit(),
             WindowLimit {
-                limit: 100,
-                window: Duration::seconds(10),
+                limit: 200,
+                window: Duration::seconds(50),
             }
         );
     }
