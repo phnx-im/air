@@ -382,6 +382,7 @@
   "attachmentSave_saved": "{count, plural, =1 {Bashkëngjitja u ruajt} other {U ruajtën {count} bashkëngjitje}}",
   "attachmentSave_partial": "{total, plural, =1 {U ruajtën {saved} nga {total} bashkëngjitje} other {U ruajtën {saved} nga {total} bashkëngjitje}}",
   "attachmentSave_stillDownloading": "Nuk mund të ruhet ende. Bashkëngjitja po shkarkohet ende.",
+  "attachmentOpen_failed": "Ky skedar nuk mund të hapet.",
   "attachmentSave_showInFinder": "Klikoni për ta shfaqur në Finder",
   "attachmentSave_showInFolder": "Klikoni për ta shfaqur në dosje",
   "snackbar_dismiss": "Mbyll",

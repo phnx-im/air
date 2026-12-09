@@ -382,6 +382,7 @@
   "attachmentSave_saved": "{count, plural, one {Сачуван је {count} прилог} few {Сачувана су {count} прилога} other {Сачувано је {count} прилога}}",
   "attachmentSave_partial": "{total, plural, one {Сачувано је {saved} од {total} прилога} other {Сачувано је {saved} од {total} прилога}}",
   "attachmentSave_stillDownloading": "Још није могуће сачувати. Прилог се још преузима.",
+  "attachmentOpen_failed": "Ову датотеку није могуће отворити.",
   "attachmentSave_showInFinder": "Кликните да бисте приказали у апликацији Finder",
   "attachmentSave_showInFolder": "Кликните да бисте приказали у фасцикли",
   "snackbar_dismiss": "Затвори",

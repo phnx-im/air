@@ -383,6 +383,7 @@
   "attachmentSave_saved": "{count, plural, =1 {Příloha byla uložena} few {Uloženy {count} přílohy} many {Uloženo {count} přílohy} other {Uloženo {count} příloh}}",
   "attachmentSave_partial": "{total, plural, =1 {Uloženo {saved} z {total} přílohy} few {Uloženo {saved} z {total} příloh} many {Uloženo {saved} z {total} přílohy} other {Uloženo {saved} z {total} příloh}}",
   "attachmentSave_stillDownloading": "Zatím nelze uložit. Příloha se ještě stahuje.",
+  "attachmentOpen_failed": "Tento soubor nelze otevřít.",
   "attachmentSave_showInFinder": "Kliknutím zobrazíte v aplikaci Finder",
   "attachmentSave_showInFolder": "Kliknutím zobrazíte ve složce",
   "snackbar_dismiss": "Zavřít",

@@ -383,6 +383,7 @@
   "attachmentSave_saved": "{count, plural, =1 {S'ha desat l'adjunt} other {S'han desat {count} adjunts}}",
   "attachmentSave_partial": "{total, plural, =1 {Adjunts desats: {saved}/{total}} other {Adjunts desats: {saved} dels {total}}}",
   "attachmentSave_stillDownloading": "Encara no es pot desar. L'adjunt encara s'està baixant.",
+  "attachmentOpen_failed": "No es pot obrir aquest fitxer.",
   "attachmentSave_showInFinder": "Feu clic per mostrar-ho al Finder",
   "attachmentSave_showInFolder": "Feu clic per mostrar-ho a la carpeta",
   "snackbar_dismiss": "Tanca",

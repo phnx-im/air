@@ -383,6 +383,7 @@
   "attachmentSave_saved": "{count, plural, =1 {附件已保存} other {已保存 {count} 个附件}}",
   "attachmentSave_partial": "{total, plural, =1 {{total} 个附件中已保存 {saved} 个} other {{total} 个附件中已保存 {saved} 个}}",
   "attachmentSave_stillDownloading": "暂时无法保存。附件仍在下载中。",
+  "attachmentOpen_failed": "无法打开此文件。",
   "attachmentSave_showInFinder": "点击在 Finder 中显示",
   "attachmentSave_showInFolder": "点击在文件夹中显示",
   "snackbar_dismiss": "关闭",

@@ -383,6 +383,7 @@
   "attachmentSave_saved": "{count, plural, one {Išsaugotas {count} priedas} few {Išsaugoti {count} priedai} many {Išsaugota {count} priedo} other {Išsaugota {count} priedų}}",
   "attachmentSave_partial": "{total, plural, one {Išsaugota {saved} iš {total} priedo} few {Išsaugota {saved} iš {total} priedų} many {Išsaugota {saved} iš {total} priedo} other {Išsaugota {saved} iš {total} priedų}}",
   "attachmentSave_stillDownloading": "Kol kas negalima išsaugoti. Priedas dar atsisiunčiamas.",
+  "attachmentOpen_failed": "Šio failo atidaryti nepavyksta.",
   "attachmentSave_showInFinder": "Spustelėkite, kad parodytumėte programoje „Finder“",
   "attachmentSave_showInFolder": "Spustelėkite, kad parodytumėte aplanke",
   "snackbar_dismiss": "Uždaryti",

@@ -4,13 +4,13 @@
 
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:air/core/core.dart';
 import 'package:air/platform/method_channel.dart';
 import 'package:air/util/scaffold_messenger.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
@@ -90,6 +90,64 @@ Future<void> saveAttachments(
       : _saveDesktop;
   // Null when the user cancelled.
   if (await save(files) case final result?) _showSaveResult(result);
+}
+
+/// Opens [attachment] in another app on mobile, and saves it on desktop.
+///
+/// Desktop never opens files outside Air, so it never runs a dangerous file.
+Future<void> openAttachment(
+  BuildContext context,
+  UiAttachment attachment,
+) async {
+  if (!Platform.isAndroid && !Platform.isIOS) {
+    return saveAttachments(context, [attachment]);
+  }
+  final attachmentsRepository = context.read<AttachmentsRepository>();
+
+  final Uint8List? data;
+  try {
+    data = await attachmentsRepository.loadAttachment(
+      attachmentId: attachment.attachmentId,
+    );
+  } catch (e, stackTrace) {
+    _log.severe("Failed to load attachment: $e", e, stackTrace);
+    showSnackBarStandalone((loc) => loc.attachmentOpen_failed, tone: .danger);
+    return;
+  }
+  // Still downloading, the transfer badge on the file shows how far along.
+  if (data == null) return;
+
+  // The other app reads the file from disk.
+  final dir = await _tempDir(_openDirName);
+  final file = _LoadedAttachment(attachment, data);
+  final path = (await _targetsIn(dir.path, [file])).single.path;
+  try {
+    await File(path).writeAsBytes(data);
+    if (Platform.isIOS) {
+      await previewFileIos(path);
+      await _deleteTempDir(dir);
+    } else if (Platform.isAndroid) {
+      final opened = await openFileAndroid(
+        path: path,
+        mimeType: attachment.contentType,
+      );
+      // Else the file stays while the other app may read it. The next open
+      // deletes it.
+      if (!opened) {
+        await _deleteTempDir(dir);
+        showSnackBarStandalone(
+          (loc) => loc.attachmentOpen_failed,
+          tone: .danger,
+        );
+      }
+    }
+  } catch (e, stackTrace) {
+    await _deleteTempDir(dir);
+    // A tap while the last file is still open.
+    if (e is PlatformException && e.code == 'BUSY') return;
+    _log.severe("Failed to open attachment: $e", e, stackTrace);
+    showSnackBarStandalone((loc) => loc.attachmentOpen_failed, tone: .danger);
+  }
 }
 
 /// Hands [attachments] to the platform share sheet. Anything that fails to load
@@ -187,7 +245,7 @@ Future<_SaveResult> _saveAndroid(List<_LoadedAttachment> files) async {
 /// picker, along with anything Photos rejected.
 Future<_SaveResult?> _saveIos(List<_LoadedAttachment> files) async {
   // Photos and Files both read from disk.
-  final dir = await _iosSaveDir();
+  final dir = await _tempDir(_saveDirName);
   try {
     final written = await _saveEach(
       await _targetsIn(dir.path, files),
@@ -219,26 +277,33 @@ Future<_SaveResult?> _saveIos(List<_LoadedAttachment> files) async {
     }
     return total == 0 ? null : _SaveResult(saved: saved, total: total);
   } finally {
-    await _deleteSaveDir(dir);
+    await _deleteTempDir(dir);
   }
 }
 
-/// A new folder for one save on iOS, under a parent shared by all saves.
+/// Where saves on iOS write their files, under the temporary directory.
+const _saveDirName = 'attachment_saves';
+
+/// Where opens on mobile write their files, under the temporary directory.
+const _openDirName = 'attachment_opens';
+
+/// A new folder for one save or open, under a parent named [parentName] that
+/// is shared by all of them.
 ///
-/// Folders a killed save left behind are deleted first. They hold decrypted
-/// attachments, so they are not left for iOS to clear out of `tmp` some day.
-/// Only folders older than an hour go, so a save still in progress keeps its
-/// own.
-Future<Directory> _iosSaveDir() async {
+/// Folders a killed save or a past open left behind are deleted first. They
+/// hold decrypted attachments, so they are not left for the OS to clear out
+/// some day. Only folders older than an hour go, so a save still in progress
+/// keeps its own, and so does a file another app has just opened.
+Future<Directory> _tempDir(String parentName) async {
   final parent = Directory(
-    p.join((await getTemporaryDirectory()).path, 'attachment_saves'),
+    p.join((await getTemporaryDirectory()).path, parentName),
   );
   if (await parent.exists()) {
     final cutoff = DateTime.now().subtract(const Duration(hours: 1));
     await for (final entry in parent.list()) {
       if (entry is Directory &&
           (await entry.stat()).modified.isBefore(cutoff)) {
-        await _deleteSaveDir(entry);
+        await _deleteTempDir(entry);
       }
     }
   } else {
@@ -247,7 +312,7 @@ Future<Directory> _iosSaveDir() async {
   return parent.createTemp();
 }
 
-Future<void> _deleteSaveDir(Directory dir) async {
+Future<void> _deleteTempDir(Directory dir) async {
   try {
     await dir.delete(recursive: true);
   } catch (e, stackTrace) {

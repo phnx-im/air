@@ -382,6 +382,7 @@
   "attachmentSave_saved": "{count, plural, =1 {Annex gespäichert} other {{count} Annexen gespäichert}}",
   "attachmentSave_partial": "{total, plural, =1 {{saved}/{total} Annex gespäichert} other {{saved}/{total} Annexen gespäichert}}",
   "attachmentSave_stillDownloading": "Späicheren nach net méiglech. D'Annex gëtt nach erofgelueden.",
+  "attachmentOpen_failed": "Dëse Fichier kann net opgemaach ginn.",
   "attachmentSave_showInFinder": "Klickt fir et am Finder ze weisen",
   "attachmentSave_showInFolder": "Klickt fir et am Dossier ze weisen",
   "snackbar_dismiss": "Zoumaachen",

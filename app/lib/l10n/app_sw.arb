@@ -382,6 +382,7 @@
   "attachmentSave_saved": "{count, plural, =1 {Kiambatisho kimehifadhiwa} other {Viambatisho {count} vimehifadhiwa}}",
   "attachmentSave_partial": "{total, plural, =1 {Vimehifadhiwa {saved} kati ya kiambatisho {total}} other {Vimehifadhiwa {saved} kati ya viambatisho {total}}}",
   "attachmentSave_stillDownloading": "Bado haiwezi kuhifadhiwa. Kiambatisho bado kinapakuliwa.",
+  "attachmentOpen_failed": "Haiwezekani kufungua faili hili.",
   "attachmentSave_showInFinder": "Bofya ili kuonyesha kwenye Finder",
   "attachmentSave_showInFolder": "Bofya ili kuonyesha kwenye folda",
   "snackbar_dismiss": "Funga",

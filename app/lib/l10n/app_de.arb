@@ -397,6 +397,7 @@
   "attachmentSave_saved": "{count, plural, =1 {Anhang gespeichert} other {{count} Anhänge gespeichert}}",
   "attachmentSave_partial": "{total, plural, =1 {{saved} von {total} Anhang gespeichert} other {{saved} von {total} Anhängen gespeichert}}",
   "attachmentSave_stillDownloading": "Speichern noch nicht möglich. Der Anhang wird noch heruntergeladen.",
+  "attachmentOpen_failed": "Diese Datei kann nicht geöffnet werden.",
   "attachmentSave_showInFinder": "Zum Anzeigen im Finder klicken",
   "attachmentSave_showInFolder": "Zum Anzeigen im Ordner klicken",
   "snackbar_dismiss": "Schließen",

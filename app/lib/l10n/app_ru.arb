@@ -383,6 +383,7 @@
   "attachmentSave_saved": "{count, plural, one {Сохранено {count} вложение} few {Сохранено {count} вложения} many {Сохранено {count} вложений} other {Сохранено {count} вложения}}",
   "attachmentSave_partial": "{total, plural, one {Сохранено {saved} из {total} вложения} few {Сохранено {saved} из {total} вложений} many {Сохранено {saved} из {total} вложений} other {Сохранено {saved} из {total} вложения}}",
   "attachmentSave_stillDownloading": "Пока нельзя сохранить. Вложение ещё загружается.",
+  "attachmentOpen_failed": "Не удаётся открыть этот файл.",
   "attachmentSave_showInFinder": "Нажмите, чтобы показать в Finder",
   "attachmentSave_showInFolder": "Нажмите, чтобы показать в папке",
   "snackbar_dismiss": "Закрыть",

@@ -395,6 +395,7 @@
   "attachmentSave_saved": "{count, plural, =1 {Bilagan sparad} other {{count} bilagor sparade}}",
   "attachmentSave_partial": "{total, plural, =1 {{saved} av {total} bilaga sparad} other {{saved} av {total} bilagor sparade}}",
   "attachmentSave_stillDownloading": "Det går inte att spara än. Bilagan laddas fortfarande ned.",
+  "attachmentOpen_failed": "Det går inte att öppna den här filen.",
   "attachmentSave_showInFinder": "Klicka för att visa i Finder",
   "attachmentSave_showInFolder": "Klicka för att visa i mappen",
   "snackbar_dismiss": "Stäng",

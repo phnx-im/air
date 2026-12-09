@@ -1,6 +1,7 @@
 import Flutter
 import Intents
 import Photos
+import QuickLook
 import UIKit
 
 private let kProtectedBlockedCategory = "protected-blocked"
@@ -326,6 +327,17 @@ private let kProtectedBlockedCategory = "protected-blocked"
                 let paths = args["paths"] as? [String]
             {
                 AttachmentSaver.exportFiles(paths: paths, result: result)
+            } else {
+                result(
+                    FlutterError(
+                        code: "INVALID_ARGUMENT",
+                        message: "Invalid or missing arguments", details: nil))
+            }
+        } else if call.method == "previewFile" {
+            if let args = call.arguments as? [String: Any],
+                let path = args["path"] as? String
+            {
+                AttachmentPreviewer.preview(path: path, result: result)
             } else {
                 result(
                     FlutterError(
@@ -745,6 +757,19 @@ private enum KeyboardImagePaste {
     }
 }
 
+/// The view controller on top, to present from.
+private func topViewController() -> UIViewController? {
+    let window = UIApplication.shared.connectedScenes
+        .compactMap { $0 as? UIWindowScene }
+        .flatMap { $0.windows }
+        .first { $0.isKeyWindow }
+    var top = window?.rootViewController
+    while let presented = top?.presentedViewController {
+        top = presented
+    }
+    return top
+}
+
 /// Saves attachments to Photos, or to a folder the user picks in Files.
 private final class AttachmentSaver: NSObject, UIDocumentPickerDelegate,
     UIAdaptivePresentationControllerDelegate
@@ -825,18 +850,6 @@ private final class AttachmentSaver: NSObject, UIDocumentPickerDelegate,
         presenter.present(picker, animated: true)
     }
 
-    private static func topViewController() -> UIViewController? {
-        let window = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap { $0.windows }
-            .first { $0.isKeyWindow }
-        var top = window?.rootViewController
-        while let presented = top?.presentedViewController {
-            top = presented
-        }
-        return top
-    }
-
     func documentPicker(
         _ controller: UIDocumentPickerViewController,
         didPickDocumentsAt urls: [URL]
@@ -860,5 +873,88 @@ private final class AttachmentSaver: NSObject, UIDocumentPickerDelegate,
         guard Self.pendingExport === self else { return }
         Self.pendingExport = nil
         result(exported)
+    }
+}
+
+/// Shows an attachment in Quick Look, or in the share sheet if Quick Look
+/// can't preview it.
+private final class AttachmentPreviewer: NSObject,
+    QLPreviewControllerDataSource, QLPreviewControllerDelegate
+{
+    /// The preview on screen, kept alive until it is dismissed.
+    private static var pending: AttachmentPreviewer?
+
+    private let url: URL
+    private let result: FlutterResult
+
+    private init(url: URL, result: @escaping FlutterResult) {
+        self.url = url
+        self.result = result
+    }
+
+    /// Shows the file at `path`. Completes once the user dismissed it.
+    static func preview(path: String, result: @escaping FlutterResult) {
+        guard pending == nil else {
+            result(
+                FlutterError(
+                    code: "BUSY", message: "A preview is already shown",
+                    details: nil))
+            return
+        }
+        guard let presenter = topViewController() else {
+            result(
+                FlutterError(
+                    code: "NO_VIEW_CONTROLLER",
+                    message: "No view controller to present from",
+                    details: nil))
+            return
+        }
+        let url = URL(fileURLWithPath: path)
+        let previewer = AttachmentPreviewer(url: url, result: result)
+        pending = previewer
+
+        if QLPreviewController.canPreview(url as NSURL) {
+            let controller = QLPreviewController()
+            controller.dataSource = previewer
+            controller.delegate = previewer
+            presenter.present(controller, animated: true)
+        } else {
+            let controller = UIActivityViewController(
+                activityItems: [url], applicationActivities: nil)
+            // Also called when the sheet is dismissed without an action.
+            controller.completionWithItemsHandler = { _, _, _, _ in
+                previewer.finish()
+            }
+            // On iPad the sheet is a popover, centered without an arrow.
+            if let popover = controller.popoverPresentationController {
+                popover.sourceView = presenter.view
+                popover.sourceRect = CGRect(
+                    x: presenter.view.bounds.midX,
+                    y: presenter.view.bounds.midY, width: 0, height: 0)
+                popover.permittedArrowDirections = []
+            }
+            presenter.present(controller, animated: true)
+        }
+    }
+
+    func numberOfPreviewItems(in controller: QLPreviewController) -> Int {
+        1
+    }
+
+    func previewController(
+        _ controller: QLPreviewController, previewItemAt index: Int
+    ) -> QLPreviewItem {
+        url as NSURL
+    }
+
+    func previewControllerDidDismiss(_ controller: QLPreviewController) {
+        finish()
+    }
+
+    /// Answers Dart once.
+    private func finish() {
+        guard Self.pending === self else { return }
+        Self.pending = nil
+        result(nil)
     }
 }

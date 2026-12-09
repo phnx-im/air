@@ -383,6 +383,7 @@
   "attachmentSave_saved": "{count, plural, =1 {Zapisano załącznik} few {Zapisano {count} załączniki} many {Zapisano {count} załączników} other {Zapisano {count} załącznika}}",
   "attachmentSave_partial": "{total, plural, =1 {Zapisano {saved} z {total} załącznika} few {Zapisano {saved} z {total} załączników} many {Zapisano {saved} z {total} załączników} other {Zapisano {saved} z {total} załącznika}}",
   "attachmentSave_stillDownloading": "Nie można jeszcze zapisać. Załącznik nadal jest pobierany.",
+  "attachmentOpen_failed": "Nie można otworzyć tego pliku.",
   "attachmentSave_showInFinder": "Kliknij, aby pokazać w aplikacji Finder",
   "attachmentSave_showInFolder": "Kliknij, aby pokazać w folderze",
   "snackbar_dismiss": "Zamknij",

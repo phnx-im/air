@@ -382,6 +382,7 @@
   "attachmentSave_saved": "{count, plural, =1 {დანართი შენახულია} other {შენახულია {count} დანართი}}",
   "attachmentSave_partial": "{total, plural, =1 {შენახულია {saved}/{total} დანართი} other {შენახულია {saved}/{total} დანართი}}",
   "attachmentSave_stillDownloading": "შენახვა ჯერ შეუძლებელია. დანართის ჩამოტვირთვა ჯერ არ დასრულებულა.",
+  "attachmentOpen_failed": "ამ ფაილის გახსნა შეუძლებელია.",
   "attachmentSave_showInFinder": "დააწკაპუნეთ Finder-ში საჩვენებლად",
   "attachmentSave_showInFolder": "დააწკაპუნეთ საქაღალდეში საჩვენებლად",
   "snackbar_dismiss": "დახურვა",

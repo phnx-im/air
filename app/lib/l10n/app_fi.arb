@@ -383,6 +383,7 @@
   "attachmentSave_saved": "{count, plural, =1 {Liite tallennettu} other {{count} liitettä tallennettu}}",
   "attachmentSave_partial": "{total, plural, =1 {Tallennettiin {saved}/{total} liite} other {Tallennettiin {saved}/{total} liitettä}}",
   "attachmentSave_stillDownloading": "Tallentaminen ei onnistu vielä. Liitteen lataus on kesken.",
+  "attachmentOpen_failed": "Tiedostoa ei voi avata.",
   "attachmentSave_showInFinder": "Näytä Finderissa napsauttamalla",
   "attachmentSave_showInFolder": "Näytä kansiossa napsauttamalla",
   "snackbar_dismiss": "Sulje",

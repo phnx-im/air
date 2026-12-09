@@ -382,6 +382,7 @@
   "attachmentSave_saved": "{count, plural, =1 {Qoşma yadda saxlanıldı} other {{count} qoşma yadda saxlanıldı}}",
   "attachmentSave_partial": "{total, plural, =1 {{total} qoşmadan {saved} yadda saxlanıldı} other {{total} qoşmadan {saved} yadda saxlanıldı}}",
   "attachmentSave_stillDownloading": "Hələ yadda saxlamaq olmur. Qoşma hələ endirilir.",
+  "attachmentOpen_failed": "Bu faylı açmaq olmur.",
   "attachmentSave_showInFinder": "Finder-də göstərmək üçün klikləyin",
   "attachmentSave_showInFolder": "Qovluqda göstərmək üçün klikləyin",
   "snackbar_dismiss": "Bağla",
