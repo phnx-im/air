@@ -402,6 +402,7 @@
   "helpScreen_contactUs": "Wasiliana na Air",
   "helpScreen_versionInfo": "Maelezo ya toleo",
   "helpScreen_licenses": "Leseni",
+  "helpScreen_checkForUpdates": "Kagua masasisho",
   "licensesScreen_title": "Leseni",
   "licensesScreen_searchHint": "Tafuta vifurushi",
   "licensesScreen_packageCount": "{count, plural, =0 {Hakuna kifurushi} one {Kifurushi {count}} other {Vifurushi {count}}}",
