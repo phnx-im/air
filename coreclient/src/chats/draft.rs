@@ -221,6 +221,27 @@ mod persistence {
             }
             Ok(())
         }
+
+        /// Deletes the draft that edits `message_id`.
+        ///
+        /// The foreign key does this when the message row is deleted. A
+        /// message deleted for everyone keeps its row as a placeholder.
+        pub(crate) async fn delete_editing(
+            mut connection: impl WriteConnection,
+            message_id: MessageId,
+        ) -> sqlx::Result<()> {
+            let chat_id = query_scalar!(
+                r#"DELETE FROM message_draft WHERE editing_id = ?
+                RETURNING chat_id AS "chat_id: ChatId""#,
+                message_id
+            )
+            .fetch_optional(connection.as_mut())
+            .await?;
+            if let Some(chat_id) = chat_id {
+                connection.notifier().update(chat_id);
+            }
+            Ok(())
+        }
     }
 
     #[cfg(test)]
