@@ -24,6 +24,7 @@ import 'package:air/features/chat/chat_list_item_cubit.dart';
 import 'package:air/features/chat/chats_repository.dart';
 import 'package:air/features/chat/mute_chat_sheet.dart';
 import 'package:air/features/chat_list/add_contact_dialog.dart';
+import 'package:air/features/chat_list/doze_reminder.dart';
 import 'package:air/features/chat_list/invite_sheet.dart';
 import 'package:air/features/chat_list/update_reminder.dart';
 import 'package:air/features/message_list/display_message_tile.dart';
@@ -92,6 +93,7 @@ class ChatListContent extends HookWidget {
     final dismissedFor = context.select(
       (UserSettingsCubit cubit) => cubit.state.dismissedVersionExpiry,
     );
+    final showDozeReminder = useShowDozeReminder();
     final showUpdateReminder =
         !shareMode &&
         appExpiresAt != null &&
@@ -110,6 +112,8 @@ class ChatListContent extends HookWidget {
       headerHeight: headerHeight,
       topBanner: showUpdateReminder
           ? UpdateReminder(expiresAt: appExpiresAt)
+          : !shareMode && showDozeReminder.value
+          ? DozeReminder(onDismiss: () => showDozeReminder.value = false)
           : null,
       itemCount: chatIds.length + (onlySelfChat ? 1 : 0),
       itemBuilder: (context, index) {
