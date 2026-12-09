@@ -5,6 +5,10 @@
 package ms.air
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
@@ -17,6 +21,34 @@ object BackgroundConnection {
         when (call.method) {
             "bgConnIsEnabled" -> {
                 result.success(BackgroundConnectionPrefs.enabled(context))
+            }
+
+            "bgConnSetEnabled" -> {
+                BackgroundConnectionPrefs.setEnabled(context, call.argument<Boolean>("enabled") == true)
+                BackgroundConnectionService.update(context)
+                result.success(null)
+            }
+
+            "bgConnShowDozeBanner" -> {
+                val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+                result.success(
+                    BackgroundConnectionPrefs.enabled(context) &&
+                        !BackgroundConnectionPrefs.dozeBannerDismissed(context) &&
+                        !powerManager.isIgnoringBatteryOptimizations(context.packageName)
+                )
+            }
+
+            "bgConnRequestIgnoreBatteryOptimizations" -> {
+                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                    .setData(Uri.parse("package:${context.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+                result.success(null)
+            }
+
+            "bgConnDismissDozeBanner" -> {
+                BackgroundConnectionPrefs.setDozeBannerDismissed(context)
+                result.success(null)
             }
 
             "bgConnUserChanged" -> {

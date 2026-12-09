@@ -28,6 +28,7 @@ import 'package:air/features/you/you_fields.dart';
 import 'package:air/l10n/language_options.dart';
 import 'package:air/l10n/language_picker_menu.dart';
 import 'package:air/l10n/l10n.dart';
+import 'package:air/platform/background_connection.dart';
 import 'package:air/util/scaffold_messenger.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -396,6 +397,8 @@ class PreferencesSection extends StatelessWidget {
 
         if (DeviceType.isPhone) const _SendOnEnterSetting(),
 
+        if (backgroundConnectionSupported) const _BackgroundConnectionSetting(),
+
         const _LimitAnimatedImagesLoopsSetting(),
       ],
     );
@@ -493,6 +496,31 @@ class _LanguageSettings extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Local to the device, Android stores it so that the connection also starts
+/// after a reboot.
+class _BackgroundConnectionSetting extends HookWidget {
+  const _BackgroundConnectionSetting();
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = useState(backgroundConnectionEnabled);
+    final loc = AppLocalizations.of(context);
+
+    return Column(
+      crossAxisAlignment: .start,
+      spacing: S.s12,
+      children: [
+        SwitchField(
+          label: loc.userSettingsScreen_backgroundConnection,
+          value: enabled,
+          onSubmit: setBackgroundConnectionEnabled,
+        ),
+        FieldLabel(loc.userSettingsScreen_backgroundConnectionDescription),
+      ],
     );
   }
 }
