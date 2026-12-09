@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use std::{
+    collections::BTreeMap,
     net::{IpAddr, Ipv4Addr, SocketAddr},
     path::PathBuf,
 };
@@ -235,22 +236,95 @@ impl DatabaseSettings {
     }
 }
 
-/// Every `period`, allow bursts of up to `burst`-many requests, and replenish one element after
-/// the `period`.
+/// Limits on every request, by client address and by authenticated identity.
+///
+/// Each limit allows bursts of up to `burst` requests and replenishes one
+/// request every `period`.
 #[derive(Debug, Deserialize, Clone)]
 pub struct RateLimitsSettings {
-    #[serde(with = "duration_millis", default = "default_500ms")]
+    /// Applies per client address, before the request is parsed.
+    #[serde(with = "duration_millis", default = "default_ip_period")]
     pub period: std::time::Duration,
-    #[serde(default = "default_burst")]
+    #[serde(default = "default_ip_burst")]
     pub burst: u32,
+    /// Applies per gRPC method and identity a request is authenticated as,
+    /// after its signature is verified.
+    #[serde(default)]
+    pub identity: IdentityRateLimitsSettings,
 }
 
 impl Default for RateLimitsSettings {
     fn default() -> Self {
         Self {
-            period: std::time::Duration::from_millis(500),
-            burst: 100,
+            period: default_ip_period(),
+            burst: default_ip_burst(),
+            identity: IdentityRateLimitsSettings::DEFAULT,
         }
+    }
+}
+
+/// Limits per gRPC method and authenticated identity: an AS user or username,
+/// a QS user or client, or a member of a DS group.
+///
+/// In each limit, `limit` is the burst, which drains over `window`. E.g.
+/// `AIR_RATELIMITS_IDENTITY_METHODS_SENDMESSAGE_LIMIT=50` overrides the burst
+/// of `SendMessage`. A field left out falls back to the default.
+#[derive(Debug, Deserialize, Clone)]
+pub struct IdentityRateLimitsSettings {
+    #[serde(
+        default = "default_identity_limit",
+        deserialize_with = "deserialize_identity_default"
+    )]
+    pub default: WindowLimit,
+    /// Overrides by gRPC method name, case-insensitive, since environment
+    /// variables arrive lowercased. A name applies in every service with a
+    /// method of that name.
+    #[serde(default)]
+    pub methods: BTreeMap<String, WindowLimitOverride>,
+}
+
+impl IdentityRateLimitsSettings {
+    const DEFAULT: Self = Self {
+        default: default_identity_limit(),
+        methods: BTreeMap::new(),
+    };
+
+    pub fn limit(&self, method: &str) -> WindowLimit {
+        self.methods
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case(method))
+            .map_or(self.default, |(_, limit)| limit.or(self.default))
+    }
+}
+
+/// A [`WindowLimit`] whose fields fall back to another one.
+#[derive(Debug, Deserialize, Clone, Copy, Default, PartialEq, Eq)]
+pub struct WindowLimitOverride {
+    pub limit: Option<u64>,
+    #[serde(default, deserialize_with = "duration_seconds::deserialize_opt")]
+    pub window: Option<Duration>,
+}
+
+impl WindowLimitOverride {
+    pub fn or(self, fallback: WindowLimit) -> WindowLimit {
+        WindowLimit {
+            limit: self.limit.unwrap_or(fallback.limit),
+            window: self.window.unwrap_or(fallback.window),
+        }
+    }
+}
+
+fn deserialize_identity_default<'de, D>(d: D) -> Result<WindowLimit, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let limit = WindowLimitOverride::deserialize(d)?;
+    Ok(limit.or(default_identity_limit()))
+}
+
+impl Default for IdentityRateLimitsSettings {
+    fn default() -> Self {
+        Self::DEFAULT
     }
 }
 
@@ -522,16 +596,25 @@ fn default_1week() -> Duration {
     Duration::days(7)
 }
 
-fn default_500ms() -> std::time::Duration {
-    std::time::Duration::from_millis(500)
+/// Linking a device to an account with about 150 chats fits in one burst.
+fn default_ip_period() -> std::time::Duration {
+    std::time::Duration::from_millis(200)
+}
+
+fn default_ip_burst() -> u32 {
+    600
+}
+
+/// A burst of 200 that refills at 4 requests per second.
+const fn default_identity_limit() -> WindowLimit {
+    WindowLimit {
+        limit: 200,
+        window: Duration::seconds(50),
+    }
 }
 
 fn default_max_attachment_size() -> u64 {
     DEFAULT_MAX_ATTACHMENT_SIZE
-}
-
-fn default_burst() -> u32 {
-    100
 }
 
 fn default_bucket() -> String {
@@ -562,7 +645,7 @@ mod date_or_datetime {
 }
 
 mod duration_seconds {
-    use serde::de;
+    use serde::{Deserialize, de};
 
     use chrono::Duration;
 
@@ -575,6 +658,20 @@ mod duration_seconds {
             .try_into()
             .map_err(|_| de::Error::custom("out of range"))?;
         Ok(Duration::seconds(seconds))
+    }
+
+    pub fn deserialize_opt<'de, D>(d: D) -> Result<Option<Duration>, D::Error>
+    where
+        D: de::Deserializer<'de>,
+    {
+        Option::<u64>::deserialize(d)?
+            .map(|seconds| {
+                let seconds: i64 = seconds
+                    .try_into()
+                    .map_err(|_| de::Error::custom("out of range"))?;
+                Ok(Duration::seconds(seconds))
+            })
+            .transpose()
     }
 }
 
@@ -638,6 +735,54 @@ mod tests {
                 limit: 209_715_200,
                 window: Duration::days(1),
             })
+        );
+    }
+
+    #[test]
+    fn identity_limits_override_per_method() {
+        let settings: RateLimitsSettings = serde_json::from_value(json!({
+            "identity": {
+                "methods": { "sendmessage": { "limit": 50, "window": 10 } },
+            },
+        }))
+        .unwrap();
+        assert_eq!(
+            settings.identity.limit("SendMessage"),
+            WindowLimit {
+                limit: 50,
+                window: Duration::seconds(10),
+            }
+        );
+        assert_eq!(settings.identity.limit("Resync"), default_identity_limit());
+    }
+
+    #[test]
+    fn identity_limits_partial_overrides_fall_back_to_default() {
+        let settings: RateLimitsSettings = serde_json::from_value(json!({
+            "identity": {
+                "default": { "limit": 100 },
+                "methods": {
+                    "sendmessage": { "limit": 50 },
+                    "resync": { "window": 10 },
+                },
+            },
+        }))
+        .unwrap();
+        let window = default_identity_limit().window;
+        assert_eq!(
+            settings.identity.limit("Listen"),
+            WindowLimit { limit: 100, window }
+        );
+        assert_eq!(
+            settings.identity.limit("SendMessage"),
+            WindowLimit { limit: 50, window }
+        );
+        assert_eq!(
+            settings.identity.limit("Resync"),
+            WindowLimit {
+                limit: 100,
+                window: Duration::seconds(10),
+            }
         );
     }
 

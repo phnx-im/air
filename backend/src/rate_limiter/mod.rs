@@ -9,12 +9,15 @@ use std::time::Duration;
 use chrono::{DateTime, TimeDelta, Utc};
 use metrics::{counter, describe_counter};
 use sha2::{Digest, Sha256};
-use sqlx::PgPool;
+use sqlx::{Acquire, PgConnection, PgPool, Postgres};
 use tracing::error;
 
 use crate::settings::WindowLimit;
 
+mod identity;
 mod persistence;
+
+pub(crate) use identity::{Identity, RpcMethod, charge_identity};
 
 use persistence::RlBucket;
 
@@ -26,6 +29,10 @@ pub(crate) fn describe_metrics() {
     describe_counter!(
         METRIC_STORAGE_ERRORS,
         "Rate limit charges allowed because the database failed, by operation"
+    );
+    describe_counter!(
+        identity::METRIC_REJECTED,
+        "Requests rejected by the rate limit of their authenticated identity, by gRPC method"
     );
 }
 
@@ -71,6 +78,11 @@ pub(crate) enum RlOperation {
     ProvisionUpload,
     /// Provisioning an upload of debug logs, charged by size.
     ProvisionDebugLogs,
+    /// Any authenticated request of a gRPC method.
+    Rpc {
+        service: &'static str,
+        method: RpcMethod,
+    },
 }
 
 impl RlOperation {
@@ -80,6 +92,7 @@ impl RlOperation {
             | RlOperation::ProvisionUpload
             | RlOperation::ProvisionDebugLogs => b"ds",
             RlOperation::RelayProvision | RlOperation::RelayLink => b"rs",
+            RlOperation::Rpc { service, .. } => service.as_bytes(),
         }
     }
 
@@ -90,6 +103,7 @@ impl RlOperation {
             RlOperation::RelayLink => "multi_device_link_client",
             RlOperation::ProvisionUpload => "provision_upload",
             RlOperation::ProvisionDebugLogs => "provision_debug_logs",
+            RlOperation::Rpc { method, .. } => method.as_str(),
         }
     }
 }
@@ -126,12 +140,15 @@ impl RlKey {
 
 /// Charges `cost` against the bucket of `key` at `now` if it fits in `limit`.
 ///
-/// The bucket holds max `limit.limit` and drains it over `limit.window`. When the bucket is full,
-/// nothing can be charged anymore.
+/// The bucket holds max `limit.limit` and drains it over `limit.window`. When
+/// the bucket is full, nothing can be charged anymore.
 ///
-/// A failure in database allows the charge not to lock out users in case of an outage.
+/// `db` is a pool or a connection, which may be in a transaction. The charge
+/// runs in its own transaction, a savepoint in the latter case, so a failure
+/// leaves the caller's transaction usable. A failure in the database allows the
+/// charge, not to lock out users in case of an outage.
 pub(crate) async fn charge(
-    pool: &PgPool,
+    db: impl Acquire<'_, Database = Postgres>,
     limit: WindowLimit,
     key: &RlKey,
     cost: u64,
@@ -143,26 +160,37 @@ pub(crate) async fn charge(
     let Some(drain_time) = drain_time(limit, cost) else {
         return RlDecision::Denied { retry_at: None };
     };
-    try_charge(pool, limit.window, key, drain_time, now)
-        .await
-        .unwrap_or_else(|error| {
-            error!(%error, "Failed to charge rate limit bucket");
-            counter!(METRIC_STORAGE_ERRORS, "operation" => key.operation.rpc_name()).increment(1);
-            RlDecision::Allowed
-        })
+    let result = async {
+        let mut txn = db.begin().await?;
+        let decision = try_charge(&mut txn, limit.window, key, drain_time, now).await?;
+        txn.commit().await?;
+        Ok(decision)
+    }
+    .await;
+    allow_on_error(result, key)
+}
+
+/// Allows the charge if the database failed, so an outage does not lock out
+/// users.
+fn allow_on_error(result: sqlx::Result<RlDecision>, key: &RlKey) -> RlDecision {
+    result.unwrap_or_else(|error| {
+        error!(%error, "Failed to charge rate limit bucket");
+        counter!(METRIC_STORAGE_ERRORS, "operation" => key.operation.rpc_name()).increment(1);
+        RlDecision::Allowed
+    })
 }
 
 async fn try_charge(
-    pool: &PgPool,
+    connection: &mut PgConnection,
     window: TimeDelta,
     key: &RlKey,
     drain_time: TimeDelta,
     now: DateTime<Utc>,
 ) -> sqlx::Result<RlDecision> {
-    if RlBucket::try_add(pool, key, now, drain_time, now + window).await? {
+    if RlBucket::try_add(&mut *connection, key, now, drain_time, now + window).await? {
         return Ok(RlDecision::Allowed);
     }
-    let retry_at = match RlBucket::load(pool, key).await? {
+    let retry_at = match RlBucket::load(&mut *connection, key).await? {
         Some(bucket) => bucket.tat.max(now) + drain_time - window,
         None => now,
     };

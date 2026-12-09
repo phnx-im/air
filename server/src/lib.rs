@@ -188,13 +188,18 @@ pub async fn run<
     }));
 
     // GRPC server
-    let grpc_as = GrpcAs::new(auth_service);
-    let grpc_ds = GrpcDs::new(ds, qs_connector.clone(), as_connector);
-    let grpc_qs = GrpcQs::new(qs);
-    let grpc_rs = GrpcRs::new(rs, relay_limits, qs_connector);
-
     info!(?rate_limits, "Applying rate limits");
-    let RateLimitsSettings { period, burst } = rate_limits;
+    let RateLimitsSettings {
+        period,
+        burst,
+        identity,
+    } = rate_limits;
+
+    let grpc_as = GrpcAs::new(auth_service).with_identity_limits(identity.clone());
+    let grpc_ds =
+        GrpcDs::new(ds, qs_connector.clone(), as_connector).with_identity_limits(identity.clone());
+    let grpc_qs = GrpcQs::new(qs).with_identity_limits(identity);
+    let grpc_rs = GrpcRs::new(rs, relay_limits, qs_connector);
 
     let governor_config = GovernorConfigBuilder::default()
         .period(period)

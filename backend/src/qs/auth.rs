@@ -20,16 +20,20 @@ use airprotos::{
 use tonic::Status;
 use tracing::error;
 
-use crate::qs::{
-    client_record::{ClientAuthRecord, OwnerState, QsClientRecord},
-    grpc::GrpcQs,
-    user_record::UserRecord,
+use crate::{
+    qs::{
+        client_record::{ClientAuthRecord, OwnerState, QsClientRecord},
+        grpc::GrpcQs,
+        user_record::UserRecord,
+    },
+    rate_limiter::{Identity, RpcMethod, charge_identity},
 };
 
 impl GrpcQs {
     /// Verifies request with QS user authentication.
     pub(super) async fn verify_user_auth<R, P, const TAG: u32>(
         &self,
+        method: RpcMethod,
         request: SignedRequest<R, TAG>,
     ) -> Result<P, Status>
     where
@@ -44,7 +48,15 @@ impl GrpcQs {
                 Status::internal("database error")
             })?
             .ok_or_else(|| Status::not_found("unknown QS user"))?;
-        self.verify_request(request, &verifying_key)
+        let payload = self.verify_request(request, &verifying_key)?;
+        charge_identity(
+            &self.qs.db_pool,
+            &self.identity_limits,
+            method,
+            Identity::QsUser(&user_id),
+        )
+        .await?;
+        Ok(payload)
     }
 
     /// Verifies request with QS client authentication.
@@ -52,6 +64,7 @@ impl GrpcQs {
     /// Fails for clients of deleted users.
     pub(super) async fn verify_client_auth<R, P, const TAG: u32>(
         &self,
+        method: RpcMethod,
         request: SignedRequest<R, TAG>,
     ) -> Result<P, Status>
     where
@@ -59,7 +72,7 @@ impl GrpcQs {
         P: VerifiedStruct<SignedRequest<R, TAG>>,
     {
         let (payload, _) = self
-            .verify_client_auth_with(request, ClientAuthScope::ActiveUser)
+            .verify_client_auth_with(method, request, ClientAuthScope::ActiveUser)
             .await?;
         Ok(payload)
     }
@@ -72,18 +85,20 @@ impl GrpcQs {
     /// Also returns the user of the client.
     pub(super) async fn verify_queue_client_auth_with_user_id<R, P, const TAG: u32>(
         &self,
+        method: RpcMethod,
         request: SignedRequest<R, TAG>,
     ) -> Result<(P, identifiers::QsUserId), Status>
     where
         R: WithQsClientId + VerifiableRequest,
         P: VerifiedStruct<SignedRequest<R, TAG>>,
     {
-        self.verify_client_auth_with(request, ClientAuthScope::Queue)
+        self.verify_client_auth_with(method, request, ClientAuthScope::Queue)
             .await
     }
 
     async fn verify_client_auth_with<R, P, const TAG: u32>(
         &self,
+        method: RpcMethod,
         request: SignedRequest<R, TAG>,
         scope: ClientAuthScope,
     ) -> Result<(P, identifiers::QsUserId), Status>
@@ -111,6 +126,13 @@ impl GrpcQs {
             | (ClientAuthScope::Queue, OwnerState::Active | OwnerState::Deleted) => {}
         }
         let payload = self.verify_request(request, &verifying_key)?;
+        charge_identity(
+            &self.qs.db_pool,
+            &self.identity_limits,
+            method,
+            Identity::QsClient(&client_id),
+        )
+        .await?;
         Ok((payload, user_id))
     }
 

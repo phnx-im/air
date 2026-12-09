@@ -62,6 +62,8 @@ use crate::{
     errors::GroupOperationError,
     messages::intra_backend::{DsFanOutMessage, DsFanOutPayload},
     qs::QsConnector,
+    rate_limiter::{Identity, RpcMethod, charge_identity},
+    settings::IdentityRateLimitsSettings,
 };
 
 use super::{
@@ -79,6 +81,7 @@ pub struct GrpcDs<Qep: QsConnector, As: AsConnector> {
     pub(super) ds: Ds,
     qs_connector: Qep,
     as_connector: As,
+    identity_limits: IdentityRateLimitsSettings,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -117,7 +120,14 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
             ds,
             qs_connector,
             as_connector,
+            identity_limits: IdentityRateLimitsSettings::default(),
         }
+    }
+
+    /// Sets the limits per gRPC method and authenticated identity.
+    pub fn with_identity_limits(mut self, limits: IdentityRateLimitsSettings) -> Self {
+        self.identity_limits = limits;
+        self
     }
 
     /// Loads encrypted group state from the database and decrypts it.
@@ -345,12 +355,18 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
 
     /// The same as `update_group_state`, but does not perform any verification
     /// of the request.
+    ///
+    /// `f` also gets the connection of the transaction.
     #[tracing::instrument(level = "info", skip_all, fields(group = Empty))]
     async fn update_group_state_without_verification<T: Send>(
         &self,
         qgid: &QualifiedGroupId,
         ear_key: &GroupStateEarKey,
-        f: impl AsyncFnOnce(&mut DsGroupState, &mut StorableDsGroupData<true>) -> Result<T, Status>,
+        f: impl AsyncFnOnce(
+            &mut DsGroupState,
+            &mut StorableDsGroupData<true>,
+            &mut PgConnection,
+        ) -> Result<T, Status>,
     ) -> Result<T, Status> {
         self.record_group(qgid);
 
@@ -362,7 +378,7 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
             .load_for_update_or_not_found(txn, qgid, ear_key)
             .await?;
 
-        let value = f(&mut group_state, &mut group_data).await?;
+        let value = f(&mut group_state, &mut group_data, &mut txn).await?;
         let new_epoch = group_state.group().epoch().as_u64();
         // These callers never reach a new epoch a Welcome could refer to, so the welcome info
         // outbox only ever carries migrated legacy entries. The epoch snapshot outbox is filled by
@@ -448,6 +464,7 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
     #[tracing::instrument(level = "info", skip_all, fields(group = Empty, sender = Empty))]
     async fn update_group_state<R, P, T: Send, const TAG: u32>(
         &self,
+        method: RpcMethod,
         request: SignedRequest<R, TAG>,
         sender_index: Option<LeafNodeIndex>,
         f: impl AsyncFnOnce(LeafVerificationData<P, true>) -> Result<T, Status>,
@@ -471,6 +488,13 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
 
         let (payload, sender_index, message) = verify_message(request, &group_state, sender_index)?;
         Span::current().record("sender", sender_index.u32());
+        charge_identity(
+            &mut txn,
+            &self.identity_limits,
+            method,
+            Identity::DsMember(&qgid, sender_index),
+        )
+        .await?;
 
         let verification_data = LeafVerificationData {
             ear_key: &ear_key,
@@ -508,6 +532,7 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
     #[tracing::instrument(level = "info", skip_all, fields(group = Empty, sender = Empty))]
     async fn update_apq_group_state<R, P, T: Send, const TAG: u32>(
         &self,
+        method: RpcMethod,
         request: SignedRequest<R, TAG>,
         sender_index: Option<LeafNodeIndex>,
         f: impl AsyncFnOnce(ApqVerificationData<'_, P>) -> Result<ApqFanOut<T>, Status>,
@@ -539,6 +564,13 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
         let (payload, t_sender_index) =
             resolve_and_verify(request, &message.t_message, &t_group_state, sender_index)?;
         Span::current().record("sender", t_sender_index.u32());
+        charge_identity(
+            &mut txn,
+            &self.identity_limits,
+            method,
+            Identity::DsMember(&t_qgid, t_sender_index),
+        )
+        .await?;
 
         // Check that the T/PQ indices and signature keys match
         let pq_sender_index = match sender_index {
@@ -1545,7 +1577,7 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
             .update_group_state_without_verification(
                 &qgid,
                 &ear_key,
-                async |group_state, _group_data| {
+                async |group_state, _group_data, _connection| {
                     if group_state.is_apq() {
                         return Err(Status::failed_precondition(
                             "Non APQ operation on an APQ group",
@@ -1699,7 +1731,7 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
             .update_group_state_without_verification(
                 &qgid,
                 &ear_key,
-                async |group_state, _group_data| {
+                async |group_state, _group_data, _connection| {
                     if group_state.is_apq() {
                         return Err(Status::failed_precondition(
                             "Non APQ operation on an APQ group",
@@ -1816,46 +1848,52 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
         let sender_index: LeafNodeIndex = payload.sender.ok_or_missing_field("sender")?.into();
 
         let timestamp = self
-            .update_group_state(request, Some(sender_index), async |verified_data| {
-                let LeafVerificationData::<'_, ResyncPayload, true> {
-                    group_state,
-                    sender_index,
-                    message: external_commit,
-                    ..
-                } = verified_data;
+            .update_group_state(
+                RpcMethod::Resync,
+                request,
+                Some(sender_index),
+                async |verified_data| {
+                    let LeafVerificationData::<'_, ResyncPayload, true> {
+                        group_state,
+                        sender_index,
+                        message: external_commit,
+                        ..
+                    } = verified_data;
 
-                if group_state.is_apq() {
-                    return Err(Status::failed_precondition(
-                        "APQ group requires an APQ resync",
-                    ));
-                }
+                    if group_state.is_apq() {
+                        return Err(Status::failed_precondition(
+                            "APQ group requires an APQ resync",
+                        ));
+                    }
 
-                let mut destination_clients: Vec<_> = group_state
-                    .other_destination_clients(sender_index)
-                    .collect();
-                let broadcast_to_all_client_queues = group_state.broadcast_to_all_client_queues();
+                    let mut destination_clients: Vec<_> = group_state
+                        .other_destination_clients(sender_index)
+                        .collect();
+                    let broadcast_to_all_client_queues =
+                        group_state.broadcast_to_all_client_queues();
 
-                let outcome = group_state
-                    .resync_client(external_commit, sender_index)?
-                    .authenticate(&self.as_connector)
-                    .await?;
+                    let outcome = group_state
+                        .resync_client(external_commit, sender_index)?
+                        .authenticate(&self.as_connector)
+                        .await?;
 
-                // A sibling emulator client took over the virtual client's leaf;
-                // the leaf's previous occupant has to process the commit to follow
-                // onto it.
-                destination_clients.extend(outcome.sibling_queue);
+                    // A sibling emulator client took over the virtual client's leaf;
+                    // the leaf's previous occupant has to process the commit to follow
+                    // onto it.
+                    destination_clients.extend(outcome.sibling_queue);
 
-                group_state.proposals.clear();
+                    group_state.proposals.clear();
 
-                let timestamp = self
-                    .fan_out_message_without_notifications(
-                        outcome.message,
-                        destination_clients,
-                        broadcast_to_all_client_queues,
-                    )
-                    .await;
-                Ok(timestamp)
-            })
+                    let timestamp = self
+                        .fan_out_message_without_notifications(
+                            outcome.message,
+                            destination_clients,
+                            broadcast_to_all_client_queues,
+                        )
+                        .await;
+                    Ok(timestamp)
+                },
+            )
             .await?;
 
         Ok(Response::new(ResyncResponse {
@@ -1880,6 +1918,7 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
 
         let fanout_timestamp: TimeStamp = self
             .update_apq_group_state(
+                RpcMethod::ApqResync,
                 request,
                 Some(sender_index),
                 async |ApqVerificationData {
@@ -1949,36 +1988,42 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
         self.verify_client_version(payload.client_metadata.as_ref())?;
 
         let timestamp = self
-            .update_group_state(request, None, async |verification_data| {
-                let LeafVerificationData::<'_, SelfRemovePayload, true> {
-                    group_state,
-                    sender_index,
-                    message: remove_proposal,
-                    ..
-                } = verification_data;
+            .update_group_state(
+                RpcMethod::SelfRemove,
+                request,
+                None,
+                async |verification_data| {
+                    let LeafVerificationData::<'_, SelfRemovePayload, true> {
+                        group_state,
+                        sender_index,
+                        message: remove_proposal,
+                        ..
+                    } = verification_data;
 
-                if group_state.is_apq() {
-                    return Err(Status::failed_precondition(
-                        "APQ group requires an APQ self remove",
-                    ));
-                }
+                    if group_state.is_apq() {
+                        return Err(Status::failed_precondition(
+                            "APQ group requires an APQ self remove",
+                        ));
+                    }
 
-                let destination_clients: Vec<_> = group_state
-                    .other_destination_clients(sender_index)
-                    .collect();
-                let broadcast_to_all_client_queues = group_state.broadcast_to_all_client_queues();
+                    let destination_clients: Vec<_> = group_state
+                        .other_destination_clients(sender_index)
+                        .collect();
+                    let broadcast_to_all_client_queues =
+                        group_state.broadcast_to_all_client_queues();
 
-                let group_message = group_state.self_remove_client(remove_proposal)?;
+                    let group_message = group_state.self_remove_client(remove_proposal)?;
 
-                let timestamp = self
-                    .fan_out_message_without_notifications(
-                        group_message,
-                        destination_clients,
-                        broadcast_to_all_client_queues,
-                    )
-                    .await;
-                Ok(timestamp)
-            })
+                    let timestamp = self
+                        .fan_out_message_without_notifications(
+                            group_message,
+                            destination_clients,
+                            broadcast_to_all_client_queues,
+                        )
+                        .await;
+                    Ok(timestamp)
+                },
+            )
             .await?;
 
         Ok(Response::new(SelfRemoveResponse {
@@ -2008,6 +2053,7 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
 
         let fanout_timestamp = self
             .update_apq_group_state(
+                RpcMethod::ApqSelfRemove,
                 request,
                 None,
                 async |ApqVerificationData {
@@ -2086,6 +2132,13 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
         // verify signature
         let sender_key = sender_verifying_key(&group_state, sender_index)?;
         let payload: SendMessagePayload = request.verify(&sender_key).map_err(InvalidSignature)?;
+        charge_identity(
+            &self.ds.db_pool,
+            &self.identity_limits,
+            RpcMethod::SendMessage,
+            Identity::DsMember(&qgid, sender_index),
+        )
+        .await?;
 
         if let Some(tags) = payload.collision_tags {
             let msg_epoch = message.epoch().as_u64();
@@ -2138,36 +2191,42 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
         self.verify_client_version(payload.client_metadata.as_ref())?;
 
         let timestamp = self
-            .update_group_state(request, None, async |verification_data| {
-                let LeafVerificationData::<'_, DeleteGroupPayload, true> {
-                    group_state,
-                    sender_index,
-                    message: commit,
-                    ..
-                } = verification_data;
+            .update_group_state(
+                RpcMethod::DeleteGroup,
+                request,
+                None,
+                async |verification_data| {
+                    let LeafVerificationData::<'_, DeleteGroupPayload, true> {
+                        group_state,
+                        sender_index,
+                        message: commit,
+                        ..
+                    } = verification_data;
 
-                if group_state.is_apq() {
-                    return Err(Status::failed_precondition(
-                        "APQ group requires an APQ delete",
-                    ));
-                }
+                    if group_state.is_apq() {
+                        return Err(Status::failed_precondition(
+                            "APQ group requires an APQ delete",
+                        ));
+                    }
 
-                let destination_clients: Vec<_> = group_state
-                    .other_destination_clients(sender_index)
-                    .collect();
-                let broadcast_to_all_client_queues = group_state.broadcast_to_all_client_queues();
+                    let destination_clients: Vec<_> = group_state
+                        .other_destination_clients(sender_index)
+                        .collect();
+                    let broadcast_to_all_client_queues =
+                        group_state.broadcast_to_all_client_queues();
 
-                let group_message = group_state.delete_group(commit, DeleteKind::Member)?;
+                    let group_message = group_state.delete_group(commit, DeleteKind::Member)?;
 
-                let timestamp = self
-                    .fan_out_message_without_notifications(
-                        group_message,
-                        destination_clients,
-                        broadcast_to_all_client_queues,
-                    )
-                    .await;
-                Ok(timestamp)
-            })
+                    let timestamp = self
+                        .fan_out_message_without_notifications(
+                            group_message,
+                            destination_clients,
+                            broadcast_to_all_client_queues,
+                        )
+                        .await;
+                    Ok(timestamp)
+                },
+            )
             .await?;
 
         Ok(Response::new(DeleteGroupResponse {
@@ -2195,36 +2254,41 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
         self.verify_client_version(payload.client_metadata.as_ref())?;
 
         let timestamp: TimeStamp = self
-            .update_apq_group_state(request, None, async |verification_data| {
-                let ApqVerificationData::<'_, ApqDeleteGroupPayload> {
-                    payload: _,
-                    t_group_state,
-                    pq_group_state,
-                    message: commit,
-                    t_sender_index,
-                    ear_key: _,
-                } = verification_data;
-                let destination_clients: Vec<_> = t_group_state
-                    .other_destination_clients(t_sender_index)
-                    .collect();
+            .update_apq_group_state(
+                RpcMethod::ApqDeleteGroup,
+                request,
+                None,
+                async |verification_data| {
+                    let ApqVerificationData::<'_, ApqDeleteGroupPayload> {
+                        payload: _,
+                        t_group_state,
+                        pq_group_state,
+                        message: commit,
+                        t_sender_index,
+                        ear_key: _,
+                    } = verification_data;
+                    let destination_clients: Vec<_> = t_group_state
+                        .other_destination_clients(t_sender_index)
+                        .collect();
 
-                let serialized_apq_message = DsGroupState::delete_apq_group(
-                    t_group_state,
-                    pq_group_state,
-                    commit,
-                    DeleteKind::Member,
-                )?;
+                    let serialized_apq_message = DsGroupState::delete_apq_group(
+                        t_group_state,
+                        pq_group_state,
+                        commit,
+                        DeleteKind::Member,
+                    )?;
 
-                let timestamp = TimeStamp::now();
-                let apq_payload =
-                    QsQueueMessagePayload::apq_mls_message(timestamp, serialized_apq_message);
+                    let timestamp = TimeStamp::now();
+                    let apq_payload =
+                        QsQueueMessagePayload::apq_mls_message(timestamp, serialized_apq_message);
 
-                Ok(ApqFanOut {
-                    broadcast: (apq_payload, destination_clients),
-                    individual: Default::default(),
-                    value: timestamp,
-                })
-            })
+                    Ok(ApqFanOut {
+                        broadcast: (apq_payload, destination_clients),
+                        individual: Default::default(),
+                        value: timestamp,
+                    })
+                },
+            )
             .await?;
 
         Ok(Response::new(ApqDeleteGroupResponse {
@@ -2257,85 +2321,92 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
             individual_fan_out_messages,
             broadcast_to_all_client_queues,
         ) = self
-            .update_group_state(request, None, async |verification_data| {
-                let LeafVerificationData::<'_, GroupOperationPayload, true> {
-                    ear_key,
-                    group_state,
-                    sender_index,
-                    payload,
-                    message: commit,
-                    ..
-                } = verification_data;
-
-                // If specified by the client, we update our internal mapping of leaves to MemberProfile.
-                // This is used to recover groups where the OpenMLS leaves and its representation on the DS drifted.
-                if let Some((qs_client_reference, encrypted_user_profile_key)) = payload
-                    .qs_client_reference
-                    .zip(payload.encrypted_user_profile_key)
-                {
-                    group_state.member_profiles.insert(
+            .update_group_state(
+                RpcMethod::GroupOperation,
+                request,
+                None,
+                async |verification_data| {
+                    let LeafVerificationData::<'_, GroupOperationPayload, true> {
+                        ear_key,
+                        group_state,
                         sender_index,
-                        MemberProfile {
-                            leaf_index: sender_index,
-                            client_queue_config: qs_client_reference.try_into()?,
-                            activity_time: TimeStamp::now(),
-                            activity_epoch: group_state.group().epoch(),
-                            encrypted_user_profile_key: encrypted_user_profile_key.try_into()?,
-                        },
-                    );
-                }
+                        payload,
+                        message: commit,
+                        ..
+                    } = verification_data;
 
-                let params = GroupOperationParams {
-                    commit,
-                    add_users_info_option: payload
-                        .add_users_info
-                        .map(|info| info.try_into())
-                        .transpose()?,
-                };
-                let client_references_signature = payload
-                    .client_references_signature
-                    .map(TryInto::try_into)
-                    .transpose()?;
-                let client_references_before = ClientReferencesSnapshot::of(group_state);
+                    // If specified by the client, we update our internal mapping of leaves to MemberProfile.
+                    // This is used to recover groups where the OpenMLS leaves and its representation on the DS drifted.
+                    if let Some((qs_client_reference, encrypted_user_profile_key)) = payload
+                        .qs_client_reference
+                        .zip(payload.encrypted_user_profile_key)
+                    {
+                        group_state.member_profiles.insert(
+                            sender_index,
+                            MemberProfile {
+                                leaf_index: sender_index,
+                                client_queue_config: qs_client_reference.try_into()?,
+                                activity_time: TimeStamp::now(),
+                                activity_epoch: group_state.group().epoch(),
+                                encrypted_user_profile_key: encrypted_user_profile_key
+                                    .try_into()?,
+                            },
+                        );
+                    }
 
-                let destination_clients: Vec<_> = group_state
-                    .other_destination_clients(sender_index)
-                    .collect();
-                let broadcast_to_all_client_queues = group_state.broadcast_to_all_client_queues();
+                    let params = GroupOperationParams {
+                        commit,
+                        add_users_info_option: payload
+                            .add_users_info
+                            .map(|info| info.try_into())
+                            .transpose()?,
+                    };
+                    let client_references_signature = payload
+                        .client_references_signature
+                        .map(TryInto::try_into)
+                        .transpose()?;
+                    let client_references_before = ClientReferencesSnapshot::of(group_state);
 
-                let (group_message, mut individual_fan_out_messages, virtual_client_hint) =
-                    group_state
-                        .group_operation(params, ear_key, self.ds.max_devices.get())
-                        .await?
-                        .authenticate(&self.as_connector)
-                        .await?;
-                let virtual_client_hint = client_references_before
-                    .compare(group_state)
-                    .commit_hint(
-                        client_references_signature,
+                    let destination_clients: Vec<_> = group_state
+                        .other_destination_clients(sender_index)
+                        .collect();
+                    let broadcast_to_all_client_queues =
+                        group_state.broadcast_to_all_client_queues();
+
+                    let (group_message, mut individual_fan_out_messages, virtual_client_hint) =
+                        group_state
+                            .group_operation(params, ear_key, self.ds.max_devices.get())
+                            .await?
+                            .authenticate(&self.as_connector)
+                            .await?;
+                    let virtual_client_hint = client_references_before
+                        .compare(group_state)
+                        .commit_hint(
+                            client_references_signature,
+                            virtual_client_hint,
+                            self.ds.own_domain(),
+                        )
+                        .map_err(GroupOperationError::from)?;
+
+                    group_state.proposals.clear();
+
+                    let fan_out_payload: DsFanOutPayload = group_message.into();
+
+                    let commit_response = group_state.create_commit_response(
+                        sender_index,
+                        fan_out_payload.timestamp(),
                         virtual_client_hint,
-                        self.ds.own_domain(),
-                    )
-                    .map_err(GroupOperationError::from)?;
+                    )?;
+                    individual_fan_out_messages.push(commit_response);
 
-                group_state.proposals.clear();
-
-                let fan_out_payload: DsFanOutPayload = group_message.into();
-
-                let commit_response = group_state.create_commit_response(
-                    sender_index,
-                    fan_out_payload.timestamp(),
-                    virtual_client_hint,
-                )?;
-                individual_fan_out_messages.push(commit_response);
-
-                Ok((
-                    destination_clients,
-                    fan_out_payload,
-                    individual_fan_out_messages,
-                    broadcast_to_all_client_queues,
-                ))
-            })
+                    Ok((
+                        destination_clients,
+                        fan_out_payload,
+                        individual_fan_out_messages,
+                        broadcast_to_all_client_queues,
+                    ))
+                },
+            )
             .await?;
 
         // Fan out the commit message to existing members
@@ -2387,6 +2458,7 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
 
         let fanout_timestamp = self
             .update_apq_group_state(
+                RpcMethod::ApqGroupOperation,
                 request,
                 None,
                 async |ApqVerificationData {
@@ -2539,11 +2611,18 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
         self.update_group_state_without_verification(
             &qgid,
             &ear_key,
-            async |group_state, _group_data| {
+            async |group_state, _group_data, connection| {
                 // verify signature
                 let sender_key = sender_verifying_key(group_state, sender_index)?;
                 let payload: UpdateProfileKeyPayload =
                     request.verify(&sender_key).map_err(InvalidSignature)?;
+                charge_identity(
+                    &mut *connection,
+                    &self.identity_limits,
+                    RpcMethod::UpdateProfileKey,
+                    Identity::DsMember(&qgid, sender_index),
+                )
+                .await?;
 
                 let user_profile_key = payload
                     .encrypted_user_profile_key
@@ -2618,6 +2697,13 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
                 let (sender_key, payer) = sender_identity(&group_state, sender_index)?;
 
                 let payload = request.verify(&sender_key).map_err(InvalidSignature)?;
+                charge_identity(
+                    &self.ds.db_pool,
+                    &self.identity_limits,
+                    RpcMethod::ProvisionAttachment,
+                    Identity::DsMember(&qgid, sender_index),
+                )
+                .await?;
                 (payload, payer)
             }
             StorageObjectType::DebugLogs => {
@@ -2634,6 +2720,13 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
                 let payload = request
                     .verify(&client_verifying_key)
                     .map_err(InvalidSignature)?;
+                charge_identity(
+                    &self.ds.db_pool,
+                    &self.identity_limits,
+                    RpcMethod::ProvisionAttachment,
+                    Identity::DsUser(&user_id),
+                )
+                .await?;
                 (payload, Some(user_id))
             }
         };
@@ -2697,7 +2790,15 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
 
                 let sender_key = sender_verifying_key(&group_state, sender_index)?;
 
-                request.verify(&sender_key).map_err(InvalidSignature)?
+                let payload = request.verify(&sender_key).map_err(InvalidSignature)?;
+                charge_identity(
+                    &self.ds.db_pool,
+                    &self.identity_limits,
+                    RpcMethod::GetAttachmentUrl,
+                    Identity::DsMember(&qgid, sender_index),
+                )
+                .await?;
+                payload
             }
             StorageObjectType::DebugLogs => {
                 let user_id = payload
@@ -2710,9 +2811,17 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
                     .await?
                     .ok_or_else(|| Status::not_found("user not found"))?;
 
-                request
+                let payload = request
                     .verify(&client_verifying_key)
-                    .map_err(InvalidSignature)?
+                    .map_err(InvalidSignature)?;
+                charge_identity(
+                    &self.ds.db_pool,
+                    &self.identity_limits,
+                    RpcMethod::GetAttachmentUrl,
+                    Identity::DsUser(&user_id),
+                )
+                .await?;
+                payload
             }
         };
 
@@ -2765,6 +2874,13 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
         let sender_key = sender_verifying_key(&group_state, sender_index)?;
         let payload: TargetedMessagePayload =
             request.verify(&sender_key).map_err(InvalidSignature)?;
+        charge_identity(
+            &self.ds.db_pool,
+            &self.identity_limits,
+            RpcMethod::TargetedMessage,
+            Identity::DsMember(&qgid, sender_index),
+        )
+        .await?;
 
         if let Some(tags) = payload.collision_tags {
             let msg_epoch = message.epoch().as_u64();
