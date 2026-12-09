@@ -1246,7 +1246,7 @@ pub(super) async fn load_chat_details(core_user: &CoreUser, chat: Chat) -> UiCha
         messages: unread_messages,
         mentions: unread_mentions,
     } = core_user.unread_counts(chat.id()).await;
-    let last_message = core_user.last_message(chat.id()).await.ok().flatten();
+    let last_message = core_user.last_message_preview(chat.id()).await.ok().flatten();
     let last_used = last_message
         .as_ref()
         .map(|m| m.timestamp())

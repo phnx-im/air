@@ -1023,7 +1023,33 @@ impl ChatMessage {
         mut connection: impl ReadConnection,
         chat_id: ChatId,
     ) -> sqlx::Result<Option<Self>> {
-        query_as!(
+        Self::load_last(&mut connection, chat_id)
+            .await?
+            .with_loaded_in_reply_to(&mut connection)
+            .await
+    }
+
+    /// Get the last message in the chat with its mentions, for a preview.
+    ///
+    /// Unlike [`Self::last_message`], it loads neither the reply, nor the
+    /// reactions, nor the edit count.
+    pub(crate) async fn last_message_preview(
+        mut connection: impl ReadConnection,
+        chat_id: ChatId,
+    ) -> sqlx::Result<Option<Self>> {
+        let Some(mut message) = Self::load_last(&mut connection, chat_id).await? else {
+            return Ok(None);
+        };
+        message.timestamped_message.mentions =
+            Self::load_mentions(&mut connection, message.message_id).await?;
+        Ok(Some(message))
+    }
+
+    async fn load_last(
+        mut connection: impl ReadConnection,
+        chat_id: ChatId,
+    ) -> sqlx::Result<Option<Self>> {
+        Ok(query_as!(
             SqlChatMessage,
             r#"SELECT
                 message_id AS "message_id: _",
@@ -1048,9 +1074,7 @@ impl ChatMessage {
         )
         .fetch_optional(connection.as_mut())
         .await?
-        .map(ChatMessage::from)
-        .with_loaded_in_reply_to(&mut connection)
-        .await
+        .map(ChatMessage::from))
     }
 
     /// Get the last message in the chat, if it is a system message.
