@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:air/features/chat/chat_details_cubit.dart';
 import 'package:air/features/chat/chats_repository.dart' as chats_repository;
@@ -20,6 +19,7 @@ import 'package:air/features/user/user_settings_cubit.dart';
 import 'package:air/features/user/users_cubit.dart';
 import 'package:air/util/anchored_list/data.dart';
 import 'package:bloc_test/bloc_test.dart';
+import 'package:flutter/foundation.dart';
 import 'package:mocktail/mocktail.dart';
 
 import 'helpers.dart';
@@ -30,6 +30,10 @@ class MockNavigationCubit extends MockCubit<NavigationState>
 class MockUserCubit extends MockCubit<UiUser> implements UserCubit {
   @override
   AppState get appState => AppState.foreground;
+
+  @override
+  ValueListenable<AppState> get appStateListenable =>
+      ValueNotifier(AppState.foreground);
 }
 
 class MockUsersCubit extends MockCubit<UsersState> implements UsersCubit {}

@@ -69,8 +69,7 @@ class MessageListView extends StatefulWidget {
 ///  - Drives the scroll-to-bottom FAB via [ScrollToBottomController].
 ///  - Marks the conversation as read up to the newest visible message.
 ///  - Routes cubit scroll-to-index commands to the [AnchoredListController].
-class _MessageListViewState extends State<MessageListView>
-    with WidgetsBindingObserver, FrameSafeState {
+class _MessageListViewState extends State<MessageListView> with FrameSafeState {
   /// Messages eligible for an entrance animation. Admitted at arrival time
   /// when the user was visually at the bottom, then evicted after
   /// [_animationWindow] so the set stays bounded and a tile that remounts
@@ -88,6 +87,8 @@ class _MessageListViewState extends State<MessageListView>
   StreamSubscription<Set<MessageId>>? _incomingMessagesSubscription;
   StreamSubscription<JumpedToEvent>? _jumpedToIdSubscription;
   bool _initialUnreadScrollHandled = false;
+
+  ValueListenable<AppState>? _appStateListenable;
 
   /// When there are unread messages, we automatically scroll to the first
   /// unread message. During that automatic scroll, we should not mark messages
@@ -116,7 +117,6 @@ class _MessageListViewState extends State<MessageListView>
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     widget.scrollToBottomController?.onScrollToBottom = _scrollToBottom;
 
     // Drive the scroll-to-bottom button from the viewport and hasNewer.
@@ -135,24 +135,29 @@ class _MessageListViewState extends State<MessageListView>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Idempotent and cheap when already warmed.
-    warmUpReactionEmojis(context);
-    final cubit = context.read<MessageListCubit>();
-    if (identical(cubit, _commandsCubit)) return;
-    _commandSubscription?.cancel();
-    _incomingMessagesSubscription?.cancel();
-    _commandsCubit = cubit;
-    _commandSubscription = cubit.commands.listen(_handleCommand);
-    _incomingMessagesSubscription = cubit.incomingMessages.listen(
-      _admitIncomingAnimations,
-    );
+    warmUpReactionEmojis(context); // Idempotent and cheap when already warmed.
+    final commandCubit = context.read<MessageListCubit>();
+    if (!identical(commandCubit, _commandsCubit)) {
+      _commandSubscription?.cancel();
+      _incomingMessagesSubscription?.cancel();
+      _commandsCubit = commandCubit;
+      _commandSubscription = commandCubit.commands.listen(_handleCommand);
+      _incomingMessagesSubscription = commandCubit.incomingMessages.listen(
+        _admitIncomingAnimations,
+      );
+    }
+    final appState = context.read<UserCubit>().appStateListenable;
+    if (!identical(appState, _appStateListenable)) {
+      _appStateListenable?.removeListener(_onAppStateChange);
+      _appStateListenable = appState..addListener(_onAppStateChange);
+    }
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     widget.scrollToBottomController?.onScrollToBottom = null;
     _commandSubscription?.cancel();
+    _appStateListenable?.removeListener(_onAppStateChange);
     _incomingMessagesSubscription?.cancel();
     _jumpedToIdSubscription?.cancel();
     _listController.isAtBottom.removeListener(_updateShowButton);
@@ -165,6 +170,12 @@ class _MessageListViewState extends State<MessageListView>
     _scrollActive.dispose();
     _bottomFadeOffset.dispose();
     super.dispose();
+  }
+
+  void _onAppStateChange() {
+    if (_appStateListenable?.value == AppState.foreground) {
+      _markCurrentVisibleMessageAsRead();
+    }
   }
 
   /// Admits freshly-arrived messages to the entrance-animation set iff the
@@ -182,15 +193,6 @@ class _MessageListViewState extends State<MessageListView>
     Future.delayed(_animationWindow, () {
       _animatingMessages.removeAll(ids);
     });
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      // Schedule after a microtask so the AppState stream update reaches
-      // UserCubit before we check userCubit.appState.
-      Future.microtask(_markCurrentVisibleMessageAsRead);
-    }
   }
 
   /// Scrolls to the newest message. Two cases:
