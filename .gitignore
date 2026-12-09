@@ -9,3 +9,4 @@ target
 .ruby-version
 .env
 app/macos/build
+/xtask/emojibase

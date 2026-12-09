@@ -295,7 +295,6 @@ class _ShareScreenViewState extends State<ShareScreenView> {
       ),
       footer: _ComposeFooter(
         sendStatus: state.sendStatus,
-        linkPreview: state.linkPreview,
         captionController: _captionController,
         confirmWhenSent: _lostItems,
       ),
@@ -317,6 +316,12 @@ class _ShareScreenViewState extends State<ShareScreenView> {
             ],
             const SizedBox(height: S.s24),
             Center(child: _ContentPreview(payload: widget.payload)),
+            // In the body rather than above the field, so it scrolls instead
+            // of pushing the field under the keyboard.
+            if (state.linkPreview case final linkPreview?) ...[
+              const SizedBox(height: S.s16),
+              _LinkPreviewStaged(preview: linkPreview),
+            ],
           ],
         ),
       ),
@@ -689,13 +694,11 @@ class _ChatTile extends StatelessWidget {
 class _ComposeFooter extends StatelessWidget {
   const _ComposeFooter({
     required this.sendStatus,
-    required this.linkPreview,
     required this.captionController,
     required this.confirmWhenSent,
   });
 
   final UiShareSendStatus sendStatus;
-  final UiComposerLinkPreview? linkPreview;
   final TextEditingController captionController;
 
   /// Whether a finished send waits for the person to close the sheet instead
@@ -806,8 +809,6 @@ class _ComposeFooter extends StatelessWidget {
           ),
           const SizedBox(height: S.s8),
         ],
-        if (linkPreview case final linkPreview?)
-          _LinkPreviewStaged(preview: linkPreview),
         TextField(
           controller: captionController,
           textInputAction: TextInputAction.done,
@@ -829,7 +830,7 @@ class _ComposeFooter extends StatelessWidget {
   }
 }
 
-/// The link preview of the message, shown above the caption field.
+/// The link preview of the message, shown below the shared content.
 class _LinkPreviewStaged extends StatelessWidget {
   const _LinkPreviewStaged({required this.preview});
 
