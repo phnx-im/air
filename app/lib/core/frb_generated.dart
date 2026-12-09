@@ -23054,7 +23054,7 @@ class AttachmentsRepositoryImpl extends RustOpaque
   ///
   /// The data does not pass through Dart. The file is deleted when the
   /// returned handle is dropped, unless it is kept. A failed write deletes
-  /// what it wrote. `None` while the attachment is not on the device.
+  /// what it wrote. `None` while the attachment is not (yet?) on the device.
   Future<WrittenAttachment?> writeAttachment({
     required AttachmentId attachmentId,
     required String path,
