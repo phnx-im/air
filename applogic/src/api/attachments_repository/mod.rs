@@ -4,11 +4,11 @@
 
 mod thumbnail_queue;
 
-use std::sync::Arc;
+use std::{fs::File, io::Write, sync::Arc};
 
 use aircoreclient::{
-    AttachmentContent, AttachmentId, AttachmentProgress, AttachmentProgressEvent, AttachmentStatus,
-    AttachmentThumbnail, UploadHandle,
+    AttachmentContent, AttachmentFile, AttachmentId, AttachmentProgress, AttachmentProgressEvent,
+    AttachmentStatus, AttachmentThumbnail, UploadHandle,
     clients::CoreUser,
     db::notification::{DbEntityId, DbNotification, DbOperation},
 };
@@ -16,13 +16,36 @@ use anyhow::{Context, bail};
 use dashmap::{DashMap, Entry};
 use flutter_rust_bridge::frb;
 use futures_util::{Stream, StreamExt};
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::{
+    sync::{OwnedSemaphorePermit, Semaphore},
+    task::spawn_blocking,
+};
 use tokio_util::sync::{CancellationToken, DropGuard};
 use tracing::{debug, error, info, instrument};
 
 use crate::{StreamSink, api::user_cubit::UserCubitBase, util::spawn_from_sync};
 
 use thumbnail_queue::ThumbnailQueue;
+
+/// An attachment written to a file, see
+/// [`AttachmentsRepository::write_attachment`].
+#[frb(opaque)]
+pub struct WrittenAttachment(AttachmentFile);
+
+impl WrittenAttachment {
+    #[frb(sync)]
+    pub fn path(&self) -> String {
+        let Self(file) = self;
+        file.path().to_string_lossy().into_owned()
+    }
+
+    /// Leaves the file in place when the handle is dropped.
+    #[frb(sync)]
+    pub fn keep(&self) {
+        let Self(file) = self;
+        file.keep();
+    }
+}
 
 pub(crate) type InProgressMap = Arc<DashMap<AttachmentId, AttachmentTaskHandle>>;
 
@@ -109,9 +132,52 @@ impl AttachmentsRepository {
         self.core_user.attachment_is_animated(attachment_id).await
     }
 
+    /// Returns whether the attachment's data is on the device.
+    #[instrument(level = "debug", skip(self))]
+    pub async fn is_attachment_downloaded(
+        &self,
+        attachment_id: AttachmentId,
+    ) -> anyhow::Result<bool> {
+        let status = self.core_user.attachment_status(attachment_id).await?;
+        Ok(matches!(
+            status,
+            Some(
+                AttachmentStatus::Ready
+                    | AttachmentStatus::Uploading
+                    | AttachmentStatus::UploadFailed
+            )
+        ))
+    }
+
+    /// Writes the attachment's data to a new file at `path`, replacing any file
+    /// there.
+    ///
+    /// The data does not pass through Dart. The file is deleted when the
+    /// returned handle is dropped, unless it is kept. A failed write deletes
+    /// what it wrote. `None` while the attachment is not (yet?) on the device.
+    #[instrument(level = "debug", skip(self))]
+    pub async fn write_attachment(
+        &self,
+        attachment_id: AttachmentId,
+        path: String,
+    ) -> anyhow::Result<Option<WrittenAttachment>> {
+        let Some(data) = self.load_attachment(attachment_id).await? else {
+            return Ok(None);
+        };
+        spawn_blocking(move || {
+            let mut file = File::create(&path)?;
+            // Only now the file is ours to delete.
+            let written = AttachmentFile::owned(path);
+            file.write_all(&data)?;
+            file.sync_all()?;
+            Ok(Some(WrittenAttachment(written)))
+        })
+        .await?
+    }
+
     /// Load attachment's data from database
     #[instrument(level = "debug", skip(self))]
-    pub async fn load_attachment(
+    async fn load_attachment(
         &self,
         attachment_id: AttachmentId,
     ) -> anyhow::Result<Option<Vec<u8>>> {

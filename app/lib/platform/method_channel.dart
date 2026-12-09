@@ -231,21 +231,22 @@ Future<String> getDatabaseDirectoryMobile() async {
   return '';
 }
 
-/// Saves file data to the appropriate public directory on Android.
+/// Copies the file at [path] to the appropriate public directory on Android,
+/// as [fileName].
 ///
 /// Throws a [PlatformException] if the file could not be saved.
 Future<void> saveFileAndroid({
+  required String path,
   required String fileName,
   required String mimeType,
-  required Uint8List data,
 }) async {
   if (!Platform.isAndroid) {
     throw PlatformException(code: 'unsupported_platform');
   }
   await platform.invokeMethod('saveFile', {
+    'path': path,
     'fileName': fileName,
     'mimeType': mimeType,
-    'data': data,
   });
 }
 

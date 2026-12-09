@@ -220,14 +220,14 @@ class MainActivity : FlutterFragmentActivity() {
                 "saveFile" -> {
                     val fileName = call.argument<String>("fileName")
                     val mimeType = call.argument<String>("mimeType")
-                    val data = call.argument<ByteArray>("data")
+                    val path = call.argument<String>("path")
 
-                    if (fileName != null && mimeType != null && data != null) {
-                        saveFile(fileName, mimeType, data, result)
+                    if (fileName != null && mimeType != null && path != null) {
+                        saveFile(fileName, mimeType, File(path), result)
                     } else {
                         result.error(
                             "INVALID_ARGUMENTS",
-                            "File name, MIME type, or data not provided",
+                            "File name, MIME type, or path not provided",
                             null
                         )
                     }
@@ -401,7 +401,7 @@ class MainActivity : FlutterFragmentActivity() {
     private fun saveFile(
         fileName: String,
         mimeType: String,
-        data: ByteArray,
+        source: File,
         result: MethodChannel.Result
     ) {
         var finalUri: Uri? = null
@@ -438,7 +438,8 @@ class MainActivity : FlutterFragmentActivity() {
 
                 // Write the data
                 resolver.openOutputStream(uri).use { outputStream ->
-                    outputStream?.write(data) ?: throw IOException("Failed to get output stream.")
+                    outputStream ?: throw IOException("Failed to get output stream.")
+                    source.inputStream().use { it.copyTo(outputStream) }
                 }
 
                 // Finalize the file
@@ -467,7 +468,7 @@ class MainActivity : FlutterFragmentActivity() {
                 finalUri = Uri.fromFile(file)
 
                 // Write the data
-                file.outputStream().use { it.write(data) }
+                source.copyTo(file, overwrite = true)
 
                 // Finalize (scan the file)
                 MediaScannerConnection.scanFile(

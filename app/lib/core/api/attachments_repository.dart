@@ -16,7 +16,7 @@ import 'package:uuid/uuid.dart';
 import 'user_cubit.dart';
 part 'attachments_repository.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `attachment_bytes`, `attachment_changed`, `attachment_downloads_loop`, `cancellation_token`, `ensure_attachment_content`, `follow_progress`, `follow_status`, `in_progress`, `is_cancelled`, `is_failed`, `loaded`, `new`, `resume_uploads`, `spawn_attachment_downloads`, `spawn_download_task`, `spawn_upload`, `track_attachment_download`, `with_cancellation`
+// These functions are ignored because they are not marked as `pub`: `attachment_bytes`, `attachment_changed`, `attachment_downloads_loop`, `cancellation_token`, `ensure_attachment_content`, `follow_progress`, `follow_status`, `in_progress`, `is_cancelled`, `is_failed`, `load_attachment`, `loaded`, `new`, `resume_uploads`, `spawn_attachment_downloads`, `spawn_download_task`, `spawn_upload`, `track_attachment_download`, `with_cancellation`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `AttachmentTaskHandle`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `eq`, `fmt`, `fmt`
 
@@ -39,8 +39,8 @@ abstract class AttachmentsRepository implements RustOpaqueInterface {
     required bool retryDownloadIfFailed,
   });
 
-  /// Load attachment's data from database
-  Future<Uint8List?> loadAttachment({required AttachmentId attachmentId});
+  /// Returns whether the attachment's data is on the device.
+  Future<bool> isAttachmentDownloaded({required AttachmentId attachmentId});
 
   Future<Uint8List> loadImageAttachment({
     required AttachmentId attachmentId,
@@ -64,6 +64,25 @@ abstract class AttachmentsRepository implements RustOpaqueInterface {
 
   /// Reports the attachment's status and follows its upload or download.
   Stream<UiAttachmentStatus> statusStream({required AttachmentId attachmentId});
+
+  /// Writes the attachment's data to a new file at `path`, replacing any file
+  /// there.
+  ///
+  /// The data does not pass through Dart. The file is deleted when the
+  /// returned handle is dropped, unless it is kept. A failed write deletes
+  /// what it wrote. `None` while the attachment is not on the device.
+  Future<WrittenAttachment?> writeAttachment({
+    required AttachmentId attachmentId,
+    required String path,
+  });
+}
+
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<WrittenAttachment>>
+abstract class WrittenAttachment implements RustOpaqueInterface {
+  /// Leaves the file in place when the handle is dropped.
+  void keep();
+
+  String path();
 }
 
 @freezed
