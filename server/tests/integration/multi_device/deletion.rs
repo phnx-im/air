@@ -124,7 +124,7 @@ async fn missed_group_deletion_is_found_by_resync() -> anyhow::Result<()> {
         alice2.expect_chat(chat_id).await.status(),
         &ChatStatus::Active
     );
-    let participants = alice2.chat_participants(chat_id).await;
+    let participants = alice2.chat_participants_by_id(chat_id).await;
 
     alice2.enqueue_group_resync(chat_id).await?;
     alice2.outbound_service().run_once().await;
@@ -154,7 +154,7 @@ async fn missed_group_deletion_is_found_by_resync() -> anyhow::Result<()> {
         "the MLS group is gone"
     );
     assert_eq!(
-        alice2.chat_participants(chat_id).await,
+        alice2.chat_participants_by_id(chat_id).await,
         participants,
         "the chat still lists its members"
     );

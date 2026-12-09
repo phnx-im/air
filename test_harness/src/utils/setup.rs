@@ -613,11 +613,11 @@ impl TestBackend {
                 continue;
             }
             let group_member = self.user(group_member_id);
-            let group_members_before = group_member.chat_participants(chat_id).await.unwrap();
+            let group_members_before = group_member.chat_participants_by_id(chat_id).await.unwrap();
 
             group_member.drain().await;
 
-            let group_members_after = group_member.chat_participants(chat_id).await.unwrap();
+            let group_members_after = group_member.chat_participants_by_id(chat_id).await.unwrap();
             assert_eq!(group_members_after, group_members_before);
         }
     }
@@ -1316,7 +1316,7 @@ impl TestBackend {
 
         // Perform the invite operation and check that the invitees are now in the group.
         let inviter_group_members_before = inviter
-            .chat_participants(chat_id)
+            .chat_participants_by_id(chat_id)
             .await
             .expect("Error getting group members.");
 
@@ -1341,7 +1341,7 @@ impl TestBackend {
         assert_system_messages(&invite_messages, &expected_messages);
 
         let inviter_group_members_after = inviter
-            .chat_participants(chat_id)
+            .chat_participants_by_id(chat_id)
             .await
             .expect("Error getting group members.");
         let new_members = inviter_group_members_after
@@ -1402,12 +1402,12 @@ impl TestBackend {
                 continue;
             }
             let group_member = self.user(group_member_id);
-            let group_members_before = group_member.chat_participants(chat_id).await.unwrap();
+            let group_members_before = group_member.chat_participants_by_id(chat_id).await.unwrap();
             let invite_messages = group_member.drain().await;
 
             assert_system_messages(&invite_messages.new_messages, &expected_messages);
 
-            let group_members_after = group_member.chat_participants(chat_id).await.unwrap();
+            let group_members_after = group_member.chat_participants_by_id(chat_id).await.unwrap();
             let new_members = group_members_after
                 .difference(&group_members_before)
                 .collect::<HashSet<_>>();
@@ -1469,7 +1469,7 @@ impl TestBackend {
         // Perform the remove operation and check that the removed are not in
         // the group anymore.
         let remover_group_members_before = remover
-            .chat_participants(chat_id)
+            .chat_participants_by_id(chat_id)
             .await
             .expect("Error getting group members.");
 
@@ -1487,7 +1487,7 @@ impl TestBackend {
         assert_system_messages(&remove_messages, &expected_messages);
 
         let remover_group_members_after = remover
-            .chat_participants(chat_id)
+            .chat_participants_by_id(chat_id)
             .await
             .expect("Error getting group members.");
         let removed_members: HashSet<_> = remover_group_members_before
@@ -1500,7 +1500,7 @@ impl TestBackend {
         for removed_id in removed_ids {
             let removed = self.user(removed_id);
             let removed_chats_before = removed.chats().await.into_iter().collect::<HashSet<_>>();
-            let past_members = removed.chat_participants(chat_id).await.unwrap();
+            let past_members = removed.chat_participants_by_id(chat_id).await.unwrap();
 
             removed.drain().await;
 
@@ -1545,12 +1545,12 @@ impl TestBackend {
                 continue;
             }
             let group_member = self.user(group_member_id);
-            let group_members_before = group_member.chat_participants(chat_id).await.unwrap();
+            let group_members_before = group_member.chat_participants_by_id(chat_id).await.unwrap();
             let remove_messages = group_member.drain().await;
 
             assert_system_messages(&remove_messages.new_messages, &expected_messages);
 
-            let group_members_after = group_member.chat_participants(chat_id).await.unwrap();
+            let group_members_after = group_member.chat_participants_by_id(chat_id).await.unwrap();
             let removed_members: HashSet<_> = group_members_before
                 .difference(&group_members_after)
                 .cloned()
@@ -1582,7 +1582,10 @@ impl TestBackend {
 
         // Perform the leave operation.
         let random_member = self.user(random_member_id);
-        let mimi_members_before = random_member.chat_participants(chat_id).await.unwrap();
+        let mimi_members_before = random_member
+            .chat_participants_by_id(chat_id)
+            .await
+            .unwrap();
         let leaver = self.user(leaver_id);
         leaver.leave_chat(chat_id).await?;
 
@@ -1600,7 +1603,10 @@ impl TestBackend {
         // Fetch and process the QS messages to make sure the random member has the proposal.
         random_member.drain().await;
 
-        let mimi_members_after = random_member.chat_participants(chat_id).await.unwrap();
+        let mimi_members_after = random_member
+            .chat_participants_by_id(chat_id)
+            .await
+            .unwrap();
         let difference: HashSet<UserId> = mimi_members_before
             .difference(&mimi_members_after)
             .map(|s| s.to_owned())
@@ -1656,7 +1662,7 @@ impl TestBackend {
         // the group anymore.
         let deleter_chat_before = deleter.chat(&chat_id).await.unwrap().clone();
         assert_eq!(deleter_chat_before.status(), &ChatStatus::Active);
-        let past_members = deleter.chat_participants(chat_id).await.unwrap();
+        let past_members = deleter.chat_participants_by_id(chat_id).await.unwrap();
 
         let messages = deleter.delete_chat(chat_id).await.unwrap();
         assert_deletion_messages(&messages, deleter_id);
@@ -1670,7 +1676,7 @@ impl TestBackend {
             panic!("chat should be inactive.")
         }
         assert_eq!(
-            deleter.chat_participants(chat_id).await,
+            deleter.chat_participants_by_id(chat_id).await,
             Some(past_members),
             "the deleter's chat lists its past members, not its remaining group"
         );
@@ -1685,7 +1691,7 @@ impl TestBackend {
 
             let group_member_chat_before = group_member.chat(&chat_id).await.unwrap();
             assert_eq!(group_member_chat_before.status(), &ChatStatus::Active);
-            let past_members = group_member.chat_participants(chat_id).await.unwrap();
+            let past_members = group_member.chat_participants_by_id(chat_id).await.unwrap();
 
             let result = group_member.drain().await;
             assert_deletion_messages(&result.new_messages, deleter_id);
@@ -1699,7 +1705,7 @@ impl TestBackend {
                 panic!("chat should be inactive.")
             }
             assert_eq!(
-                group_member.chat_participants(chat_id).await,
+                group_member.chat_participants_by_id(chat_id).await,
                 Some(past_members),
                 "the chat lists its past members"
             );
