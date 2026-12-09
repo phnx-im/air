@@ -17,7 +17,7 @@ use crate::settings::WindowLimit;
 mod identity;
 mod persistence;
 
-pub(crate) use identity::{Identity, RpcMethod, charge_identity};
+pub(crate) use identity::{Identity, RpcMethod, charge_identity, recharge_identity};
 
 use persistence::RlBucket;
 

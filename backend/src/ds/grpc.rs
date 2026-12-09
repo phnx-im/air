@@ -62,7 +62,7 @@ use crate::{
     errors::GroupOperationError,
     messages::intra_backend::{DsFanOutMessage, DsFanOutPayload},
     qs::QsConnector,
-    rate_limiter::{Identity, RpcMethod, charge_identity},
+    rate_limiter::{Identity, RpcMethod, charge_identity, recharge_identity},
     settings::IdentityRateLimitsSettings,
 };
 
@@ -128,6 +128,24 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
     pub fn with_identity_limits(mut self, limits: IdentityRateLimitsSettings) -> Self {
         self.identity_limits = limits;
         self
+    }
+
+    /// Charges a request that failed after its charge as `charged` on a group
+    /// transaction, since the rollback undid that charge.
+    async fn recharge_member(
+        &self,
+        method: RpcMethod,
+        charged: Option<(QualifiedGroupId, LeafNodeIndex)>,
+    ) {
+        if let Some((qgid, sender_index)) = charged {
+            recharge_identity(
+                &self.ds.db_pool,
+                &self.identity_limits,
+                method,
+                Identity::DsMember(&qgid, sender_index),
+            )
+            .await;
+        }
     }
 
     /// Loads encrypted group state from the database and decrypts it.
@@ -473,6 +491,30 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
         R: WithGroupStateEarKey + WithMessage + VerifiableRequest,
         P: VerifiedStruct<SignedRequest<R, TAG>>,
     {
+        let mut charged = None;
+        let result = self
+            .update_group_state_charged(method, request, sender_index, f, &mut charged)
+            .await;
+        if result.is_err() {
+            self.recharge_member(method, charged).await;
+        }
+        result
+    }
+
+    /// Body of [`Self::update_group_state`], which sets `charged` to the
+    /// sender once the request is charged to it.
+    async fn update_group_state_charged<R, P, T: Send, const TAG: u32>(
+        &self,
+        method: RpcMethod,
+        request: SignedRequest<R, TAG>,
+        sender_index: Option<LeafNodeIndex>,
+        f: impl AsyncFnOnce(LeafVerificationData<P, true>) -> Result<T, Status>,
+        charged: &mut Option<(QualifiedGroupId, LeafNodeIndex)>,
+    ) -> Result<T, Status>
+    where
+        R: WithGroupStateEarKey + WithMessage + VerifiableRequest,
+        P: VerifiedStruct<SignedRequest<R, TAG>>,
+    {
         let ear_key = request.inner().ear_key()?;
         let message = request.inner().message()?;
         let qgid = message.validated_qgid(self.ds.own_domain())?;
@@ -495,6 +537,7 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
             Identity::DsMember(&qgid, sender_index),
         )
         .await?;
+        *charged = Some((qgid.clone(), sender_index));
 
         let verification_data = LeafVerificationData {
             ear_key: &ear_key,
@@ -541,6 +584,30 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
         R: WithGroupStateEarKey + WithApqMessage + VerifiableRequest,
         P: VerifiedStruct<SignedRequest<R, TAG>>,
     {
+        let mut charged = None;
+        let result = self
+            .update_apq_group_state_charged(method, request, sender_index, f, &mut charged)
+            .await;
+        if result.is_err() {
+            self.recharge_member(method, charged).await;
+        }
+        result
+    }
+
+    /// Body of [`Self::update_apq_group_state`], which sets `charged` to the
+    /// sender once the request is charged to it.
+    async fn update_apq_group_state_charged<R, P, T: Send, const TAG: u32>(
+        &self,
+        method: RpcMethod,
+        request: SignedRequest<R, TAG>,
+        sender_index: Option<LeafNodeIndex>,
+        f: impl AsyncFnOnce(ApqVerificationData<'_, P>) -> Result<ApqFanOut<T>, Status>,
+        charged: &mut Option<(QualifiedGroupId, LeafNodeIndex)>,
+    ) -> Result<T, Status>
+    where
+        R: WithGroupStateEarKey + WithApqMessage + VerifiableRequest,
+        P: VerifiedStruct<SignedRequest<R, TAG>>,
+    {
         let ear_key = request.inner().ear_key()?;
         let message = request.inner().apq_message()?;
 
@@ -571,6 +638,7 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
             Identity::DsMember(&t_qgid, t_sender_index),
         )
         .await?;
+        *charged = Some((t_qgid.clone(), t_sender_index));
 
         // Check that the T/PQ indices and signature keys match
         let pq_sender_index = match sender_index {
@@ -2608,52 +2676,61 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
         let qgid = payload.validated_qgid(self.ds.own_domain())?;
         let sender_index = payload.sender.ok_or_missing_field("sender")?.into();
 
-        self.update_group_state_without_verification(
-            &qgid,
-            &ear_key,
-            async |group_state, _group_data, connection| {
-                // verify signature
-                let sender_key = sender_verifying_key(group_state, sender_index)?;
-                let payload: UpdateProfileKeyPayload =
-                    request.verify(&sender_key).map_err(InvalidSignature)?;
-                charge_identity(
-                    &mut *connection,
-                    &self.identity_limits,
-                    RpcMethod::UpdateProfileKey,
-                    Identity::DsMember(&qgid, sender_index),
-                )
-                .await?;
+        let mut charged = None;
+        let result = self
+            .update_group_state_without_verification(
+                &qgid,
+                &ear_key,
+                async |group_state, _group_data, connection| {
+                    // verify signature
+                    let sender_key = sender_verifying_key(group_state, sender_index)?;
+                    let payload: UpdateProfileKeyPayload =
+                        request.verify(&sender_key).map_err(InvalidSignature)?;
+                    charge_identity(
+                        &mut *connection,
+                        &self.identity_limits,
+                        RpcMethod::UpdateProfileKey,
+                        Identity::DsMember(&qgid, sender_index),
+                    )
+                    .await?;
+                    charged = Some((qgid.clone(), sender_index));
 
-                let user_profile_key = payload
-                    .encrypted_user_profile_key
-                    .ok_or_missing_field("user_profile_key")?
-                    .try_into()?;
-                let params = UserProfileKeyUpdateParams {
-                    group_id: qgid.clone().into(),
-                    sender_index,
-                    user_profile_key,
-                };
+                    let user_profile_key = payload
+                        .encrypted_user_profile_key
+                        .ok_or_missing_field("user_profile_key")?
+                        .try_into()?;
+                    let params = UserProfileKeyUpdateParams {
+                        group_id: qgid.clone().into(),
+                        sender_index,
+                        user_profile_key,
+                    };
 
-                let fan_out_payload =
-                    QsQueueMessagePayload::try_from(&params).tls_failed("QsQueueMessagePayload")?;
+                    let fan_out_payload = QsQueueMessagePayload::try_from(&params)
+                        .tls_failed("QsQueueMessagePayload")?;
 
-                group_state.update_user_profile_key(sender_index, params.user_profile_key)?;
+                    group_state.update_user_profile_key(sender_index, params.user_profile_key)?;
 
-                let destination_clients: Vec<_> = group_state
-                    .other_destination_clients(sender_index)
-                    .collect();
-                let broadcast_to_all_client_queues = group_state.broadcast_to_all_client_queues();
+                    let destination_clients: Vec<_> = group_state
+                        .other_destination_clients(sender_index)
+                        .collect();
+                    let broadcast_to_all_client_queues =
+                        group_state.broadcast_to_all_client_queues();
 
-                self.fan_out_message_without_notifications(
-                    fan_out_payload,
-                    destination_clients,
-                    broadcast_to_all_client_queues,
-                )
+                    self.fan_out_message_without_notifications(
+                        fan_out_payload,
+                        destination_clients,
+                        broadcast_to_all_client_queues,
+                    )
+                    .await;
+                    Ok(())
+                },
+            )
+            .await;
+        if result.is_err() {
+            self.recharge_member(RpcMethod::UpdateProfileKey, charged)
                 .await;
-                Ok(())
-            },
-        )
-        .await?;
+        }
+        result?;
 
         Ok(Response::new(UpdateProfileKeyResponse {}))
     }

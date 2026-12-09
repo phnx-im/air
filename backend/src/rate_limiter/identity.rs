@@ -179,6 +179,21 @@ pub(crate) async fn charge_identity(
     check_decision(decision, method, now)
 }
 
+/// Charges a request of `method` to `identity` without rejecting it.
+///
+/// For a request that failed after [`charge_identity`] on a transaction, whose
+/// rollback undid the charge. Without it, failing requests would never count.
+pub(crate) async fn recharge_identity(
+    db: impl Acquire<'_, Database = Postgres>,
+    limits: &IdentityRateLimitsSettings,
+    method: RpcMethod,
+    identity: Identity<'_>,
+) {
+    let key = identity.key(method);
+    let limit = limits.limit(method.as_str());
+    let _ = charge(db, limit, &key, 1, Utc::now()).await;
+}
+
 fn check_decision(
     decision: RlDecision,
     method: RpcMethod,
@@ -248,6 +263,25 @@ mod tests {
             .unwrap();
         // One request drains in half the window.
         assert!((1..=1800).contains(&retry_after));
+    }
+
+    #[sqlx::test]
+    async fn recharge_counts_a_charge_that_rolled_back(pool: PgPool) {
+        let limits = limits(1);
+        let qgid = QualifiedGroupId::new(Uuid::new_v4(), "localhost".parse().unwrap());
+        let identity = Identity::DsMember(&qgid, LeafNodeIndex::new(0));
+        let method = RpcMethod::GroupOperation;
+
+        let mut txn = pool.begin().await.unwrap();
+        charge_identity(&mut *txn, &limits, method, identity)
+            .await
+            .unwrap();
+        txn.rollback().await.unwrap();
+        recharge_identity(&pool, &limits, method, identity).await;
+
+        charge_identity(&pool, &limits, method, identity)
+            .await
+            .unwrap_err();
     }
 
     #[sqlx::test]
