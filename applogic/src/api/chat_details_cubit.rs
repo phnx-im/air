@@ -277,8 +277,6 @@ impl ChatDetailsCubitBase {
             }
         }
 
-        // The store drops a draft editing the message, the link preview is
-        // ours to reset.
         self.with_link_preview(|lp| {
             if lp.is_editing(message_id) {
                 lp.reset();
