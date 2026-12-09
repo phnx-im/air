@@ -70,6 +70,7 @@ class FullscreenImage extends StatefulWidget {
     required this.items,
     this.initialIndex = 0,
     required this.onClose,
+    this.onSave,
     this.onShare,
     this.onPageChanged,
     this.error,
@@ -87,6 +88,9 @@ class FullscreenImage extends StatefulWidget {
 
   final VoidCallback onClose;
 
+  /// Saves the picture on show, by index into [items].
+  final ValueChanged<int>? onSave;
+
   /// Hands the picture on show, by index into [items], to the platform. Null
   /// leaves the affordance out, as does a token set that keeps sharing off the
   /// header.
@@ -94,6 +98,10 @@ class FullscreenImage extends StatefulWidget {
 
   /// Reports the index of the picture that came on show.
   final ValueChanged<int>? onPageChanged;
+
+  /// Dark grey rather than black, so the buttons stand out from it.
+  static Color get backdropColor =>
+      darkSemanticPalette.backgroundBase.secondary;
 
   @override
   State<FullscreenImage> createState() => _FullscreenImageState();
@@ -190,6 +198,9 @@ class _FullscreenImageState extends State<FullscreenImage> {
     );
   }
 
+  VoidCallback? _forCurrentPicture(ValueChanged<int>? action) =>
+      action == null ? null : () => action(_index);
+
   void _toggleChrome() => setState(() => _chromeVisible = !_chromeVisible);
 
   /// A tap toggles the chrome, but only once the double-tap window has passed:
@@ -264,9 +275,6 @@ class _FullscreenImageState extends State<FullscreenImage> {
   @override
   Widget build(BuildContext context) {
     final t = widget.tokens;
-    // A permanent dark takeover: the chrome reads against the backdrop rather
-    // than the app's surface, so it takes the dark palette in either theme.
-    final palette = darkSemanticPalette;
 
     final dragging = _canDrag;
     final backdropOpacity = dragging
@@ -282,71 +290,67 @@ class _FullscreenImageState extends State<FullscreenImage> {
           )
         : 1.0;
 
-    return Focus(
-      autofocus: true,
-      onKeyEvent: _handleKey,
-      child: GestureDetector(
-        behavior: .opaque,
-        onVerticalDragUpdate: dragging ? _handleDragUpdate : null,
-        onVerticalDragEnd: dragging ? _handleDragEnd : null,
-        onVerticalDragCancel: dragging ? _resetDrag : null,
-        child: Stack(
-          fit: .expand,
-          children: [
-            _Backdrop(
-              tokens: t,
-              color: t.frostedBackdrop
-                  ? palette.function.neutral.scrimDark
-                  : palette.function.neutral.black,
-              opacity: backdropOpacity,
-            ),
-            Transform(
-              alignment: Alignment.center,
-              transform: Matrix4.translationValues(
-                0,
-                dragging ? _dragOffset : 0,
-                0,
-              ).scaledByDouble(pictureScale, pictureScale, 1, 1),
-              child: _Gallery(
-                tokens: t,
-                items: widget.items,
-                pageController: _pageController,
-                zoomFor: _zoomFor,
-                error: widget.error,
-                onTap: _handleTap,
-                onPointerSignal: _handlePointerSignal,
-                onPageChanged: _handlePageChanged,
+    // Dark in either theme.
+    return MediaQuery(
+      data: MediaQuery.of(context).copyWith(platformBrightness: .dark),
+      child: Focus(
+        autofocus: true,
+        onKeyEvent: _handleKey,
+        child: GestureDetector(
+          behavior: .opaque,
+          onVerticalDragUpdate: dragging ? _handleDragUpdate : null,
+          onVerticalDragEnd: dragging ? _handleDragEnd : null,
+          onVerticalDragCancel: dragging ? _resetDrag : null,
+          child: Stack(
+            fit: .expand,
+            children: [
+              _Backdrop(tokens: t, opacity: backdropOpacity),
+              Transform(
+                alignment: Alignment.center,
+                transform: Matrix4.translationValues(
+                  0,
+                  dragging ? _dragOffset : 0,
+                  0,
+                ).scaledByDouble(pictureScale, pictureScale, 1, 1),
+                child: _Gallery(
+                  tokens: t,
+                  items: widget.items,
+                  pageController: _pageController,
+                  zoomFor: _zoomFor,
+                  error: widget.error,
+                  onTap: _handleTap,
+                  onPointerSignal: _handlePointerSignal,
+                  onPageChanged: _handlePageChanged,
+                ),
               ),
-            ),
-            _Header(
-              tokens: t,
-              visible: _chromeVisible,
-              opacity: backdropOpacity,
-              onClose: widget.onClose,
-              onShare: switch (widget.onShare) {
-                final onShare? => () => onShare(_index),
-                null => null,
-              },
-            ),
-            if (_hasGallery) ...[
-              _NavArrows(
+              _Header(
                 tokens: t,
                 visible: _chromeVisible,
                 opacity: backdropOpacity,
-                canGoBack: _index > 0,
-                canGoForward: _index < widget.items.length - 1,
-                onBack: () => _page(-1),
-                onForward: () => _page(1),
+                onClose: widget.onClose,
+                onSave: _forCurrentPicture(widget.onSave),
+                onShare: _forCurrentPicture(widget.onShare),
               ),
-              _Counter(
-                tokens: t,
-                visible: _chromeVisible,
-                opacity: backdropOpacity,
-                index: _index,
-                count: widget.items.length,
-              ),
+              if (_hasGallery) ...[
+                _NavArrows(
+                  tokens: t,
+                  visible: _chromeVisible,
+                  opacity: backdropOpacity,
+                  canGoBack: _index > 0,
+                  canGoForward: _index < widget.items.length - 1,
+                  onBack: () => _page(-1),
+                  onForward: () => _page(1),
+                ),
+                _Counter(
+                  tokens: t,
+                  visible: _chromeVisible,
+                  opacity: backdropOpacity,
+                  index: _index,
+                  count: widget.items.length,
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -381,18 +385,18 @@ class _PageZoom {
 /// The dark plate the pictures sit on. Only the tint's alpha follows the drag:
 /// animating the blur radius would re-blur the whole viewport every frame.
 class _Backdrop extends StatelessWidget {
-  const _Backdrop({
-    required this.tokens,
-    required this.color,
-    required this.opacity,
-  });
+  const _Backdrop({required this.tokens, required this.opacity});
 
   final FullscreenImageTokens tokens;
-  final Color color;
   final double opacity;
 
   @override
   Widget build(BuildContext context) {
+    final color = tokens.frostedBackdrop
+        ? FullscreenImage.backdropColor.withValues(
+            alpha: SemanticPalette.of(context).function.neutral.scrimDark.a,
+          )
+        : FullscreenImage.backdropColor;
     final tint = ColoredBox(color: color.withValues(alpha: color.a * opacity));
     if (!tokens.frostedBackdrop) return tint;
     final blur = Effect.blur(FullscreenImageTokens.backdropBlur);
@@ -516,7 +520,7 @@ class _Picture extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = darkSemanticPalette;
+    final palette = SemanticPalette.of(context);
     final placeholder = item.placeholder;
 
     return Stack(
@@ -605,7 +609,7 @@ class _Chrome extends StatelessWidget {
   );
 }
 
-/// The close button, and the share opposite it where a thumb wants one. No fill
+/// The close button, with Save and Share where the platform wants them. No fill
 /// behind them: each button carries its own surround, so the takeover reads as
 /// one unbroken dark field.
 class _Header extends StatelessWidget {
@@ -614,6 +618,7 @@ class _Header extends StatelessWidget {
     required this.visible,
     required this.opacity,
     required this.onClose,
+    required this.onSave,
     required this.onShare,
   });
 
@@ -621,13 +626,19 @@ class _Header extends StatelessWidget {
   final bool visible;
   final double opacity;
   final VoidCallback onClose;
+  final VoidCallback? onSave;
   final VoidCallback? onShare;
 
   @override
   Widget build(BuildContext context) {
-    final white = darkSemanticPalette.function.neutral.white;
-    final share = onShare;
-    final close = _button(AppIconType.x, white, onClose);
+    final close = _button(AppIconType.x, onClose);
+    final save = onSave;
+    final share = tokens.shareInHeader ? onShare : null;
+    final trailing = [
+      if (save != null) _button(AppIconType.download, save),
+      if (share != null) _button(AppIconType.share, share),
+      if (tokens.closeOnTrailingEdge) close,
+    ];
 
     return Positioned(
       top: 0,
@@ -640,7 +651,7 @@ class _Header extends StatelessWidget {
         child: SafeArea(
           bottom: false,
           child: ConstrainedBox(
-            // A strip on a phone, and on a pointer a button floating in the
+            // A strip on a phone, and on a pointer buttons floating in the
             // corner, where the padding alone is taller than the strip.
             constraints: const BoxConstraints(
               minHeight: FullscreenImageTokens.headerHeight,
@@ -648,12 +659,11 @@ class _Header extends StatelessWidget {
             child: Padding(
               padding: tokens.headerPadding,
               child: Row(
+                spacing: FullscreenImageTokens.headerButtonGap,
                 children: [
                   if (!tokens.closeOnTrailingEdge) close,
                   const Spacer(),
-                  if (tokens.closeOnTrailingEdge) close,
-                  if (tokens.shareInHeader && share != null)
-                    _button(AppIconType.share, white, share),
+                  ...trailing,
                 ],
               ),
             ),
@@ -663,15 +673,13 @@ class _Header extends StatelessWidget {
     );
   }
 
-  Widget _button(AppIconType icon, Color color, VoidCallback onPressed) =>
-      ButtonIcon(
-        variant: FullscreenImageTokens.buttonVariant,
-        size: FullscreenImageTokens.buttonSize,
-        icon: icon,
-        iconSize: FullscreenImageTokens.buttonIconSize,
-        iconColor: color,
-        onPressed: onPressed,
-      );
+  Widget _button(AppIconType icon, VoidCallback onPressed) => ButtonIcon(
+    variant: FullscreenImageTokens.buttonVariant,
+    size: FullscreenImageTokens.buttonSize,
+    icon: icon,
+    iconSize: FullscreenImageTokens.buttonIconSize,
+    onPressed: onPressed,
+  );
 }
 
 /// The step-through arrows, one at each edge. An arrow with nowhere left to go
@@ -739,7 +747,6 @@ class _NavArrows extends StatelessWidget {
           size: FullscreenImageTokens.navButtonSize,
           icon: icon,
           iconSize: FullscreenImageTokens.navIconSize,
-          iconColor: darkSemanticPalette.function.neutral.white,
           onPressed: enabled ? onPressed : null,
         ),
       );
@@ -774,7 +781,9 @@ class _Counter extends StatelessWidget {
         child: Center(
           child: Text(
             '${index + 1} / $count',
-            style: _counterType.style(color: darkSemanticPalette.text.primary),
+            style: _counterType.style(
+              color: SemanticPalette.of(context).text.primary,
+            ),
           ),
         ),
       ),
