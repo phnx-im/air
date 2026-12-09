@@ -28,12 +28,13 @@ class MockNavigationCubit extends MockCubit<NavigationState>
     implements NavigationCubit {}
 
 class MockUserCubit extends MockCubit<UiUser> implements UserCubit {
-  @override
-  AppState get appState => AppState.foreground;
+  final appStateNotifier = ValueNotifier(AppState.foreground);
 
   @override
-  ValueListenable<AppState> get appStateListenable =>
-      ValueNotifier(AppState.foreground);
+  AppState get appState => appStateNotifier.value;
+
+  @override
+  ValueListenable<AppState> get appStateListenable => appStateNotifier;
 }
 
 class MockUsersCubit extends MockCubit<UsersState> implements UsersCubit {}
