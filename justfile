@@ -227,7 +227,7 @@ run-app *args:
 #   on a desktop host, e.g. `--dart-define=PHONE=true`.
 [doc('Start the share extension UI as an app, sharing `text`.')]
 [working-directory: 'app']
-run-share text="https://air.ms" *args:
+run-ios-share text="https://air.ms" *args:
     flutter run -t lib/share_preview_main.dart --dart-define=SHARE_TEXT={{quote(text)}} {{args}}
 
 # Start the server.
