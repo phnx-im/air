@@ -217,6 +217,19 @@ update-goldens-ci pr='':
 run-app *args:
     flutter run {{args}}
 
+# Dart defines read by `lib/share_preview_main.dart`:
+#
+# - `SHARE_TEXT`: the shared text, set from `text`
+# - `SHARE_FILES`: files to share, comma separated, e.g.
+#   `--dart-define=SHARE_FILES=/tmp/a.jpg,/tmp/b.pdf`. An image extension makes
+#   a picture, anything else a file.
+# - `PHONE`: `true` renders the phone layout (full-screen sheet, phone density)
+#   on a desktop host, e.g. `--dart-define=PHONE=true`.
+[doc('Start the share extension UI as an app, sharing `text`.')]
+[working-directory: 'app']
+run-share text="https://air.ms" *args:
+    flutter run -t lib/share_preview_main.dart --dart-define=SHARE_TEXT={{quote(text)}} {{args}}
+
 # Start the server.
 run-server:
     cargo run --bin airserver | bunyan
