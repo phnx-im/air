@@ -444,4 +444,105 @@ mod tests {
 
         assert!(affected.is_empty());
     }
+
+    /// Times the initial load against a copy of a real database.
+    ///
+    /// `AIR_BENCH_DB` is the directory with `air.db` and the client database.
+    /// With `RUST_LOG=sqlx=debug` it also logs every query with its time.
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "needs a database copy in AIR_BENCH_DB"]
+    async fn bench_initial_load() {
+        use std::time::Instant;
+
+        use aircoreclient::clients::store::ClientRecord;
+        use tracing_subscriber::EnvFilter;
+
+        let _ = tracing_subscriber::fmt()
+            .with_env_filter(EnvFilter::from_default_env())
+            .with_test_writer()
+            .try_init();
+
+        let db_path = std::env::var("AIR_BENCH_DB").expect("AIR_BENCH_DB is not set");
+        let records = ClientRecord::load_all_from_air_db(&db_path).await.unwrap();
+        let record = records
+            .iter()
+            .max_by_key(|record| (record.is_default, record.created_at))
+            .expect("no client record");
+        let core_user = CoreUser::load(&db_path, record.client_record_id)
+            .await
+            .unwrap();
+        let cancel = CancellationToken::new();
+        let inner = ChatsDataSourceInner {
+            core_user,
+            _guard: cancel.clone().drop_guard(),
+            cancel,
+        };
+
+        let runs: usize = std::env::var("AIR_BENCH_RUNS")
+            .map(|runs| runs.parse().unwrap())
+            .unwrap_or(30);
+        let mut chunk_times = Vec::with_capacity(runs);
+        let mut encode_times = Vec::with_capacity(runs);
+        for run in 0..runs {
+            let start = Instant::now();
+            let all = inner.core_user.ordered_chat_ids().await.unwrap();
+            let ordered = start.elapsed();
+            let chunk = &all[..all.len().min(CHUNK)];
+            let (chats, members) = inner.load_chats(chunk).await;
+            let chunk_time = start.elapsed() - ordered;
+
+            // The first delta, as the stream publishes it
+            let num_chats = chats.len();
+            let last_messages: Vec<_> = chats.iter().map(|c| c.last_message.clone()).collect();
+            let chat_types: Vec<_> = chats.iter().map(|c| c.chat_type.clone()).collect();
+            let members_bytes = sse_encoded_len(members.clone());
+            let delta = ChatsDelta {
+                upserted: chats,
+                removed: HashSet::new(),
+                order: Some(chunk.to_vec()),
+                members,
+            };
+            let start = Instant::now();
+            let bytes = sse_encoded_len(delta);
+            let encode_time = start.elapsed();
+
+            if run == 0 {
+                let last_message_bytes: usize =
+                    last_messages.into_iter().map(sse_encoded_len).sum();
+                eprintln!(
+                    "cold: {} chats, ordered_chat_ids {ordered:?}, first chunk of {num_chats} \
+                     {chunk_time:?}, encode {encode_time:?}",
+                    all.len(),
+                );
+                eprintln!(
+                    "size: first delta {bytes} bytes, last_message {last_message_bytes} bytes, \
+                     chat_type {} bytes, members {members_bytes} bytes",
+                    chat_types.into_iter().map(sse_encoded_len).sum::<usize>(),
+                );
+            } else {
+                chunk_times.push(chunk_time);
+                encode_times.push(encode_time);
+            }
+        }
+        let min_median = |times: &mut Vec<std::time::Duration>| {
+            times.sort_unstable();
+            (times[0], times[times.len() / 2])
+        };
+        if runs > 1 {
+            let (load_min, load_median) = min_median(&mut chunk_times);
+            let (encode_min, encode_median) = min_median(&mut encode_times);
+            eprintln!(
+                "warm: {} runs, first chunk min {load_min:?}, median {load_median:?}, \
+                 encode min {encode_min:?}, median {encode_median:?}",
+                runs - 1
+            );
+        }
+    }
+
+    /// Size of `value` in the FFI encoding that stream sinks use.
+    fn sse_encoded_len(value: impl crate::frb_generated::SseEncode) -> usize {
+        let mut serializer = flutter_rust_bridge::for_generated::SseSerializer::new();
+        value.sse_encode(&mut serializer);
+        serializer.cursor.into_inner().len()
+    }
 }
