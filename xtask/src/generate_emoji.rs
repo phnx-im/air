@@ -6,7 +6,7 @@ use std::{collections::BTreeMap, fs};
 
 use anyhow::{Context, Result};
 use askama::Template;
-use camino::Utf8PathBuf;
+use camino::{Utf8Path, Utf8PathBuf};
 use clap::Args;
 use serde::Deserialize;
 use xshell::{Shell, cmd};
@@ -14,6 +14,16 @@ use xshell::{Shell, cmd};
 use crate::util::workspace_root;
 
 const DEFAULT_OUTPUT: &str = "app/lib/features/emoji/emoji_data.dart";
+
+/// Emojibase release the source files are downloaded from.
+const EMOJIBASE_VERSION: &str = "17.0.0";
+
+/// Where downloaded Emojibase files are cached, relative to the workspace
+/// root. Ignored by git.
+const EMOJIBASE_CACHE_DIR: &str = "xtask/emojibase";
+
+/// Variation selector 16, requests the emoji presentation of a code point.
+const VS16: &str = "FE0F";
 
 /// Categories to omit from the generated output. "Component" only holds the
 /// standalone skin-tone / hair modifiers, which aren't pickable emojis.
@@ -41,14 +51,15 @@ const TONE_MODIFIERS: [&str; 5] = ["1F3FB", "1F3FC", "1F3FD", "1F3FE", "1F3FF"];
 
 #[derive(Args, Debug)]
 pub(crate) struct GenerateEmojiArgs {
-    /// Path to the source emoji dataset JSON.
-    /// You can get a copy from https://github.com/milesj/emojibase/blob/emojibase-data%4017.0.0/packages/data/en/data.raw.json
+    /// Path to the Emojibase `data.raw.json`. Defaults to a cached copy,
+    /// downloaded on first use.
     #[arg(long)]
-    emoji_data_path: Utf8PathBuf,
-    /// Path to the shortcodes JSON, keyed by the same `hexcode` format as
-    /// `emoji_data_path`. You can get a copy from https://github.com/milesj/emojibase/blob/emojibase-data%4017.0.0/packages/data/en/shortcodes/emojibase.raw.json
+    emoji_data_path: Option<Utf8PathBuf>,
+    /// Path to the Emojibase `shortcodes/emojibase.raw.json`, keyed by the same
+    /// `hexcode` format as `emoji_data_path`. Defaults to a cached copy,
+    /// downloaded on first use.
     #[arg(long)]
-    shortcodes_path: Utf8PathBuf,
+    shortcodes_path: Option<Utf8PathBuf>,
     /// Destination Dart file. Relative paths resolve against the workspace root.
     #[arg(long, default_value = DEFAULT_OUTPUT)]
     output: Utf8PathBuf,
@@ -59,7 +70,13 @@ pub(crate) struct GenerateEmojiArgs {
 #[derive(Debug, Deserialize)]
 struct SourceEmoji {
     /// Hyphen-separated hex code points, e.g. `0023-FE0F-20E3`.
+    ///
+    /// Emojibase leaves out the VS16 of a single code point, see
+    /// [`Presentation`].
     hexcode: String,
+    /// Default presentation of the code point(s).
+    #[serde(rename = "type")]
+    presentation: Presentation,
     /// Id into [`GROUP_NAMES`]. Absent for building-block entries (e.g. the
     /// regional-indicator letters flags are composed from), which aren't
     /// pickable emojis.
@@ -84,6 +101,24 @@ struct SourceVariation {
     /// Skin-tone modifier id(s): a single tone, or a pair for two-person
     /// emojis with mismatched tones.
     tone: Tone,
+}
+
+/// Default presentation of an emoji, Emojibase's `type`.
+///
+/// A code point that defaults to text, like U+2764 (heart), needs a VS16 to
+/// render as an emoji. Without it, a font with a monochrome glyph for the code
+/// point may draw it before the emoji font is consulted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(from = "u8")]
+enum Presentation {
+    Text,
+    Emoji,
+}
+
+impl From<u8> for Presentation {
+    fn from(value: u8) -> Self {
+        if value == 0 { Self::Text } else { Self::Emoji }
+    }
 }
 
 /// Maps a `hexcode` to its canonical shortcode plus any aliases.
@@ -178,12 +213,26 @@ struct TemplateRef {
 }
 
 pub(crate) fn run(args: GenerateEmojiArgs) -> Result<()> {
-    let raw = fs::read_to_string(&args.emoji_data_path)
-        .with_context(|| format!("reading emoji source {}", args.emoji_data_path))?;
+    let shell = Shell::new()?;
+    let cache_dir = workspace_root()
+        .join(EMOJIBASE_CACHE_DIR)
+        .join(EMOJIBASE_VERSION);
+
+    let emoji_data_path = match args.emoji_data_path {
+        Some(path) => path,
+        None => cached_download(&shell, &cache_dir, "data.raw.json")?,
+    };
+    let shortcodes_path = match args.shortcodes_path {
+        Some(path) => path,
+        None => cached_download(&shell, &cache_dir, "shortcodes/emojibase.raw.json")?,
+    };
+
+    let raw = fs::read_to_string(&emoji_data_path)
+        .with_context(|| format!("reading emoji source {emoji_data_path}"))?;
     let source: Vec<SourceEmoji> = serde_json::from_str(&raw).context("parsing emoji dataset")?;
 
-    let raw = fs::read_to_string(&args.shortcodes_path)
-        .with_context(|| format!("reading shortcodes {}", args.shortcodes_path))?;
+    let raw = fs::read_to_string(&shortcodes_path)
+        .with_context(|| format!("reading shortcodes {shortcodes_path}"))?;
     let shortcode_map: BTreeMap<String, Shortcodes> =
         serde_json::from_str(&raw).context("parsing shortcodes")?;
 
@@ -227,7 +276,7 @@ pub(crate) fn run(args: GenerateEmojiArgs) -> Result<()> {
             .entry(category.to_string())
             .or_default()
             .push(OutEmoji {
-                escape: to_dart_escape(&entry.hexcode),
+                escape: to_dart_escape(&qualified_hexcode(&entry)),
                 shortcode: canonical_shortcode,
                 search_tags,
                 order,
@@ -333,10 +382,53 @@ pub(crate) fn run(args: GenerateEmojiArgs) -> Result<()> {
         shortcode_refs.len(),
     );
 
-    let shell = Shell::new()?;
     cmd!(shell, "dart format {output}").run()?;
 
     Ok(())
+}
+
+/// Returns the cached copy of the Emojibase file at `path`, downloading it
+/// first if it's missing.
+///
+/// `path` is relative to the `en` data folder of the Emojibase release.
+fn cached_download(shell: &Shell, cache_dir: &Utf8Path, path: &str) -> Result<Utf8PathBuf> {
+    let dest = cache_dir.join(path);
+    if dest.exists() {
+        return Ok(dest);
+    }
+    if let Some(parent) = dest.parent() {
+        fs::create_dir_all(parent).with_context(|| format!("creating {parent}"))?;
+    }
+
+    let url = format!(
+        "https://raw.githubusercontent.com/milesj/emojibase/\
+         emojibase-data%40{EMOJIBASE_VERSION}/packages/data/en/{path}"
+    );
+    // Download next to the destination and rename once complete, so an
+    // interrupted download isn't picked up as the cached copy next time.
+    let partial = Utf8PathBuf::from(format!("{dest}.part"));
+    println!("Downloading {url}");
+    cmd!(shell, "curl -fsSL --retry 3 -o {partial} {url}")
+        .quiet()
+        .run()
+        .with_context(|| format!("downloading {url}"))?;
+    fs::rename(&partial, &dest).with_context(|| format!("moving {partial} to {dest}"))?;
+    Ok(dest)
+}
+
+/// The code points to emit for `entry`, with a VS16 appended to a code point
+/// that defaults to text presentation.
+///
+/// Only text-default emojis get one: appending it to an emoji-default one like
+/// U+1F44D (thumbs up) is valid, but keyboards don't, and reactions compare
+/// glyphs as strings.
+fn qualified_hexcode(entry: &SourceEmoji) -> String {
+    let has_vs16 = entry.hexcode.split('-').any(|cp| cp == VS16);
+    if entry.presentation == Presentation::Text && !has_vs16 {
+        format!("{}-{VS16}", entry.hexcode)
+    } else {
+        entry.hexcode.clone()
+    }
 }
 
 /// Convert dashes into underscores, but avoid replacing shortcodes like :+1: or :-1:

@@ -20,7 +20,7 @@ use aircoreclient::{
     link_preview::{LinkPreview, select_links},
 };
 use airprotos::client::component::AirFeatures;
-use anyhow::{Context as _, bail};
+use anyhow::bail;
 use chrono::{DateTime, Local, SubsecRound, Utc};
 use flutter_rust_bridge::frb;
 use mimi_content::MimiContent;
@@ -277,6 +277,12 @@ impl ChatDetailsCubitBase {
             }
         }
 
+        self.with_link_preview(|lp| {
+            if lp.is_editing(message_id) {
+                lp.reset();
+            }
+        });
+
         Ok(())
     }
 
@@ -373,12 +379,13 @@ impl ChatDetailsCubitBase {
 
         let replaces = if let Some(replaces_id) = draft.as_ref().and_then(|d| d.editing_id) {
             // Load the original message and the Mimi ID of the original message
-            let original: ChatMessage = self
-                .context
-                .core_user
-                .message(replaces_id)
-                .await?
-                .with_context(|| format!("Can't find message with id {replaces_id:?}"))?;
+            let original = self.context.core_user.message(replaces_id).await?;
+            // Deleted elsewhere, e.g. on another device
+            let Some(original) = original.filter(|message| !message.message().is_deleted()) else {
+                self.clear_draft(draft.as_ref()).await?;
+                self.with_link_preview(|lp| lp.reset());
+                return Ok(());
+            };
             let Some(plain_body) = original
                 .message()
                 .mimi_content()
