@@ -157,12 +157,12 @@ async fn deleted_account_leaves_chats_and_frees_username() {
 
     let participants = setup
         .user(&bob)
-        .chat_participants(contact_chat_id)
+        .chat_participants_by_id(contact_chat_id)
         .await
         .unwrap();
     assert_eq!(participants, [bob.user_id().clone()].into_iter().collect());
 
-    let participants = bob.chat_participants(chat_id).await.unwrap();
+    let participants = bob.chat_participants_by_id(chat_id).await.unwrap();
     assert_eq!(participants, [bob.user_id().clone()].into_iter().collect());
 
     // After deletion, adding the user again should work.
@@ -196,7 +196,7 @@ async fn deleted_account_leaves_chats_besides_one_with_pending_commit() {
     alice.delete_account().await.unwrap();
 
     charlie.drain().await;
-    let participants = charlie.chat_participants(chat_id).await.unwrap();
+    let participants = charlie.chat_participants_by_id(chat_id).await.unwrap();
     assert_eq!(
         participants,
         [charlie.user_id().clone()].into_iter().collect()
@@ -261,7 +261,7 @@ async fn deleted_account_leaves_chats_after_one_leave_fails() {
     for (member, chat_id) in [(&bob, bob_chat_id), (&charlie, charlie_chat_id)] {
         member.drain_unchecked().await;
         if member
-            .chat_participants(chat_id)
+            .chat_participants_by_id(chat_id)
             .await
             .unwrap()
             .contains(alice.user_id())
@@ -403,7 +403,7 @@ async fn linked_account_deletion_leaves_contacts_and_groups() -> anyhow::Result<
     bob.drain().await;
     for chat_id in [contact_chat_id, group_chat_id] {
         assert_eq!(
-            bob.chat_participants(chat_id).await,
+            bob.chat_participants_by_id(chat_id).await,
             Some([bob.user_id().clone()].into_iter().collect())
         );
     }

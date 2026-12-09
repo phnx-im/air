@@ -349,7 +349,7 @@ async fn stale_welcome_keeps_profile_keys() {
     for message in queued {
         bob.fully_process_qs_messages(vec![message]).await;
         consumed += 1;
-        if bob.chat_participants(chat_id).await.is_some() {
+        if bob.chat_participants_by_id(chat_id).await.is_some() {
             joined = true;
             break;
         }
@@ -365,7 +365,7 @@ async fn stale_welcome_keeps_profile_keys() {
     }
 
     // Bob is at the Welcome's epoch, where Charlie is still a member.
-    let bob_view = bob.chat_participants(chat_id).await.unwrap();
+    let bob_view = bob.chat_participants_by_id(chat_id).await.unwrap();
     // Bob's two views of the same group must agree. The ratchet tree is the
     // epoch his Welcome describes; the participant list is derived from the
     // room state that came with it. If the DS answers with a current room
@@ -503,7 +503,7 @@ async fn commit_survives_network_error_during_verification() {
     bob.drain_unchecked().await;
 
     assert!(
-        bob.chat_participants(chat_id)
+        bob.chat_participants_by_id(chat_id)
             .await
             .unwrap()
             .contains(charlie.user_id()),

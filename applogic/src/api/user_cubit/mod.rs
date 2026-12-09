@@ -507,7 +507,11 @@ impl UserCubitBase {
     }
 
     pub async fn addable_contacts(&self, chat_id: ChatId) -> anyhow::Result<Vec<UiContact>> {
-        let Some(members) = self.context.core_user.chat_participants(chat_id).await else {
+        let core_user = &self.context.core_user;
+        let Some(chat) = core_user.chat(&chat_id).await else {
+            return Ok(vec![]);
+        };
+        let Some(members) = core_user.chat_participants(&chat).await else {
             return Ok(vec![]);
         };
         let mut contacts = self.contacts().await.unwrap_or_default();

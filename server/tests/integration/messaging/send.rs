@@ -298,7 +298,7 @@ async fn send_commits_pending_proposals() {
     );
     assert!(
         !alice
-            .chat_participants(chat_id)
+            .chat_participants_by_id(chat_id)
             .await
             .unwrap()
             .contains(bob.user_id()),

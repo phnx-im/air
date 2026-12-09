@@ -98,7 +98,7 @@ async fn missed_delete_resync_marks_inactive() {
     // Bob misses the delete commit and only gets to it after the resync.
     let late_messages = bob.qs_fetch_messages().await.unwrap();
     assert_eq!(bob.expect_chat(chat_id).await.status(), &ChatStatus::Active);
-    let participants = bob.chat_participants(chat_id).await.unwrap();
+    let participants = bob.chat_participants_by_id(chat_id).await.unwrap();
 
     bob.enqueue_group_resync(chat_id).await.unwrap();
     bob.outbound_service().run_once().await;
@@ -123,7 +123,7 @@ async fn missed_delete_resync_marks_inactive() {
         "the MLS group is gone"
     );
     assert_eq!(
-        bob.chat_participants(chat_id).await,
+        bob.chat_participants_by_id(chat_id).await,
         Some(participants),
         "the chat still lists its members"
     );
@@ -152,7 +152,7 @@ async fn missed_removal_resync_marks_inactive() {
         .unwrap();
 
     bob.discard_queue().await;
-    let participants = bob.chat_participants(chat_id).await.unwrap();
+    let participants = bob.chat_participants_by_id(chat_id).await.unwrap();
     bob.enqueue_group_resync(chat_id).await.unwrap();
     bob.outbound_service().run_once().await;
 
@@ -162,7 +162,7 @@ async fn missed_removal_resync_marks_inactive() {
         "the resync entry is gone"
     );
     assert_eq!(
-        bob.chat_participants(chat_id).await,
+        bob.chat_participants_by_id(chat_id).await,
         Some(participants),
         "the chat still lists its members"
     );

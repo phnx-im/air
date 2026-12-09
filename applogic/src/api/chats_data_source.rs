@@ -270,13 +270,11 @@ impl ChatsDataSourceInner {
         let mut members = HashMap::with_capacity(chat_ids.len());
         for chat_id in chat_ids {
             if let Some(chat) = self.core_user.chat(chat_id).await {
+                let participants = self.core_user.chat_participants(&chat).await;
                 let chat_details = load_chat_details(&self.core_user, chat).await;
                 chats.push(chat_details);
 
-                let mut chat_members: Vec<_> = self
-                    .core_user
-                    .chat_participants(*chat_id)
-                    .await
+                let mut chat_members: Vec<_> = participants
                     .unwrap_or_default()
                     .into_iter()
                     .map(From::from)

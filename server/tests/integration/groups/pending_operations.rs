@@ -87,7 +87,7 @@ async fn pending_operation_runs_before_new_one() {
         .await
         .expect("invite should succeed after pending remove is executed");
 
-    let members = alice.chat_participants(chat_id).await.unwrap();
+    let members = alice.chat_participants_by_id(chat_id).await.unwrap();
     assert!(members.contains(alice.user_id()));
     assert!(members.contains(bob.user_id()));
     assert!(members.contains(charlie.user_id()));
@@ -126,7 +126,7 @@ async fn operation_fails_if_pending_one_fails() {
     assert_eq!(pending_after.request_status, "ready_to_retry");
     assert!(pending_after.number_of_attempts >= pending.number_of_attempts);
 
-    let members = alice.chat_participants(chat_id).await.unwrap();
+    let members = alice.chat_participants_by_id(chat_id).await.unwrap();
     assert!(members.contains(charlie.user_id()));
 }
 
@@ -142,7 +142,7 @@ async fn commit_response_merges_pending_commit() {
 
     alice.drain().await;
 
-    let members = alice.chat_participants(chat_id).await.unwrap();
+    let members = alice.chat_participants_by_id(chat_id).await.unwrap();
     assert!(!members.contains(charlie.user_id()));
 }
 
@@ -178,7 +178,7 @@ async fn wrong_epoch_marks_pending_waiting_and_commit_clears_it() {
 
     alice.drain().await;
 
-    let members = alice.chat_participants(chat_id).await.unwrap();
+    let members = alice.chat_participants_by_id(chat_id).await.unwrap();
     assert!(members.contains(charlie.user_id()));
 
     let pending_after = alice.pending_chat_operation_info(chat_id).await.unwrap();
@@ -241,7 +241,7 @@ async fn apq_self_remove_is_committed_on_both_legs() {
         pq_after.epoch
     );
 
-    let participants = bob.chat_participants(chat_id).await.unwrap();
+    let participants = bob.chat_participants_by_id(chat_id).await.unwrap();
     assert!(!participants.contains(charlie.user_id()));
     assert!(participants.contains(alice.user_id()));
 }
@@ -305,7 +305,7 @@ async fn apq_wrong_epoch_recovery_keeps_rosters_consistent() {
     );
 
     // Charlie is still a member, so removing him must succeed.
-    let participants = alice.chat_participants(chat_id).await.unwrap();
+    let participants = alice.chat_participants_by_id(chat_id).await.unwrap();
     assert!(
         participants.contains(charlie.user_id()),
         "Charlie should still be a member"
@@ -353,7 +353,7 @@ async fn network_errors_do_not_spend_attempts() {
         "pending operation should be deleted"
     );
 
-    let members = alice.chat_participants(chat_id).await.unwrap();
+    let members = alice.chat_participants_by_id(chat_id).await.unwrap();
     assert!(members.contains(alice.user_id()));
     assert!(members.contains(bob.user_id()));
 }
@@ -389,7 +389,7 @@ async fn leave_with_wrong_epoch_applies_locally_and_keeps_pending() {
     // was retried and succeeded.
     bob.drain().await;
 
-    let chat_participants = bob.chat_participants(chat_id).await.unwrap();
+    let chat_participants = bob.chat_participants_by_id(chat_id).await.unwrap();
     assert!(chat_participants.len() == 1);
     assert!(!chat_participants.contains(alice.user_id()));
 
@@ -455,7 +455,7 @@ async fn commit_ignoring_pending_self_remove_is_rejected() {
         .await
         .expect("commit carrying the self-remove should be accepted");
 
-    let chat_participants = bob.chat_participants(chat_id).await.unwrap();
+    let chat_participants = bob.chat_participants_by_id(chat_id).await.unwrap();
     assert_eq!(chat_participants.len(), 1);
     assert!(!chat_participants.contains(alice.user_id()));
 }
@@ -563,7 +563,7 @@ async fn resync_keeps_pending_leave() {
         "the chat alice left is active again"
     );
     assert!(
-        !bob.chat_participants(chat_id)
+        !bob.chat_participants_by_id(chat_id)
             .await
             .unwrap()
             .contains(alice.user_id()),
@@ -594,7 +594,7 @@ async fn leave_out_of_retries_keeps_membership_consistent() {
         ChatStatus::Active
     );
     let alice_member = bob
-        .chat_participants(chat_id)
+        .chat_participants_by_id(chat_id)
         .await
         .unwrap()
         .contains(alice.user_id());
