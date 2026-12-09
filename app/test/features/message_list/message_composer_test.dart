@@ -243,8 +243,10 @@ void main() {
       testWidgets('renders the error snackbar above the composer$name', (
         tester,
       ) async {
-        sizeView(tester, phoneViewSize);
-        tester.view.padding = FakeViewPadding(bottom: safeArea);
+        // Physical pixels
+        tester.view.padding = FakeViewPadding(
+          bottom: safeArea * tester.view.devicePixelRatio,
+        );
         addTearDown(tester.view.resetPadding);
         when(() => chatDetailsCubit.sendMessage(any()))
             .thenAnswer((_) async => throw Exception('send failed'));
