@@ -278,6 +278,11 @@ extension UiMimiContentExtension on UiMimiContent {
   bool get isDeleted => replaces != null && content == null;
 }
 
+extension ChatDetailsStateExtension on ChatDetailsState {
+  /// Whether the composer takes attachments (the editing state is excluded).
+  bool get canAttach => chat?.draft?.editingId == null;
+}
+
 extension UiMessageDraftExtension on UiMessageDraft {
   String get plaintextPreview => _singleLine(previewText);
 }

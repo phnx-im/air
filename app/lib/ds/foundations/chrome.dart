@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:io';
+
 import 'package:air/ds/foundations/dimensions.dart';
 import 'package:flutter/foundation.dart';
 
@@ -40,4 +42,22 @@ abstract final class Chrome {
   /// follows the platform a test pins rather than the host it runs on.
   static bool get windowControlsFloat =>
       defaultTargetPlatform == TargetPlatform.macOS;
+
+  /// Inset between the window edge and a desktop panel, and the gap between two
+  /// panels side by side.
+  static const double windowInset = S.s8;
+
+  /// Corner radius of a desktop panel. It follows the window's corners, which
+  /// macOS 26 rounds more than any other system.
+  static double get panelRadius =>
+      defaultTargetPlatform == TargetPlatform.macOS && _hostIsMacOS26
+      ? CornerRadius.px20
+      : CornerRadius.px8;
 }
+
+/// Whether the host runs macOS 26, read once. [Chrome.panelRadius] checks
+/// [defaultTargetPlatform] on each read, which follows the platform a test pins.
+final bool _hostIsMacOS26 =
+    Platform.isMacOS &&
+    RegExp(r'\d+').firstMatch(Platform.operatingSystemVersion)?.group(0) ==
+        '26';

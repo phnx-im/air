@@ -328,7 +328,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('PDF • 2.05 KB'), findsOneWidget);
+      expect(find.text('PDF • 2.1 KB'), findsOneWidget);
     });
 
     testWidgets('returns to the picker with the selection kept', (
@@ -517,6 +517,35 @@ void main() {
         verify(() => shareCubit.dismissLinkPreview('https://air.ms')).called(1);
       });
     }
+
+    testWidgets('keeps the field above the keyboard under a link preview', (
+      tester,
+    ) async {
+      sizeView(tester, phoneViewSize);
+      const keyboard = 450.0;
+      tester.view.viewInsets = const FakeViewPadding(bottom: keyboard);
+      addTearDown(tester.view.resetViewInsets);
+      when(() => shareCubit.state).thenReturn(
+        loadedState.copyWith(
+          linkPreview: const UiComposerLinkPreview.ready(
+            card: UiLinkPreviewCard(
+              url: 'https://air.ms',
+              title: 'Air',
+              description: 'Messaging',
+              kind: UiLinkPreviewKind.default_,
+            ),
+            image: UiImageMetadata(width: 1000, height: 1000),
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(buildSubject());
+      await tester.pumpAndSettle();
+      await pickAndContinue(tester);
+
+      final field = tester.getRect(find.byType(TextField));
+      expect(field.bottom, lessThanOrEqualTo(phoneViewSize.height - keyboard));
+    });
 
     testWidgets('shows the upload progress', (tester) async {
       sizeView(tester, phoneViewSize);

@@ -16,18 +16,19 @@ abstract final class LinkPreviewTokens {
   /// Inset between the card's edge and its text block.
   static const EdgeInsets padding = EdgeInsets.all(S.s12);
 
-  /// Banner aspect ratio, the Open Graph recommended 1.91:1.
+  /// Banner aspect ratio when the image's size is unknown, the Open Graph
+  /// recommended 1.91:1.
+  ///
+  /// Otherwise the banner takes the image's own shape.
   static const double bannerAspect = 1.91;
-
-  /// Ceiling on the banner height. A wider crop beats a picture that
-  /// swallows the conversation.
-  static const double bannerMaxHeight = S.s192;
 
   /// Images narrower than this take the thumbnail shape.
   static const double bannerMinWidth = 300;
 
   /// Aspect ratios outside this range take the thumbnail shape.
-  static const double bannerMinAspect = 1.25;
+  ///
+  /// A video's image leads at any shape and is cropped to this range.
+  static const double bannerMinAspect = 1;
   static const double bannerMaxAspect = 4;
 
   static const double thumbSize = S.s64;

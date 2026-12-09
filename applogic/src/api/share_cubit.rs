@@ -14,10 +14,10 @@ use std::{
 };
 
 use aircoreclient::{
-    AttachmentFile, AttachmentProgressEvent, ChatId, ComposedLinkPreview, DeveloperModeSetting,
-    ExperimentalFeaturesSetting, GenerateLinkPreviewsSetting, MAX_ATTACHMENTS, MarkChatAsRead,
-    MessageId, ProvisionAttachmentError, SourceThumbnail, UploadHandle, UploadTaskError,
-    clients::CoreUser, link_preview::select_links,
+    AttachmentFile, AttachmentProgressEvent, ChatId, ComposedLinkPreview,
+    GenerateLinkPreviewsSetting, MAX_ATTACHMENTS, MarkChatAsRead, MessageId,
+    ProvisionAttachmentError, SourceThumbnail, UploadHandle, UploadTaskError, clients::CoreUser,
+    link_preview::select_links,
 };
 use anyhow::Context as _;
 use flutter_rust_bridge::frb;
@@ -61,6 +61,7 @@ pub enum UiShareSendError {
         max_size_bytes: u64,
         actual_size_bytes: u64,
     },
+    UploadQuotaExceeded,
     TooManyAttachments {
         max: u32,
     },
@@ -247,9 +248,7 @@ impl ShareCubitBase {
         let Some(core_user) = self.core_user.get() else {
             return Ok(());
         };
-        // The main app gates this in Dart, the extension has no settings cubit
-        let enabled = experimental_features_active(core_user).await
-            && generate_link_previews(core_user).await;
+        let enabled = generate_link_previews(core_user).await;
         let url = select_links(&text).next().filter(|_| enabled);
         let parent = self.core.cancellation_token();
         let Some((url, token)) = self.with_link_preview(|lp| lp.switch_to(url, parent)) else {
@@ -651,6 +650,7 @@ fn provision_error(error: ProvisionAttachmentError) -> UiShareSendError {
             actual_size_bytes: detail.actual_size_bytes,
         },
         ProvisionAttachmentError::DecodingError => UiShareSendError::DecodingError,
+        ProvisionAttachmentError::QuotaExceeded(_) => UiShareSendError::UploadQuotaExceeded,
     }
 }
 
@@ -683,20 +683,6 @@ async fn send_text_message(
         }
     }
     Ok(composed.message.id())
-}
-
-/// Whether experimental features are on, as the main app's
-/// `experimentalFeaturesActive`.
-async fn experimental_features_active(core_user: &CoreUser) -> bool {
-    let developer_mode = core_user
-        .user_setting()
-        .await
-        .is_some_and(|DeveloperModeSetting(value)| value);
-    let experimental_features = core_user
-        .user_setting()
-        .await
-        .is_some_and(|ExperimentalFeaturesSetting(value)| value);
-    developer_mode && experimental_features
 }
 
 async fn generate_link_previews(core_user: &CoreUser) -> bool {

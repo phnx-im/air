@@ -35,7 +35,7 @@ use chrono::Utc;
 use futures_util::stream::BoxStream;
 use mls_assist::{
     messages::{ApqAssistedMessageIn, AssistedMessageIn, SerializedMlsMessage},
-    openmls::prelude::{GroupEpoch, GroupId, LeafNodeIndex, Sender, SignaturePublicKey},
+    openmls::prelude::{GroupEpoch, GroupId, LeafNode, LeafNodeIndex, Sender, SignaturePublicKey},
 };
 use semver::Version;
 use sqlx::{PgConnection, PgTransaction};
@@ -803,27 +803,64 @@ where
     Ok((payload, sender_index))
 }
 
-/// The key that authenticates requests from the leaf at `sender_index`.
-///
-/// User credentials embed the user's verifying key. Self-group credentials carry no key
-/// material, so requests are verified against the leaf's own MLS signature key, which is
-/// unique per client.
-fn sender_verifying_key(
+/// The leaf at `sender_index` and its credential.
+fn sender_leaf(
     group_state: &DsGroupState,
     sender_index: LeafNodeIndex,
-) -> Result<ClientVerifyingKey, Status> {
+) -> Result<(&LeafNode, LeafCredential), Status> {
     let leaf = group_state
         .group()
         .leaf(sender_index)
         .ok_or_else(|| Status::invalid_argument("unknown sender"))?;
     let credential = LeafCredential::from_credential(leaf.credential())
         .map_err(|_| Status::invalid_argument("invalid credential"))?;
+    Ok((leaf, credential))
+}
+
+/// The key that authenticates requests from `leaf`.
+///
+/// User credentials embed the user's verifying key. Self-group credentials carry no key
+/// material, so requests are verified against the leaf's own MLS signature key, which is
+/// unique per client.
+fn leaf_verifying_key(leaf: &LeafNode, credential: &LeafCredential) -> ClientVerifyingKey {
     match credential {
-        LeafCredential::User(credential) => Ok(credential.verifying_key().clone()),
-        LeafCredential::SelfGroup(_) => Ok(ClientVerifyingKey::from_bytes(
-            leaf.signature_key().as_slice().to_vec(),
-        )),
+        LeafCredential::User(credential) => credential.verifying_key().clone(),
+        LeafCredential::SelfGroup(_) => {
+            ClientVerifyingKey::from_bytes(leaf.signature_key().as_slice().to_vec())
+        }
     }
+}
+
+/// The key that authenticates requests from the leaf at `sender_index`.
+fn sender_verifying_key(
+    group_state: &DsGroupState,
+    sender_index: LeafNodeIndex,
+) -> Result<ClientVerifyingKey, Status> {
+    let (leaf, credential) = sender_leaf(group_state, sender_index)?;
+    Ok(leaf_verifying_key(leaf, &credential))
+}
+
+/// The key that authenticates requests from the leaf at `sender_index`, and the leaf's user, or
+/// `None` for a self-group leaf with an unsigned credential, which names no user.
+pub(super) fn sender_identity(
+    group_state: &DsGroupState,
+    sender_index: LeafNodeIndex,
+) -> Result<(ClientVerifyingKey, Option<UserId>), Status> {
+    let (leaf, credential) = sender_leaf(group_state, sender_index)?;
+    let verifying_key = leaf_verifying_key(leaf, &credential);
+    let user_id = match credential {
+        LeafCredential::User(credential) => Some(credential.user_id().clone()),
+        // The DS authenticates a signed payload against the key the AS stores for its user before
+        // the leaf enters the group, so the payload's user ID can be trusted here.
+        LeafCredential::SelfGroup(credential) => match credential.unverified_payload() {
+            Ok(payload) => payload.map(|payload| payload.user_id().clone()),
+            Err(error) => {
+                warn!(%error, "Invalid self-group credential");
+                return Err(Status::invalid_argument("invalid credential"));
+            }
+        },
+    };
+    Ok((verifying_key, user_id))
 }
 
 /// Extracted data in leaf verification
@@ -981,7 +1018,12 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
         let (qgid, pq_qgid) = self.ds.request_group_ids(request.request_pq_group_id)?;
 
         let group_profile_provisioning = match request.group_profile_size {
-            Some(group_profile_size) => self.provision_group_profile(group_profile_size).await?,
+            // Requests for group ids are unauthenticated, so nobody can be
+            // charged for the profile.
+            Some(group_profile_size) => {
+                self.provision_group_profile(group_profile_size, None)
+                    .await?
+            }
             None => None,
         };
 
@@ -2556,8 +2598,9 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
             .ok_or_missing_field("payload")?;
         self.verify_client_version(payload.client_metadata.as_ref())?;
 
-        // the payload can be signed in different ways depending of the object type
-        let payload: ProvisionAttachmentPayload = match payload.object_type() {
+        // The payload can be signed in different ways depending on the object type. The signer
+        // pays for the upload.
+        let (payload, payer): (ProvisionAttachmentPayload, _) = match payload.object_type() {
             StorageObjectType::Unspecified
             | StorageObjectType::Attachment
             | StorageObjectType::GroupProfile
@@ -2572,12 +2615,13 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
                     .map_err(to_status)?;
                 ensure_no_tombstone(&group_state)?;
 
-                let sender_key = sender_verifying_key(&group_state, sender_index)?;
+                let (sender_key, payer) = sender_identity(&group_state, sender_index)?;
 
-                request.verify(&sender_key).map_err(InvalidSignature)?
+                let payload = request.verify(&sender_key).map_err(InvalidSignature)?;
+                (payload, payer)
             }
             StorageObjectType::DebugLogs => {
-                let user_id = payload
+                let user_id: UserId = payload
                     .user_id
                     .clone()
                     .ok_or_missing_field("user_id")?
@@ -2587,9 +2631,10 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
                     .await?
                     .ok_or_else(|| Status::not_found("user not found"))?;
 
-                request
+                let payload = request
                     .verify(&client_verifying_key)
-                    .map_err(InvalidSignature)?
+                    .map_err(InvalidSignature)?;
+                (payload, Some(user_id))
             }
         };
 
@@ -2609,6 +2654,7 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
                 object_id,
                 payload.object_type.try_into().unwrap_or_default(),
                 content_length,
+                payer.as_ref(),
             )
             .await?;
 

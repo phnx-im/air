@@ -14,8 +14,8 @@
 #
 # `targets` lists exactly the platforms we build: Linux x64 and arm64, Windows
 # x64 and arm64, macOS (universal: Apple Silicon + Intel), iOS (arm64 device +
-# simulator), Android arm64-v8a. Both macOS arches are required because release
-# builds are universal.
+# simulator), Android arm64-v8a, and Android x86_64 for the emulator. Both macOS
+# arches are required because release builds are universal.
 [toolchain]
 channel = "1.100.0"
 components = ["rustfmt", "clippy"]
@@ -24,6 +24,7 @@ targets = [
     "x86_64-apple-darwin",
     "aarch64-apple-ios",
     "aarch64-apple-ios-sim",
+    "x86_64-linux-android",
     "aarch64-linux-android",
     "x86_64-pc-windows-msvc",
     "aarch64-pc-windows-msvc",

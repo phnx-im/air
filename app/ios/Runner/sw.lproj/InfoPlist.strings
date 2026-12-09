@@ -1,0 +1,4 @@
+CFBundleDisplayName = "Air";
+NSCameraUsageDescription = "Programu ya Air inatumia kamera kupiga picha kwa ajili ya magumzo yako na kuchanganua msimbo wa QR unapounganisha kifaa.";
+NSPhotoLibraryUsageDescription = "Programu ya Air inatumia maktaba yako ya picha kutuma picha kwenye magumzo na kuweka picha za wasifu na za vikundi.";
+NSPhotoLibraryAddUsageDescription = "Programu ya Air inahifadhi picha na video kutoka kwenye magumzo yako kwenye maktaba yako ya picha.";

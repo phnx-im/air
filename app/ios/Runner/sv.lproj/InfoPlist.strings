@@ -1,3 +1,4 @@
 CFBundleDisplayName = "Air";
 NSCameraUsageDescription = "Air använder kameran för att ta bilder till dina chattar och för att skanna QR-koden när du länkar en enhet.";
 NSPhotoLibraryUsageDescription = "Air använder ditt fotobibliotek för att skicka bilder i chattar och för att ställa in profil- och gruppbilder.";
+NSPhotoLibraryAddUsageDescription = "Air sparar bilder och videor från dina chattar i ditt fotobibliotek.";

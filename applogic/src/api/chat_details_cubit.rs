@@ -13,14 +13,14 @@ pub use aircoreclient::{
     GroupDebugInfo, PqGroupDebugInfo, RequiredDebugCapabilities, ResyncDebugInfo,
 };
 use aircoreclient::{
-    AttachmentFile, AttachmentId, AttachmentStatus, Chat, ChatId, ChatMessage, ComposedLinkPreview,
-    MAX_ATTACHMENTS, MarkChatAsRead, MessageEditError, MessageId, MimiContentExt as _,
-    ProvisionAttachmentError, StagedAttachment, UnreadCounts, UploadHandle, VisitedPart,
+    AttachmentFile, AttachmentId, Chat, ChatId, ChatMessage, ComposedLinkPreview, MAX_ATTACHMENTS,
+    MarkChatAsRead, MessageEditError, MessageId, MimiContentExt as _, ProvisionAttachmentError,
+    StagedAttachment, UnreadCounts, UploadHandle, VisitedPart,
     clients::CoreUser,
     link_preview::{LinkPreview, select_links},
 };
 use airprotos::client::component::AirFeatures;
-use anyhow::{Context as _, bail};
+use anyhow::bail;
 use chrono::{DateTime, Local, SubsecRound, Utc};
 use flutter_rust_bridge::frb;
 use mimi_content::MimiContent;
@@ -277,6 +277,12 @@ impl ChatDetailsCubitBase {
             }
         }
 
+        self.with_link_preview(|lp| {
+            if lp.is_editing(message_id) {
+                lp.reset();
+            }
+        });
+
         Ok(())
     }
 
@@ -373,12 +379,13 @@ impl ChatDetailsCubitBase {
 
         let replaces = if let Some(replaces_id) = draft.as_ref().and_then(|d| d.editing_id) {
             // Load the original message and the Mimi ID of the original message
-            let original: ChatMessage = self
-                .context
-                .core_user
-                .message(replaces_id)
-                .await?
-                .with_context(|| format!("Can't find message with id {replaces_id:?}"))?;
+            let original = self.context.core_user.message(replaces_id).await?;
+            // Deleted elsewhere, e.g. on another device
+            let Some(original) = original.filter(|message| !message.message().is_deleted()) else {
+                self.clear_draft(draft.as_ref()).await?;
+                self.with_link_preview(|lp| lp.reset());
+                return Ok(());
+            };
             let Some(plain_body) = original
                 .message()
                 .mimi_content()
@@ -633,25 +640,23 @@ impl ChatDetailsCubitBase {
         });
     }
 
-    pub async fn retry_upload_attachment(
-        &self,
-        attachment_id: AttachmentId,
-    ) -> anyhow::Result<Option<UploadAttachmentError>> {
-        let core_user = &self.context.core_user;
-        // The attachment may have uploaded successfully and only be
-        // displayed as failed (e.g. shared from the iOS share extension).
-        // There is nothing to upload again; the outbound service's recovery
-        // pass hands the message over for sending.
-        if let Some(AttachmentStatus::Ready) = core_user.attachment_status(attachment_id).await? {
-            return Ok(None);
-        }
-        let Some(message_id) = core_user.attachment_message_id(attachment_id).await? else {
-            return Ok(None);
-        };
-        for upload in core_user.retry_message(message_id).await? {
+    /// Retries the failed uploads of a held message and queues it again.
+    pub async fn retry_message(&self, message_id: MessageId) -> anyhow::Result<()> {
+        for upload in self.context.core_user.retry_message(message_id).await? {
             self.spawn_upload_handle(upload);
         }
-        Ok(None)
+        Ok(())
+    }
+
+    /// Sends a held message without the attachments that failed to upload.
+    pub async fn send_without_failed_attachments(
+        &self,
+        message_id: MessageId,
+    ) -> anyhow::Result<()> {
+        self.context
+            .core_user
+            .send_without_failed_attachments(message_id)
+            .await
     }
 
     fn spawn_upload_handle(&self, upload: UploadHandle) {
@@ -1327,6 +1332,9 @@ impl IntoUiResult for ProvisionAttachmentError {
             ProvisionAttachmentError::DecodingError => {
                 Ok(Some(UploadAttachmentError::DecodingError))
             }
+            ProvisionAttachmentError::QuotaExceeded(_) => {
+                Ok(Some(UploadAttachmentError::QuotaExceeded))
+            }
         }
     }
 }
@@ -1340,6 +1348,8 @@ pub enum UploadAttachmentError {
         max_size_bytes: u64,
         actual_size_bytes: u64,
     },
+    /// The user's upload quota has no room for the attachment.
+    QuotaExceeded,
 }
 
 /// The outcome of accepting a contact request.

@@ -92,19 +92,43 @@ struct ApiClientInner {
     rs_grpc_client: RelayServiceClient<Channel>,
 }
 
+/// Configuration of the connection to the server.
+#[derive(Debug, Clone, Copy)]
+pub struct ConnectionConfig {
+    /// Interval of HTTP/2 PINGs, none if `None`.
+    ///
+    /// A phone listening in the background sends none, since every packet it
+    /// sends wakes the radio.
+    pub http2_keep_alive: Option<Duration>,
+}
+
+impl Default for ConnectionConfig {
+    fn default() -> Self {
+        Self {
+            http2_keep_alive: Some(Duration::from_secs(30)),
+        }
+    }
+}
+
 impl ApiClient {
     pub fn with_endpoint(url: &Url) -> Result<Self, ApiClientInitError> {
-        info!(%url, "Connecting lazily to GRPC server");
+        Self::with_config(url, ConnectionConfig::default())
+    }
+
+    pub fn with_config(url: &Url, config: ConnectionConfig) -> Result<Self, ApiClientInitError> {
+        info!(%url, ?config, "Connecting lazily to GRPC server");
         let uri: Uri = url
             .as_str()
             .parse()
             .map_err(|_| ApiClientInitError::InvalidUrl(url.to_string()))?;
-        let channel = Endpoint::from(uri)
+        let mut endpoint = Endpoint::from(uri)
             .tls_config(ClientTlsConfig::new().with_webpki_roots())?
             .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(30))
-            .http2_keep_alive_interval(Duration::from_secs(30))
-            .connect_lazy();
+            .timeout(Duration::from_secs(30));
+        if let Some(interval) = config.http2_keep_alive {
+            endpoint = endpoint.http2_keep_alive_interval(interval);
+        }
+        let channel = endpoint.connect_lazy();
         let as_grpc_client = AuthServiceClient::new(channel.clone());
         let ds_grpc_client = DeliveryServiceClient::new(channel.clone());
         let qs_grpc_client = QueueServiceClient::new(channel.clone());
@@ -121,21 +145,7 @@ impl ApiClient {
     }
 
     pub fn with_domain(domain: &Fqdn) -> Result<Self, ApiClientInitError> {
-        let domain_str = if domain.is_localhost() {
-            format!("http://localhost:{LOCALHOST_PORT}")
-        } else if domain == &Fqdn::from(Host::Domain("air.ms".to_string())) {
-            // Rewrite the domain to the production endpoint.
-            //
-            // At somepoint, we will discover the production endpoint e.g. via DNS or a .well-known
-            // endpoint.
-            "https://prod.air.ms".to_string()
-        } else {
-            format!("https://{domain}")
-        };
-        let url: Url = domain_str
-            .parse()
-            .map_err(|_| ApiClientInitError::InvalidUrl(domain_str))?;
-        Self::with_endpoint(&url)
+        Self::with_endpoint(&domain_url(domain)?)
     }
 
     pub(crate) fn as_grpc_client(&self) -> AuthServiceClient<Channel> {
@@ -204,6 +214,8 @@ pub(crate) fn classify_status(status: &Status) -> RequestErrorKind {
                     // The quota of a single operation type, it must not back off
                     // every other request of the client
                     Some(Detail::TokenQuotaExceeded(_)) => RequestErrorKind::Rejected,
+                    // A limit of the user, which retrying soon does not lift
+                    Some(Detail::UploadQuotaExceeded(_)) => RequestErrorKind::Rejected,
                     // Never sent with this code
                     Some(
                         Detail::VersionUnsupported(_)
@@ -255,4 +267,22 @@ pub(crate) fn classify_status(status: &Status) -> RequestErrorKind {
 fn retry_after(status: &Status) -> Option<Duration> {
     let secs = status.metadata().get("retry-after")?.to_str().ok()?;
     secs.trim().parse().ok().map(Duration::from_secs)
+}
+
+/// The gRPC endpoint of `domain`
+pub fn domain_url(domain: &Fqdn) -> Result<Url, ApiClientInitError> {
+    let domain_str = if domain.is_localhost() {
+        format!("http://localhost:{LOCALHOST_PORT}")
+    } else if domain == &Fqdn::from(Host::Domain("air.ms".to_string())) {
+        // Rewrite the domain to the production endpoint.
+        //
+        // At somepoint, we will discover the production endpoint e.g. via DNS or a .well-known
+        // endpoint.
+        "https://prod.air.ms".to_string()
+    } else {
+        format!("https://{domain}")
+    };
+    domain_str
+        .parse()
+        .map_err(|_| ApiClientInitError::InvalidUrl(domain_str))
 }

@@ -68,9 +68,16 @@ class MediaMessage extends StatelessWidget {
   /// Width the block takes under [maxWidth], capped at
   /// [MediaMessageTokens.maxWidth].
   static double widthFor(List<MediaItem> items, {required double maxWidth}) {
+    if (items.length != 1) {
+      return math.min(maxWidth, MediaMessageTokens.maxWidth);
+    }
+    return singleWidthFor(items.single.size, maxWidth: maxWidth);
+  }
+
+  /// Width a single picture of [size] takes under [maxWidth], capped at
+  /// [MediaMessageTokens.maxWidth].
+  static double singleWidthFor(Size size, {required double maxWidth}) {
     final cap = math.min(maxWidth, MediaMessageTokens.maxWidth);
-    if (items.length != 1) return cap;
-    final size = items.single.size;
     if (isThumbnail(size)) return MediaMessageTokens.thumbnailMin;
     if (_isSkyscraper(size)) return MediaMessageTokens.minScaleWidth;
     return size.width * _scale(size, cap);

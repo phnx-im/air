@@ -2,7 +2,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'package:air/app.dart';
 import 'package:air/ds/patterns/confirm_dialog/confirm_dialog.dart';
 import 'package:air/ds/patterns/modal/modal.dart';
 import 'package:air/ds/patterns/modal/modal_route.dart';
@@ -23,7 +22,6 @@ void main() {
         Builder(
           builder: (context) => MaterialApp(
             debugShowCheckedModeBanner: false,
-            scaffoldMessengerKey: scaffoldMessengerKey,
             theme: testThemeData(MediaQuery.platformBrightnessOf(context)),
             localizationsDelegates: appLocalizationsDelegates,
             builder: rootScaffold
@@ -66,7 +64,7 @@ void main() {
     void showLabel() => showSnackBarStandalone((_) => label, tone: .success);
 
     setUp(() {
-      scaffoldMessengerKey.currentState?.clearSnackBars();
+      clearSnackBarStandalone();
     });
 
     Future<void> openAndShow(WidgetTester tester, String button) async {
@@ -79,7 +77,7 @@ void main() {
     }
 
     Future<void> dismiss(WidgetTester tester) async {
-      scaffoldMessengerKey.currentState?.removeCurrentSnackBar();
+      clearSnackBarStandalone();
       await tester.pumpAndSettle();
     }
 
@@ -195,18 +193,39 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('is hidden behind a dialog without the root scaffold', (
-      tester,
-    ) async {
+    testWidgets('shows nothing without the root scaffold', (tester) async {
       await tester.pumpWidget(buildHost(rootScaffold: false));
-      await tester.tap(find.text('Open dialog'));
-      await tester.pumpAndSettle();
 
       showLabel();
       await tester.pumpAndSettle();
 
-      expect(find.text(label), findsOneWidget);
-      expect(find.text(label).hitTestable(), findsNothing);
+      expect(find.text(label), findsNothing);
+    });
+
+    testWidgets('lets taps through beside and below the pill', (tester) async {
+      sizeView(tester, phoneViewSize);
+      var taps = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: appLocalizationsDelegates,
+          builder: (context, child) => RootScaffold(child: child!),
+          home: GestureDetector(
+            behavior: .opaque,
+            onTap: () => taps++,
+            child: const SizedBox.expand(),
+          ),
+        ),
+      );
+      showLabel();
+      await tester.pumpAndSettle();
+
+      final pill = tester.getRect(find.byType(Snackbar));
+      await tester.tapAt(Offset(pill.center.dx, pill.bottom + 40));
+      await tester.tapAt(Offset(pill.left / 2, pill.center.dy));
+      expect(taps, 2);
+
+      await tester.tapAt(pill.center);
+      expect(taps, 2);
 
       await dismiss(tester);
     });

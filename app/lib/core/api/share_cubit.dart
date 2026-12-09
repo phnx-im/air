@@ -18,7 +18,7 @@ import 'package:uuid/uuid.dart';
 import 'types.dart';
 part 'share_cubit.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `all_sent`, `emit_send_status`, `experimental_features_active`, `generate_link_previews`, `link_preview_to_send`, `load_and_emit_state`, `load_share_chat`, `load_share_chats`, `provision_error`, `run_upload`, `send_attachments`, `send_impl`, `send_text_message`, `share_chat_ids`, `store_attachments_message`, `with_link_preview`
+// These functions are ignored because they are not marked as `pub`: `all_sent`, `emit_send_status`, `generate_link_previews`, `link_preview_to_send`, `load_and_emit_state`, `load_share_chat`, `load_share_chats`, `provision_error`, `run_upload`, `send_attachments`, `send_impl`, `send_text_message`, `share_chat_ids`, `store_attachments_message`, `with_link_preview`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `AttachmentSendError`, `ChatSendProgress`, `StagedShare`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 // These functions are ignored (category: IgnoreBecauseOwnerTyShouldIgnore): `default`
@@ -111,6 +111,8 @@ sealed class UiShareSendError with _$UiShareSendError {
     required BigInt maxSizeBytes,
     required BigInt actualSizeBytes,
   }) = UiShareSendError_AttachmentTooLarge;
+  const factory UiShareSendError.uploadQuotaExceeded() =
+      UiShareSendError_UploadQuotaExceeded;
   const factory UiShareSendError.tooManyAttachments({required int max}) =
       UiShareSendError_TooManyAttachments;
   const factory UiShareSendError.other() = UiShareSendError_Other;

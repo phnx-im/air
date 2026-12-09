@@ -9,6 +9,7 @@ use airapiclient::{
     ds_api::{DsAttachmentTarget, ProvisionAttachmentResponse},
 };
 use aircommon::{
+    MAX_ATTACHMENT_ENCRYPTION_OVERHEAD,
     credentials::keys::ClientKeyType,
     crypto::{
         aead::{AeadKey, keys::AttachmentEarKey},
@@ -18,7 +19,8 @@ use aircommon::{
     identifiers::{RemoteAttachmentId, UserId},
 };
 use airprotos::{
-    common::v1::AttachmentTooLargeDetail, delivery_service::v1::StorageObjectType,
+    common::v1::{AttachmentTooLargeDetail, UploadQuotaExceededDetail},
+    delivery_service::v1::StorageObjectType,
     validation::MissingFieldExt,
 };
 use anyhow::{Context, bail, ensure};
@@ -62,7 +64,7 @@ use crate::{
 /// We don't know how big the image will be after encoding, but still want to prevent
 /// a local denial of service: the real limit is enforced at provisioning time
 /// by the server.
-const MAX_IMAGE_SOURCE_SIZE: u64 = 100 * 1024 * 1024;
+const MAX_IMAGE_SOURCE_SIZE: u64 = 100_000_000;
 
 impl CoreUser {
     /// Uploads an attachment tied to the user (signed with their signing key)
@@ -349,11 +351,7 @@ impl CoreUser {
             .context("Processed part has no remote record")?;
         remote.store(&mut *txn, reference.attachment_id).await?;
 
-        // A part without a hash is not processed yet
-        let is_final = parts.iter().all(|part| match part.part {
-            NestedPart::ExternalPart { content_hash, .. } => !content_hash.is_empty(),
-            _ => true,
-        });
+        let is_final = parts.iter().all(AttachmentPart::is_processed);
         drop(parts);
 
         if is_final {
@@ -507,6 +505,49 @@ impl CoreUser {
             }
         }
         request.body(content).send().await?.error_for_status()?;
+        Ok(())
+    }
+
+    /// Provisions an attachment upload of `declared_size` bytes in the chat's group whose request
+    /// names the leaf of `member` as the sender, but is signed with this client's own key. Fails
+    /// if `member` has no leaf in the group, and with a [`airapiclient::ds_api::DsRequestError`]
+    /// when the DS rejects the provisioning.
+    pub async fn provision_attachment_as_member(
+        &self,
+        chat_id: ChatId,
+        member: &UserId,
+        declared_size: i64,
+    ) -> anyhow::Result<()> {
+        let group = Group::load_with_chat_id(self.db().read().await?, chat_id)
+            .await?
+            .with_context(|| format!("Can't find group with id {chat_id:?}"))?;
+        let member_index = group
+            .leaf_indices_of(vec![member.clone()])?
+            .into_iter()
+            .next()
+            .with_context(|| format!("{member:?} has no leaf in the group"))?;
+
+        let own_target = DsAttachmentTarget::Group {
+            group_state_ear_key: group.group_state_ear_key(),
+            group_id: group.group_id(),
+            sender_index: group.own_index(),
+        };
+        let signer = self.attachment_signer(&own_target).await?;
+        let signer = signer.as_ref();
+        let forged_target = DsAttachmentTarget::Group {
+            group_state_ear_key: group.group_state_ear_key(),
+            group_id: group.group_id(),
+            sender_index: member_index,
+        };
+        self.api_client()?
+            .ds_provision_attachment(
+                &signer,
+                forged_target,
+                declared_size,
+                Uuid::new_v4(),
+                StorageObjectType::Attachment,
+            )
+            .await?;
         Ok(())
     }
 }
@@ -806,6 +847,8 @@ impl AttachmentMetadata {
 pub enum ProvisionAttachmentError {
     DecodingError,
     TooLarge(AttachmentTooLargeDetail),
+    /// The user's upload quota has no room for the attachment.
+    QuotaExceeded(UploadQuotaExceededDetail),
 }
 
 enum AttachmentTarget<'a> {
@@ -858,12 +901,21 @@ async fn encrypt_and_provision_with(
     {
         Ok(response) => response,
         Err(error) => {
-            return match error.get_attachment_too_large() {
-                Some(attachment_too_large) => Ok(Err(ProvisionAttachmentError::TooLarge(
-                    attachment_too_large,
-                ))),
-                None => Err(error.into()),
-            };
+            if let Some(detail) = error.get_attachment_too_large() {
+                // The server measures the ciphertext.
+                return Ok(Err(ProvisionAttachmentError::TooLarge(
+                    AttachmentTooLargeDetail {
+                        max_size_bytes: detail
+                            .max_size_bytes
+                            .saturating_sub(MAX_ATTACHMENT_ENCRYPTION_OVERHEAD),
+                        actual_size_bytes: content.bytes.as_slice().len().try_into()?,
+                    },
+                )));
+            }
+            if let Some(quota_exceeded) = error.get_upload_quota_exceeded() {
+                return Ok(Err(ProvisionAttachmentError::QuotaExceeded(quota_exceeded)));
+            }
+            return Err(error.into());
         }
     };
 
