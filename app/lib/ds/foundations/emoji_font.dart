@@ -43,6 +43,13 @@ Stream<LicenseEntry> _license() async* {
   yield LicenseEntryWithLineBreaks(const [bundledEmojiFontFamily], text);
 }
 
+/// Makes the bundled emoji font the primary family of [style], for text that
+/// is only emojis.
+TextStyle emojiOnlyTextStyle(TextStyle style) {
+  if (!_loaded) return style;
+  return style.copyWith(fontFamily: bundledEmojiFontFamily);
+}
+
 /// Appends the bundled emoji font to every style's fallback families.
 TextTheme withBundledEmojiFont(TextTheme textTheme) {
   if (!_loaded) return textTheme;
