@@ -773,10 +773,9 @@ impl CoreUser {
 
     /// The members the chat had when it became inactive, if it recorded any,
     /// otherwise the members from the room state of its group.
-    ///
-    /// Returns None if there is no chat with the given id.
-    pub async fn chat_participants(&self, chat_id: ChatId) -> Option<HashSet<UserId>> {
-        match self.chat(&chat_id).await?.status() {
+    pub async fn chat_participants(&self, chat: &Chat) -> Option<HashSet<UserId>> {
+        let chat_id = chat.id();
+        match chat.status() {
             ChatStatus::Inactive(inactive) if !inactive.past_members().is_empty() => {
                 return Some(inactive.past_members().iter().cloned().collect());
             }

@@ -1181,7 +1181,19 @@ impl ChatDetailsContext {
     }
 
     async fn load_and_emit_state(&self) {
-        let (chat, last_read) = self.load_chat_details().await.unzip();
+        let loaded = self.core_user.chat(&self.chat_id).await;
+        let participants = match &loaded {
+            Some(chat) if self.with_members => self.core_user.chat_participants(chat).await,
+            _ => None,
+        };
+        let (chat, last_read) = match loaded {
+            Some(chat) => {
+                let last_read = chat.last_read();
+                let details = load_chat_details(&self.core_user, chat).await;
+                (Some(details), Some(last_read))
+            }
+            None => (None, None),
+        };
         self.state_tx.send_if_modified(|state| {
             if state.chat != chat {
                 state.chat = chat.clone();
@@ -1208,10 +1220,7 @@ impl ChatDetailsContext {
         }
 
         if self.with_members {
-            let mut members: Vec<UiUserId> = self
-                .core_user
-                .chat_participants(self.chat_id)
-                .await
+            let mut members: Vec<UiUserId> = participants
                 .unwrap_or_default()
                 .into_iter()
                 .map(From::from)
@@ -1226,13 +1235,6 @@ impl ChatDetailsContext {
                 }
             });
         }
-    }
-
-    async fn load_chat_details(&self) -> Option<(UiChatDetails, DateTime<Utc>)> {
-        let chat = self.core_user.chat(&self.chat_id).await?;
-        let last_read = chat.last_read();
-        let details = load_chat_details(&self.core_user, chat).await;
-        Some((details, last_read))
     }
 
     /// Returns only when `stop` is cancelled
