@@ -385,6 +385,7 @@
   "attachmentSave_saved": "{count, plural, =1 {Melléklet mentve} other {{count} melléklet mentve}}",
   "attachmentSave_partial": "{total, plural, =1 {{total} mellékletből {saved} mentve} other {{total} mellékletből {saved} mentve}}",
   "attachmentSave_stillDownloading": "Még nem lehet menteni. A melléklet letöltése folyamatban van.",
+  "attachmentOpen_failed": "Ez a fájl nem nyitható meg.",
   "attachmentSave_showInFinder": "Kattintson a megjelenítéshez a Finderben",
   "attachmentSave_showInFolder": "Kattintson a megjelenítéshez a mappában",
   "snackbar_dismiss": "Bezárás",

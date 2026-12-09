@@ -384,6 +384,7 @@
   "attachmentSave_saved": "{count, plural, one {Spremljen je {count} privitak} few {Spremljena su {count} privitka} other {Spremljeno je {count} privitaka}}",
   "attachmentSave_partial": "{total, plural, one {Spremljeno je {saved} od {total} privitka} few {Spremljeno je {saved} od {total} privitka} other {Spremljeno je {saved} od {total} privitaka}}",
   "attachmentSave_stillDownloading": "Spremanje još nije moguće. Privitak se još preuzima.",
+  "attachmentOpen_failed": "Ovu datoteku nije moguće otvoriti.",
   "attachmentSave_showInFinder": "Kliknite za prikaz u aplikaciji Finder",
   "attachmentSave_showInFolder": "Kliknite za prikaz u mapi",
   "snackbar_dismiss": "Zatvori",

@@ -231,21 +231,22 @@ Future<String> getDatabaseDirectoryMobile() async {
   return '';
 }
 
-/// Saves file data to the appropriate public directory on Android.
+/// Copies the file at [path] to the appropriate public directory on Android,
+/// as [fileName].
 ///
 /// Throws a [PlatformException] if the file could not be saved.
 Future<void> saveFileAndroid({
+  required String path,
   required String fileName,
   required String mimeType,
-  required Uint8List data,
 }) async {
   if (!Platform.isAndroid) {
     throw PlatformException(code: 'unsupported_platform');
   }
   await platform.invokeMethod('saveFile', {
+    'path': path,
     'fileName': fileName,
     'mimeType': mimeType,
-    'data': data,
   });
 }
 
@@ -277,6 +278,34 @@ Future<bool> exportFilesIos(List<String> paths) async {
     'paths': paths,
   });
   return exported ?? false;
+}
+
+/// Shows the file at [path] in Quick Look on iOS, or in the share sheet if
+/// Quick Look can't preview it.
+///
+/// Completes once the user dismissed it.
+Future<void> previewFileIos(String path) async {
+  if (!Platform.isIOS) {
+    throw PlatformException(code: 'unsupported_platform');
+  }
+  await platform.invokeMethod('previewFile', {'path': path});
+}
+
+/// Opens the file at [path] in its default app on Android.
+///
+/// Returns false if no app can open it.
+Future<bool> openFileAndroid({
+  required String path,
+  required String mimeType,
+}) async {
+  if (!Platform.isAndroid) {
+    throw PlatformException(code: 'unsupported_platform');
+  }
+  final opened = await platform.invokeMethod<bool>('openFile', {
+    'path': path,
+    'mimeType': mimeType,
+  });
+  return opened ?? false;
 }
 
 /// Shows the files at [paths] in the desktop file manager, selected.

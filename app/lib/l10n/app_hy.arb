@@ -384,6 +384,7 @@
   "attachmentSave_saved": "{count, plural, one {Պահվեց {count} կցորդ} other {Պահվեց {count} կցորդ}}",
   "attachmentSave_partial": "{total, plural, one {Պահվեց {saved}/{total} կցորդ} other {Պահվեց {saved}/{total} կցորդ}}",
   "attachmentSave_stillDownloading": "Դեռ հնարավոր չէ պահել։ Կցորդը դեռ ներբեռնվում է։",
+  "attachmentOpen_failed": "Հնարավոր չէ բացել այս ֆայլը։",
   "attachmentSave_showInFinder": "Սեղմեք՝ Finder-ում ցուցադրելու համար",
   "attachmentSave_showInFolder": "Սեղմեք՝ թղթապանակում ցուցադրելու համար",
   "snackbar_dismiss": "Փակել",

@@ -385,6 +385,7 @@
   "attachmentSave_saved": "{count, plural, =1 {Το συνημμένο αποθηκεύτηκε} other {Αποθηκεύτηκαν {count} συνημμένα}}",
   "attachmentSave_partial": "{total, plural, =1 {Αποθηκεύτηκαν {saved} από {total} συνημμένο} other {Αποθηκεύτηκαν {saved} από {total} συνημμένα}}",
   "attachmentSave_stillDownloading": "Δεν είναι ακόμη δυνατή η αποθήκευση. Η λήψη του συνημμένου βρίσκεται ακόμη σε εξέλιξη.",
+  "attachmentOpen_failed": "Δεν είναι δυνατό το άνοιγμα αυτού του αρχείου.",
   "attachmentSave_showInFinder": "Κάντε κλικ για εμφάνιση στο Finder",
   "attachmentSave_showInFolder": "Κάντε κλικ για εμφάνιση στον φάκελο",
   "snackbar_dismiss": "Κλείσιμο",

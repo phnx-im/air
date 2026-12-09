@@ -385,6 +385,7 @@
   "attachmentSave_saved": "{count, plural, =1 {Ek kaydedildi} other {{count} ek kaydedildi}}",
   "attachmentSave_partial": "{total, plural, =1 {{total} ekten {saved} tanesi kaydedildi} other {{total} ekten {saved} tanesi kaydedildi}}",
   "attachmentSave_stillDownloading": "Henüz kaydedilemiyor. Ek hâlâ indiriliyor.",
+  "attachmentOpen_failed": "Bu dosya açılamıyor.",
   "attachmentSave_showInFinder": "Finder'da göstermek için tıklayın",
   "attachmentSave_showInFolder": "Klasörde göstermek için tıklayın",
   "snackbar_dismiss": "Kapat",

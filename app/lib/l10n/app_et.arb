@@ -385,6 +385,7 @@
   "attachmentSave_saved": "{count, plural, =1 {Manus on salvestatud} other {{count} manust on salvestatud}}",
   "attachmentSave_partial": "{total, plural, =1 {{total} manusest salvestati {saved}} other {{total} manusest salvestati {saved}}}",
   "attachmentSave_stillDownloading": "Veel ei saa salvestada. Manust alles laaditakse alla.",
+  "attachmentOpen_failed": "Seda faili ei saa avada.",
   "attachmentSave_showInFinder": "Klõpsa rakenduses Finder kuvamiseks",
   "attachmentSave_showInFolder": "Klõpsa kaustas kuvamiseks",
   "snackbar_dismiss": "Sulge",

@@ -384,6 +384,7 @@
   "attachmentSave_saved": "{count, plural, =1 {Sábháladh an ceangaltán} two {Sábháladh {count} cheangaltán} few {Sábháladh {count} cheangaltán} many {Sábháladh {count} gceangaltán} other {Sábháladh {count} ceangaltán}}",
   "attachmentSave_partial": "{total, plural, =1 {Sábháladh {saved} as {total} ceangaltán} two {Sábháladh {saved} as {total} cheangaltán} few {Sábháladh {saved} as {total} cheangaltán} many {Sábháladh {saved} as {total} gceangaltán} other {Sábháladh {saved} as {total} ceangaltán}}",
   "attachmentSave_stillDownloading": "Ní féidir é a shábháil fós. Tá an ceangaltán fós á íoslódáil.",
+  "attachmentOpen_failed": "Ní féidir an comhad seo a oscailt.",
   "attachmentSave_showInFinder": "Cliceáil chun é a thaispeáint in Finder",
   "attachmentSave_showInFolder": "Cliceáil chun é a thaispeáint san fhillteán",
   "snackbar_dismiss": "Dún",

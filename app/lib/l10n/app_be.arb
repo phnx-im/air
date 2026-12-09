@@ -384,6 +384,7 @@
   "attachmentSave_saved": "{count, plural, one {Захавана {count} далучэнне} few {Захаваны {count} далучэнні} many {Захавана {count} далучэнняў} other {Захавана {count} далучэння}}",
   "attachmentSave_partial": "{total, plural, one {Захавана {saved} з {total} далучэння} few {Захавана {saved} з {total} далучэнняў} many {Захавана {saved} з {total} далучэнняў} other {Захавана {saved} з {total} далучэння}}",
   "attachmentSave_stillDownloading": "Пакуль нельга захаваць. Далучэнне яшчэ спампоўваецца.",
+  "attachmentOpen_failed": "Немагчыма адкрыць гэты файл.",
   "attachmentSave_showInFinder": "Націсніце, каб паказаць у Finder",
   "attachmentSave_showInFolder": "Націсніце, каб паказаць у папцы",
   "snackbar_dismiss": "Закрыць",

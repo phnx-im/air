@@ -385,6 +385,7 @@
   "attachmentSave_saved": "{count, plural, =1 {Vedlegget er lagret} other {{count} vedlegg er lagret}}",
   "attachmentSave_partial": "{total, plural, =1 {{saved} av {total} vedlegg er lagret} other {{saved} av {total} vedlegg er lagret}}",
   "attachmentSave_stillDownloading": "Kan ikke lagre ennå. Vedlegget lastes fortsatt ned.",
+  "attachmentOpen_failed": "Kan ikke åpne denne filen.",
   "attachmentSave_showInFinder": "Klikk for å vise i Finder",
   "attachmentSave_showInFolder": "Klikk for å vise i mappen",
   "snackbar_dismiss": "Lukk",

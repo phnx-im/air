@@ -385,6 +385,7 @@
   "attachmentSave_saved": "{count, plural, =1 {Allegato salvato} other {{count} allegati salvati}}",
   "attachmentSave_partial": "{total, plural, =1 {{saved} su {total} allegato salvato} other {{saved} su {total} allegati salvati}}",
   "attachmentSave_stillDownloading": "Impossibile salvare per ora. Il download dell'allegato è ancora in corso.",
+  "attachmentOpen_failed": "Impossibile aprire questo file.",
   "attachmentSave_showInFinder": "Fai clic per mostrare nel Finder",
   "attachmentSave_showInFolder": "Fai clic per mostrare nella cartella",
   "snackbar_dismiss": "Chiudi",

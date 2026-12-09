@@ -384,6 +384,7 @@
   "attachmentSave_saved": "{count, plural, one {Зачуван е {count} прилог} other {Зачувани се {count} прилози}}",
   "attachmentSave_partial": "{total, plural, one {Зачувани се {saved} од {total} прилог} other {Зачувани се {saved} од {total} прилози}}",
   "attachmentSave_stillDownloading": "Сè уште не може да се зачува. Прилогот сè уште се презема.",
+  "attachmentOpen_failed": "Оваа датотека не може да се отвори.",
   "attachmentSave_showInFinder": "Кликнете за да се прикаже во Finder",
   "attachmentSave_showInFolder": "Кликнете за да се прикаже во папката",
   "snackbar_dismiss": "Затвори",

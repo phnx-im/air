@@ -5,7 +5,10 @@
 use std::{
     fs,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use aircommon::{MAX_ATTACHMENT_SIZE, identifiers::RemoteAttachmentId};
@@ -44,17 +47,17 @@ impl CoreUser {
     }
 }
 
-/// File of an attachment to send.
+/// File of an attachment.
 ///
 /// Clones share the file. An owned file is deleted when the last clone is
-/// dropped, any other file stays with the caller.
+/// dropped, unless it is kept. Any other file stays with the caller.
 #[derive(Debug, Clone)]
 pub struct AttachmentFile(Arc<AttachmentFileInner>);
 
 #[derive(Debug)]
 struct AttachmentFileInner {
     path: PathBuf,
-    delete_on_drop: bool,
+    delete_on_drop: AtomicBool,
 }
 
 impl Drop for AttachmentFileInner {
@@ -63,7 +66,9 @@ impl Drop for AttachmentFileInner {
             path,
             delete_on_drop,
         } = self;
-        if *delete_on_drop && let Err(error) = fs::remove_file(path) {
+        if *delete_on_drop.get_mut()
+            && let Err(error) = fs::remove_file(path)
+        {
             warn!(%error, "Failed to delete attachment file");
         }
     }
@@ -83,8 +88,14 @@ impl AttachmentFile {
     fn with_ownership(path: PathBuf, delete_on_drop: bool) -> Self {
         Self(Arc::new(AttachmentFileInner {
             path,
-            delete_on_drop,
+            delete_on_drop: AtomicBool::new(delete_on_drop),
         }))
+    }
+
+    /// Leaves the file in place when the last clone is dropped.
+    pub fn keep(&self) {
+        let Self(inner) = self;
+        inner.delete_on_drop.store(false, Ordering::Relaxed);
     }
 
     pub fn path(&self) -> &Path {
@@ -255,6 +266,19 @@ mod tests {
         assert!(path.exists());
         drop(clone);
         assert!(!path.exists());
+        Ok(())
+    }
+
+    #[test]
+    fn owned_file_is_kept_after_keep() -> anyhow::Result<()> {
+        let directory = tempdir()?;
+        let path = directory.path().join("owned.bin");
+        File::create(&path)?;
+
+        let file = AttachmentFile::owned(&path);
+        file.clone().keep();
+        drop(file);
+        assert!(path.exists());
         Ok(())
     }
 }

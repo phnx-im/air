@@ -397,6 +397,7 @@
   "attachmentSave_saved": "{count, plural, =1 {Archivo adjunto guardado} other {{count} archivos adjuntos guardados}}",
   "attachmentSave_partial": "{total, plural, =1 {{saved} de {total} archivo adjunto guardado} other {{saved} de {total} archivos adjuntos guardados}}",
   "attachmentSave_stillDownloading": "Aún no se puede guardar. El archivo adjunto todavía se está descargando.",
+  "attachmentOpen_failed": "No se puede abrir este archivo.",
   "attachmentSave_showInFinder": "Haz clic para mostrarlo en Finder",
   "attachmentSave_showInFolder": "Haz clic para mostrarlo en la carpeta",
   "snackbar_dismiss": "Cerrar",

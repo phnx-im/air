@@ -385,6 +385,7 @@
   "attachmentSave_saved": "{count, plural, =1 {Príloha bola uložená} few {Boli uložené {count} prílohy} many {Bolo uloženej {count} prílohy} other {Bolo uložených {count} príloh}}",
   "attachmentSave_partial": "{total, plural, =1 {Bolo uložených {saved} z {total} prílohy} few {Bolo uložených {saved} z {total} príloh} many {Bolo uložených {saved} z {total} prílohy} other {Bolo uložených {saved} z {total} príloh}}",
   "attachmentSave_stillDownloading": "Zatiaľ sa nedá uložiť. Príloha sa ešte sťahuje.",
+  "attachmentOpen_failed": "Tento súbor sa nedá otvoriť.",
   "attachmentSave_showInFinder": "Kliknutím zobrazíte v aplikácii Finder",
   "attachmentSave_showInFolder": "Kliknutím zobrazíte v priečinku",
   "snackbar_dismiss": "Zavrieť",

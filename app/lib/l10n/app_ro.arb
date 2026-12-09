@@ -384,6 +384,7 @@
   "attachmentSave_saved": "{count, plural, =1 {Atașamentul a fost salvat} few {Au fost salvate {count} atașamente} other {Au fost salvate {count} de atașamente}}",
   "attachmentSave_partial": "{total, plural, =1 {Au fost salvate {saved} din {total} atașament} few {Au fost salvate {saved} din {total} atașamente} other {Au fost salvate {saved} din {total} de atașamente}}",
   "attachmentSave_stillDownloading": "Nu se poate salva încă. Atașamentul încă se descarcă.",
+  "attachmentOpen_failed": "Acest fișier nu poate fi deschis.",
   "attachmentSave_showInFinder": "Faceți clic pentru a afișa în Finder",
   "attachmentSave_showInFolder": "Faceți clic pentru a afișa în dosar",
   "snackbar_dismiss": "Închideți",

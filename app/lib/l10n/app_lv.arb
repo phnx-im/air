@@ -385,6 +385,7 @@
   "attachmentSave_saved": "{count, plural, zero {Saglabāti {count} pielikumi} one {Saglabāts {count} pielikums} other {Saglabāti {count} pielikumi}}",
   "attachmentSave_partial": "{total, plural, zero {Saglabāti {saved} no {total} pielikumiem} one {Saglabāti {saved} no {total} pielikuma} other {Saglabāti {saved} no {total} pielikumiem}}",
   "attachmentSave_stillDownloading": "Pagaidām nevar saglabāt. Pielikums vēl tiek lejupielādēts.",
+  "attachmentOpen_failed": "Šo failu nevar atvērt.",
   "attachmentSave_showInFinder": "Noklikšķiniet, lai parādītu programmā Finder",
   "attachmentSave_showInFolder": "Noklikšķiniet, lai parādītu mapē",
   "snackbar_dismiss": "Aizvērt",

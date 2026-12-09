@@ -4,13 +4,13 @@
 
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:air/core/core.dart';
 import 'package:air/platform/method_channel.dart';
 import 'package:air/util/scaffold_messenger.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
@@ -61,26 +61,24 @@ Future<void> saveAttachments(
   if (attachments.isEmpty) return;
   final attachmentsRepository = context.read<AttachmentsRepository>();
 
-  final files = <_LoadedAttachment>[];
-  for (final attachment in attachments) {
-    final Uint8List? data;
-    try {
-      data = await attachmentsRepository.loadAttachment(
-        attachmentId: attachment.attachmentId,
-      );
-    } catch (e, stackTrace) {
-      _log.severe("Failed to load attachment: $e", e, stackTrace);
-      showSnackBarStandalone((loc) => loc.attachmentSave_failed, tone: .danger);
-      return;
+  final files = [
+    for (final attachment in attachments)
+      _AttachmentFile(attachment, attachmentsRepository),
+  ];
+  try {
+    for (final file in files) {
+      if (!await file.isDownloaded()) {
+        showSnackBarStandalone(
+          (loc) => loc.attachmentSave_stillDownloading,
+          tone: .danger,
+        );
+        return;
+      }
     }
-    if (data == null) {
-      showSnackBarStandalone(
-        (loc) => loc.attachmentSave_stillDownloading,
-        tone: .danger,
-      );
-      return;
-    }
-    files.add(_LoadedAttachment(attachment, data));
+  } catch (e, stackTrace) {
+    _log.severe("Failed to load attachment: $e", e, stackTrace);
+    showSnackBarStandalone((loc) => loc.attachmentSave_failed, tone: .danger);
+    return;
   }
 
   final save = Platform.isAndroid
@@ -92,6 +90,59 @@ Future<void> saveAttachments(
   if (await save(files) case final result?) _showSaveResult(result);
 }
 
+/// Opens [attachment] in another app on mobile, and saves it on desktop.
+///
+/// Desktop never opens files outside Air, so it never runs a dangerous file.
+Future<void> openAttachment(
+  BuildContext context,
+  UiAttachment attachment,
+) async {
+  if (!Platform.isAndroid && !Platform.isIOS) {
+    return saveAttachments(context, [attachment]);
+  }
+  final attachmentsRepository = context.read<AttachmentsRepository>();
+
+  final file = _AttachmentFile(attachment, attachmentsRepository);
+
+  // The other app reads the file from disk.
+  final dir = await _tempDir(_openDirName);
+  WrittenAttachment? written;
+  var kept = false;
+  try {
+    final path = (await _targetsIn(dir.path, [file])).single.path;
+    written = await file.writeTo(path);
+    // Still downloading, the transfer badge on the file shows how far along.
+    if (written == null) return;
+    if (Platform.isIOS) {
+      await previewFileIos(written.path());
+    } else if (Platform.isAndroid) {
+      final opened = await openFileAndroid(
+        path: written.path(),
+        mimeType: attachment.contentType,
+      );
+      if (opened) {
+        // The other app may read the file after this returns. The next open
+        // deletes it.
+        written.keep();
+        kept = true;
+      } else {
+        showSnackBarStandalone(
+          (loc) => loc.attachmentOpen_failed,
+          tone: .danger,
+        );
+      }
+    }
+  } catch (e, stackTrace) {
+    // A tap while the last file is still open.
+    if (e is PlatformException && e.code == 'BUSY') return;
+    _log.severe("Failed to open attachment: $e", e, stackTrace);
+    showSnackBarStandalone((loc) => loc.attachmentOpen_failed, tone: .danger);
+  } finally {
+    written?.dispose();
+    if (!kept) await _deleteTempDir(dir);
+  }
+}
+
 /// Hands [attachments] to the platform share sheet. Anything that fails to load
 /// is left out rather than failing the whole share.
 Future<void> shareAttachments(
@@ -100,30 +151,31 @@ Future<void> shareAttachments(
 ) async {
   final attachmentsRepository = context.read<AttachmentsRepository>();
 
-  final loaded = await Future.wait(
-    attachments.map((attachment) async {
-      final data = await attachmentsRepository.loadAttachment(
-        attachmentId: attachment.attachmentId,
-      );
-      return data == null ? null : _LoadedAttachment(attachment, data);
-    }),
-  );
-  final files = loaded.nonNulls.toList();
-  if (files.isEmpty) return;
-
-  final params = ShareParams(
-    files: [for (final file in files) XFile.fromData(file.data)],
-    fileNameOverrides: [for (final file in files) file.fileName],
-  );
-  await SharePlus.instance.share(params);
+  final files = [
+    for (final attachment in attachments)
+      _AttachmentFile(attachment, attachmentsRepository),
+  ];
+  // The share sheet reads from disk. Android copies the files for the
+  // receiving app, and iOS returns once the receiving app is done.
+  await _withTempFiles(_shareDirName, files, (written) async {
+    if (written.isEmpty) return;
+    final params = ShareParams(
+      files: [
+        for (final (:file, :handle) in written)
+          XFile(handle.path(), mimeType: file.attachment.contentType),
+      ],
+    );
+    await SharePlus.instance.share(params);
+  });
 }
 
-/// An attachment with its bytes, ready to be saved.
-class _LoadedAttachment {
-  _LoadedAttachment(this.attachment, this.data);
+/// An attachment to write to files. Its data goes from Rust to the file
+/// without passing through Dart.
+class _AttachmentFile {
+  _AttachmentFile(this.attachment, this._attachmentsRepository);
 
   final UiAttachment attachment;
-  final Uint8List data;
+  final AttachmentsRepository _attachmentsRepository;
 
   String get fileName => p.basename(attachment.filename);
 
@@ -133,10 +185,52 @@ class _LoadedAttachment {
 
   /// Whether Photos may take it. Photos still rejects formats it can't show.
   bool get isMedia => isVideo || _mimeType.startsWith('image/');
+
+  Future<bool> isDownloaded() => _attachmentsRepository.isAttachmentDownloaded(
+    attachmentId: attachment.attachmentId,
+  );
+
+  /// Writes the data to [path], replacing any file there. The file is deleted
+  /// when the returned handle is disposed, unless it is kept. Null while the
+  /// attachment is still downloading.
+  Future<WrittenAttachment?> writeTo(String path) => _attachmentsRepository
+      .writeAttachment(attachmentId: attachment.attachmentId, path: path);
 }
 
 /// Where an attachment is written to.
-typedef _Target = ({_LoadedAttachment file, String path});
+typedef _Target = ({_AttachmentFile file, String path});
+
+/// An attachment written to a file.
+typedef _Written = ({_AttachmentFile file, WrittenAttachment handle});
+
+/// Writes [files] into a new folder under the temporary directory for [body],
+/// and deletes them after. Files that fail to write or are still downloading
+/// are left out.
+Future<T> _withTempFiles<T>(
+  String parentName,
+  List<_AttachmentFile> files,
+  Future<T> Function(List<_Written> written) body,
+) async {
+  final dir = await _tempDir(parentName);
+  final written = <_Written>[];
+  try {
+    for (final target in await _targetsIn(dir.path, files)) {
+      try {
+        if (await target.file.writeTo(target.path) case final handle?) {
+          written.add((file: target.file, handle: handle));
+        }
+      } catch (e, stackTrace) {
+        _log.warning("Failed to write attachment: $e", e, stackTrace);
+      }
+    }
+    return await body(written);
+  } finally {
+    for (final (:handle, file: _) in written) {
+      handle.dispose();
+    }
+    await _deleteTempDir(dir);
+  }
+}
 
 /// How a save went, for its snackbar.
 class _SaveResult {
@@ -171,74 +265,80 @@ Future<List<T>> _saveEach<T>(
   return saved;
 }
 
-Future<_SaveResult> _saveAndroid(List<_LoadedAttachment> files) async {
-  final saved = await _saveEach(
-    files,
-    (file) => saveFileAndroid(
-      fileName: file.fileName,
-      mimeType: file.attachment.contentType,
-      data: file.data,
-    ),
-  );
-  return _SaveResult(saved: saved.length, total: files.length);
-}
+Future<_SaveResult> _saveAndroid(List<_AttachmentFile> files) =>
+    // Android copies from disk.
+    _withTempFiles(_saveDirName, files, (written) async {
+      final saved = await _saveEach(
+        written,
+        (written) => saveFileAndroid(
+          path: written.handle.path(),
+          fileName: written.file.fileName,
+          mimeType: written.file.attachment.contentType,
+        ),
+      );
+      return _SaveResult(saved: saved.length, total: files.length);
+    });
 
 /// Adds photos and videos to Photos and offers the rest in the Files save
 /// picker, along with anything Photos rejected.
-Future<_SaveResult?> _saveIos(List<_LoadedAttachment> files) async {
-  // Photos and Files both read from disk.
-  final dir = await _iosSaveDir();
-  try {
-    final written = await _saveEach(
-      await _targetsIn(dir.path, files),
-      (target) => File(target.path).writeAsBytes(target.file.data),
-    );
-    final inPhotos = await _saveEach(
-      written.where((target) => target.file.isMedia),
-      (target) =>
-          saveToPhotosIos(path: target.path, isVideo: target.file.isVideo),
-    );
-    final toFiles = [
-      for (final target in written)
-        if (!inPhotos.contains(target)) target.path,
-    ];
+Future<_SaveResult?> _saveIos(List<_AttachmentFile> files) =>
+    // Photos and Files both read from disk.
+    _withTempFiles(_saveDirName, files, (written) async {
+      final inPhotos = await _saveEach(
+        written.where((written) => written.file.isMedia),
+        (written) => saveToPhotosIos(
+          path: written.handle.path(),
+          isVideo: written.file.isVideo,
+        ),
+      );
+      final toFiles = [
+        for (final written in written)
+          if (!inPhotos.contains(written)) written.handle.path(),
+      ];
 
-    var saved = inPhotos.length;
-    var total = files.length;
-    if (toFiles.isNotEmpty) {
-      try {
-        if (await exportFilesIos(toFiles)) {
-          saved += toFiles.length;
-        } else {
-          // Cancelled, so they don't count as failed.
-          total -= toFiles.length;
+      var saved = inPhotos.length;
+      var total = files.length;
+      if (toFiles.isNotEmpty) {
+        try {
+          if (await exportFilesIos(toFiles)) {
+            saved += toFiles.length;
+          } else {
+            // Cancelled, so they don't count as failed.
+            total -= toFiles.length;
+          }
+        } catch (e, stackTrace) {
+          _log.warning("Failed to export attachments: $e", e, stackTrace);
         }
-      } catch (e, stackTrace) {
-        _log.warning("Failed to export attachments: $e", e, stackTrace);
       }
-    }
-    return total == 0 ? null : _SaveResult(saved: saved, total: total);
-  } finally {
-    await _deleteSaveDir(dir);
-  }
-}
+      return total == 0 ? null : _SaveResult(saved: saved, total: total);
+    });
 
-/// A new folder for one save on iOS, under a parent shared by all saves.
+/// Where saves on mobile write their files, under the temporary directory.
+const _saveDirName = 'attachment_saves';
+
+/// Where opens on mobile write their files, under the temporary directory.
+const _openDirName = 'attachment_opens';
+
+/// Where shares write their files, under the temporary directory.
+const _shareDirName = 'attachment_shares';
+
+/// A new folder for one save or open, under a parent named [parentName] that
+/// is shared by all of them.
 ///
-/// Folders a killed save left behind are deleted first. They hold decrypted
-/// attachments, so they are not left for iOS to clear out of `tmp` some day.
-/// Only folders older than an hour go, so a save still in progress keeps its
-/// own.
-Future<Directory> _iosSaveDir() async {
+/// Folders a killed save or a past open left behind are deleted first. They
+/// hold decrypted attachments, so they are not left for the OS to clear out
+/// some day. Only folders older than an hour go, so a save still in progress
+/// keeps its own, and so does a file another app has just opened.
+Future<Directory> _tempDir(String parentName) async {
   final parent = Directory(
-    p.join((await getTemporaryDirectory()).path, 'attachment_saves'),
+    p.join((await getTemporaryDirectory()).path, parentName),
   );
   if (await parent.exists()) {
     final cutoff = DateTime.now().subtract(const Duration(hours: 1));
     await for (final entry in parent.list()) {
       if (entry is Directory &&
           (await entry.stat()).modified.isBefore(cutoff)) {
-        await _deleteSaveDir(entry);
+        await _deleteTempDir(entry);
       }
     }
   } else {
@@ -247,7 +347,7 @@ Future<Directory> _iosSaveDir() async {
   return parent.createTemp();
 }
 
-Future<void> _deleteSaveDir(Directory dir) async {
+Future<void> _deleteTempDir(Directory dir) async {
   try {
     await dir.delete(recursive: true);
   } catch (e, stackTrace) {
@@ -255,13 +355,15 @@ Future<void> _deleteSaveDir(Directory dir) async {
   }
 }
 
-Future<_SaveResult?> _saveDesktop(List<_LoadedAttachment> files) async {
+Future<_SaveResult?> _saveDesktop(List<_AttachmentFile> files) async {
   final targets = await _pickDesktopTargets(files);
   if (targets == null) return null;
-  final saved = await _saveEach(
-    targets,
-    (target) => File(target.path).writeAsBytes(target.file.data, flush: true),
-  );
+  final saved = await _saveEach(targets, (target) async {
+    final written = await target.file.writeTo(target.path);
+    if (written == null) throw StateError("Attachment is not downloaded");
+    written.keep();
+    written.dispose();
+  });
   return _SaveResult(
     saved: saved.length,
     total: files.length,
@@ -271,9 +373,7 @@ Future<_SaveResult?> _saveDesktop(List<_LoadedAttachment> files) async {
 
 /// Asks for a file name for a single attachment, and for a folder for several.
 /// Null if the user cancelled.
-Future<List<_Target>?> _pickDesktopTargets(
-  List<_LoadedAttachment> files,
-) async {
+Future<List<_Target>?> _pickDesktopTargets(List<_AttachmentFile> files) async {
   if (files case [final file]) {
     final location = await getSaveLocation(suggestedName: file.fileName);
     return location == null ? null : [(file: file, path: location.path)];
@@ -286,7 +386,7 @@ Future<List<_Target>?> _pickDesktopTargets(
 /// "photo (1).jpg" where a name is taken.
 Future<List<_Target>> _targetsIn(
   String dir,
-  List<_LoadedAttachment> files,
+  List<_AttachmentFile> files,
 ) async {
   final targets = <_Target>[];
   final taken = <String>{};

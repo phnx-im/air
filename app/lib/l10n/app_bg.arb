@@ -384,6 +384,7 @@
   "attachmentSave_saved": "{count, plural, =1 {Прикаченият файл е запазен} other {Запазени са {count} прикачени файла}}",
   "attachmentSave_partial": "{total, plural, =1 {Запазени са {saved} от {total} прикачен файл} other {Запазени са {saved} от {total} прикачени файла}}",
   "attachmentSave_stillDownloading": "Все още не може да се запази. Прикаченият файл още се изтегля.",
+  "attachmentOpen_failed": "Този файл не може да се отвори.",
   "attachmentSave_showInFinder": "Щракнете, за да покажете във Finder",
   "attachmentSave_showInFolder": "Щракнете, за да покажете в папката",
   "snackbar_dismiss": "Затваряне",

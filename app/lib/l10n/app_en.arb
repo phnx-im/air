@@ -2069,6 +2069,10 @@
   "@attachmentSave_stillDownloading": {
     "description": "Error snackbar shown when the user saves a message's attachments while one of them has not finished downloading."
   },
+  "attachmentOpen_failed": "Can't open this file.",
+  "@attachmentOpen_failed": {
+    "description": "Error snackbar shown on Android when the user taps a file in a message and no app on the device can open it, or on iOS and Android when the file could not be prepared for opening."
+  },
   "attachmentSave_showInFinder": "Click to show in Finder",
   "@attachmentSave_showInFinder": {
     "description": "Second line of the snackbar confirming a save on macOS. Clicking it shows the saved file in Finder, the macOS file manager. Keep the name Finder."
