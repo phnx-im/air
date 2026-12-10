@@ -406,6 +406,7 @@
   "helpScreen_contactUs": "Contacteu amb l'Air",
   "helpScreen_versionInfo": "Informació de la versió",
   "helpScreen_licenses": "Llicències",
+  "helpScreen_checkForUpdates": "Comprova si hi ha actualitzacions",
   "licensesScreen_title": "Llicències",
   "licensesScreen_searchHint": "Cerca paquets",
   "licensesScreen_packageCount": "{count, plural, =0 {Cap paquet} one {{count} paquet} other {{count} paquets}}",

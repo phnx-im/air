@@ -1,0 +1,45 @@
+# SPDX-FileCopyrightText: 2026 Phoenix R&D GmbH <hello@phnx.im>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: Promote Windows direct download to stable
+
+# Shares the release queue, so a promotion never reads the release
+# candidates while a release run rewrites them.
+concurrency:
+  group: app-release
+  queue: max
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release candidate to promote, as <version>-<build number> (e.g. 0.23.0-1490)"
+        required: true
+        type: string
+
+jobs:
+  windows-promote:
+    environment: linux-packages
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install awscli
+        uses: unfor19/install-aws-cli-action@e8b481e524a99f37fbd39fdc1dcb3341ab091367 # v1.0.7
+
+      - name: Promote the installer
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          REPOSITORY_BASE_URL: ${{ vars.REPOSITORY_BASE_URL }}
+          S3_BUCKET: ${{ vars.S3_BUCKET }}
+          S3_ENDPOINT: ${{ vars.S3_ENDPOINT }}
+          VERSION: ${{ inputs.version }}
+        run: cargo xtask promote-appcast --version "$VERSION"

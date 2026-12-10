@@ -405,6 +405,7 @@
   "helpScreen_contactUs": "Air komandası ilə əlaqə",
   "helpScreen_versionInfo": "Versiya məlumatı",
   "helpScreen_licenses": "Lisenziyalar",
+  "helpScreen_checkForUpdates": "Yeniləmələri yoxla",
   "licensesScreen_title": "Lisenziyalar",
   "licensesScreen_searchHint": "Paket axtar",
   "licensesScreen_packageCount": "{count, plural, =0 {Paket yoxdur} other {{count} paket}}",

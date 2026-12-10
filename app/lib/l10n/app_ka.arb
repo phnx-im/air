@@ -405,6 +405,7 @@
   "helpScreen_contactUs": "Air-თან დაკავშირება",
   "helpScreen_versionInfo": "ვერსიის ინფორმაცია",
   "helpScreen_licenses": "ლიცენზიები",
+  "helpScreen_checkForUpdates": "განახლებების შემოწმება",
   "licensesScreen_title": "ლიცენზიები",
   "licensesScreen_searchHint": "პაკეტების ძიება",
   "licensesScreen_packageCount": "{count, plural, =0 {პაკეტები არ არის} other {{count} პაკეტი}}",
