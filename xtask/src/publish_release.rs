@@ -2,9 +2,10 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::io::IsTerminal;
+use std::{fs, io::IsTerminal};
 
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context, Result, bail, ensure};
+use chrono::{DateTime, Days, NaiveTime, Utc};
 use clap::ValueEnum;
 use semver::Version;
 use xshell::{Shell, cmd};
@@ -14,6 +15,7 @@ use crate::{
     cut_release::version_at_commit,
     tag_release::release_commit,
     util::workspace_root,
+    version_expirations::{EXPIRATIONS_FILE, Scheduled, schedule_expiry},
 };
 
 /// Submit runs to read for the suggestions, one per store and build.
@@ -30,6 +32,9 @@ pub(crate) struct PublishArgs {
     /// Platforms to publish the build on.
     #[arg(long, value_enum, value_delimiter = ',', default_values_t = Platform::ALL)]
     platform: Vec<Platform>,
+    /// Days until client versions below the release line of the build expire.
+    #[arg(long, value_name = "days", default_value = "20")]
+    expire_in_days: u16,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
@@ -77,6 +82,12 @@ impl Platform {
 /// approved release through managed publishing, which has no API. Android also
 /// gets a pointer to the Play Console.
 ///
+/// It also lets client versions below the release line of the build expire
+/// in `--expire-in-days` days. The entry reaches the server through a PR from
+/// the `expire-below/X.Y.0` branch, which this command commits without
+/// touching the working tree. An entry on origin/main or on that branch keeps
+/// its date, as after publishing an earlier build of the release line.
+///
 /// Without `--branch` and `--build`, it suggests the newest release branches
 /// on origin and the builds submitted from the chosen branch, and asks before
 /// dispatching.
@@ -101,11 +112,13 @@ pub(crate) fn run(args: PublishArgs) -> Result<()> {
     candidate::fetch_branch(&shell, &branch)?;
     let commit = release_commit(&shell, build, Some(&branch))?;
     let version = version_at_commit(&shell, &commit)?;
+    let expiry = plan_expiry(&shell, &version, args.expire_in_days)?;
 
     println!("Build {build} ({version}) of {branch} goes live on:");
     for platform in &platforms {
         println!("  {}", platform.destination());
     }
+    expiry.describe();
     if prompted && !confirm("Publish?")? {
         bail!("aborted");
     }
@@ -113,8 +126,172 @@ pub(crate) fn run(args: PublishArgs) -> Result<()> {
     for platform in &platforms {
         dispatch(&shell, *platform, &branch, build, &version)?;
     }
-    print_follow_up(&platforms);
+    let expiry_branch = expiry.commit(&shell)?;
+    print_follow_up(&platforms, expiry_branch.as_deref());
     Ok(())
+}
+
+/// When client versions below the release line of a build stop being
+/// accepted.
+struct Expiry {
+    older_than: Version,
+    expires_on: DateTime<Utc>,
+    /// How the entry gets to origin/main, if it is not there yet.
+    change: Option<ExpiryChange>,
+}
+
+/// An entry that origin/main does not have yet.
+#[derive(Debug, PartialEq)]
+enum ExpiryChange {
+    /// The branch of an earlier run has it, which started the clock first.
+    EarlierRun,
+    /// The expirations file with the new entry, to commit on top of the
+    /// origin/main commit `base`.
+    New { base: String, contents: String },
+}
+
+/// Plans the expiry of the release line of `version` in `days` days.
+fn plan_expiry(shell: &Shell, version: &Version, days: u16) -> Result<Expiry> {
+    let base = candidate::fetch_branch(shell, "main")?;
+    let older_than = Version::new(version.major, version.minor, 0);
+    let expires_on = (Utc::now() + Days::new(days.into()))
+        .date_naive()
+        .and_time(NaiveTime::MIN)
+        .and_utc();
+    plan_expiry_at(shell, base, older_than, expires_on)
+}
+
+/// Plans the expiry of client versions below `older_than` at `expires_on`, on
+/// top of the origin/main commit `base`.
+///
+/// An entry on `base` or on the branch of an earlier run keeps its date.
+fn plan_expiry_at(
+    shell: &Shell,
+    base: String,
+    older_than: Version,
+    expires_on: DateTime<Utc>,
+) -> Result<Expiry> {
+    let on_main = read_expirations(shell, &base)?;
+    let contents = match schedule_expiry(&on_main, &older_than, expires_on)? {
+        Scheduled::Existing(existing) => {
+            return Ok(Expiry {
+                older_than,
+                expires_on: existing,
+                change: None,
+            });
+        }
+        Scheduled::Added(contents) => contents,
+    };
+
+    let branch = expiry_branch(&older_than);
+    let head = format!("refs/heads/{branch}");
+    let exists = cmd!(shell, "git show-ref --verify --quiet {head}")
+        .ignore_status()
+        .output()?
+        .status
+        .success();
+    if !exists {
+        let change = ExpiryChange::New { base, contents };
+        return Ok(Expiry {
+            older_than,
+            expires_on,
+            change: Some(change),
+        });
+    }
+    let on_branch = read_expirations(shell, &head)?;
+    let Scheduled::Existing(existing) = schedule_expiry(&on_branch, &older_than, expires_on)?
+    else {
+        bail!(
+            "{branch} has no entry for {older_than}. Delete it with `git branch -D {branch}` \
+             and run again."
+        );
+    };
+    Ok(Expiry {
+        older_than,
+        expires_on: existing,
+        change: Some(ExpiryChange::EarlierRun),
+    })
+}
+
+fn read_expirations(shell: &Shell, revision: &str) -> Result<String> {
+    let spec = format!("{revision}:{EXPIRATIONS_FILE}");
+    cmd!(shell, "git show {spec}")
+        .read()
+        .with_context(|| format!("failed to read {EXPIRATIONS_FILE} at {revision}"))
+}
+
+fn expiry_branch(older_than: &Version) -> String {
+    format!("expire-below/{older_than}")
+}
+
+impl Expiry {
+    fn describe(&self) {
+        let older_than = &self.older_than;
+        let expires_on = self.expires_on.format("%Y-%m-%d %H:%M UTC");
+        let branch = expiry_branch(older_than);
+        match &self.change {
+            None => println!("Client versions below {older_than} already expire on {expires_on}."),
+            Some(ExpiryChange::EarlierRun) => println!(
+                "Client versions below {older_than} expire on {expires_on}, through {branch} \
+                 from an earlier run."
+            ),
+            Some(ExpiryChange::New { .. }) => println!(
+                "Client versions below {older_than} expire on {expires_on}, through {branch}."
+            ),
+        }
+    }
+
+    /// Commits a new entry on top of origin/main and returns the branch that
+    /// points at the entry.
+    ///
+    /// Returns `None` if origin/main already has an entry, and the branch of an
+    /// earlier run as it is.
+    fn commit(&self, shell: &Shell) -> Result<Option<String>> {
+        let branch = expiry_branch(&self.older_than);
+        let (base, contents) = match &self.change {
+            None => return Ok(None),
+            Some(ExpiryChange::EarlierRun) => return Ok(Some(branch)),
+            Some(ExpiryChange::New { base, contents }) => (base, contents),
+        };
+        let message = format!(
+            "chore: expire client versions below {} on {}",
+            self.older_than,
+            self.expires_on.format("%Y-%m-%d")
+        );
+        let commit = commit_file(shell, base, contents, &message)?;
+        cmd!(shell, "git branch {branch} {commit}").run()?;
+        Ok(Some(branch))
+    }
+}
+
+/// Commits `contents` as the expirations file on top of `parent` and returns
+/// the commit.
+///
+/// A scratch index builds the tree, which leaves the working tree, the index
+/// and the current branch as they are.
+fn commit_file(shell: &Shell, parent: &str, contents: &str, message: &str) -> Result<String> {
+    let blob = cmd!(shell, "git hash-object -w --stdin")
+        .stdin(contents)
+        .read()?;
+    let index = cmd!(
+        shell,
+        "git rev-parse --path-format=absolute --git-path xtask-expiry-index"
+    )
+    .read()?;
+    let tree = write_tree(shell, &index, parent, &blob);
+    let removed = fs::remove_file(&index);
+    let tree = tree?;
+    removed.with_context(|| format!("failed to remove {index}"))?;
+    let commit = cmd!(shell, "git commit-tree {tree} -p {parent} -m {message}").read()?;
+    Ok(commit)
+}
+
+fn write_tree(shell: &Shell, index: &str, parent: &str, blob: &str) -> Result<String> {
+    let _index = shell.push_env("GIT_INDEX_FILE", index);
+    cmd!(shell, "git read-tree {parent}").run()?;
+    let cacheinfo = format!("100644,{blob},{EXPIRATIONS_FILE}");
+    cmd!(shell, "git update-index --cacheinfo {cacheinfo}").run()?;
+    Ok(cmd!(shell, "git write-tree").read()?)
 }
 
 fn dispatch(
@@ -148,7 +325,7 @@ fn dispatch(
     Ok(())
 }
 
-fn print_follow_up(platforms: &[Platform]) {
+fn print_follow_up(platforms: &[Platform], expiry_branch: Option<&str>) {
     let mut app_store_runs = 0;
     for platform in platforms {
         if platform.app_store_input().is_some() {
@@ -166,6 +343,11 @@ fn print_follow_up(platforms: &[Platform]) {
         println!("  gh run list --workflow android-foss-promote.yml --limit 1");
         println!("Google Play: publish the approved release in the Play Console,");
         println!("under Publishing overview > Changes ready to publish.");
+    }
+    if let Some(branch) = expiry_branch {
+        println!("Merge the expiry into main, which deploys it with the server:");
+        println!("  git push origin {branch}");
+        println!("  gh pr create --base main --head {branch} --fill");
     }
 }
 
@@ -276,6 +458,144 @@ mod tests {
             Cli::try_parse_from(std::iter::once("publish-release").chain(args.iter().copied()))
                 .expect("valid arguments");
         candidate::in_order(&Platform::ALL, &cli.args.platform)
+    }
+
+    const NO_ENTRIES: &str = "application:\n  version_expirations: []\n";
+
+    fn time(s: &str) -> DateTime<Utc> {
+        s.parse().unwrap()
+    }
+
+    fn expiry(change: Option<ExpiryChange>) -> Expiry {
+        Expiry {
+            older_than: Version::new(0, 28, 0),
+            expires_on: time("2027-01-01T00:00:00Z"),
+            change,
+        }
+    }
+
+    /// A repository whose only commit has `expirations` as the expirations
+    /// file, and that commit.
+    fn repo(expirations: &str) -> (tempfile::TempDir, Shell, String) {
+        let dir = tempfile::tempdir().unwrap();
+        let shell = Shell::new().unwrap();
+        shell.change_dir(dir.path());
+        // Commit signing or hooks in the git configuration of the person
+        // running the test would break the commits. Without it, git needs an
+        // identity in the repository config.
+        shell.set_var("GIT_CONFIG_GLOBAL", "/dev/null");
+        shell.set_var("GIT_CONFIG_NOSYSTEM", "1");
+        let name = "Jane Doe";
+        cmd!(shell, "git init --quiet --initial-branch main")
+            .run()
+            .unwrap();
+        cmd!(shell, "git config user.name {name}").run().unwrap();
+        cmd!(shell, "git config user.email jane@example.org")
+            .run()
+            .unwrap();
+
+        shell.write_file("README", "readme\n").unwrap();
+        shell.write_file(EXPIRATIONS_FILE, expirations).unwrap();
+        cmd!(shell, "git add .").run().unwrap();
+        cmd!(shell, "git commit --quiet --message init")
+            .run()
+            .unwrap();
+        let base = cmd!(shell, "git rev-parse HEAD").read().unwrap();
+        (dir, shell, base)
+    }
+
+    #[test]
+    fn expiry_without_change_commits_nothing() {
+        let shell = Shell::new().unwrap();
+        assert_eq!(expiry(None).commit(&shell).unwrap(), None);
+    }
+
+    #[test]
+    fn expiry_commit_leaves_the_checkout_alone() {
+        let (_dir, shell, base) = repo("old\n");
+        // staged and unstaged work of the person running the command
+        shell.write_file("README", "staged\n").unwrap();
+        cmd!(shell, "git add README").run().unwrap();
+        shell.write_file("README", "unstaged\n").unwrap();
+        let read = |args: &[&str]| cmd!(shell, "git {args...}").read().unwrap();
+
+        let change = ExpiryChange::New {
+            base: base.clone(),
+            contents: "new\n".to_owned(),
+        };
+        let branch = expiry(Some(change)).commit(&shell).unwrap();
+        assert_eq!(branch.as_deref(), Some("expire-below/0.28.0"));
+        let file_spec = format!("expire-below/0.28.0:{EXPIRATIONS_FILE}");
+        assert_eq!(read(&["show", &file_spec]), "new");
+        assert_eq!(read(&["show", "expire-below/0.28.0:README"]), "readme");
+        assert_eq!(read(&["rev-parse", "expire-below/0.28.0^"]), base);
+        assert_eq!(
+            read(&["log", "-1", "--format=%s", "expire-below/0.28.0"]),
+            "chore: expire client versions below 0.28.0 on 2027-01-01"
+        );
+
+        assert_eq!(read(&["rev-parse", "HEAD"]), base);
+        assert_eq!(read(&["diff", "--cached", "--name-only"]), "README");
+        assert_eq!(read(&["show", ":README"]), "staged");
+        assert_eq!(shell.read_file("README").unwrap(), "unstaged\n");
+        assert_eq!(shell.read_file(EXPIRATIONS_FILE).unwrap(), "old\n");
+        assert!(!shell.path_exists(".git/xtask-expiry-index"));
+    }
+
+    #[test]
+    fn entry_on_main_keeps_its_date() {
+        let (_dir, shell, base) = repo(
+            "application:\n  version_expirations:\n    \
+             - older_than: \"0.28.0\"\n      expires_on: \"2026-12-24\"\n",
+        );
+        let older_than = Version::new(0, 28, 0);
+        let expiry =
+            plan_expiry_at(&shell, base, older_than, time("2027-01-01T00:00:00Z")).unwrap();
+        assert_eq!(expiry.expires_on, time("2026-12-24T00:00:00Z"));
+        assert_eq!(expiry.change, None);
+        assert_eq!(expiry.commit(&shell).unwrap(), None);
+    }
+
+    #[test]
+    fn rerun_keeps_the_branch_and_date_of_the_earlier_run() {
+        let (_dir, shell, base) = repo(NO_ENTRIES);
+        let older_than = Version::new(0, 28, 0);
+        let first = plan_expiry_at(
+            &shell,
+            base.clone(),
+            older_than.clone(),
+            time("2027-01-01T00:00:00Z"),
+        )
+        .unwrap();
+        assert_eq!(first.expires_on, time("2027-01-01T00:00:00Z"));
+        let branch = first.commit(&shell).unwrap();
+        assert_eq!(branch.as_deref(), Some("expire-below/0.28.0"));
+        let tip = cmd!(shell, "git rev-parse expire-below/0.28.0")
+            .read()
+            .unwrap();
+
+        let rerun = plan_expiry_at(&shell, base, older_than, time("2027-01-05T00:00:00Z")).unwrap();
+        assert_eq!(rerun.expires_on, time("2027-01-01T00:00:00Z"));
+        assert_eq!(rerun.change, Some(ExpiryChange::EarlierRun));
+        assert_eq!(rerun.commit(&shell).unwrap(), branch);
+        let rerun_tip = cmd!(shell, "git rev-parse expire-below/0.28.0")
+            .read()
+            .unwrap();
+        assert_eq!(rerun_tip, tip);
+    }
+
+    #[test]
+    fn branch_without_entry_is_an_error() {
+        let (_dir, shell, base) = repo(NO_ENTRIES);
+        cmd!(shell, "git branch expire-below/0.28.0").run().unwrap();
+        let older_than = Version::new(0, 28, 0);
+        let result = plan_expiry_at(&shell, base, older_than, time("2027-01-01T00:00:00Z"));
+        let error = result.err().expect("the branch has no entry");
+        assert!(
+            error
+                .to_string()
+                .contains("git branch -D expire-below/0.28.0")
+        );
     }
 
     #[test]
