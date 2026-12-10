@@ -37,7 +37,7 @@ use tokio::{
     io::{AsyncRead, AsyncWrite},
     net::TcpListener,
 };
-use tokio_util::sync::CancellationToken;
+use tokio_util::{sync::CancellationToken, task::TaskTracker};
 #[cfg(any(feature = "test_utils", test))]
 use tonic::Status;
 use tonic::{
@@ -213,9 +213,14 @@ pub async fn run<
     }));
 
     // GRPC server
-    let detached_tasks = [ds.tasks().clone(), auth_service.tasks().clone()];
-    let grpc_as = GrpcAs::new(auth_service);
-    let grpc_ds = GrpcDs::new(ds, qs_connector.clone(), as_connector);
+    let detached_tasks = TaskTracker::new();
+    let grpc_as = GrpcAs::new(auth_service, detached_tasks.clone());
+    let grpc_ds = GrpcDs::new(
+        ds,
+        qs_connector.clone(),
+        as_connector,
+        detached_tasks.clone(),
+    );
     let grpc_qs = GrpcQs::new(qs);
     let grpc_rs = GrpcRs::new(rs, relay_limits, qs_connector);
 
@@ -296,14 +301,12 @@ pub async fn run<
         let served = serve.await;
         // The graceful shutdown waits for open connections, but not for work
         // a request detached from its connection.
-        let pending: usize = detached_tasks.iter().map(|tasks| tasks.len()).sum();
+        let pending = detached_tasks.len();
         if pending > 0 {
             info!(pending, "Waiting for detached request tasks");
         }
-        for tasks in &detached_tasks {
-            tasks.close();
-            tasks.wait().await;
-        }
+        detached_tasks.close();
+        detached_tasks.wait().await;
         served
     }
 }

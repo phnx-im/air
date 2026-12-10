@@ -15,7 +15,7 @@ use credentials::{
 };
 use sqlx::PgPool;
 use thiserror::Error;
-use tokio_util::{sync::CancellationToken, task::TaskTracker};
+use tokio_util::sync::CancellationToken;
 use tonic::Status;
 use tracing::{error, warn};
 use usernames::UsernameQueues;
@@ -57,16 +57,11 @@ pub struct AuthService {
     challenge_sender: Option<Arc<dyn ChallengeSender>>,
     unredeemable_code: Option<Arc<str>>,
     stop: CancellationToken,
-    tasks: TaskTracker,
 }
 
 impl AuthService {
     pub fn database_pool(&self) -> &PgPool {
         &self.db_pool
-    }
-
-    pub fn tasks(&self) -> &TaskTracker {
-        &self.tasks
     }
 
     pub fn set_registration_settings(&mut self, settings: RegistrationSettings) {
@@ -157,7 +152,6 @@ impl BackendService for AuthService {
             challenge_sender: None,
             unredeemable_code: None,
             stop,
-            tasks: TaskTracker::new(),
         };
 
         // Check if there is an active AS signing key

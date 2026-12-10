@@ -45,6 +45,7 @@ use tokio::{
     task::{JoinError, JoinSet},
 };
 use tokio_stream::wrappers::ReceiverStream;
+use tokio_util::task::TaskTracker;
 use tonic::{Request, Response, Status, Streaming, async_trait};
 use tracing::{Instrument, Span, error, field::Empty, warn};
 
@@ -79,6 +80,7 @@ pub struct GrpcDs<Qep: QsConnector, As: AsConnector> {
     pub(super) ds: Ds,
     qs_connector: Qep,
     as_connector: As,
+    tasks: TaskTracker,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -112,11 +114,12 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
         Span::current().record("group", tracing::field::display(group));
     }
 
-    pub fn new(ds: Ds, qs_connector: Qep, as_connector: As) -> Self {
+    pub fn new(ds: Ds, qs_connector: Qep, as_connector: As, tasks: TaskTracker) -> Self {
         Self {
             ds,
             qs_connector,
             as_connector,
+            tasks,
         }
     }
 
@@ -1197,7 +1200,7 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
         // Spawned, so that a client going away cannot cancel a creation between
         // its commit and the echo dispatch.
         let ds = self.clone();
-        self.ds.tasks.spawn(
+        self.tasks.spawn(
             async move {
                 create_group_stream::run_protocol(
                     &ds,
