@@ -89,9 +89,15 @@ jobs:
         uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
 
       - name: Install nfpm
+        env:
+          NFPM_VERSION: 2.49.0
+          NFPM_SHA256: 45650c5f6109685436fa6ba91958eb93e09a899bb0d65dd5b7c3c66020c056d2
         run: |
-          echo 'deb [trusted=yes] https://repo.goreleaser.com/apt/ /' | sudo tee /etc/apt/sources.list.d/goreleaser.list
-          sudo apt-get update && sudo apt-get install -y nfpm
+          deb="$RUNNER_TEMP/nfpm_${NFPM_VERSION}_amd64.deb"
+          curl -fsSL --retry 5 -o "$deb" \
+            "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_amd64.deb"
+          echo "$NFPM_SHA256  $deb" | sha256sum --check
+          sudo dpkg -i "$deb"
 
       - name: Build packages
         run: RELEASE=${{ needs.linux-build.outputs.build-number }} just build-${{ matrix.format }} ${{ env.FLAVOR }}
