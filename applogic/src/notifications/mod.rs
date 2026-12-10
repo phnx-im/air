@@ -820,7 +820,12 @@ mod tests {
         let processed = bob.drain().await;
         let alice_name = bob.user_profile(alice.user_id()).await.display_name;
         let bob_name = bob.user_profile(bob.user_id()).await.display_name;
-        let batch = User::from_core_user(bob)
+        let outgoing = crate::outgoing_store::OutgoingStore::new(
+            std::env::temp_dir(),
+            bob.client_record_id(),
+            crate::outgoing_store::ProcessKind::App,
+        );
+        let batch = User::from_core_user(bob, outgoing)
             .message_and_reaction_notifications(
                 &processed.new_messages,
                 &processed.reaction_notifications,

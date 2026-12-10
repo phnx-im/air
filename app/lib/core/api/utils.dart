@@ -13,6 +13,8 @@ import 'package:uuid/uuid.dart';
 
 import 'user.dart';
 
+// These functions are ignored because they are not marked as `pub`: `remove_outgoing_files`
+
 /// Version of the app: `{major}.{minor}.{patch}[-dev]+[{build_number}.]{commit_hash}`.
 ///
 /// `dev` marks a local build from a dirty tree. The build number is omitted when

@@ -38,7 +38,9 @@ use crate::{
     composer_link_preview::{ComposerLinkPreview, OriginalPreview},
     mark_as_read::MarkAsReadState,
 };
-use crate::{api::types::UiMessageDraft, message_content::MimiContentExt};
+use crate::{
+    api::types::UiMessageDraft, message_content::MimiContentExt, outgoing_store::OutgoingStore,
+};
 use crate::{
     api::{
         attachments_repository::{AttachmentsRepository, InProgressMap, spawn_upload},
@@ -163,6 +165,7 @@ impl ChatDetailsCubitBase {
 
         let context = ChatDetailsContext::new(
             store.clone(),
+            user_cubit.outgoing_store().clone(),
             user_cubit.notification_service().clone(),
             core.state_tx().clone(),
             chat_id,
@@ -256,26 +259,31 @@ impl ChatDetailsCubitBase {
         message_id: MessageId,
         delete_mode: DeleteMode,
     ) -> anyhow::Result<()> {
-        match delete_mode {
-            DeleteMode::ForEveryone => {
-                // Send NullPart via network to delete for all participants
-                Box::pin(
+        let core_user = &self.context.core_user;
+        let delete = async {
+            match delete_mode {
+                DeleteMode::ForEveryone => {
+                    // Send NullPart via network to delete for all participants
+                    Box::pin(
+                        self.context
+                            .core_user
+                            .delete_message_for_everyone(self.context.chat_id, message_id),
+                    )
+                    .await
+                    .inspect_err(|error| error!(%error, "Failed to send delete message"))?;
+                }
+                DeleteMode::ForMe => {
+                    // Delete locally - completely remove the message from the database
                     self.context
                         .core_user
-                        .delete_message_for_everyone(self.context.chat_id, message_id),
-                )
-                .await
-                .inspect_err(|error| error!(%error, "Failed to send delete message"))?;
+                        .delete_message(message_id)
+                        .await
+                        .inspect_err(|error| error!(%error, "Failed to delete message locally"))?;
+                }
             }
-            DeleteMode::ForMe => {
-                // Delete locally - completely remove the message from the database
-                self.context
-                    .core_user
-                    .delete_message(message_id)
-                    .await
-                    .inspect_err(|error| error!(%error, "Failed to delete message locally"))?;
-            }
-        }
+            anyhow::Ok(())
+        };
+        self.context.outgoing.release(core_user, delete).await?;
 
         self.with_link_preview(|lp| {
             if lp.is_editing(message_id) {
@@ -580,10 +588,20 @@ impl ChatDetailsCubitBase {
             Some(pixels) => Some(pixels.into_thumbnail().await?),
             None => None,
         };
+        // The probe names the attachment after its file, which the move renames
+        let filename = file
+            .path()
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned());
+        let file = self.context.outgoing.take_ownership(file).await?;
         let core_user = &self.context.core_user;
         let staged = match core_user.stage_attachment(file, thumbnail).await? {
             Ok(staged) => staged,
             Err(error) => return error.into_ui_result(),
+        };
+        let staged = match filename {
+            Some(filename) => staged.with_filename(filename),
+            None => staged,
         };
         self.with_staged_attachments(|attachments| {
             // The composer may have changed while the file was sniffed
@@ -600,6 +618,17 @@ impl ChatDetailsCubitBase {
             });
         }
         Ok(None)
+    }
+
+    /// Fresh path in the store for content to stage as a temp file.
+    ///
+    /// The caller writes the file there. No file exists yet.
+    #[frb(sync)]
+    pub fn new_staged_path(&self, ext: String) -> anyhow::Result<String> {
+        let path = self.context.outgoing.new_staged_path(&ext)?;
+        path.into_os_string()
+            .into_string()
+            .map_err(|_| anyhow::anyhow!("staged path is not UTF-8"))
     }
 
     #[frb(sync)]
@@ -653,9 +682,13 @@ impl ChatDetailsCubitBase {
         &self,
         message_id: MessageId,
     ) -> anyhow::Result<()> {
+        let core_user = &self.context.core_user;
         self.context
-            .core_user
-            .send_without_failed_attachments(message_id)
+            .outgoing
+            .release(
+                core_user,
+                core_user.send_without_failed_attachments(message_id),
+            )
             .await
     }
 
@@ -1119,6 +1152,7 @@ impl ChatDetailsCubitBase {
 #[derive(Clone)]
 struct ChatDetailsContext {
     core_user: CoreUser,
+    outgoing: OutgoingStore,
     notification_service: NotificationService,
     state_tx: watch::Sender<ChatDetailsState>,
     chat_id: ChatId,
@@ -1129,6 +1163,7 @@ struct ChatDetailsContext {
 impl ChatDetailsContext {
     fn new(
         store: CoreUser,
+        outgoing: OutgoingStore,
         notification_service: NotificationService,
         state_tx: watch::Sender<ChatDetailsState>,
         chat_id: ChatId,
@@ -1137,6 +1172,7 @@ impl ChatDetailsContext {
         let (mark_as_read_tx, _) = watch::channel(Default::default());
         Self {
             core_user: store,
+            outgoing,
             notification_service,
             state_tx,
             chat_id,

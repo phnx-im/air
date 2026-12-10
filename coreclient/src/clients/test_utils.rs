@@ -1269,3 +1269,42 @@ impl CoreUser {
         Ok((commit, message))
     }
 }
+
+/// A user without a server. Enough for work that needs no network access.
+#[cfg(test)]
+pub(crate) async fn offline_user(db: DbAccess) -> anyhow::Result<CoreUser> {
+    use aircommon::{
+        credentials::test_utils::create_test_credentials,
+        crypto::{
+            aead::keys::PushTokenEarKey, hpke::ClientIdDecryptionKey, kdf::keys::SiblingSecret,
+        },
+    };
+
+    use crate::clients::create_user::QsRegisteredUserState;
+
+    let user_id = UserId::random("example.com".parse()?);
+    let (_, signing_key) = create_test_credentials(user_id.clone());
+    let key_store = MemoryUserKeyStore {
+        signing_key,
+        qs_client_signing_key: QsClientSigningKey::generate()?,
+        qs_user_signing_key: QsUserSigningKey::generate()?,
+        qs_queue_decryption_key: RatchetDecryptionKey::generate()?,
+        qs_client_id_encryption_key: ClientIdDecryptionKey::generate()?.encryption_key().clone(),
+        push_token_ear_key: PushTokenEarKey::random()?,
+        sibling_secret: SiblingSecret::random()?,
+        friendship_token: FriendshipToken::random()?,
+        wai_ear_key: WelcomeAttributionInfoEarKey::random()?,
+    };
+    let state = QsRegisteredUserState::new(
+        key_store,
+        QsUserId::random(),
+        QsClientId::random(&mut rand::rng()),
+    );
+    let lock_file = tempfile::NamedTempFile::new()?;
+    Ok(state.persist().await?.into_self_user(
+        db,
+        Uuid::new_v4(),
+        ApiClients::new(user_id.domain().clone(), None),
+        GlobalLock::from_path(lock_file.path())?,
+    ))
+}

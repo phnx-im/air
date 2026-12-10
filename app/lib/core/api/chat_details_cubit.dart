@@ -96,6 +96,11 @@ abstract class ChatDetailsCubitBase implements RustOpaqueInterface {
     withMembers: withMembers,
   );
 
+  /// Fresh path in the store for content to stage as a temp file.
+  ///
+  /// The caller writes the file there. No file exists yet.
+  String newStagedPath({required String ext});
+
   Future<void> replyToMessage({required MessageId messageId});
 
   Future<void> requestResync();

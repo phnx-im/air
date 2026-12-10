@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::{ffi::OsStr, io::Cursor, path::PathBuf};
+use std::{ffi::OsStr, io::Cursor, path::PathBuf, time::Instant};
 
 use airapiclient::{
     ApiClient,
@@ -33,7 +33,7 @@ use tls_codec::Serialize;
 use tokio::task::spawn_blocking;
 use tokio_stream::StreamExt;
 use tokio_util::io::ReaderStream;
-use tracing::{debug, error};
+use tracing::{error, info, warn};
 use url::Url;
 use uuid::Uuid;
 
@@ -45,7 +45,7 @@ use crate::{
         attachment::{
             AttachmentBytes, AttachmentRecord, AttachmentTransferRecord, MessageAttachmentRecord,
             aead::{AIR_ATTACHMENT_ENCRYPTION_ALG, AIR_ATTACHMENT_HASH_ALG},
-            persistence::{ProcessedMetadata, TransferFailure},
+            persistence::{ProcessedMetadata, TransferFailure, UploadSourceRecord},
             process::AttachmentPart,
             progress::{AttachmentProgress, AttachmentProgressSender},
             stage::AttachmentFile,
@@ -161,6 +161,8 @@ impl CoreUser {
         let attachment_id = reference.attachment_id;
         // Waiting uploads report `Uploading` with no progress yet
         let _upload = self.inner.attachment_limits.uploads.acquire().await?;
+        let started = Instant::now();
+        info!(%attachment_id, "Uploading attachment");
 
         let mut read = self.db().read().await?;
         let group = Group::load_ref_with_chat_id(&mut read, chat_id)
@@ -179,9 +181,21 @@ impl CoreUser {
                     .acquire()
                     .await?;
                 let path = file.path();
-                let bytes = tokio::fs::read(path)
-                    .await
-                    .with_context(|| format!("Failed to read file at: {}", path.display()))?;
+                let bytes = match tokio::fs::read(path).await {
+                    Ok(bytes) => bytes,
+                    Err(error) if self.is_processed_elsewhere(attachment_id, &error).await? => {
+                        info!(
+                            %attachment_id,
+                            "Source is gone, another process processed the attachment"
+                        );
+                        return Ok(Ok(()));
+                    }
+                    Err(error) => {
+                        return Err(error).with_context(|| {
+                            format!("Failed to read file at: {}", path.display())
+                        });
+                    }
+                };
                 let processing_cancel = ImageProcessingCancellation::new();
                 let _cancel = processing_cancel.cancel_on_drop();
                 let processed = match spawn_blocking(move || {
@@ -196,13 +210,13 @@ impl CoreUser {
                     }
                 };
                 drop(processing);
-                let Some(metadata) = self
-                    .persist_processed_part(reference, &processed, &group.group_id)
+                let Some(persisted) = self
+                    .persist_processed_part(reference, processed, &group.group_id)
                     .await?
                 else {
                     bail!("Attachment {attachment_id} was deleted while processing");
                 };
-                (processed.content, metadata)
+                persisted
             }
             AttachmentSource::Processed(bytes) => {
                 let metadata = self
@@ -235,7 +249,11 @@ impl CoreUser {
         drop(content); // release the buffer early
 
         upload_encrypted_attachment(&self.http_client(), response, progress_tx, ciphertext).await?;
-        debug!(%attachment_id, "uploaded attachment ciphertext");
+        info!(
+            %attachment_id,
+            elapsed_ms = started.elapsed().as_millis(),
+            "Uploaded attachment"
+        );
 
         self.db()
             .with_write_transaction(async |txn| -> anyhow::Result<()> {
@@ -248,17 +266,41 @@ impl CoreUser {
         Ok(Ok(()))
     }
 
+    /// Whether reading the source failed because another process processed
+    /// the attachment and deleted its source.
+    async fn is_processed_elsewhere(
+        &self,
+        attachment_id: AttachmentId,
+        error: &std::io::Error,
+    ) -> anyhow::Result<bool> {
+        if error.kind() != std::io::ErrorKind::NotFound {
+            return Ok(false);
+        }
+        Ok(AttachmentRecord::has_content(self.db().read().await?, attachment_id).await?)
+    }
+
+    /// Stores the processed content and the final part, and forgets the source
+    /// file.
+    ///
+    /// An owned source file is deleted after the transaction commits. If that
+    /// fails, the caller that stored it deletes it later.
+    ///
+    /// Returns the content to upload and the metadata of the part. Content
+    /// another process stored already is kept and returned instead, so the
+    /// upload always matches the hash in the message. `None` if the attachment
+    /// is gone.
     async fn persist_processed_part(
         &self,
         reference: &MessageAttachmentRecord,
-        processed: &ProcessedAttachment,
+        processed: ProcessedAttachment,
         group_id: &GroupId,
-    ) -> anyhow::Result<Option<AttachmentMetadata>> {
+    ) -> anyhow::Result<Option<(AttachmentBytes, AttachmentMetadata)>> {
         let attachment_id = reference.attachment_id;
         let image_data = processed.image_data.as_ref();
         let dimensions = image_data.map(|data| (data.width, data.height));
 
-        self.db()
+        let persisted = self
+            .db()
             .with_write_transaction(async |txn| {
                 let Some(mut message) = ChatMessage::load(&mut *txn, reference.message_id).await?
                 else {
@@ -273,6 +315,13 @@ impl CoreUser {
                     .part_at_mut(reference.part_index)
                     .context("Attachment part is missing in the message")?;
                 let metadata = AttachmentMetadata::from_part(part)?;
+
+                if let Some(stored) = AttachmentRecord::content(&mut *txn, attachment_id).await? {
+                    info!(%attachment_id, "Attachment was processed by another process");
+                    let source = take_source(&mut *txn, attachment_id).await?;
+                    return Ok(Some((Some(stored), metadata, source)));
+                }
+
                 let NestedPart::ExternalPart {
                     content_type,
                     url,
@@ -324,9 +373,21 @@ impl CoreUser {
 
                 self.finalize_processed_part(txn, &mut message, reference, group_id)
                     .await?;
-                Ok(Some(metadata))
+                let source = take_source(&mut *txn, attachment_id).await?;
+                Ok(Some((None, metadata, source)))
             })
-            .await
+            .await?;
+        if let Some((_, _, Some(source))) = &persisted {
+            match tokio::fs::remove_file(source).await {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => warn!(%error, "Failed to delete the source of an attachment"),
+            }
+        }
+        Ok(persisted.map(|(stored, metadata, _)| match stored {
+            Some(stored) => (stored.into(), metadata),
+            None => (processed.content, metadata),
+        }))
     }
 
     /// Stores the remote record of a processed part and the message.
@@ -588,6 +649,41 @@ pub(crate) struct AttachmentSpec {
     pub(crate) filename: String,
     pub(crate) content_type: String,
     pub(crate) is_image: bool,
+}
+
+impl AttachmentSource {
+    /// Source file recorded for an upload, or `None` if the file is gone.
+    ///
+    /// The database owns the file, so the returned file is not owned.
+    pub(crate) async fn recorded(
+        record: UploadSourceRecord,
+        reference: &MessageAttachmentRecord,
+    ) -> Option<Self> {
+        let UploadSourceRecord {
+            path,
+            content_type,
+            is_image,
+        } = record;
+        if !tokio::fs::try_exists(&path).await.unwrap_or(false) {
+            info!(attachment_id = %reference.attachment_id, "Source file of the upload is gone");
+            return None;
+        }
+        let filename = match &reference.filename {
+            Some(filename) => filename.clone(),
+            None => path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+        };
+        Some(Self::File {
+            file: AttachmentFile::new(path),
+            spec: AttachmentSpec {
+                filename,
+                content_type,
+                is_image,
+            },
+        })
+    }
 }
 
 #[derive(Debug)]
@@ -987,14 +1083,123 @@ async fn upload_encrypted_attachment(
     Ok(())
 }
 
+/// Clears the source of the upload and returns it.
+async fn take_source(
+    txn: &mut WriteDbTransaction<'_>,
+    attachment_id: AttachmentId,
+) -> sqlx::Result<Option<PathBuf>> {
+    let source = AttachmentTransferRecord::load_source(&mut *txn, attachment_id).await?;
+    AttachmentTransferRecord::clear_source(&mut *txn, attachment_id).await?;
+    Ok(source)
+}
+
 #[cfg(test)]
 mod tests {
-    use std::fs::File;
+    use std::{fs::File, io};
 
     use aircommon::DEFAULT_MAX_ATTACHMENT_SIZE;
     use tempfile::tempdir;
 
-    use super::ProbedAttachment;
+    use super::*;
+    use crate::clients::compose::tests::{send_unprocessed, sender};
+
+    fn processed(bytes: &[u8]) -> anyhow::Result<ProcessedAttachment> {
+        let spec = AttachmentSpec {
+            filename: "report.pdf".to_owned(),
+            content_type: "application/pdf".to_owned(),
+            is_image: false,
+        };
+        ProcessedAttachment::from_bytes(bytes.to_vec(), spec, ImageProcessingCancellation::new())
+    }
+
+    #[tokio::test]
+    async fn missing_source_is_processed_elsewhere_only_with_content() -> anyhow::Result<()> {
+        let (user, chat_id) = sender().await?;
+        let source_dir = tempdir()?;
+        let source = source_dir.path().join("report.pdf");
+        std::fs::write(&source, b"report")?;
+        let (_, attachment_id, _) =
+            send_unprocessed(&user, chat_id, AttachmentFile::owned(&source)).await?;
+        let not_found = io::Error::from(io::ErrorKind::NotFound);
+        let denied = io::Error::from(io::ErrorKind::PermissionDenied);
+
+        assert!(
+            !user
+                .is_processed_elsewhere(attachment_id, &not_found)
+                .await?
+        );
+
+        let reference = MessageAttachmentRecord::load_first(user.db().read().await?, attachment_id)
+            .await?
+            .context("attachment without a message")?;
+        let group_id = GroupId::from_slice(&[0; 32]);
+        user.persist_processed_part(&reference, processed(b"report")?, &group_id)
+            .await?
+            .context("attachment is gone")?;
+
+        assert!(
+            user.is_processed_elsewhere(attachment_id, &not_found)
+                .await?
+        );
+        assert!(!user.is_processed_elsewhere(attachment_id, &denied).await?);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn processed_part_keeps_stored_content() -> anyhow::Result<()> {
+        let (user, chat_id) = sender().await?;
+        let source_dir = tempdir()?;
+        let source = source_dir.path().join("report.pdf");
+        std::fs::write(&source, b"report")?;
+        let (_, attachment_id, path) =
+            send_unprocessed(&user, chat_id, AttachmentFile::owned(&source)).await?;
+        let reference = MessageAttachmentRecord::load_first(user.db().read().await?, attachment_id)
+            .await?
+            .context("attachment without a message")?;
+        let group_id = GroupId::from_slice(&[0; 32]);
+
+        let (first, _) = user
+            .persist_processed_part(&reference, processed(b"first")?, &group_id)
+            .await?
+            .context("attachment is gone")?;
+        assert_eq!(first.as_ref(), b"first");
+        let source =
+            AttachmentTransferRecord::load_source(user.db().read().await?, attachment_id).await?;
+        assert_eq!(source, None);
+        assert!(!path.exists());
+
+        let (second, _) = user
+            .persist_processed_part(&reference, processed(b"second")?, &group_id)
+            .await?
+            .context("attachment is gone")?;
+        assert_eq!(second.as_ref(), b"first");
+        let stored = AttachmentRecord::content(user.db().read().await?, attachment_id).await?;
+        assert_eq!(stored.as_deref(), Some(&b"first"[..]));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn file_that_is_not_owned_is_not_recorded_nor_deleted() -> anyhow::Result<()> {
+        let (user, chat_id) = sender().await?;
+        let source_dir = tempdir()?;
+        let source = source_dir.path().join("report.pdf");
+        std::fs::write(&source, b"report")?;
+        let (_, attachment_id, path) =
+            send_unprocessed(&user, chat_id, AttachmentFile::new(&source)).await?;
+        let recorded =
+            AttachmentTransferRecord::load_source(user.db().read().await?, attachment_id).await?;
+        assert_eq!(recorded, None);
+        let reference = MessageAttachmentRecord::load_first(user.db().read().await?, attachment_id)
+            .await?
+            .context("attachment without a message")?;
+        let group_id = GroupId::from_slice(&[0; 32]);
+
+        user.persist_processed_part(&reference, processed(b"report")?, &group_id)
+            .await?
+            .context("attachment is gone")?;
+        assert!(path.exists());
+        Ok(())
+    }
 
     #[test]
     fn ordinary_file_can_exceed_the_default_server_limit() -> anyhow::Result<()> {

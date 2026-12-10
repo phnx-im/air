@@ -83,6 +83,9 @@ class ChatDetailsCubit extends StateStreamableSource<ChatDetailsState> {
   }) =>
       _impl.stageAttachment(path: path, isTempFile: isTempFile, pixels: pixels);
 
+  /// A fresh path in the outgoing store for a file to stage as owned.
+  String newStagedPath(String ext) => _impl.newStagedPath(ext: ext);
+
   void unstageAttachment(AttachmentId attachmentId) =>
       _impl.unstageAttachment(attachmentId: attachmentId);
 

@@ -28,6 +28,7 @@ use crate::api::logging::tar_logs;
 use crate::api::multi_device::linking_code_from_url;
 use crate::api::qr_code::{LumaFrame, decode_qr_code};
 use crate::api::types::UiContact;
+use crate::outgoing_store::OutgoingStore;
 use crate::{
     StreamSink,
     notifications::NotificationService,
@@ -300,6 +301,7 @@ impl UserCubitBase {
         let context = CubitContext {
             state_tx: core.state_tx().clone(),
             core_user,
+            outgoing: user.outgoing.clone(),
             app_state,
             wake,
             notification_policy,
@@ -335,6 +337,11 @@ impl UserCubitBase {
     #[frb(ignore)]
     pub(crate) fn core_user(&self) -> &CoreUser {
         &self.context.core_user
+    }
+
+    #[frb(ignore)]
+    pub(crate) fn outgoing_store(&self) -> &OutgoingStore {
+        &self.context.outgoing
     }
 
     #[frb(ignore)]
@@ -446,16 +453,21 @@ impl UserCubitBase {
     /// devices. Fails without a change if the server cannot be reached.
     #[frb(positional)]
     pub async fn delete_chat(&self, chat_id: ChatId) -> anyhow::Result<()> {
-        self.context.core_user.delete_and_erase_chat(chat_id).await
+        let core_user = &self.context.core_user;
+        self.context
+            .outgoing
+            .release(core_user, core_user.delete_and_erase_chat(chat_id))
+            .await
     }
 
     /// Retracts the outgoing contact request of the chat, so its recipient can
     /// no longer accept it, and erases the chat.
     #[frb(positional)]
     pub async fn retract_contact_request(&self, chat_id: ChatId) -> anyhow::Result<()> {
+        let core_user = &self.context.core_user;
         self.context
-            .core_user
-            .retract_contact_request(chat_id)
+            .outgoing
+            .release(core_user, core_user.retract_contact_request(chat_id))
             .await
     }
 
@@ -463,9 +475,10 @@ impl UserCubitBase {
     /// Their sender is not told.
     #[frb(positional)]
     pub async fn decline_contact_request(&self, chat_id: ChatId) -> anyhow::Result<()> {
+        let core_user = &self.context.core_user;
         self.context
-            .core_user
-            .decline_contact_request(chat_id)
+            .outgoing
+            .release(core_user, core_user.decline_contact_request(chat_id))
             .await
     }
 
@@ -474,8 +487,11 @@ impl UserCubitBase {
     /// Used for development purposes.
     #[frb(positional)]
     pub async fn dev_erase_chat(&self, chat_id: ChatId) -> anyhow::Result<()> {
-        self.context.core_user.erase_chat(chat_id).await?;
-        Ok(())
+        let core_user = &self.context.core_user;
+        self.context
+            .outgoing
+            .release(core_user, core_user.erase_chat(chat_id))
+            .await
     }
 
     #[frb(positional)]
@@ -556,7 +572,10 @@ impl UserCubitBase {
                 return;
             }
         };
-        let user = User::from_core_user(self.context.core_user.clone());
+        let user = User::from_core_user(
+            self.context.core_user.clone(),
+            self.context.outgoing.clone(),
+        );
         let mut notifications = Vec::with_capacity(stored_requests.len());
         let chat_ids: Vec<_> = stored_requests
             .iter()
@@ -723,6 +742,7 @@ impl Drop for UserCubitBase {
 struct CubitContext {
     state_tx: watch::Sender<UiUser>,
     core_user: CoreUser,
+    outgoing: OutgoingStore,
     app_state: watch::Receiver<AppState>,
     wake: watch::Receiver<u64>,
     notification_policy: watch::Receiver<NotificationPolicy>,
@@ -889,7 +909,12 @@ mod tests {
         let service =
             DartNotificationService::new(|_| ready(()), || ready(Vec::new()), |_| ready(()));
         let context = NotificationContextBase::new(&service);
-        UserCubitBase::new(&User::from_core_user(user.clone()), &context)
+        let outgoing = OutgoingStore::new(
+            std::env::temp_dir(),
+            user.client_record_id(),
+            crate::outgoing_store::ProcessKind::App,
+        );
+        UserCubitBase::new(&User::from_core_user(user.clone(), outgoing), &context)
     }
 
     /// Lets the queue stream follow an app state change.

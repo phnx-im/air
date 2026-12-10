@@ -37,7 +37,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:logging/logging.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:air/features/chat/chat_details_cubit.dart';
 import 'package:air/features/chat/share_target_publisher.dart';
 import 'package:air/features/navigation/navigation_cubit.dart';
@@ -48,7 +47,11 @@ import 'package:air/share/pending_share.dart';
 import 'package:provider/provider.dart';
 
 import 'package:air/platform/method_channel.dart'
-    show ClipboardImage, getClipboardFilePaths, getClipboardImage, pastedImages;
+    show
+        ClipboardImage,
+        getClipboardFilePaths,
+        getClipboardImage,
+        pastedImages;
 
 import 'package:air/features/message_list/message_renderer.dart';
 
@@ -714,7 +717,10 @@ class _MessageComposerState extends State<MessageComposer>
       return;
     }
 
-    await _stageAttachments(files);
+    // Picker results are private copies of ours on mobile.
+    final owned = Platform.isIOS || Platform.isAndroid;
+
+    await _stageAttachments(files, owned: owned);
   }
 
   /// Free slots in the strip.
@@ -745,14 +751,23 @@ class _MessageComposerState extends State<MessageComposer>
 
   /// Stages the files in their order. Their pictures are decoded at once.
   ///
-  /// Returns false and stages none of them when they don't all fit.
-  Future<bool> _stageAttachments(List<XFile> files) async {
-    if (!_reserveAttachments(files.length)) return false;
+  /// Returns false and stages none of them when they don't all fit. Then
+  /// [owned] files are deleted.
+  ///
+  /// [owned] files are ours, the cubit moves them into its store.
+  Future<bool> _stageAttachments(
+    List<XFile> files, {
+    bool owned = false,
+  }) async {
+    if (!_reserveAttachments(files.length)) {
+      if (owned) await _deleteFiles(files);
+      return false;
+    }
     for (final file in files) {
       unawaited(
         _stageAttachment(
           file,
-          isTempFile: file is DropItem && file.fromPromise,
+          isTempFile: owned || (file is DropItem && file.fromPromise),
           requestFocus: false,
         ),
       );
@@ -760,6 +775,16 @@ class _MessageComposerState extends State<MessageComposer>
     await _staging;
     if (mounted) _focusNode.requestFocus();
     return true;
+  }
+
+  Future<void> _deleteFiles(List<XFile> files) async {
+    for (final file in files) {
+      try {
+        await File(file.path).delete();
+      } catch (e) {
+        _log.warning("Failed to delete refused file: $e");
+      }
+    }
   }
 
   /// Decodes a picture for its thumbnail and for the strip.
@@ -799,7 +824,19 @@ class _MessageComposerState extends State<MessageComposer>
       for (final item in items)
         if (!staged || !files.contains(item)) item,
     ]);
+    if (staged) {
+      // The per-drop folder stays behind once its file is moved out.
+      for (final item in files.where(_isPromise)) {
+        try {
+          await File(item.path).parent.delete();
+        } catch (_) {
+          // Not empty or already gone.
+        }
+      }
+    }
   }
+
+  bool _isPromise(XFile file) => file is DropItem && file.fromPromise;
 
   /// Deletes the copies a promise wrote to the temp directory, a promised
   /// folder with its contents.
@@ -825,12 +862,14 @@ class _MessageComposerState extends State<MessageComposer>
     if (!_reserveAttachments(1)) return;
 
     final ext = image.mimeType.split('/').last;
-    final tempDir = await getTemporaryDirectory();
-    final tempFile = File(_uniqueTempPath(tempDir, 'clipboard_paste', ext));
+    final tempFile = File(_chatDetailsCubit.newStagedPath(ext));
     await tempFile.writeAsBytes(image.bytes);
     final file = XFile(tempFile.path, mimeType: image.mimeType);
 
-    if (!mounted) return;
+    if (!mounted) {
+      await _deleteFiles([file]);
+      return;
+    }
     await _stageAttachment(file, isTempFile: true);
   }
 
@@ -841,12 +880,14 @@ class _MessageComposerState extends State<MessageComposer>
     if (!_reserveAttachments(1)) return;
 
     final ext = content.mimeType.split('/').last;
-    final tempDir = await getTemporaryDirectory();
-    final tempFile = File(_uniqueTempPath(tempDir, 'keyboard_insert', ext));
+    final tempFile = File(_chatDetailsCubit.newStagedPath(ext));
     await tempFile.writeAsBytes(data);
     final file = XFile(tempFile.path, mimeType: content.mimeType);
 
-    if (!mounted) return;
+    if (!mounted) {
+      await _deleteFiles([file]);
+      return;
+    }
     await _stageAttachment(file, isTempFile: true);
   }
 
@@ -916,13 +957,6 @@ class _MessageComposerState extends State<MessageComposer>
         );
       case null:
     }
-  }
-
-  /// A sent file outlives the preview until it is uploaded, so each one
-  /// needs a path of its own.
-  String _uniqueTempPath(Directory dir, String prefix, String ext) {
-    final suffix = DateTime.now().microsecondsSinceEpoch;
-    return '${dir.path}/${prefix}_$suffix.$ext';
   }
 
   void _onTextChanged() {

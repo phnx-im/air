@@ -2037,22 +2037,10 @@ fn log_processed_commit(group: &VerifiedGroup, sender: &Sender) {
 mod tests {
     use aircommon::credentials::test_utils::random_user_signing_key;
     use aircommon::{
-        credentials::{
-            keys::{LeafSigningKeyRef, SelfGroupSigningKey},
-            test_utils::create_test_credentials,
-        },
-        crypto::{
-            RatchetDecryptionKey,
-            aead::keys::{IdentityLinkWrapperKey, PushTokenEarKey, WelcomeAttributionInfoEarKey},
-            hpke::ClientIdDecryptionKey,
-            kdf::keys::{RatchetSecret, SiblingSecret},
-            signatures::keys::{QsClientSigningKey, QsUserSigningKey},
-        },
+        credentials::keys::{LeafSigningKeyRef, SelfGroupSigningKey},
+        crypto::{aead::keys::IdentityLinkWrapperKey, kdf::keys::RatchetSecret},
         identifiers::{QsClientId, QsUserId},
-        messages::{
-            FriendshipToken,
-            client_ds::{QsQueueMessagePayload, QsQueueMessageType, QsQueueRatchet},
-        },
+        messages::client_ds::{QsQueueMessagePayload, QsQueueMessageType, QsQueueRatchet},
     };
     use openmls::{
         components::vc_derivation_info::KeyPackageUpload, prelude::tls_codec::Serialize as _,
@@ -2061,46 +2049,13 @@ mod tests {
     use uuid::Uuid;
 
     use crate::{
-        clients::{api_clients::ApiClients, create_user::QsRegisteredUserState},
+        clients::{api_clients::ApiClients, test_utils::offline_user},
         db::access::DbAccess,
         groups::{NewGroupContext, openmls_provider::AirOpenMlsProvider, self_group::SelfGroup},
-        key_stores::MemoryUserKeyStore,
-        utils::{global_lock::GlobalLock, persistence::open_db_in_memory},
+        utils::persistence::open_db_in_memory,
     };
 
     use super::*;
-
-    /// A user without a server. Enough for queue messages that need no
-    /// network access.
-    async fn offline_user(db: DbAccess) -> anyhow::Result<CoreUser> {
-        let user_id = UserId::random("example.com".parse()?);
-        let (_, signing_key) = create_test_credentials(user_id.clone());
-        let key_store = MemoryUserKeyStore {
-            signing_key,
-            qs_client_signing_key: QsClientSigningKey::generate()?,
-            qs_user_signing_key: QsUserSigningKey::generate()?,
-            qs_queue_decryption_key: RatchetDecryptionKey::generate()?,
-            qs_client_id_encryption_key: ClientIdDecryptionKey::generate()?
-                .encryption_key()
-                .clone(),
-            push_token_ear_key: PushTokenEarKey::random()?,
-            sibling_secret: SiblingSecret::random()?,
-            friendship_token: FriendshipToken::random()?,
-            wai_ear_key: WelcomeAttributionInfoEarKey::random()?,
-        };
-        let state = QsRegisteredUserState::new(
-            key_store,
-            QsUserId::random(),
-            QsClientId::random(&mut rand::rng()),
-        );
-        let lock_file = tempfile::NamedTempFile::new()?;
-        Ok(state.persist().await?.into_self_user(
-            db,
-            Uuid::new_v4(),
-            ApiClients::new(user_id.domain().clone(), None),
-            GlobalLock::from_path(lock_file.path())?,
-        ))
-    }
 
     #[tokio::test]
     async fn failed_commit_leaves_message_unprocessed() -> anyhow::Result<()> {

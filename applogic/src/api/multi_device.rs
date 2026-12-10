@@ -168,7 +168,8 @@ pub async fn multi_device_provision_client(
         .await
         {
             Ok(core_user) => {
-                *provisioned_user.user.lock().unwrap() = Some(User::from_core_user(core_user));
+                let user = User::with_db_path(core_user, &db_path).await;
+                *provisioned_user.user.lock().unwrap() = Some(user);
                 MultiDeviceProvisionEvent::Linked
             }
             Err(error) => {
