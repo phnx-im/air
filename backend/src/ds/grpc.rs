@@ -1197,7 +1197,7 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
         // Spawned, so that a client going away cannot cancel a creation between
         // its commit and the echo dispatch.
         let ds = self.clone();
-        tokio::spawn(
+        self.ds.tasks.spawn(
             async move {
                 create_group_stream::run_protocol(
                     &ds,

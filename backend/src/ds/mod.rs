@@ -11,7 +11,7 @@ use aircommon::{
 use parking_lot::Mutex;
 use sqlx::PgPool;
 use tokio::time::Instant;
-use tokio_util::sync::CancellationToken;
+use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use uuid::Uuid;
 
 use crate::{
@@ -85,6 +85,7 @@ pub struct Ds {
     settings: DsSettings,
     create_group_streams: CreateGroupStreams,
     stop: CancellationToken,
+    tasks: TaskTracker,
     #[cfg(feature = "test_utils")]
     create_step_fault_hook: Option<create_group_stream::fault_hook::CreateStepFaultHook>,
 }
@@ -124,6 +125,7 @@ impl BackendService for Ds {
             settings: DsSettings::default(),
             create_group_streams: CreateGroupStreams::default(),
             stop: streams_stop,
+            tasks: TaskTracker::new(),
             #[cfg(feature = "test_utils")]
             create_step_fault_hook: None,
         };
@@ -139,6 +141,10 @@ impl BackendService for Ds {
 }
 
 impl Ds {
+    pub fn tasks(&self) -> &TaskTracker {
+        &self.tasks
+    }
+
     #[cfg(feature = "test_utils")]
     pub fn max_devices_handle(&self) -> MaxDevices {
         self.max_devices.clone()

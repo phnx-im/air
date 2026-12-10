@@ -775,7 +775,7 @@ impl auth_service_server::AuthService for GrpcAs {
         let (outgoing_tx, outgoing_rx) = mpsc::channel(1);
 
         // protocol
-        tokio::spawn(
+        self.inner.tasks.spawn(
             self.inner
                 .clone()
                 .connect_username_protocol(incoming, outgoing_tx),
