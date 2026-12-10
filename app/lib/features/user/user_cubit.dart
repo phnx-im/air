@@ -4,12 +4,12 @@
 
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:air/platform/background_connection.dart';
 import 'package:air/core/core.dart';
 import 'package:air/features/navigation/navigation_cubit.dart';
 import 'package:air/platform/method_channel.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:logging/logging.dart';
@@ -29,7 +29,7 @@ class UserCubit implements StateStreamableSource<UiUser> {
          notificationContext: navigationCubit.notificationContext,
        ) {
     _appStateSubscription = appStateStream.listen((appState) {
-      _appState = appState;
+      _appState.value = appState;
       _impl.setAppState(appState: appState);
     });
     onWake = _wake;
@@ -46,16 +46,18 @@ class UserCubit implements StateStreamableSource<UiUser> {
   final UserCubitBase _impl;
   late final StreamSubscription<AppState> _appStateSubscription;
   StreamSubscription<int>? _badgeCountSubscription;
-  AppState _appState = AppState.foreground;
+  final ValueNotifier<AppState> _appState = ValueNotifier(AppState.foreground);
 
   UserCubitBase get impl => _impl;
-  AppState get appState => _appState;
+  AppState get appState => _appState.value;
+  ValueListenable<AppState> get appStateListenable => _appState;
 
   Future<void> _wake(Wake wake) => _impl.onWake(wake: wake);
 
   @override
   FutureOr<void> close() {
     _appStateSubscription.cancel();
+    _appState.dispose();
     // Another user's cubit may own the hook after an account switch
     if (onWake == _wake) {
       onWake = null;
