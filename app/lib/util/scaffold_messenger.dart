@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:air/l10n/l10n.dart';
 import 'package:air/ds/patterns/snackbar/snackbar.dart';
@@ -173,6 +174,10 @@ class _SnackbarHostState extends State<_SnackbarHost>
     final request = _shown;
     final loc = AppLocalizations.of(context);
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final clearance = math.max(
+      SnackbarTokens.insets.bottom,
+      MediaQuery.paddingOf(context).bottom + SnackbarTokens.safeAreaClearance,
+    );
     return ValueListenableBuilder(
       valueListenable: _clearanceWidgets,
       builder: (context, clearanceWidgets, _) => Positioned(
@@ -180,10 +185,11 @@ class _SnackbarHostState extends State<_SnackbarHost>
         right: SnackbarTokens.insets.right,
         // RootScaffold does not resize for the keyboard. Clear it by the
         // composer's height while one is on top, and by a small gap
-        // otherwise.
+        // otherwise. Without a keyboard, clear the tab bar or composer, which
+        // sit above the bottom safe area.
         bottom: keyboard > 0 && clearanceWidgets == 0
             ? keyboard + SnackbarTokens.keyboardGap
-            : keyboard + SnackbarTokens.insets.bottom,
+            : keyboard + clearance,
         child: request == null
             ? const SizedBox.shrink()
             // Centers the pill without stretching it, so the space beside it

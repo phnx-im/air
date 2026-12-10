@@ -63,6 +63,9 @@ abstract final class SnackbarTokens {
     bottom: S.s96,
   );
 
+  /// Clearance above the bottom safe area.
+  static const double safeAreaClearance = S.s64;
+
   /// How long the pill takes to slide in and out.
   static const Duration motionDuration = Duration(milliseconds: 240);
 

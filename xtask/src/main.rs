@@ -93,8 +93,8 @@ enum Commands {
     /// Sign and publish Flatpak bundles to the S3-hosted OSTree repository.
     #[command(name = "publish-flatpak")]
     PublishFlatpak(publish_flatpak::PublishArgs),
-    /// Parse an emoji-data `emoji_pretty.json` and generate a Dart file of
-    /// emojis grouped by category.
+    /// Generate the Dart file of emojis grouped by category from Emojibase
+    /// data, downloading it if it isn't cached yet.
     #[command(name = "generate-emoji")]
     GenerateEmoji(generate_emoji::GenerateEmojiArgs),
     /// Collect the licenses of the Rust dependencies shipped in the app into a JSON asset.

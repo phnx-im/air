@@ -564,15 +564,15 @@ void main() {
         tester.view.physicalSize = _testSize;
         addTearDown(tester.view.resetPhysicalSize);
         when(
-          () => attachmentsRepository.loadAttachment(
+          () => attachmentsRepository.isAttachmentDownloaded(
             attachmentId: 1.attachmentId(),
           ),
-        ).thenAnswer((_) async => Uint8List(4));
+        ).thenAnswer((_) async => true);
         when(
-          () => attachmentsRepository.loadAttachment(
+          () => attachmentsRepository.isAttachmentDownloaded(
             attachmentId: 2.attachmentId(),
           ),
-        ).thenAnswer((_) async => null);
+        ).thenAnswer((_) async => false);
 
         await tester.pumpWidget(buildSubject());
         await tester.pump();

@@ -126,6 +126,27 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('clears a tall bottom safe area', (tester) async {
+      const safeArea = 48.0;
+      sizeView(tester, phoneViewSize);
+      tester.view.padding = const FakeViewPadding(bottom: safeArea);
+      addTearDown(tester.view.resetPadding);
+
+      await tester.pumpWidget(buildHost());
+      showLabel();
+      await tester.pumpAndSettle();
+
+      expect(
+        pillBottom(tester),
+        closeTo(
+          phoneViewSize.height - safeArea - SnackbarTokens.safeAreaClearance,
+          1,
+        ),
+      );
+
+      await unmount(tester);
+    });
+
     testWidgets('sits a small gap above a raised keyboard', (tester) async {
       const keyboard = 300.0;
       sizeView(tester, phoneViewSize);

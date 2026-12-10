@@ -2,10 +2,13 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:air/core/core.dart';
 import 'package:air/ds/components/transfer_badge/transfer_badge.dart';
 import 'package:air/ds/foundations/foundations.dart';
 import 'package:air/ds/patterns/media_message/file_message.dart';
+import 'package:air/features/attachments/attachment_actions.dart';
 import 'package:air/features/attachments/attachment_transfer.dart';
 import 'package:air/features/attachments/held_message_scope.dart';
 import 'package:air/l10n/l10n.dart';
@@ -14,6 +17,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 
 /// A file attachment of a message, with its transfer badge until it is done.
+///
+/// A tap opens it, see [openAttachment].
 class AttachmentFile extends HookWidget {
   const AttachmentFile({
     super.key,
@@ -47,7 +52,7 @@ class AttachmentFile extends HookWidget {
       transferStatusOf(status, isSender: isSender, size: attachment.size),
     );
 
-    return FileMessage(
+    final file = FileMessage(
       filename: attachment.filename,
       meta: attachmentFileMeta(
         AppLocalizations.of(context),
@@ -69,6 +74,14 @@ class AttachmentFile extends HookWidget {
               ),
             ),
       tile: tile,
+    );
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: .opaque,
+        onTap: () => unawaited(openAttachment(context, attachment)),
+        child: file,
+      ),
     );
   }
 }

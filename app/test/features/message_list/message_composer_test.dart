@@ -239,6 +239,30 @@ void main() {
       expect(inputController.text, 'Hello there');
     });
 
+    for (final (name, safeArea) in [('', 0.0), ('_safe_area', 48.0)]) {
+      testWidgets('renders the error snackbar above the composer$name', (
+        tester,
+      ) async {
+        // Physical pixels
+        tester.view.padding = FakeViewPadding(
+          bottom: safeArea * tester.view.devicePixelRatio,
+        );
+        addTearDown(tester.view.resetPadding);
+        when(() => chatDetailsCubit.sendMessage(any()))
+            .thenAnswer((_) async => throw Exception('send failed'));
+
+        await tester.pumpWidget(buildSubject());
+        await tester.pump();
+
+        await typeAndSend(tester, 'Hello there');
+
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('goldens/composer_error_snackbar$name.png'),
+        );
+      });
+    }
+
     for (final (error, label) in [
       (
         const UiSendMessageError.editWindowPassed(),
