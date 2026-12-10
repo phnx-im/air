@@ -1,0 +1,165 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT\n                m.message_id AS \"message_id: _\",\n                m.mimi_id AS \"mimi_id: _\",\n                m.chat_id AS \"chat_id: _\",\n                m.timestamp AS \"timestamp: _\",\n                m.sender_user_uuid AS \"sender_user_uuid: _\",\n                m.sender_user_domain AS \"sender_user_domain: _\",\n                m.content AS \"content: _\",\n                m.sent,\n                m.status,\n                m.edited_at AS \"edited_at: _\",\n                b.user_uuid IS NOT NULL AS \"is_blocked!: _\",\n                m.in_reply_to_mimi_id AS \"in_reply_to_mimi_id: _\",\n                m.mentions_me\n            FROM json_each(?) j\n            INNER JOIN message m ON m.message_id = (\n                SELECT message_id FROM message\n                WHERE chat_id = unhex(j.value)\n                ORDER BY timestamp DESC LIMIT 1\n            )\n            LEFT JOIN blocked_contact b ON b.user_uuid = m.sender_user_uuid\n                AND b.user_domain = m.sender_user_domain",
+  "describe": {
+    "columns": [
+      {
+        "name": "message_id: _",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "message",
+            "name": "message_id"
+          }
+        }
+      },
+      {
+        "name": "mimi_id: _",
+        "ordinal": 1,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "message",
+            "name": "mimi_id"
+          }
+        }
+      },
+      {
+        "name": "chat_id: _",
+        "ordinal": 2,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "message",
+            "name": "chat_id"
+          }
+        }
+      },
+      {
+        "name": "timestamp: _",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "message",
+            "name": "timestamp"
+          }
+        }
+      },
+      {
+        "name": "sender_user_uuid: _",
+        "ordinal": 4,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "message",
+            "name": "sender_user_uuid"
+          }
+        }
+      },
+      {
+        "name": "sender_user_domain: _",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "message",
+            "name": "sender_user_domain"
+          }
+        }
+      },
+      {
+        "name": "content: _",
+        "ordinal": 6,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "message",
+            "name": "content"
+          }
+        }
+      },
+      {
+        "name": "sent",
+        "ordinal": 7,
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "message",
+            "name": "sent"
+          }
+        }
+      },
+      {
+        "name": "status",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "message",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "name": "edited_at: _",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "message",
+            "name": "edited_at"
+          }
+        }
+      },
+      {
+        "name": "is_blocked!: _",
+        "ordinal": 10,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "in_reply_to_mimi_id: _",
+        "ordinal": 11,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "message",
+            "name": "in_reply_to_mimi_id"
+          }
+        }
+      },
+      {
+        "name": "mentions_me",
+        "ordinal": 12,
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "message",
+            "name": "mentions_me"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "6573ac90725e7b47fc1fb10f39adf8d68c2e6ade5552b842d3da24943fbf00e7"
+}

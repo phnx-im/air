@@ -34,6 +34,7 @@ mod closing;
 pub(crate) mod connection_requests;
 mod declined;
 mod draft;
+pub(crate) mod summary;
 pub(crate) mod messages;
 pub(crate) mod notification_rebuild;
 pub(crate) mod outgoing_requests;

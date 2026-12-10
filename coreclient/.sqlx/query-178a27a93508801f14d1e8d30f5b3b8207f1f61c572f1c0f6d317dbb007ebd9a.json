@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT\n                    chat_id AS \"chat_id: ChatId\",\n                    member_user_uuid AS \"member_user_uuid: Uuid\",\n                    member_user_domain AS \"member_user_domain: Fqdn\"\n                FROM chat_past_member\n                WHERE chat_id IN (SELECT unhex(value) FROM json_each(?))",
+  "describe": {
+    "columns": [
+      {
+        "name": "chat_id: ChatId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "chat_past_member",
+            "name": "chat_id"
+          }
+        }
+      },
+      {
+        "name": "member_user_uuid: Uuid",
+        "ordinal": 1,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "chat_past_member",
+            "name": "member_user_uuid"
+          }
+        }
+      },
+      {
+        "name": "member_user_domain: Fqdn",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "chat_past_member",
+            "name": "member_user_domain"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "178a27a93508801f14d1e8d30f5b3b8207f1f61c572f1c0f6d317dbb007ebd9a"
+}

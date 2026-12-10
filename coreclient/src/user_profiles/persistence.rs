@@ -2,11 +2,23 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use aircommon::{crypto::indexed_aead::keys::UserProfileKeyIndex, identifiers::UserId};
+use std::collections::HashMap;
+
+use aircommon::{
+    crypto::indexed_aead::keys::UserProfileKeyIndex,
+    identifiers::{Fqdn, UserId},
+};
 use sqlx::{query, query_as};
 use tracing::error;
+use uuid::Uuid;
 
-use crate::db::access::{DbAccess, ReadConnection, WriteConnection};
+use crate::{
+    ChatId,
+    db::{
+        access::{DbAccess, ReadConnection, WriteConnection},
+        id_set::json_id_set,
+    },
+};
 
 use super::{Asset, IndexedUserProfile, UserProfile, display_name::BaseDisplayName};
 
@@ -123,6 +135,48 @@ impl IndexedUserProfile {
         .fetch_optional(connection.as_mut())
         .await
         .map(|res| res.map(|user| (user_id.clone(), user).into()))
+    }
+
+    /// Loads the profiles of the connection users of the chats with the given
+    /// ids.
+    ///
+    /// A chat without a connection user, or whose user has no stored profile,
+    /// has no entry.
+    pub(crate) async fn load_for_chats(
+        mut connection: impl ReadConnection,
+        chat_ids: &[ChatId],
+    ) -> sqlx::Result<HashMap<ChatId, Self>> {
+        let ids = json_id_set(chat_ids.iter().map(|id| id.uuid.as_bytes()));
+        let rows = query!(
+            r#"SELECT
+                c.chat_id AS "chat_id: ChatId",
+                u.user_uuid AS "user_uuid: Uuid",
+                u.user_domain AS "user_domain: Fqdn",
+                u.epoch AS "epoch: u64",
+                u.decryption_key_index AS "decryption_key_index: UserProfileKeyIndex",
+                u.display_name AS "display_name: BaseDisplayName<true>",
+                u.profile_picture AS "profile_picture: Asset"
+            FROM chat c
+            INNER JOIN user u ON u.user_uuid = c.connection_user_uuid
+                AND u.user_domain = c.connection_user_domain
+            WHERE c.chat_id IN (SELECT unhex(value) FROM json_each(?))"#,
+            ids,
+        )
+        .fetch_all(connection.as_mut())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                let user_id = UserId::new(row.user_uuid, row.user_domain);
+                let user = SqlUser {
+                    epoch: row.epoch,
+                    decryption_key_index: row.decryption_key_index,
+                    display_name: row.display_name,
+                    profile_picture: row.profile_picture,
+                };
+                (row.chat_id, (user_id, user).into())
+            })
+            .collect())
     }
 }
 

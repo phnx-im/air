@@ -29,7 +29,7 @@ use uuid::Uuid;
 use crate::{
     StreamSink,
     api::{
-        chat_details_cubit::load_chat_details,
+        chat_details_cubit::chat_details,
         message_content::UiComposerLinkPreview,
         types::{UiChatDetails, UiChatStatus, UiChatType, UiImagePixels},
         user::User,
@@ -481,14 +481,21 @@ async fn load_and_emit_state(
 /// requests must be accepted in the main app before messages can be sent.
 async fn load_share_chats(core_user: &CoreUser) -> Vec<UiChatDetails> {
     let chat_ids = share_chat_ids(core_user).await;
-    let mut chats = Vec::with_capacity(chat_ids.len());
-    for chat_id in chat_ids {
-        let Some(details) = load_share_chat(core_user, &chat_id).await else {
-            continue;
-        };
-        chats.push(details);
-    }
-    chats
+    core_user
+        .chat_summaries(&chat_ids)
+        .await
+        .inspect_err(|error| error!(%error, "Failed to load chats"))
+        .unwrap_or_default()
+        .into_iter()
+        .map(chat_details)
+        .filter(|details| {
+            let is_confirmed = matches!(
+                details.chat_type,
+                UiChatType::Connection(_) | UiChatType::Group(_)
+            );
+            matches!(details.status, UiChatStatus::Active) && is_confirmed
+        })
+        .collect()
 }
 
 /// The chats to consider for sharing, most recently used first.
@@ -498,17 +505,6 @@ async fn share_chat_ids(core_user: &CoreUser) -> Vec<ChatId> {
         .await
         .inspect_err(|error| error!(%error, "Failed to load chats"))
         .unwrap_or_default()
-}
-
-/// Loads the chat details when the chat can be shared into.
-async fn load_share_chat(core_user: &CoreUser, chat_id: &ChatId) -> Option<UiChatDetails> {
-    let chat = core_user.chat(chat_id).await?;
-    let details = load_chat_details(core_user, chat).await;
-    let is_confirmed = matches!(
-        details.chat_type,
-        UiChatType::Connection(_) | UiChatType::Group(_)
-    );
-    (matches!(details.status, UiChatStatus::Active) && is_confirmed).then_some(details)
 }
 
 /// Failure of sending the shared attachments.

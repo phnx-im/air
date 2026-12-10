@@ -5,6 +5,8 @@
 mod delete;
 mod mute;
 
+use std::collections::HashMap;
+
 use aircommon::identifiers::{Fqdn, MimiId, UserId, Username};
 use chrono::{DateTime, Utc};
 use mimi_content::MessageStatus;
@@ -17,11 +19,24 @@ use uuid::Uuid;
 use crate::{
     Chat, ChatAttributes, ChatId, ChatStatus, ChatType, MessageId,
     chats::ChatMuted,
-    db::access::{
-        ReadConnection, ReadTransaction, WriteConnection, WriteDbTransaction, WriteTransaction,
+    db::{
+        access::{
+            ReadConnection, ReadTransaction, WriteConnection, WriteDbTransaction, WriteTransaction,
+        },
+        id_set::json_id_set,
     },
+    outbound_service::resync::ResyncStatus,
     utils::persistence::GroupIdWrapper,
 };
+
+/// State of a chat's group, see [`ChatSummary`](crate::ChatSummary).
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct ChatGroupFlags {
+    pub(crate) is_apq: bool,
+    pub(crate) pending_commit_failed: bool,
+    pub(crate) resync_failed: bool,
+    pub(crate) is_self_chat: bool,
+}
 
 use super::{InactiveChat, UnreadCounts};
 
@@ -337,6 +352,194 @@ impl Chat {
         };
         let members = chat.load_past_members(txn).await?;
         Ok(chat.convert(members))
+    }
+
+    /// Loads the chats with the given ids, in no particular order.
+    pub(crate) async fn load_many(
+        mut connection: impl ReadConnection,
+        chat_ids: &[ChatId],
+    ) -> sqlx::Result<Vec<Chat>> {
+        let ids = json_id_set(chat_ids.iter().map(|id| id.uuid.as_bytes()));
+        let chats = query_as!(
+            SqlChat,
+            r#"SELECT
+                chat_id AS "chat_id: _",
+                chat_title,
+                chat_picture,
+                group_id AS "group_id: _",
+                last_read AS "last_read: _",
+                (SELECT timestamp FROM message
+                    WHERE chat_id = chat.chat_id
+                    ORDER BY timestamp DESC
+                    LIMIT 1
+                ) AS "last_message_at: _",
+                connection_user_uuid AS "connection_user_uuid: _",
+                connection_user_domain AS "connection_user_domain: _",
+                connection_user_handle AS "connection_user_handle: _",
+                is_confirmed_connection,
+                status AS "status: _",
+                is_incoming,
+                blocked_contact.user_uuid IS NOT NULL AS "is_blocked!: _",
+                muted_until AS "muted_until: _",
+                notified_until AS "notified_until: _"
+            FROM chat
+            LEFT JOIN blocked_contact ON blocked_contact.user_uuid = chat.connection_user_uuid
+                AND blocked_contact.user_domain = chat.connection_user_domain
+            WHERE chat_id IN (SELECT unhex(value) FROM json_each(?))"#,
+            ids
+        )
+        .fetch_all(connection.as_mut())
+        .await?;
+
+        let mut past_members: HashMap<ChatId, Vec<SqlPastMember>> = HashMap::new();
+        if chats
+            .iter()
+            .any(|chat| chat.status == SqlChatStatus::Inactive)
+        {
+            let rows = query!(
+                r#"SELECT
+                    chat_id AS "chat_id: ChatId",
+                    member_user_uuid AS "member_user_uuid: Uuid",
+                    member_user_domain AS "member_user_domain: Fqdn"
+                FROM chat_past_member
+                WHERE chat_id IN (SELECT unhex(value) FROM json_each(?))"#,
+                ids
+            )
+            .fetch_all(connection.as_mut())
+            .await?;
+            for row in rows {
+                past_members
+                    .entry(row.chat_id)
+                    .or_default()
+                    .push(SqlPastMember {
+                        member_user_uuid: row.member_user_uuid,
+                        member_user_domain: row.member_user_domain,
+                    });
+            }
+            // make the order deterministic, as in `load_past_members`
+            for members in past_members.values_mut() {
+                members.sort_unstable_by(|a, b| {
+                    a.member_user_uuid
+                        .cmp(&b.member_user_uuid)
+                        .then(a.member_user_domain.cmp(&b.member_user_domain))
+                });
+            }
+        }
+
+        Ok(chats
+            .into_iter()
+            .filter_map(|chat| {
+                let members = if chat.status == SqlChatStatus::Inactive {
+                    past_members.remove(&chat.chat_id).unwrap_or_default()
+                } else {
+                    Vec::new()
+                };
+                chat.convert(members)
+            })
+            .collect())
+    }
+
+    /// The unread counts of the chats with the given ids.
+    ///
+    /// A chat without unread messages has no entry.
+    pub(crate) async fn unread_counts_many(
+        mut connection: impl ReadConnection,
+        chat_ids: &[ChatId],
+        own_user: &UserId,
+    ) -> sqlx::Result<HashMap<ChatId, UnreadCounts>> {
+        let ids = json_id_set(chat_ids.iter().map(|id| id.uuid.as_bytes()));
+        let excluded_status: u8 = MessageStatus::Deleted.into();
+        let (our_user_uuid, our_user_domain) = own_user.clone().into_parts();
+        // Deleted messages and messages sent by another device of ours do not
+        // count. The announcements of an incoming contact request do.
+        let rows = query!(
+            r#"SELECT
+                m.chat_id AS "chat_id: ChatId",
+                COALESCE(SUM(
+                    m.sender_user_uuid IS NOT NULL
+                    AND m.sender_user_domain IS NOT NULL
+                    AND (m.sender_user_uuid != ?3 OR m.sender_user_domain != ?4)
+                ), 0) AS "messages!: u32",
+                COALESCE(SUM(
+                    CASE WHEN m.sender_user_uuid IS NOT NULL
+                        AND m.sender_user_domain IS NOT NULL
+                        AND (m.sender_user_uuid != ?3 OR m.sender_user_domain != ?4)
+                    THEN m.mentions_me ELSE 0 END
+                ), 0) AS "mentions!: u32",
+                COALESCE(SUM(
+                    m.sender_user_uuid IS NULL
+                    AND c.is_incoming
+                    AND NOT c.is_confirmed_connection
+                    AND c.status = ?5
+                ), 0) AS "announcements!: u32"
+            FROM message m
+            INNER JOIN chat c ON c.chat_id = m.chat_id
+            WHERE m.chat_id IN (SELECT unhex(value) FROM json_each(?1))
+                AND m.status != ?2
+                AND m.timestamp > c.last_read
+            GROUP BY m.chat_id"#,
+            ids,
+            excluded_status,
+            our_user_uuid,
+            our_user_domain,
+            SqlChatStatus::Active,
+        )
+        .fetch_all(connection.as_mut())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                let messages = row.messages + row.announcements;
+                let counts = UnreadCounts {
+                    messages: messages.try_into().expect("usize overflow"),
+                    mentions: row.mentions.try_into().expect("usize overflow"),
+                };
+                (row.chat_id, counts)
+            })
+            .collect())
+    }
+
+    /// State of the groups of the chats with the given ids.
+    ///
+    /// A chat that does not exist has no entry.
+    pub(crate) async fn group_flags_many(
+        mut connection: impl ReadConnection,
+        chat_ids: &[ChatId],
+    ) -> sqlx::Result<HashMap<ChatId, ChatGroupFlags>> {
+        let ids = json_id_set(chat_ids.iter().map(|id| id.uuid.as_bytes()));
+        let rows = query!(
+            r#"SELECT
+                c.chat_id AS "chat_id: ChatId",
+                (g.group_id IS NOT NULL AND EXISTS(
+                    SELECT 1 FROM pq_group pq WHERE pq.t_group_id = g.group_id
+                )) AS "is_apq!: bool",
+                COALESCE(g.pending_commit_failed, FALSE) AS "pending_commit_failed!: bool",
+                EXISTS(
+                    SELECT 1 FROM resync_queue r WHERE r.group_id = c.group_id AND r.status = ?2
+                ) AS "resync_failed!: bool",
+                EXISTS(
+                    SELECT 1 FROM own_client_info o WHERE o.self_group_id = c.group_id
+                ) AS "is_self_chat!: bool"
+            FROM chat c
+            LEFT JOIN "group" g ON g.group_id = c.group_id
+            WHERE c.chat_id IN (SELECT unhex(value) FROM json_each(?1))"#,
+            ids,
+            ResyncStatus::Failed,
+        )
+        .fetch_all(connection.as_mut())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                let flags = ChatGroupFlags {
+                    is_apq: row.is_apq,
+                    pending_commit_failed: row.pending_commit_failed,
+                    resync_failed: row.resync_failed,
+                    is_self_chat: row.is_self_chat,
+                };
+                (row.chat_id, flags)
+            })
+            .collect())
     }
 
     pub(crate) async fn load_ordered_ids(
@@ -951,71 +1154,14 @@ impl Chat {
     }
 
     pub(crate) async fn unread_counts(
-        mut connection: impl ReadConnection,
+        connection: impl ReadConnection,
         chat_id: ChatId,
         own_user: &UserId,
     ) -> sqlx::Result<UnreadCounts> {
-        // We exclude deleted messages and messages sent by another device of
-        // ours from the unread count.
-        let excluded_status: u8 = MessageStatus::Deleted.into();
-        let (our_user_uuid, our_user_domain) = own_user.clone().into_parts();
-        let counts = query!(
-            r#"SELECT
-                COUNT(*) AS "messages!: u32",
-                COALESCE(SUM(mentions_me), 0) AS "mentions!: u32"
-            FROM
-                message
-            WHERE
-                chat_id = ?1
-                AND sender_user_uuid IS NOT NULL
-                AND sender_user_domain IS NOT NULL
-                AND (sender_user_uuid != ?3 OR sender_user_domain != ?4)
-                AND status != ?2
-                AND timestamp >
-                (
-                    SELECT
-                        last_read
-                    FROM
-                        chat
-                    WHERE
-                        chat_id = ?1
-                )"#,
-            chat_id,
-            excluded_status,
-            our_user_uuid,
-            our_user_domain,
-        )
-        .fetch_one(connection.as_mut())
-        .await?;
-        // Count the unread contact requests separately
-        let announcements: u32 = query_scalar!(
-            r#"SELECT
-                COUNT(*) AS "count: _"
-            FROM
-                message m
-            INNER JOIN
-                chat c
-            ON
-                c.chat_id = m.chat_id
-            WHERE
-                m.chat_id = ?1
-                AND m.sender_user_uuid IS NULL
-                AND m.status != ?2
-                AND m.timestamp > c.last_read
-                AND c.is_incoming
-                AND NOT c.is_confirmed_connection
-                AND c.status = ?3"#,
-            chat_id,
-            excluded_status,
-            SqlChatStatus::Active,
-        )
-        .fetch_one(connection.as_mut())
-        .await?;
-        let messages = counts.messages + announcements;
-        Ok(UnreadCounts {
-            messages: messages.try_into().expect("usize overflow"),
-            mentions: counts.mentions.try_into().expect("usize overflow"),
-        })
+        Ok(Self::unread_counts_many(connection, &[chat_id], own_user)
+            .await?
+            .remove(&chat_id)
+            .unwrap_or_default())
     }
 
     pub(super) async fn set_chat_type(
@@ -1259,20 +1405,13 @@ impl Chat {
     }
 
     pub(crate) async fn load_is_apq(
-        mut connection: impl ReadConnection,
+        connection: impl ReadConnection,
         chat_id: ChatId,
     ) -> sqlx::Result<bool> {
-        query_scalar!(
-            r#"SELECT EXISTS(
-                SELECT 1 FROM chat c
-                INNER JOIN "group" t ON c.group_id = t.group_id
-                INNER JOIN pq_group pq ON pq.t_group_id = t.group_id
-                WHERE chat_id = ?
-            ) AS "exists: _""#,
-            chat_id,
-        )
-        .fetch_one(connection.as_mut())
-        .await
+        Ok(Self::group_flags_many(connection, &[chat_id])
+            .await?
+            .get(&chat_id)
+            .is_some_and(|flags| flags.is_apq))
     }
 }
 

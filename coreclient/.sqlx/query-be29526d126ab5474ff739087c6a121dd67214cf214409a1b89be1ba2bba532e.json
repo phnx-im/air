@@ -1,0 +1,54 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT\n                c.chat_id AS \"chat_id: ChatId\",\n                (g.group_id IS NOT NULL AND EXISTS(\n                    SELECT 1 FROM pq_group pq WHERE pq.t_group_id = g.group_id\n                )) AS \"is_apq!: bool\",\n                COALESCE(g.pending_commit_failed, FALSE) AS \"pending_commit_failed!: bool\",\n                EXISTS(\n                    SELECT 1 FROM resync_queue r WHERE r.group_id = c.group_id AND r.status = ?2\n                ) AS \"resync_failed!: bool\",\n                EXISTS(\n                    SELECT 1 FROM own_client_info o WHERE o.self_group_id = c.group_id\n                ) AS \"is_self_chat!: bool\"\n            FROM chat c\n            LEFT JOIN \"group\" g ON g.group_id = c.group_id\n            WHERE c.chat_id IN (SELECT unhex(value) FROM json_each(?1))",
+  "describe": {
+    "columns": [
+      {
+        "name": "chat_id: ChatId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "chat",
+            "name": "chat_id"
+          }
+        }
+      },
+      {
+        "name": "is_apq!: bool",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "pending_commit_failed!: bool",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "resync_failed!: bool",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "is_self_chat!: bool",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "be29526d126ab5474ff739087c6a121dd67214cf214409a1b89be1ba2bba532e"
+}

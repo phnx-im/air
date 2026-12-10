@@ -25,6 +25,7 @@ pub use crate::{
         Chat, ChatAttributes, ChatId, ChatMuted, ChatStatus, ChatType, InactiveChat, MessageDraft,
         UnreadCounts,
         connection_requests::StoredRequest,
+        summary::ChatSummary,
         messages::{
             ChatMessage, ContentMessage, ErrorMessage, EventMessage, InReplyToMessage, Message,
             MessageId, SystemMessage,

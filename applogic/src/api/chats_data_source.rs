@@ -4,6 +4,7 @@
 
 use std::{
     collections::{HashMap, HashSet},
+    mem,
     sync::Arc,
 };
 
@@ -21,7 +22,7 @@ use tracing::error;
 use crate::{
     StreamSink,
     api::{
-        chat_details_cubit::load_chat_details,
+        chat_details_cubit::chat_details,
         types::{UiChatDetails, UiChatMuted, UiUserId, UiUsername},
         user_cubit::UserCubitBase,
     },
@@ -201,7 +202,7 @@ impl ChatsDataSourceInner {
 
     async fn reload(&self, affected: HashSet<ChatId>, state: &mut LocalState) -> ChatsDelta {
         let chat_ids: Vec<ChatId> = affected.into_iter().collect();
-        let (mut upserted, members) = self.load_chats(&chat_ids).await;
+        let (mut upserted, mut members) = self.load_chats(&chat_ids).await;
 
         let loaded: HashSet<ChatId> = upserted.iter().map(|chat| chat.id).collect();
         let mut removed: HashSet<ChatId> = chat_ids
@@ -218,23 +219,29 @@ impl ChatsDataSourceInner {
         }
 
         // Build the order to publish
-        let mut order = Vec::new();
-        for chat_id in self
+        let ordered = self
             .core_user
             .ordered_chat_ids()
             .await
             .inspect_err(|error| error!(%error, "Failed to load chats"))
-            .unwrap_or_default()
-        {
-            if state.contains(&chat_id) {
-                order.push(chat_id);
-            } else if let Some(chat) = self.core_user.chat(&chat_id).await {
-                let details = load_chat_details(&self.core_user, chat).await;
-                state.record(&details);
-                upserted.push(details);
-                order.push(chat_id);
+            .unwrap_or_default();
+        let unpublished: Vec<ChatId> = ordered
+            .iter()
+            .copied()
+            .filter(|chat_id| !state.contains(chat_id))
+            .collect();
+        if !unpublished.is_empty() {
+            let (new_chats, new_members) = self.load_chats(&unpublished).await;
+            for chat in &new_chats {
+                state.record(chat);
             }
+            upserted.extend(new_chats);
+            members.extend(new_members);
         }
+        let order: Vec<ChatId> = ordered
+            .into_iter()
+            .filter(|chat_id| state.contains(chat_id))
+            .collect();
 
         // Chats that dropped out of the order without notification
         let retained: HashSet<ChatId> = order.iter().copied().collect();
@@ -266,22 +273,22 @@ impl ChatsDataSourceInner {
         &self,
         chat_ids: &[ChatId],
     ) -> (Vec<UiChatDetails>, HashMap<ChatId, Vec<UiUserId>>) {
-        let mut chats = Vec::with_capacity(chat_ids.len());
-        let mut members = HashMap::with_capacity(chat_ids.len());
-        for chat_id in chat_ids {
-            if let Some(chat) = self.core_user.chat(chat_id).await {
-                let participants = self.core_user.chat_participants(&chat).await;
-                let chat_details = load_chat_details(&self.core_user, chat).await;
-                chats.push(chat_details);
-
-                let mut chat_members: Vec<_> = participants
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(From::from)
-                    .collect();
-                chat_members.sort_unstable();
-                members.insert(*chat_id, chat_members);
-            }
+        let summaries = self
+            .core_user
+            .chat_summaries(chat_ids)
+            .await
+            .inspect_err(|error| error!(%error, "Failed to load chats"))
+            .unwrap_or_default();
+        let mut chats = Vec::with_capacity(summaries.len());
+        let mut members = HashMap::with_capacity(summaries.len());
+        for mut summary in summaries {
+            let mut chat_members: Vec<UiUserId> = mem::take(&mut summary.participants)
+                .into_iter()
+                .map(From::from)
+                .collect();
+            chat_members.sort_unstable();
+            members.insert(summary.chat.id(), chat_members);
+            chats.push(chat_details(summary));
         }
         (chats, members)
     }
@@ -443,15 +450,9 @@ mod tests {
         assert!(affected.is_empty());
     }
 
-    /// Times the initial load against a copy of a real database.
-    ///
-    /// `AIR_BENCH_DB` is the directory with `air.db` and the client database.
-    /// With `RUST_LOG=sqlx=debug` it also logs every query with its time.
-    #[tokio::test(flavor = "multi_thread")]
-    #[ignore = "needs a database copy in AIR_BENCH_DB"]
-    async fn bench_initial_load() {
-        use std::time::Instant;
-
+    /// Opens the database copy in `AIR_BENCH_DB`, the directory with `air.db`
+    /// and the client database.
+    async fn bench_data_source() -> ChatsDataSourceInner {
         use aircoreclient::clients::store::ClientRecord;
         use tracing_subscriber::EnvFilter;
 
@@ -470,11 +471,22 @@ mod tests {
             .await
             .unwrap();
         let cancel = CancellationToken::new();
-        let inner = ChatsDataSourceInner {
+        ChatsDataSourceInner {
             core_user,
             _guard: cancel.clone().drop_guard(),
             cancel,
-        };
+        }
+    }
+
+    /// Times the initial load against a copy of a real database.
+    ///
+    /// With `RUST_LOG=sqlx=debug` it also logs every query with its time.
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "needs a database copy in AIR_BENCH_DB"]
+    async fn bench_initial_load() {
+        use std::time::Instant;
+
+        let inner = bench_data_source().await;
 
         let runs: usize = std::env::var("AIR_BENCH_RUNS")
             .map(|runs| runs.parse().unwrap())
@@ -500,6 +512,93 @@ mod tests {
         chunk_times.sort_unstable();
         if let (Some(min), Some(median)) = (chunk_times.first(), chunk_times.get(chunk_times.len() / 2)) {
             eprintln!("warm: {} runs, first chunk min {min:?}, median {median:?}", runs - 1);
+        }
+    }
+
+    /// Drops what the preview of the last message does not load.
+    fn without_unloaded(mut details: UiChatDetails) -> UiChatDetails {
+        if let Some(message) = details.last_message.as_mut() {
+            message.in_reply_to_message = None;
+            message.reactions = Vec::new();
+            if let crate::api::types::UiMessage::Content(content) = &mut message.message {
+                content.edits_left = 0;
+            }
+        }
+        details
+    }
+
+    /// Compares the batch load with loading every chat on its own, against a
+    /// copy of a real database.
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "needs a database copy in AIR_BENCH_DB"]
+    async fn batch_load_matches_per_chat_load() {
+        use crate::api::types::{UiChatType, UiChatMessage};
+
+        let inner = bench_data_source().await;
+        let core_user = &inner.core_user;
+        let chat_ids = core_user.ordered_chat_ids().await.unwrap();
+        let (batch, batch_members) = inner.load_chats(&chat_ids).await;
+        assert_eq!(batch.len(), chat_ids.len());
+
+        for (chat_id, batched) in chat_ids.iter().zip(&batch) {
+            let chat = core_user.chat(chat_id).await.unwrap();
+            let unread = core_user.unread_counts(*chat_id).await;
+            let last_message = core_user.last_message(*chat_id).await.unwrap();
+            let last_reaction = match &last_message {
+                Some(message) => core_user.last_reaction(message).await.unwrap(),
+                None => None,
+            };
+            let profile = match chat.chat_type() {
+                aircoreclient::ChatType::Connection(user_id)
+                | aircoreclient::ChatType::TargetedMessageConnection(user_id)
+                | aircoreclient::ChatType::PendingConnection(user_id) => {
+                    Some(core_user.user_profile(user_id).await)
+                }
+                _ => None,
+            };
+            let expected = UiChatDetails {
+                id: chat.id,
+                status: chat.status.clone().into(),
+                chat_type: UiChatType::from_chat_type(chat.chat_type.clone(), profile),
+                last_used: last_message
+                    .as_ref()
+                    .map(|m| m.timestamp())
+                    .or(chat.last_message_at())
+                    .map(|timestamp| timestamp.with_timezone(&Local)),
+                unread_messages: unread.messages,
+                unread_mentions: unread.mentions,
+                last_message: last_message.map(UiChatMessage::from_message_without_attachments),
+                last_reaction: last_reaction.map(Into::into),
+                draft: core_user
+                    .message_draft(*chat_id)
+                    .await
+                    .unwrap()
+                    .map(Into::into),
+                is_apq: core_user.chat_is_apq(*chat_id).await.unwrap(),
+                is_self_chat: core_user.chat_is_self_group(&chat.group_id).await.unwrap(),
+                muted_until: chat.muted_until.map(Into::into),
+                pending_commit_failed: core_user.chat_is_pending(&chat.group_id).await.unwrap(),
+                resync_failed: core_user.chat_resync_failed(&chat.group_id).await.unwrap(),
+                contact_request_expires_at: core_user
+                    .contact_request_expires_at(&chat)
+                    .await
+                    .unwrap(),
+            };
+            assert_eq!(
+                without_unloaded(batched.clone()),
+                without_unloaded(expected),
+                "chat {chat_id}"
+            );
+
+            let mut members: Vec<UiUserId> = core_user
+                .chat_participants(&chat)
+                .await
+                .unwrap_or_default()
+                .into_iter()
+                .map(From::from)
+                .collect();
+            members.sort_unstable();
+            assert_eq!(batch_members[chat_id], members, "members of chat {chat_id}");
         }
     }
 }

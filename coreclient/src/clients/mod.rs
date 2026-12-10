@@ -784,7 +784,7 @@ impl CoreUser {
             | ChatStatus::Active
             | ChatStatus::Blocked => {}
         }
-        Group::load_participants(self.db().read().await.ok()?.as_mut(), chat_id)
+        Group::load_participants(self.db().read().await.ok()?, chat_id)
             .await
             .inspect_err(|error| {
                 error!(%error, %chat_id, "Failed to load chat participants");

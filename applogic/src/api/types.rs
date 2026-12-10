@@ -20,7 +20,6 @@ use aircoreclient::{
     ContactVerificationStatus, ContentMessage, DisplayName, ErrorMessage, EventMessage,
     InReplyToMessage, InactiveChat, LastReaction, Message, MessageAttachments, MessageDraft,
     MessageVersion, SourceThumbnail, SystemMessage, TargetedMessageContact, UserProfile,
-    clients::CoreUser,
 };
 use chrono::{DateTime, Local, Utc};
 use flutter_rust_bridge::frb;
@@ -323,31 +322,24 @@ pub enum UiChatType {
 }
 
 impl UiChatType {
-    /// Converts [`ChatType`] to [`UiChatType`] but also load the corresponding
-    /// user profile.
+    /// Converts [`ChatType`] to [`UiChatType`] with the profile of the
+    /// connection user.
     ///
-    /// If the user profile cannot be loaded, or is not set, a minimal user profile is returned
-    /// with the display name derived from the client id.
+    /// Without a profile, a minimal one is used with the display name derived
+    /// from the user id.
     #[frb(ignore)]
-    pub(crate) async fn load_from_chat_type(core_user: &CoreUser, chat_type: ChatType) -> Self {
+    pub(crate) fn from_chat_type(chat_type: ChatType, profile: Option<UserProfile>) -> Self {
+        let ui_profile = |user_id: &UserId| {
+            UiUserProfile::from_profile(profile.unwrap_or_else(|| UserProfile::from_user_id(user_id)))
+        };
         match chat_type {
             ChatType::HandleConnection(handle) => Self::HandleConnection(UiUsername::from(handle)),
-            ChatType::Connection(user_id) => {
-                let user_profile = core_user.user_profile(&user_id).await;
-                let profile = UiUserProfile::from_profile(user_profile);
-                Self::Connection(profile)
-            }
+            ChatType::Connection(user_id) => Self::Connection(ui_profile(&user_id)),
             ChatType::TargetedMessageConnection(user_id) => {
-                let user_profile = core_user.user_profile(&user_id).await;
-                let profile = UiUserProfile::from_profile(user_profile);
-                Self::TargetedMessageConnection(profile)
+                Self::TargetedMessageConnection(ui_profile(&user_id))
             }
             ChatType::Group(attributes) => Self::Group(attributes.into()),
-            ChatType::PendingConnection(user_id) => {
-                let user_profile = core_user.user_profile(&user_id).await;
-                let profile = UiUserProfile::from_profile(user_profile);
-                Self::PendingConnection(profile)
-            }
+            ChatType::PendingConnection(user_id) => Self::PendingConnection(ui_profile(&user_id)),
         }
     }
 }

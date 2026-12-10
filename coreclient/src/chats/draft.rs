@@ -42,12 +42,17 @@ impl MessageDraft {
 }
 
 mod persistence {
-    use sqlx::{query, query_as, query_scalar};
+    use std::collections::HashMap;
+
+    use sqlx::{query, query_scalar};
 
     use crate::{
         ChatId,
         chats::persistence::SqlChatStatus,
-        db::access::{ReadConnection, WriteConnection},
+        db::{
+            access::{ReadConnection, WriteConnection},
+            id_set::json_id_set,
+        },
     };
 
     use super::*;
@@ -94,40 +99,62 @@ mod persistence {
     impl MessageDraft {
         /// Loads the draft of an active chat that is not blocked.
         pub(crate) async fn load(
-            mut connection: impl ReadConnection,
+            connection: impl ReadConnection,
             chat_id: ChatId,
         ) -> sqlx::Result<Option<Self>> {
-            let Some(mut message_draft) = query_as!(
-                SqlMessageDraft,
+            Ok(Self::load_many(connection, &[chat_id])
+                .await?
+                .remove(&chat_id))
+        }
+
+        /// Loads the drafts of the active chats with the given ids that are not
+        /// blocked.
+        ///
+        /// A chat without such a draft has no entry.
+        pub(crate) async fn load_many(
+            mut connection: impl ReadConnection,
+            chat_ids: &[ChatId],
+        ) -> sqlx::Result<HashMap<ChatId, Self>> {
+            let ids = json_id_set(chat_ids.iter().map(|id| id.uuid.as_bytes()));
+            let rows = query!(
                 r#"
                     SELECT
+                        d.chat_id AS "chat_id: ChatId",
                         d.message,
-                        d.editing_id AS "editing_id: _",
-                        d.updated_at AS "updated_at: _",
+                        d.editing_id AS "editing_id: MessageId",
+                        d.updated_at AS "updated_at: DateTime<Utc>",
                         d.is_committed,
-                        d.in_reply_to_mimi_id AS "in_reply_to_mimi_id: _"
+                        d.in_reply_to_mimi_id AS "in_reply_to_mimi_id: MimiId"
                     FROM message_draft d
                     INNER JOIN chat c ON c.chat_id = d.chat_id
                     LEFT JOIN blocked_contact b ON b.user_uuid = c.connection_user_uuid
                         AND b.user_domain = c.connection_user_domain
-                    WHERE d.chat_id = ?
-                        AND c.status = ?
+                    WHERE d.chat_id IN (SELECT unhex(value) FROM json_each(?1))
+                        AND c.status = ?2
                         AND b.user_uuid IS NULL
                 "#,
-                chat_id,
+                ids,
                 SqlChatStatus::Active,
             )
-            .fetch_optional(connection.as_mut())
-            .await?
-            .map(MessageDraft::from) else {
-                return Ok(None);
-            };
+            .fetch_all(connection.as_mut())
+            .await?;
 
-            if let Some((mimi_id, message)) = message_draft.in_reply_to.as_mut() {
-                *message = InReplyToMessage::load(&mut connection, mimi_id).await?;
+            let mut drafts = HashMap::with_capacity(rows.len());
+            for row in rows {
+                let mut draft = MessageDraft::from(SqlMessageDraft {
+                    message: row.message,
+                    in_reply_to_mimi_id: row.in_reply_to_mimi_id,
+                    editing_id: row.editing_id,
+                    updated_at: row.updated_at,
+                    is_committed: row.is_committed,
+                });
+                // Rare, so loaded one by one
+                if let Some((mimi_id, message)) = draft.in_reply_to.as_mut() {
+                    *message = InReplyToMessage::load(&mut connection, mimi_id).await?;
+                }
+                drafts.insert(row.chat_id, draft);
             }
-
-            Ok(Some(message_draft))
+            Ok(drafts)
         }
 
         /// Stores the draft of an active chat that is not blocked.

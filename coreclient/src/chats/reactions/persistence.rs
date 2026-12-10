@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::collections::HashMap;
+
 use aircommon::{
     codec::BlobDecoded,
     identifiers::{Fqdn, MimiId, UserId},
@@ -14,7 +16,10 @@ use uuid::Uuid;
 use crate::{
     ChatId, ChatMessage, MessageId,
     chats::messages::persistence::{SqlChatMessage, VersionedMessage},
-    db::access::{ReadConnection, WriteConnection},
+    db::{
+        access::{ReadConnection, WriteConnection},
+        id_set::json_id_set,
+    },
 };
 
 use super::Reaction;
@@ -305,36 +310,70 @@ impl Reaction {
     /// `target_is_own` says whether they sent the target message. The caller
     /// already holds it, so the target never has to be joined back in.
     pub(crate) async fn last_by_target_for_user(
-        mut connection: impl ReadConnection,
+        connection: impl ReadConnection,
         target_mimi_id: &MimiId,
         user_id: &UserId,
         target_is_own: bool,
     ) -> sqlx::Result<Option<Reaction>> {
+        Ok(
+            Self::last_by_targets_for_user(connection, &[(*target_mimi_id, target_is_own)], user_id)
+                .await?
+                .remove(target_mimi_id),
+        )
+    }
+
+    /// The [`Self::last_by_target_for_user`] of each of the targets.
+    ///
+    /// `targets` pairs each target with whether `user_id` sent it. A target
+    /// without such a reaction has no entry.
+    pub(crate) async fn last_by_targets_for_user(
+        mut connection: impl ReadConnection,
+        targets: &[(MimiId, bool)],
+        user_id: &UserId,
+    ) -> sqlx::Result<HashMap<MimiId, Reaction>> {
+        let all_targets = json_id_set(targets.iter().map(|(id, _)| id.as_slice()));
+        let own_targets = json_id_set(
+            targets
+                .iter()
+                .filter(|(_, is_own)| *is_own)
+                .map(|(id, _)| id.as_slice()),
+        );
         let user_uuid = user_id.uuid();
         let user_domain = user_id.domain();
-        query_as!(
+        let reactions = query_as!(
             SqlReaction,
             r#"SELECT
-                reaction_mimi_id AS "reaction_mimi_id: _",
-                target_mimi_id AS "target_mimi_id: _",
-                chat_id AS "chat_id: _",
-                sender_user_uuid AS "sender_user_uuid: _",
-                sender_user_domain AS "sender_user_domain: _",
-                emoji,
-                created_at AS "created_at: _"
-            FROM reaction
-            WHERE target_mimi_id = ?1
-                AND (?4 OR (sender_user_uuid = ?2 AND sender_user_domain = ?3))
-            ORDER BY created_at DESC, reaction_mimi_id DESC
-            LIMIT 1"#,
-            target_mimi_id,
+                reaction_mimi_id AS "reaction_mimi_id!: _",
+                target_mimi_id AS "target_mimi_id!: _",
+                chat_id AS "chat_id!: _",
+                sender_user_uuid AS "sender_user_uuid!: _",
+                sender_user_domain AS "sender_user_domain!: _",
+                emoji AS "emoji!",
+                created_at AS "created_at!: _"
+            FROM (
+                SELECT *, ROW_NUMBER() OVER (
+                    PARTITION BY target_mimi_id
+                    ORDER BY created_at DESC, reaction_mimi_id DESC
+                ) AS rank
+                FROM reaction
+                WHERE target_mimi_id IN (SELECT unhex(value) FROM json_each(?1))
+                    AND (
+                        target_mimi_id IN (SELECT unhex(value) FROM json_each(?2))
+                        OR (sender_user_uuid = ?3 AND sender_user_domain = ?4)
+                    )
+            )
+            WHERE rank = 1"#,
+            all_targets,
+            own_targets,
             user_uuid,
             user_domain,
-            target_is_own,
         )
-        .fetch_optional(connection.as_mut())
-        .await
-        .map(|row| row.map(Reaction::from))
+        .fetch_all(connection.as_mut())
+        .await?;
+        Ok(reactions
+            .into_iter()
+            .map(|row| (row.target_mimi_id, Reaction::from(row)))
+            .collect())
     }
 }
 

@@ -2,7 +2,10 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::{collections::HashSet, ops::Deref};
+use std::{
+    collections::{HashMap, HashSet},
+    ops::Deref,
+};
 
 use airapiclient::ds_api::DsAttachmentTarget;
 use aircommon::{
@@ -26,7 +29,10 @@ use crate::{
     ChatId,
     chats::messages::TimestampedMessage,
     clients::own_client_info::OwnClientInfo,
-    db::access::{ReadConnection, WriteConnection, WriteDbTransaction},
+    db::{
+        access::{ReadConnection, WriteConnection, WriteDbTransaction},
+        id_set::json_id_set,
+    },
     groups::PqGroup,
     utils::persistence::{GroupIdRefWrapper, GroupIdWrapper},
 };
@@ -664,38 +670,66 @@ impl Group {
     }
 
     pub(crate) async fn load_participants(
-        executor: impl SqliteExecutor<'_>,
+        connection: impl ReadConnection,
         chat_id: ChatId,
-    ) -> anyhow::Result<Option<HashSet<UserId>>> {
-        let Some(BlobDecoded(room_state)) = query_scalar!(
-            r#"SELECT g.room_state AS "room_state: BlobDecoded<VerifiedRoomState>"
+    ) -> sqlx::Result<Option<HashSet<UserId>>> {
+        Ok(Self::load_participants_many(connection, &[chat_id])
+            .await?
+            .remove(&chat_id))
+    }
+
+    /// The users in the room state of the groups of the chats with the given
+    /// ids.
+    ///
+    /// A chat without a group, or whose room state does not decode, has no
+    /// entry.
+    pub(crate) async fn load_participants_many(
+        mut connection: impl ReadConnection,
+        chat_ids: &[ChatId],
+    ) -> sqlx::Result<HashMap<ChatId, HashSet<UserId>>> {
+        let ids = json_id_set(chat_ids.iter().map(|id| id.uuid.as_bytes()));
+        let rows = query!(
+            r#"SELECT
+                c.chat_id AS "chat_id: ChatId",
+                g.room_state
             FROM "group" g
             INNER JOIN chat c ON c.group_id = g.group_id
-            WHERE c.chat_id = ?"#,
-            chat_id,
+            WHERE c.chat_id IN (SELECT unhex(value) FROM json_each(?))"#,
+            ids,
         )
-        .fetch_optional(executor)
-        .await?
-        else {
-            return Ok(None);
-        };
-        let user_ids = room_state
-            .users()
-            .keys()
-            .filter_map(|identity_bytes| {
-                let identity = RoomPolicyIdentity::from_bytes(identity_bytes)
+        .fetch_all(connection.as_mut())
+        .await?;
+        // Decoded one by one, so that a broken room state only affects its chat
+        Ok(rows
+            .into_iter()
+            .filter_map(|row| {
+                let room_state: VerifiedRoomState = PersistenceCodec::from_slice(&row.room_state)
                     .inspect_err(|error| {
-                        warn!(%error, "malformed room state identity");
+                        error!(%error, chat_id = %row.chat_id, "Failed to decode room state");
                     })
                     .ok()?;
-                match identity {
-                    RoomPolicyIdentity::User(user_id) => Some(user_id),
-                    RoomPolicyIdentity::Client(_) => None,
-                }
+                Some((row.chat_id, room_state_users(&room_state)))
             })
-            .collect();
-        Ok(Some(user_ids))
+            .collect())
     }
+}
+
+fn room_state_users(room_state: &VerifiedRoomState) -> HashSet<UserId> {
+    room_state
+        .users()
+        .keys()
+        .filter_map(|identity_bytes| {
+            let identity = RoomPolicyIdentity::from_bytes(identity_bytes)
+                .inspect_err(|error| {
+                    warn!(%error, "malformed room state identity");
+                })
+                .ok()?;
+            match identity {
+                RoomPolicyIdentity::User(user_id) => Some(user_id),
+                RoomPolicyIdentity::Client(_) => None,
+            }
+        })
+        .collect()
 }
 
 /// Falls back to purging the stored state without decoding it, so a group

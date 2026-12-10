@@ -1,0 +1,47 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT\n                m.chat_id AS \"chat_id: ChatId\",\n                COALESCE(SUM(\n                    m.sender_user_uuid IS NOT NULL\n                    AND m.sender_user_domain IS NOT NULL\n                    AND (m.sender_user_uuid != ?3 OR m.sender_user_domain != ?4)\n                ), 0) AS \"messages!: u32\",\n                COALESCE(SUM(\n                    CASE WHEN m.sender_user_uuid IS NOT NULL\n                        AND m.sender_user_domain IS NOT NULL\n                        AND (m.sender_user_uuid != ?3 OR m.sender_user_domain != ?4)\n                    THEN m.mentions_me ELSE 0 END\n                ), 0) AS \"mentions!: u32\",\n                COALESCE(SUM(\n                    m.sender_user_uuid IS NULL\n                    AND c.is_incoming\n                    AND NOT c.is_confirmed_connection\n                    AND c.status = ?5\n                ), 0) AS \"announcements!: u32\"\n            FROM message m\n            INNER JOIN chat c ON c.chat_id = m.chat_id\n            WHERE m.chat_id IN (SELECT unhex(value) FROM json_each(?1))\n                AND m.status != ?2\n                AND m.timestamp > c.last_read\n            GROUP BY m.chat_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "chat_id: ChatId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "message",
+            "name": "chat_id"
+          }
+        }
+      },
+      {
+        "name": "messages!: u32",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "mentions!: u32",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "announcements!: u32",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "69f973ad3067d1d0553cba469d2728647b262cc98159d8071cc1b93819ca089d"
+}
