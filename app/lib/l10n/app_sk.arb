@@ -406,6 +406,7 @@
   "helpScreen_contactUs": "Kontaktovať tím Air",
   "helpScreen_versionInfo": "Informácie o verzii",
   "helpScreen_licenses": "Licencie",
+  "helpScreen_checkForUpdates": "Vyhľadať aktualizácie",
   "licensesScreen_title": "Licencie",
   "licensesScreen_searchHint": "Hľadať balíky",
   "licensesScreen_packageCount": "{count, plural, =0 {Žiadne balíky} one {{count} balík} few {{count} balíky} other {{count} balíkov}}",

@@ -406,6 +406,7 @@
   "helpScreen_contactUs": "Ota yhteyttä Airiin",
   "helpScreen_versionInfo": "Versiotiedot",
   "helpScreen_licenses": "Lisenssit",
+  "helpScreen_checkForUpdates": "Tarkista päivitykset",
   "licensesScreen_title": "Lisenssit",
   "licensesScreen_searchHint": "Hae paketteja",
   "licensesScreen_packageCount": "{count, plural, =0 {Ei paketteja} one {{count} paketti} other {{count} pakettia}}",

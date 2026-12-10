@@ -250,8 +250,8 @@ cut-release *args:
 submit-release *args:
     cargo xtask submit-release {{args}}
 
-# Publish an approved release candidate on the app stores and Linux, and
-# schedule the expiry of older client versions.
+# Publish an approved release candidate on the app stores, Linux and
+# Windows, and schedule the expiry of older client versions.
 publish-release *args:
     cargo xtask publish-release {{args}}
 

@@ -406,6 +406,7 @@
   "helpScreen_contactUs": "Susisiekti su „Air“ komanda",
   "helpScreen_versionInfo": "Versijos informacija",
   "helpScreen_licenses": "Licencijos",
+  "helpScreen_checkForUpdates": "Ieškoti atnaujinimų",
   "licensesScreen_title": "Licencijos",
   "licensesScreen_searchHint": "Ieškoti paketų",
   "licensesScreen_packageCount": "{count, plural, =0 {Paketų nėra} one {{count} paketas} few {{count} paketai} many {{count} paketo} other {{count} paketų}}",

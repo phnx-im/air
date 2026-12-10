@@ -405,6 +405,7 @@
   "helpScreen_contactUs": "Contactați echipa Air",
   "helpScreen_versionInfo": "Informații despre versiune",
   "helpScreen_licenses": "Licențe",
+  "helpScreen_checkForUpdates": "Căutați actualizări",
   "licensesScreen_title": "Licențe",
   "licensesScreen_searchHint": "Căutați pachete",
   "licensesScreen_packageCount": "{count, plural, =0 {Niciun pachet} one {{count} pachet} few {{count} pachete} other {{count} de pachete}}",
