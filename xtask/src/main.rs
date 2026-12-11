@@ -74,7 +74,8 @@ enum Commands {
     /// Submit a release candidate to the app stores for review.
     #[command(name = "submit-release")]
     SubmitRelease(submit_release::SubmitArgs),
-    /// Publish an approved release candidate on the app stores, Linux and Windows.
+    /// Publish an approved release candidate on the app stores, Linux and
+    /// Windows, and schedule the expiry of older client versions.
     #[command(name = "publish-release")]
     PublishRelease(publish_release::PublishArgs),
     /// Tag the commit of a promoted build as v<version>.

@@ -29,3 +29,6 @@ sha2.workspace = true
 toml.workspace = true
 xshell.workspace = true
 yaml-rust2.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
