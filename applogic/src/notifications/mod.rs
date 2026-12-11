@@ -38,8 +38,10 @@ enum AlertMode {
 }
 
 impl User {
-    /// Whether this message never alerts: we caused it ourselves, from any of
-    /// our clients, or it added us, which the new chat notification covers.
+    /// Whether this message never alerts.
+    ///
+    /// We caused it ourselves, from any of our clients, or it added us, which
+    /// the new chat notification covers.
     fn is_quiet(&self, message: &ChatMessage) -> bool {
         let own_user = self.user.user_id();
         message.message().actor() == Some(own_user)
@@ -112,8 +114,9 @@ impl User {
         self.message_text(message, chat_type).await
     }
 
-    /// Rebuilds and returns notifications for all chats affected by a batch of new messages,
-    /// reactions, and silent-rebuild triggers.
+    /// Rebuilds and returns notifications for the chats affected by a batch.
+    ///
+    /// The batch has new messages, reactions and silent-rebuild triggers.
     ///
     /// - Chats referenced by `messages` from others or by `reactions` alert
     /// - Chats in `changed_chats` (edits, remote deletes, reaction

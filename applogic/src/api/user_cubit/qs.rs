@@ -127,21 +127,22 @@ impl CubitContext {
                 siblings,
             )
             .await;
-        notifications.extend(chat_notifications.additions);
         user.new_connection_request_notifications(&new_connections, &mut notifications)
             .await;
 
-        // Don't show what the same batch cancels
+        // Don't show what the same batch cancels. Messages and reactions are
+        // only notified in chats that are not stale.
         let mut stale_chats = chat_notifications.empty_chats;
         stale_chats.extend(removed_chats);
         notifications.retain(|notification| !stale_chats.contains(&notification.chat_id));
-        self.show_notifications(notifications).await;
+        notifications.extend(chat_notifications.additions);
 
         if !stale_chats.is_empty() {
             self.notification_service
                 .cancel_chat_notifications(stale_chats)
                 .await;
         }
+        self.show_notifications(notifications).await;
     }
 }
 

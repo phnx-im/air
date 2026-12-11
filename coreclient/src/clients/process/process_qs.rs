@@ -212,6 +212,11 @@ impl ProcessedQsMessages {
         }: QsMessageOutcome,
     ) {
         for updated in updated_messages {
+            for reaction in &mut self.reaction_notifications {
+                if reaction.original_chat_message.id() == updated.id() {
+                    reaction.original_chat_message = updated.clone();
+                }
+            }
             let Some(index) =
                 (self.new_messages.iter()).position(|message| message.id() == updated.id())
             else {
@@ -587,7 +592,8 @@ impl CoreUser {
                 .await?;
 
         let mut chat = Chat::new_group_chat(group_id.clone(), attributes);
-        // Keeps the "added you" message unread, so it notifies
+        // Keeps the "added you" message unread, so the chat is not empty
+        // unless another device read it
         chat.last_read = *ds_timestamp - TimeDelta::milliseconds(1);
         let own_profile_key = UserProfileKey::load_own(&mut *txn).await?;
         // If we've been in that chat before, we delete the old chat
