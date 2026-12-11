@@ -73,8 +73,7 @@ fn notification_watermark(
 }
 
 impl Chat {
-    /// Messages up to this timestamp are read or notified about, and never
-    /// notify.
+    /// Messages up to this timestamp are read or notified about.
     pub fn notification_watermark(&self) -> DateTime<Utc> {
         notification_watermark(self.last_read, self.notified_until)
     }

@@ -113,8 +113,8 @@ impl User {
     /// - Chats suppressed by a sibling client never alert.
     ///   Their new entries are marked as notified, which also clears their
     ///   posted notifications.
-    /// - Messages read or notified about, e.g. on another device, don't alert.
-    ///   Chats left with nothing to notify about are returned as empty.
+    /// - Messages already read or notified about don't alert
+    /// - Chats with nothing left to notify about are returned as empty
     pub(crate) async fn message_and_reaction_notifications(
         &self,
         messages: &[ChatMessage],
@@ -218,7 +218,7 @@ impl User {
                 let Some((chat, AlertMode::Alert)) = chats.get(&reaction.chat_id) else {
                     continue;
                 };
-                // Reactions are never marked as read, only notified about
+                // Reactions are never marked as read
                 if chat
                     .notified_until
                     .is_some_and(|notified_until| reaction.created_at <= notified_until)
@@ -245,9 +245,7 @@ impl User {
                 }
             }
 
-            // Cancel-on-empty, also for alerting chats: another device may
-            // have read them in the same batch. A chat with a fresh message or
-            // reaction is not empty, so it needs no rebuild to find out.
+            // Cancel on empty. A chat with a fresh entry can't be empty.
             for (chat_id, (chat, alert)) in chats {
                 if !fresh_chats.contains(&chat_id)
                     && let ChatNotificationsRebuildOutcome::Empty =
@@ -283,9 +281,7 @@ impl User {
             return ChatNotificationsRebuildOutcome::Skip;
         }
 
-        // Only Android shows the rebuilt conversation, via the MessagingStyle notification. All
-        // other platforms show one notification per message and only use the rebuild to cancel
-        // on empty, above.
+        // Only Android shows the rebuilt conversation
         if cfg!(not(target_os = "android")) {
             return ChatNotificationsRebuildOutcome::Skip;
         }

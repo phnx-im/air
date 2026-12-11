@@ -129,8 +129,7 @@ impl CubitContext {
         user.new_connection_request_notifications(&new_connections, &mut notifications)
             .await;
 
-        // A later message can cancel the notification of an earlier one, e.g.
-        // when another device read the chat, so only what is left is shown.
+        // Don't show what the same batch cancels
         let mut stale_chats = chat_notifications.empty_chats;
         stale_chats.extend(removed_chats);
         notifications.retain(|notification| !stale_chats.contains(&notification.chat_id));

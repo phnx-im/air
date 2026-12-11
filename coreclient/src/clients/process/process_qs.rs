@@ -217,11 +217,9 @@ impl ProcessedQsMessages {
             else {
                 continue;
             };
-            // Never notify about deleted messages.
             if updated.message().is_deleted() {
                 self.new_messages.remove(index);
             } else {
-                // Replace the original message by its edited version.
                 self.new_messages[index] = updated;
             }
         }
@@ -589,8 +587,7 @@ impl CoreUser {
                 .await?;
 
         let mut chat = Chat::new_group_chat(group_id.clone(), attributes);
-        // The "added you" message below is unread, so it notifies about being
-        // added, unless another device read the chat.
+        // Keeps the "added you" message unread, so it notifies
         chat.last_read = *ds_timestamp - TimeDelta::milliseconds(1);
         let own_profile_key = UserProfileKey::load_own(&mut *txn).await?;
         // If we've been in that chat before, we delete the old chat
