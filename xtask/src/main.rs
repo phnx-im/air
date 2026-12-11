@@ -12,6 +12,7 @@ mod generate_licenses;
 mod linux_screenshots;
 mod prune_unused_l10n;
 mod publish_apk;
+mod publish_appcast;
 mod publish_flatpak;
 mod publish_linux_packages;
 mod publish_release;
@@ -73,12 +74,20 @@ enum Commands {
     /// Submit a release candidate to the app stores for review.
     #[command(name = "submit-release")]
     SubmitRelease(submit_release::SubmitArgs),
-    /// Publish an approved release candidate on the app stores and Linux.
+    /// Publish an approved release candidate on the app stores, Linux and
+    /// Windows, and schedule the expiry of older client versions.
     #[command(name = "publish-release")]
     PublishRelease(publish_release::PublishArgs),
     /// Tag the commit of a promoted build as v<version>.
     #[command(name = "tag-release")]
     TagRelease(tag_release::TagArgs),
+    /// Publish the signed Windows installers of a release to nightly or the
+    /// release candidates.
+    #[command(name = "publish-appcast")]
+    PublishAppcast(publish_appcast::PublishArgs),
+    /// Copy a Windows release candidate to the stable appcast.
+    #[command(name = "promote-appcast")]
+    PromoteAppcast(publish_appcast::PromoteArgs),
     /// Generate the Flatpak manifest and the sources for an offline build.
     #[command(name = "flatpak-sources")]
     FlatpakSources(flatpak_sources::FlatpakSourcesArgs),
@@ -113,6 +122,8 @@ fn main() -> anyhow::Result<()> {
         Commands::SubmitRelease(args) => submit_release::run(args),
         Commands::PublishRelease(args) => publish_release::run(args),
         Commands::TagRelease(args) => tag_release::run(args),
+        Commands::PublishAppcast(args) => publish_appcast::publish(args),
+        Commands::PromoteAppcast(args) => publish_appcast::promote(args),
         Commands::FlatpakSources(args) => flatpak_sources::run(args),
         Commands::PublishFlatpak(args) => publish_flatpak::run(args),
         Commands::GenerateEmoji(args) => generate_emoji::run(args),

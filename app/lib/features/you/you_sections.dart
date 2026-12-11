@@ -29,6 +29,7 @@ import 'package:air/l10n/language_options.dart';
 import 'package:air/l10n/language_picker_menu.dart';
 import 'package:air/l10n/l10n.dart';
 import 'package:air/platform/background_connection.dart';
+import 'package:air/platform/updater.dart';
 import 'package:air/util/scaffold_messenger.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -611,6 +612,7 @@ class HelpSection extends HookWidget {
 
     final loc = AppLocalizations.of(context);
     final onVersionTap = useDeveloperUnlock();
+    final hasUpdater = useFuture(useMemoized(updaterAvailable)).data ?? false;
 
     return Column(
       crossAxisAlignment: .start,
@@ -650,6 +652,21 @@ class HelpSection extends HookWidget {
             ],
           ),
         ),
+
+        if (hasUpdater) ...[
+          const SizedBox(height: S.s12),
+          FieldContainer(
+            onTap: checkForUpdates,
+            child: Row(
+              children: [
+                Text(
+                  loc.helpScreen_checkForUpdates,
+                  style: typeScale.body.regular.style(),
+                ),
+              ],
+            ),
+          ),
+        ],
 
         const SizedBox(height: S.s12),
         FieldContainer(

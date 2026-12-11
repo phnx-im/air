@@ -45,6 +45,7 @@ use sqlx::{PgConnection, Postgres, pool::PoolConnection};
 use tls_codec::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tokio_stream::StreamExt;
+use tokio_util::task::TaskTracker;
 use tonic::{Request, Response, Status, Streaming, async_trait};
 use tracing::{error, warn};
 
@@ -116,13 +117,15 @@ fn check_connection_package_limits(packages: &[SignedConnectionPackage]) -> Resu
 
 pub struct GrpcAs {
     inner: AuthService,
+    tasks: TaskTracker,
     identity_limits: IdentityRateLimitsSettings,
 }
 
 impl GrpcAs {
-    pub fn new(inner: AuthService) -> Self {
+    pub fn new(inner: AuthService, tasks: TaskTracker) -> Self {
         Self {
             inner,
+            tasks,
             identity_limits: IdentityRateLimitsSettings::default(),
         }
     }
@@ -826,7 +829,7 @@ impl auth_service_server::AuthService for GrpcAs {
         let (outgoing_tx, outgoing_rx) = mpsc::channel(1);
 
         // protocol
-        tokio::spawn(
+        self.tasks.spawn(
             self.inner
                 .clone()
                 .connect_username_protocol(incoming, outgoing_tx),
@@ -1047,7 +1050,7 @@ mod tests {
     use semver::Version;
     use sqlx::PgPool;
     use tls_codec::Serialize;
-    use tokio_util::sync::CancellationToken;
+    use tokio_util::{sync::CancellationToken, task::TaskTracker};
     use tonic::{Code, Request};
 
     use crate::{
@@ -1147,7 +1150,7 @@ mod tests {
     async fn get_invitation_codes_success(pool: PgPool) -> anyhow::Result<()> {
         let (service, public_key) = setup(&pool).await?;
         let token = mint_token(&service, public_key, &pool).await?;
-        let grpc_as = GrpcAs::new(service);
+        let grpc_as = GrpcAs::new(service, TaskTracker::new());
 
         let codes = get_invitation_codes(&grpc_as, vec![token]).await?;
         assert_eq!(codes.len(), 1);
@@ -1167,7 +1170,7 @@ mod tests {
             .execute(&pool)
             .await?;
 
-        let grpc_as = GrpcAs::new(service);
+        let grpc_as = GrpcAs::new(service, TaskTracker::new());
         let status = get_invitation_codes(&grpc_as, vec![token])
             .await
             .expect_err("stale key should be rejected");
@@ -1183,7 +1186,7 @@ mod tests {
     async fn get_invitation_codes_double_spend_errors(pool: PgPool) -> anyhow::Result<()> {
         let (service, public_key) = setup(&pool).await?;
         let token = mint_token(&service, public_key, &pool).await?;
-        let grpc_as = GrpcAs::new(service);
+        let grpc_as = GrpcAs::new(service, TaskTracker::new());
 
         let codes = get_invitation_codes(&grpc_as, vec![token.clone()]).await?;
         assert_eq!(codes.len(), 1);
@@ -1207,7 +1210,7 @@ mod tests {
         let (service, public_key) = setup(&pool).await?;
         let valid_token = mint_token(&service, public_key, &pool).await?;
         let spent_token = mint_token(&service, public_key, &pool).await?;
-        let grpc_as = GrpcAs::new(service);
+        let grpc_as = GrpcAs::new(service, TaskTracker::new());
 
         let codes = get_invitation_codes(&grpc_as, vec![spent_token.clone()]).await?;
         assert_eq!(codes.len(), 1);
@@ -1221,7 +1224,7 @@ mod tests {
     #[sqlx::test]
     async fn get_invitation_codes_no_tokens_ok(pool: PgPool) -> anyhow::Result<()> {
         let (service, _public_key) = setup(&pool).await?;
-        let grpc_as = GrpcAs::new(service);
+        let grpc_as = GrpcAs::new(service, TaskTracker::new());
 
         let codes = get_invitation_codes(&grpc_as, Vec::new()).await?;
         assert!(codes.is_empty());
@@ -1239,7 +1242,7 @@ mod tests {
             policy,
             ..Default::default()
         });
-        let grpc_as = GrpcAs::new(service);
+        let grpc_as = GrpcAs::new(service, TaskTracker::new());
 
         let mut request = Request::new(GetRegistrationInfoRequest {
             client_metadata: Some(ClientMetadata::default()),
@@ -1308,7 +1311,7 @@ mod tests {
         pool: PgPool,
     ) -> anyhow::Result<()> {
         let (service, _public_key) = setup(&pool).await?;
-        let grpc_as = GrpcAs::new(service);
+        let grpc_as = GrpcAs::new(service, TaskTracker::new());
 
         let status = grpc_as
             .get_registration_info(Request::new(GetRegistrationInfoRequest::default()))
@@ -1325,7 +1328,7 @@ mod tests {
         pool: PgPool,
     ) -> anyhow::Result<()> {
         let (service, _) = setup(&pool).await?;
-        let grpc_as = GrpcAs::new(service);
+        let grpc_as = GrpcAs::new(service, TaskTracker::new());
         let garbage = |count: usize, size: usize| -> Vec<SignedConnectionPackage> {
             (0..count)
                 .map(|_| SignedConnectionPackage {
@@ -1403,7 +1406,7 @@ mod tests {
             CancellationToken::new(),
         )
         .await?;
-        let grpc_as = GrpcAs::new(service);
+        let grpc_as = GrpcAs::new(service, TaskTracker::new());
         let request = Request::new(SignedRequest::new(
             PublishConnectionPackagesRequest {
                 payload: Some(PublishConnectionPackagesPayload {

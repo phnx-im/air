@@ -83,6 +83,44 @@ install(FILES "${FLUTTER_ICU_DATA_FILE}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}
 install(FILES "${FLUTTER_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   COMPONENT Runtime)
 
+# Direct downloads update themselves through WinSparkle. This is conditional on
+# the presence of the AIR_APPCAST_URL environment variable.
+set(AIR_APPCAST_URL "$ENV{AIR_APPCAST_URL}")
+if(AIR_APPCAST_URL)
+  set(AIR_WINSPARKLE_PUBLIC_KEY "$ENV{AIR_WINSPARKLE_PUBLIC_KEY}")
+  if(NOT AIR_WINSPARKLE_PUBLIC_KEY)
+    message(FATAL_ERROR
+      "AIR_APPCAST_URL is set, but AIR_WINSPARKLE_PUBLIC_KEY is empty")
+  endif()
+
+  set(WINSPARKLE_VERSION "0.9.4")
+  set(WINSPARKLE_ARCHIVE "${CMAKE_BINARY_DIR}/WinSparkle-${WINSPARKLE_VERSION}.zip")
+  file(DOWNLOAD
+    "https://github.com/vslavik/winsparkle/releases/download/v${WINSPARKLE_VERSION}/WinSparkle-${WINSPARKLE_VERSION}.zip"
+    "${WINSPARKLE_ARCHIVE}"
+    EXPECTED_HASH SHA256=6037df37fc263bd1650a1c4949681a9d40ffe991d01f35892a406cb5d103c976
+    TLS_VERIFY ON)
+  file(ARCHIVE_EXTRACT INPUT "${WINSPARKLE_ARCHIVE}"
+    DESTINATION "${CMAKE_BINARY_DIR}/winsparkle")
+  set(WINSPARKLE_DIR "${CMAKE_BINARY_DIR}/winsparkle/WinSparkle-${WINSPARKLE_VERSION}")
+  if(CMAKE_GENERATOR_PLATFORM STREQUAL "ARM64")
+    set(WINSPARKLE_LIB_DIR "${WINSPARKLE_DIR}/ARM64/Release")
+  else()
+    set(WINSPARKLE_LIB_DIR "${WINSPARKLE_DIR}/x64/Release")
+  endif()
+
+  target_sources(${BINARY_NAME} PRIVATE "runner/updater.cpp")
+  target_include_directories(${BINARY_NAME} SYSTEM PRIVATE "${WINSPARKLE_DIR}/include")
+  target_link_libraries(${BINARY_NAME} PRIVATE "${WINSPARKLE_LIB_DIR}/WinSparkle.lib")
+  target_compile_definitions(${BINARY_NAME} PRIVATE
+    AIR_DIRECT_DISTRIBUTION
+    "AIR_APPCAST_URL=\"${AIR_APPCAST_URL}\""
+    "AIR_WINSPARKLE_PUBLIC_KEY=\"${AIR_WINSPARKLE_PUBLIC_KEY}\"")
+  install(FILES "${WINSPARKLE_LIB_DIR}/WinSparkle.dll"
+    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+    COMPONENT Runtime)
+endif()
+
 if(PLUGIN_BUNDLED_LIBRARIES)
   install(FILES "${PLUGIN_BUNDLED_LIBRARIES}"
     DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"

@@ -37,7 +37,7 @@ use tokio::{
     io::{AsyncRead, AsyncWrite},
     net::TcpListener,
 };
-use tokio_util::sync::CancellationToken;
+use tokio_util::{sync::CancellationToken, task::TaskTracker};
 #[cfg(any(feature = "test_utils", test))]
 use tonic::Status;
 use tonic::{
@@ -48,11 +48,13 @@ use tonic_health::pb::health_server::{Health, HealthServer};
 #[cfg(not(any(feature = "test_utils", test)))]
 use tower::layer::util::Identity;
 use tower_governor::{GovernorLayer, governor::GovernorConfigBuilder};
-use tower_http::trace::{DefaultOnRequest, DefaultOnResponse, MakeSpan, TraceLayer};
+use tower_http::trace::{
+    DefaultOnFailure, DefaultOnRequest, DefaultOnResponse, MakeSpan, OnFailure, TraceLayer,
+};
 use tracing::{Level, Span, enabled, error, field, info, info_span};
 
 use crate::{connect_info::ClientIpExtractor, grpc_metrics::GrpcMetricsLayer};
-use tower_http::classify::{GrpcCode, GrpcErrorsAsFailures, SharedClassifier};
+use tower_http::classify::{GrpcCode, GrpcErrorsAsFailures, GrpcFailureClass, SharedClassifier};
 
 pub mod args;
 pub mod as_connector;
@@ -109,6 +111,29 @@ impl IntoStream for TcpListener {
     fn into_stream(self) -> Self::Stream {
         // Disable Nagle's algorithm because it fights with many small writes of gRPC
         TcpIncoming::from(self).with_nodelay(Some(true))
+    }
+}
+
+/// Logs failed responses, at INFO for `Unavailable` once the server shuts down.
+///
+/// A shutdown ends every open listen stream with `Unavailable`, which is
+/// expected during a rollout and not an error.
+#[derive(Clone)]
+struct ShutdownAwareOnFailure {
+    shutdown: CancellationToken,
+}
+
+impl OnFailure<GrpcFailureClass> for ShutdownAwareOnFailure {
+    fn on_failure(&mut self, failure: GrpcFailureClass, latency: Duration, span: &Span) {
+        let stopped = self.shutdown.is_cancelled()
+            && matches!(
+                &failure,
+                GrpcFailureClass::Status(status) if status.code() == Some(GrpcCode::Unavailable)
+            );
+        let level = if stopped { Level::INFO } else { Level::ERROR };
+        DefaultOnFailure::new()
+            .level(level)
+            .on_failure(failure, latency, span);
     }
 }
 
@@ -195,9 +220,16 @@ pub async fn run<
         identity,
     } = rate_limits;
 
-    let grpc_as = GrpcAs::new(auth_service).with_identity_limits(identity.clone());
-    let grpc_ds =
-        GrpcDs::new(ds, qs_connector.clone(), as_connector).with_identity_limits(identity.clone());
+    let detached_tasks = TaskTracker::new();
+    let grpc_as =
+        GrpcAs::new(auth_service, detached_tasks.clone()).with_identity_limits(identity.clone());
+    let grpc_ds = GrpcDs::new(
+        ds,
+        qs_connector.clone(),
+        as_connector,
+        detached_tasks.clone(),
+    )
+    .with_identity_limits(identity.clone());
     let grpc_qs = GrpcQs::new(qs).with_identity_limits(identity);
     let grpc_rs = GrpcRs::new(rs, relay_limits, qs_connector);
 
@@ -227,7 +259,7 @@ pub async fn run<
     #[cfg(not(any(feature = "test_utils", test)))]
     let (rpc_path_layer, fault_layer) = (Identity::new(), Identity::new());
 
-    tonic::transport::Server::builder()
+    let serve = tonic::transport::Server::builder()
         // Rare, since a PING wakes the radio of a phone that is connected directly. Listen
         // keep-alives hold idle connections open.
         .http2_keepalive_interval(Some(Duration::from_secs(300)))
@@ -254,6 +286,9 @@ pub async fn run<
             ))
             .make_span_with(MakeRequestSpan)
             .on_request(DefaultOnRequest::new().level(Level::INFO))
+            .on_failure(ShutdownAwareOnFailure {
+                shutdown: shutdown.clone(),
+            })
             .on_response(
                 DefaultOnResponse::new()
                     .level(Level::INFO)
@@ -266,7 +301,20 @@ pub async fn run<
         .add_service(DeliveryServiceServer::new(grpc_ds))
         .add_service(QueueServiceServer::new(grpc_qs))
         .add_service(RelayServiceServer::new(grpc_rs))
-        .serve_with_incoming_shutdown(listener.into_stream(), shutdown.cancelled_owned())
+        .serve_with_incoming_shutdown(listener.into_stream(), shutdown.cancelled_owned());
+
+    async move {
+        let served = serve.await;
+        // The graceful shutdown waits for open connections, but not for work
+        // a request detached from its connection.
+        let pending = detached_tasks.len();
+        if pending > 0 {
+            info!(pending, "Waiting for detached request tasks");
+        }
+        detached_tasks.close();
+        detached_tasks.wait().await;
+        served
+    }
 }
 
 /// Like `DefaultMakeSpan`, plus a `client_version` field the services record

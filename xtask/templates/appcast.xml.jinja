@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+{#- SPDX-FileCopyrightText: 2026 Phoenix R&D GmbH <hello@phnx.im>
+
+SPDX-License-Identifier: AGPL-3.0-or-later
+#}
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>{{ title }}</title>
+    <link>{{ feed_url }}</link>
+{%- for item in releases %}
+    <item>
+      <title>{{ item.version }} ({{ item.build }})</title>
+      <pubDate>{{ item.pub_date }}</pubDate>
+      <sparkle:version>{{ item.build }}</sparkle:version>
+      <sparkle:shortVersionString>{{ item.version }}</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>{{ minimum_system_version }}</sparkle:minimumSystemVersion>
+{%- for installer in item.installers %}
+      <enclosure
+        url="{{ folder_url }}/{{ installer.file }}"
+        length="{{ installer.length }}"
+        type="application/octet-stream"
+        sparkle:edSignature="{{ installer.ed_signature }}"
+        sparkle:os="windows-{{ installer.arch }}"
+        sparkle:installerArguments="{{ installer_arguments }}" />
+{%- endfor %}
+    </item>
+{%- endfor %}
+  </channel>
+</rss>

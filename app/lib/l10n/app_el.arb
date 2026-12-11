@@ -406,6 +406,7 @@
   "helpScreen_contactUs": "Επικοινωνία με το Air",
   "helpScreen_versionInfo": "Πληροφορίες έκδοσης",
   "helpScreen_licenses": "Άδειες χρήσης",
+  "helpScreen_checkForUpdates": "Έλεγχος για ενημερώσεις",
   "licensesScreen_title": "Άδειες χρήσης",
   "licensesScreen_searchHint": "Αναζήτηση πακέτων",
   "licensesScreen_packageCount": "{count, plural, =0 {Κανένα πακέτο} one {{count} πακέτο} other {{count} πακέτα}}",
