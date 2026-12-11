@@ -8,7 +8,8 @@ use std::sync::Arc;
 
 use aircommon::identifiers::UserId;
 use aircoreclient::{
-    Asset, Chat, ChatId, ChatMessage, ChatNotificationEntry, ChatType, Message, UserProfile,
+    Asset, Chat, ChatId, ChatMessage, ChatNotificationEntry, ChatType, EventMessage, Message,
+    SystemMessage, UserProfile,
     clients::{
         CoreUser, SiblingClientStates,
         process::process_qs::{NewChat, ReactionNotification},
@@ -37,10 +38,18 @@ enum AlertMode {
 }
 
 impl User {
-    /// Whether we are at the origin of this message: sent by us, or produced
-    /// by one of our own group operations, from any of our clients.
-    fn is_own_message(&self, message: &ChatMessage) -> bool {
-        message.message().actor() == Some(self.user.user_id())
+    /// Whether this message never alerts.
+    ///
+    /// We caused it ourselves, from any of our clients, or it added us, which
+    /// the new chat notification covers.
+    fn is_quiet(&self, message: &ChatMessage) -> bool {
+        let own_user = self.user.user_id();
+        message.message().actor() == Some(own_user)
+            || matches!(
+                message.message(),
+                Message::Event(EventMessage::System(SystemMessage::Add(_, added)))
+                    if added == own_user
+            )
     }
 
     /// Preview of the content of a message.
@@ -105,8 +114,9 @@ impl User {
         self.message_text(message, chat_type).await
     }
 
-    /// Rebuilds and returns notifications for all chats affected by a batch of new messages,
-    /// reactions, and silent-rebuild triggers.
+    /// Rebuilds and returns notifications for the chats affected by a batch.
+    ///
+    /// The batch has new messages, reactions and silent-rebuild triggers.
     ///
     /// - Chats referenced by `messages` from others or by `reactions` alert
     /// - Chats in `changed_chats` (edits, remote deletes, reaction
@@ -116,6 +126,8 @@ impl User {
     /// - Chats suppressed by a sibling client never alert.
     ///   Their new entries are marked as notified, which also clears their
     ///   posted notifications.
+    /// - Messages already read or notified about don't alert
+    /// - Chats with nothing left to notify about are returned as empty
     pub(crate) async fn message_and_reaction_notifications(
         &self,
         messages: &[ChatMessage],
@@ -136,7 +148,7 @@ impl User {
         // Chats to alert
         for chat_id in messages
             .iter()
-            .filter(|message| !self.is_own_message(message))
+            .filter(|message| !self.is_quiet(message))
             .map(|message| message.chat_id())
             .chain(reactions.iter().map(|reaction| reaction.chat_id))
         {
@@ -163,7 +175,7 @@ impl User {
         for chat_id in changed_chats.iter().copied().chain(
             messages
                 .iter()
-                .filter(|message| self.is_own_message(message))
+                .filter(|message| self.is_quiet(message))
                 .map(|message| message.chat_id()),
         ) {
             if let Entry::Vacant(entry) = chats.entry(chat_id)
@@ -191,12 +203,19 @@ impl User {
         #[cfg(not(target_os = "android"))]
         {
             // One notification per fresh message/reaction, with a random ID so entries accumulate.
+            let mut fresh_chats = HashSet::new();
             for message in messages {
-                if self.is_own_message(message) {
+                if self.is_quiet(message) {
                     continue;
                 }
-                if let Some((chat, AlertMode::Alert)) = chats.get(&message.chat_id())
-                    && (!chat.is_muted() || message.mentions_me())
+                let Some((chat, AlertMode::Alert)) = chats.get(&message.chat_id()) else {
+                    continue;
+                };
+                if message.timestamp() <= chat.notification_watermark() {
+                    continue;
+                }
+                fresh_chats.insert(chat.id());
+                if (!chat.is_muted() || message.mentions_me())
                     && let Some(body) = self.notification_text(message, chat.chat_type()).await
                 {
                     batch.additions.push(NotificationContent {
@@ -209,9 +228,18 @@ impl User {
                 }
             }
             for reaction in reactions {
-                if let Some((chat, AlertMode::Alert)) = chats.get(&reaction.chat_id)
-                    && !chat.is_muted()
+                let Some((chat, AlertMode::Alert)) = chats.get(&reaction.chat_id) else {
+                    continue;
+                };
+                // Reactions are never marked as read
+                if chat
+                    .notified_until
+                    .is_some_and(|notified_until| reaction.created_at <= notified_until)
                 {
+                    continue;
+                }
+                fresh_chats.insert(chat.id());
+                if !chat.is_muted() {
                     let reactor = self.user.user_profile(&reaction.reactor).await.display_name;
                     let emoji = &reaction.emoji;
                     // TODO: Localization
@@ -230,9 +258,9 @@ impl User {
                 }
             }
 
-            // Silent chats: only for cancel-on-empty
+            // Cancel on empty. A chat with a fresh entry can't be empty.
             for (chat_id, (chat, alert)) in chats {
-                if let AlertMode::Silent = alert
+                if !fresh_chats.contains(&chat_id)
                     && let ChatNotificationsRebuildOutcome::Empty =
                         self.rebuild_chat_notification(chat, alert).await
                 {
@@ -249,13 +277,6 @@ impl User {
         chat: Chat,
         alert: AlertMode,
     ) -> ChatNotificationsRebuildOutcome {
-        // A muted chat only alerts when a new message mentions the local user.
-        if let AlertMode::Silent = alert
-            && chat.is_muted()
-        {
-            return ChatNotificationsRebuildOutcome::Skip;
-        }
-
         let rebuild = match self.user.chat_notification_rebuild_set(chat.id()).await {
             Ok(rebuild) => rebuild,
             Err(error) => {
@@ -267,11 +288,14 @@ impl User {
             return ChatNotificationsRebuildOutcome::Empty;
         };
 
-        // Silent rebuilds update the conversation content in-place. This can only be expressed
-        // on Android via the MessagingStyle notification. On all other platforms, such
-        // notifications are skipped. Note: an empty rebuild set still cancels above.
-        #[cfg(not(target_os = "android"))]
-        if let AlertMode::Silent = alert {
+        if let AlertMode::Silent = alert
+            && chat.is_muted()
+        {
+            return ChatNotificationsRebuildOutcome::Skip;
+        }
+
+        // Only Android shows the rebuilt conversation
+        if cfg!(not(target_os = "android")) {
             return ChatNotificationsRebuildOutcome::Skip;
         }
 
@@ -283,7 +307,7 @@ impl User {
         let mut body = None;
         for entry in rebuild.rebuild_set.entries.iter().rev() {
             if let ChatNotificationEntry::Message(message) = entry
-                && self.is_own_message(message)
+                && self.is_quiet(message)
             {
                 continue;
             }

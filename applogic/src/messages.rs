@@ -177,7 +177,6 @@ impl User {
                 sibling_client_states.as_ref(),
             )
             .await;
-        notifications.extend(additions);
         empty_chats.extend(removed_chats);
 
         // Fetch AS connection requests
@@ -193,6 +192,9 @@ impl User {
 
         self.new_connection_request_notifications(&new_connections, &mut notifications)
             .await;
+        // Messages and reactions are only notified in chats that are not stale
+        notifications.retain(|notification| !empty_chats.contains(&notification.chat_id));
+        notifications.extend(additions);
 
         Ok(ProcessedMessages {
             notifications_content: notifications,

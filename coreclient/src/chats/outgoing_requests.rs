@@ -137,11 +137,13 @@ impl OutgoingRequest {
                 connection_offer_hash,
                 sent_at,
             } => {
-                let chat = Chat::new_handle_chat(group_id, username.clone());
+                let sent_at = sent_at.unwrap_or(timestamp);
+                let mut chat = Chat::new_handle_chat(group_id, username.clone());
+                chat.last_read = *sent_at;
                 chat.store(&mut *txn).await?;
                 ChatMessage::new_system_message(
                     chat.id(),
-                    sent_at.unwrap_or(timestamp),
+                    sent_at,
                     SystemMessage::NewHandleConnectionChat(username.clone()),
                 )
                 .store(&mut *txn)
@@ -173,15 +175,13 @@ impl OutgoingRequest {
                     // An older sibling sent the request without its group chat.
                     None => SystemMessage::NewDirectConnectionChat(user_id.clone()),
                 };
-                let chat = Chat::new_targeted_message_chat(group_id, user_id.clone());
+                let sent_at = sent_at.unwrap_or(timestamp);
+                let mut chat = Chat::new_targeted_message_chat(group_id, user_id.clone());
+                chat.last_read = *sent_at;
                 chat.store(&mut *txn).await?;
-                ChatMessage::new_system_message(
-                    chat.id(),
-                    sent_at.unwrap_or(timestamp),
-                    system_message,
-                )
-                .store(&mut *txn)
-                .await?;
+                ChatMessage::new_system_message(chat.id(), sent_at, system_message)
+                    .store(&mut *txn)
+                    .await?;
                 TargetedMessageContact::new(
                     user_id,
                     chat.id(),

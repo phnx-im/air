@@ -28,7 +28,7 @@ use airprotos::client::{
 };
 use anyhow::{Context, Result, bail, ensure};
 use apqmls::messages::ApqMlsMessageIn;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use mimi_content::{Disposition, MessageStatus, MessageStatusReport, MimiContent, NestedPart};
 use mimi_room_policy::RoleIndex;
 use openmls::{
@@ -90,6 +90,7 @@ pub struct QsMessageOutcome {
     new_chat: Option<NewChat>,
     new_connections: Vec<ChatId>,
     new_messages: Vec<ChatMessage>,
+    updated_messages: Vec<ChatMessage>,
     reaction_notifications: Vec<ReactionNotification>,
     changed_chats: Vec<ChatId>,
     removed_chats: Vec<ChatId>,
@@ -182,6 +183,7 @@ pub struct ReactionNotification {
     pub chat_id: ChatId,
     pub reactor: UserId,
     pub emoji: String,
+    pub created_at: DateTime<Utc>,
     pub original_chat_message: ChatMessage,
 }
 
@@ -202,12 +204,30 @@ impl ProcessedQsMessages {
             new_chat,
             new_connections,
             new_messages,
+            updated_messages,
             reaction_notifications,
             changed_chats,
             removed_chats,
             errors,
         }: QsMessageOutcome,
     ) {
+        for updated in updated_messages {
+            for reaction in &mut self.reaction_notifications {
+                if reaction.original_chat_message.id() == updated.id() {
+                    reaction.original_chat_message = updated.clone();
+                }
+            }
+            let Some(index) =
+                (self.new_messages.iter()).position(|message| message.id() == updated.id())
+            else {
+                continue;
+            };
+            if updated.message().is_deleted() {
+                self.new_messages.remove(index);
+            } else {
+                self.new_messages[index] = updated;
+            }
+        }
         self.new_chats.extend(new_chat);
         self.new_connections.extend(new_connections);
         self.new_messages.extend(new_messages);
@@ -571,7 +591,10 @@ impl CoreUser {
             Self::chat_attributes_from_group_data(txn, &group, &sender_user_id, ds_timestamp)
                 .await?;
 
-        let chat = Chat::new_group_chat(group_id.clone(), attributes);
+        let mut chat = Chat::new_group_chat(group_id.clone(), attributes);
+        // Keeps the "added you" message unread, so the chat is not empty
+        // unless another device read it
+        chat.last_read = *ds_timestamp - TimeDelta::milliseconds(1);
         let own_profile_key = UserProfileKey::load_own(&mut *txn).await?;
         // If we've been in that chat before, we delete the old chat
         // first and then create a new one. We do leave the messages
@@ -1158,6 +1181,7 @@ impl CoreUser {
 
         let mut outcome =
             QsMessageOutcome::messages(messages, reaction_notifications, changed_chats);
+        outcome.updated_messages = updated_messages;
         outcome.new_connections = connection_request_effects.new_requests;
         outcome.removed_chats = connection_request_effects.stale_chats;
         Ok(outcome)
@@ -1486,6 +1510,7 @@ impl CoreUser {
             chat_id,
             reactor: sender.clone(),
             emoji,
+            created_at: *ds_timestamp,
             original_chat_message: target,
         });
         Ok((notification, None))
