@@ -822,7 +822,7 @@ mod tests {
         let bob_name = bob.user_profile(bob.user_id()).await.display_name;
         let outgoing = crate::outgoing_store::OutgoingStore::new(
             std::env::temp_dir(),
-            bob.client_record_id(),
+            bob.clone(),
             crate::outgoing_store::ProcessKind::App,
         );
         let batch = User::from_core_user(bob, outgoing)

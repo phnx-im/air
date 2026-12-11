@@ -561,7 +561,7 @@ mod tests {
 
         let outgoing = crate::outgoing_store::OutgoingStore::new(
             std::env::temp_dir(),
-            alice2.client_record_id(),
+            alice2.clone(),
             crate::outgoing_store::ProcessKind::App,
         );
         let user2 = User::from_core_user(alice2.clone(), outgoing);

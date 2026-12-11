@@ -76,7 +76,7 @@ impl User {
 
     /// User of the app process with a cleaned outgoing store.
     pub(crate) async fn with_db_path(core_user: CoreUser, db_path: &str) -> Self {
-        let outgoing = OutgoingStore::new(db_path, core_user.client_record_id(), ProcessKind::App);
+        let outgoing = OutgoingStore::new(db_path, core_user.clone(), ProcessKind::App);
         let user = Self::from_core_user(core_user, outgoing);
         user.clean_outgoing().await;
         user
@@ -87,7 +87,7 @@ impl User {
     ///
     /// Must run before the process stages any file.
     pub(crate) async fn clean_outgoing(&self) {
-        if let Err(error) = self.outgoing.clean(&self.user).await {
+        if let Err(error) = self.outgoing.clean().await {
             error!(%error, "Failed to clean outgoing files");
         }
     }
@@ -192,7 +192,7 @@ impl User {
             return Ok(None);
         };
 
-        let outgoing = OutgoingStore::new(&path, user.client_record_id(), kind);
+        let outgoing = OutgoingStore::new(&path, user.clone(), kind);
         Ok(Some(Self::from_core_user(user, outgoing)))
     }
 

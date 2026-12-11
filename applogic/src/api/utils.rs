@@ -9,10 +9,7 @@ use flutter_rust_bridge::frb;
 use tracing::error;
 use uuid::Uuid;
 
-use crate::{
-    api::user::User,
-    outgoing_store::{OutgoingStore, ProcessKind},
-};
+use crate::{api::user::User, outgoing_store::OutgoingStore};
 
 /// Version of the app: `{major}.{minor}.{patch}[-dev]+[{build_number}.]{commit_hash}`.
 ///
@@ -25,7 +22,7 @@ pub fn app_version() -> String {
 
 /// Delete all databases of this client.
 pub async fn delete_databases(db_path: String) -> anyhow::Result<()> {
-    remove_outgoing_files(OutgoingStore::root(&db_path)).await;
+    log_removal_error(OutgoingStore::remove_all(&db_path).await);
     aircoreclient::delete_databases(&db_path).await
 }
 
@@ -36,12 +33,7 @@ pub async fn delete_client_database(
     client_record_id: Uuid,
 ) -> anyhow::Result<()> {
     user.user.close_local_database().await;
-    remove_outgoing_files(OutgoingStore::new(
-        &db_path,
-        client_record_id,
-        ProcessKind::App,
-    ))
-    .await;
+    log_removal_error(OutgoingStore::remove(&db_path, client_record_id).await);
     aircoreclient::delete_client_database(&db_path, client_record_id).await
 }
 
@@ -53,17 +45,12 @@ pub async fn delete_unloaded_client_database(
     db_path: String,
     client_record_id: Uuid,
 ) -> anyhow::Result<()> {
-    remove_outgoing_files(OutgoingStore::new(
-        &db_path,
-        client_record_id,
-        ProcessKind::App,
-    ))
-    .await;
+    log_removal_error(OutgoingStore::remove(&db_path, client_record_id).await);
     aircoreclient::delete_client_database(&db_path, client_record_id).await
 }
 
-async fn remove_outgoing_files(store: OutgoingStore) {
-    if let Err(error) = store.remove().await {
+fn log_removal_error(result: anyhow::Result<()>) {
+    if let Err(error) = result {
         error!(%error, "Failed to remove outgoing files");
     }
 }

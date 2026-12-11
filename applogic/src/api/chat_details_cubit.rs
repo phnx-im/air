@@ -259,7 +259,6 @@ impl ChatDetailsCubitBase {
         message_id: MessageId,
         delete_mode: DeleteMode,
     ) -> anyhow::Result<()> {
-        let core_user = &self.context.core_user;
         let delete = async {
             match delete_mode {
                 DeleteMode::ForEveryone => {
@@ -283,7 +282,7 @@ impl ChatDetailsCubitBase {
             }
             anyhow::Ok(())
         };
-        self.context.outgoing.release(core_user, delete).await?;
+        self.context.outgoing.release(delete).await?;
 
         self.with_link_preview(|lp| {
             if lp.is_editing(message_id) {
@@ -682,12 +681,12 @@ impl ChatDetailsCubitBase {
         &self,
         message_id: MessageId,
     ) -> anyhow::Result<()> {
-        let core_user = &self.context.core_user;
         self.context
             .outgoing
             .release(
-                core_user,
-                core_user.send_without_failed_attachments(message_id),
+                self.context
+                    .core_user
+                    .send_without_failed_attachments(message_id),
             )
             .await
     }

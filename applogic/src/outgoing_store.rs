@@ -42,7 +42,7 @@ impl ProcessKind {
     }
 }
 
-/// Folder of the source files of outgoing attachments.
+/// Folder of the source files of outgoing attachments of a client.
 ///
 /// Lives next to the databases, since until it is processed, a file is the
 /// only source of an unsent message.
@@ -56,34 +56,18 @@ impl ProcessKind {
 /// where kind is `app` or `share`.
 #[derive(Debug, Clone)]
 pub(crate) struct OutgoingStore {
-    dir: PathBuf,
-    kind: ProcessKind,
+    layout: Layout,
+    core_user: CoreUser,
 }
 
 impl OutgoingStore {
-    /// Store of the client under `db_path` for a process of `kind`.
-    pub(crate) fn new(
-        db_path: impl AsRef<Path>,
-        client_record_id: Uuid,
-        kind: ProcessKind,
-    ) -> Self {
-        let Self { dir, .. } = Self::root(db_path);
+    /// Store of the client of `core_user` under `db_path` for a process of
+    /// `kind`.
+    pub(crate) fn new(db_path: impl AsRef<Path>, core_user: CoreUser, kind: ProcessKind) -> Self {
         Self {
-            dir: dir.join(client_record_id.to_string()),
-            kind,
+            layout: Layout::new(db_path, core_user.client_record_id(), kind),
+            core_user,
         }
-    }
-
-    /// Store of all clients under `db_path`, only to remove it.
-    pub(crate) fn root(db_path: impl AsRef<Path>) -> Self {
-        Self {
-            dir: db_path.as_ref().join(OUTGOING_DIR),
-            kind: ProcessKind::App,
-        }
-    }
-
-    fn kind_dir(&self) -> PathBuf {
-        self.dir.join(STAGED_DIR).join(self.kind.dir_name())
     }
 
     /// Fresh path in the store for a file the caller writes and then stages
@@ -93,16 +77,7 @@ impl OutgoingStore {
     /// or not ASCII alphanumeric is dropped, since it may come from another
     /// app.
     pub(crate) fn new_staged_path(&self, extension: &str) -> anyhow::Result<PathBuf> {
-        let kind_dir = self.kind_dir();
-        fs::create_dir_all(&kind_dir)?;
-        let extension = extension.trim_start_matches('.');
-        let is_valid = !extension.is_empty()
-            && extension.len() <= 16
-            && extension.chars().all(|c| c.is_ascii_alphanumeric());
-        Ok(staged_path(
-            &kind_dir,
-            is_valid.then_some(OsStr::new(extension)),
-        ))
+        self.layout.new_staged_path(extension)
     }
 
     /// Moves an owned file into the store.
@@ -112,7 +87,7 @@ impl OutgoingStore {
         &self,
         file: AttachmentFile,
     ) -> anyhow::Result<AttachmentFile> {
-        let kind_dir = self.kind_dir();
+        let kind_dir = self.layout.kind_dir();
         Ok(spawn_blocking(move || take_ownership(&kind_dir, file)).await??)
     }
 
@@ -123,24 +98,23 @@ impl OutgoingStore {
         &self,
         file: &AttachmentFile,
     ) -> anyhow::Result<AttachmentFile> {
-        let kind_dir = self.kind_dir();
+        let kind_dir = self.layout.kind_dir();
         let source = file.path().to_owned();
         Ok(spawn_blocking(move || link_staged(&kind_dir, &source)).await??)
     }
 
-    /// Deletes the files of the own kind that no upload of `core_user` refers
-    /// to.
+    /// Deletes the files of the own kind that no upload refers to.
     ///
     /// Must run before the process stages anything. Only one process of each
     /// kind uses a client, so every unreferenced file is left over from a dead
     /// process.
-    pub(crate) async fn clean(&self, core_user: &CoreUser) -> anyhow::Result<()> {
-        let kind_dir = self.kind_dir();
+    pub(crate) async fn clean(&self) -> anyhow::Result<()> {
+        let kind_dir = self.layout.kind_dir();
         let files = spawn_blocking(move || list_files(&kind_dir)).await??;
         if files.is_empty() {
             return Ok(());
         }
-        let referenced = core_user.outgoing_source_paths().await?;
+        let referenced = self.core_user.outgoing_source_paths().await?;
         let deleted = spawn_blocking(move || delete_unreferenced(files, &referenced)).await?;
         if deleted > 0 {
             info!(deleted, "Deleted outgoing files of dead processes");
@@ -156,10 +130,10 @@ impl OutgoingStore {
     /// for the next share.
     pub(crate) async fn release<T>(
         &self,
-        core_user: &CoreUser,
         operation: impl Future<Output = anyhow::Result<T>>,
     ) -> anyhow::Result<T> {
-        let before = core_user
+        let before = self
+            .core_user
             .outgoing_source_paths()
             .await
             .inspect_err(|error| warn!(%error, "Failed to read outgoing files"))
@@ -168,14 +142,14 @@ impl OutgoingStore {
         if before.is_empty() {
             return Ok(output);
         }
-        let after = match core_user.outgoing_source_paths().await {
+        let after = match self.core_user.outgoing_source_paths().await {
             Ok(after) => after,
             Err(error) => {
                 warn!(%error, "Failed to read outgoing files");
                 return Ok(output);
             }
         };
-        let staged_dir = self.dir.join(STAGED_DIR);
+        let staged_dir = self.layout.staged_dir();
         match spawn_blocking(move || delete_released(&staged_dir, before, &after)).await {
             Ok(deleted) if deleted > 0 => info!(deleted, "Deleted released outgoing files"),
             Ok(_) => {}
@@ -184,15 +158,70 @@ impl OutgoingStore {
         Ok(output)
     }
 
-    /// Removes the store with all its files.
-    pub(crate) async fn remove(&self) -> anyhow::Result<()> {
-        let dir = self.dir.clone();
-        info!(path = %dir.display(), "Removing outgoing files");
-        match spawn_blocking(move || fs::remove_dir_all(dir)).await? {
-            Ok(()) => Ok(()),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(error.into()),
+    /// Removes the store of the client under `db_path` with all its files.
+    pub(crate) async fn remove(
+        db_path: impl AsRef<Path>,
+        client_record_id: Uuid,
+    ) -> anyhow::Result<()> {
+        remove_dir(client_dir(db_path, client_record_id)).await
+    }
+
+    /// Removes the stores of all clients under `db_path`.
+    pub(crate) async fn remove_all(db_path: impl AsRef<Path>) -> anyhow::Result<()> {
+        remove_dir(db_path.as_ref().join(OUTGOING_DIR)).await
+    }
+}
+
+/// Paths of the store of a client for a process kind.
+#[derive(Debug, Clone)]
+struct Layout {
+    dir: PathBuf,
+    kind: ProcessKind,
+}
+
+impl Layout {
+    fn new(db_path: impl AsRef<Path>, client_record_id: Uuid, kind: ProcessKind) -> Self {
+        Self {
+            dir: client_dir(db_path, client_record_id),
+            kind,
         }
+    }
+
+    fn staged_dir(&self) -> PathBuf {
+        self.dir.join(STAGED_DIR)
+    }
+
+    fn kind_dir(&self) -> PathBuf {
+        self.staged_dir().join(self.kind.dir_name())
+    }
+
+    fn new_staged_path(&self, extension: &str) -> anyhow::Result<PathBuf> {
+        let kind_dir = self.kind_dir();
+        fs::create_dir_all(&kind_dir)?;
+        let extension = extension.trim_start_matches('.');
+        let is_valid = !extension.is_empty()
+            && extension.len() <= 16
+            && extension.chars().all(|c| c.is_ascii_alphanumeric());
+        Ok(staged_path(
+            &kind_dir,
+            is_valid.then_some(OsStr::new(extension)),
+        ))
+    }
+}
+
+fn client_dir(db_path: impl AsRef<Path>, client_record_id: Uuid) -> PathBuf {
+    db_path
+        .as_ref()
+        .join(OUTGOING_DIR)
+        .join(client_record_id.to_string())
+}
+
+async fn remove_dir(dir: PathBuf) -> anyhow::Result<()> {
+    info!(path = %dir.display(), "Removing outgoing files");
+    match spawn_blocking(move || fs::remove_dir_all(dir)).await? {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error.into()),
     }
 }
 
@@ -365,8 +394,8 @@ mod tests {
 
     use super::*;
 
-    fn store(db_path: &Path, kind: ProcessKind) -> OutgoingStore {
-        OutgoingStore::new(db_path, Uuid::nil(), kind)
+    fn store(db_path: &Path, kind: ProcessKind) -> Layout {
+        Layout::new(db_path, Uuid::nil(), kind)
     }
 
     #[test]
@@ -400,14 +429,14 @@ mod tests {
         Ok(())
     }
 
-    #[tokio::test]
-    async fn staged_file_stays_in_place() -> anyhow::Result<()> {
+    #[test]
+    fn staged_file_stays_in_place() -> anyhow::Result<()> {
         let db_dir = tempdir()?;
         let store = store(db_dir.path(), ProcessKind::App);
         let path = store.new_staged_path("png")?;
         write(&path, b"pasted")?;
 
-        let file = store.take_ownership(AttachmentFile::owned(&path)).await?;
+        let file = take_ownership(&store.kind_dir(), AttachmentFile::owned(&path))?;
         assert_eq!(file.path(), path);
         assert!(file.is_owned());
         drop(file);
@@ -501,7 +530,7 @@ mod tests {
         let user_dir = tempdir()?;
         let app = store(db_dir.path(), ProcessKind::App);
         let share = store(db_dir.path(), ProcessKind::Share);
-        let staged_dir = app.dir.join(STAGED_DIR);
+        let staged_dir = app.staged_dir();
 
         let released = app.new_staged_path("jpg")?;
         let released_share = share.new_staged_path("jpg")?;
@@ -554,18 +583,19 @@ mod tests {
     #[tokio::test]
     async fn removing_a_client_store_keeps_the_others() -> anyhow::Result<()> {
         let db_dir = tempdir()?;
-        let store = OutgoingStore::new(db_dir.path(), Uuid::new_v4(), ProcessKind::App);
-        let other = OutgoingStore::new(db_dir.path(), Uuid::new_v4(), ProcessKind::App);
+        let client_record_id = Uuid::new_v4();
+        let store = Layout::new(db_dir.path(), client_record_id, ProcessKind::App);
+        let other = Layout::new(db_dir.path(), Uuid::new_v4(), ProcessKind::App);
         write(store.new_staged_path("jpg")?, b"photo")?;
         write(other.new_staged_path("jpg")?, b"photo")?;
 
-        store.remove().await?;
+        OutgoingStore::remove(db_dir.path(), client_record_id).await?;
         assert!(!store.dir.exists());
         assert!(other.dir.exists());
         // Removing a missing store is fine
-        store.remove().await?;
+        OutgoingStore::remove(db_dir.path(), client_record_id).await?;
 
-        OutgoingStore::root(db_dir.path()).remove().await?;
+        OutgoingStore::remove_all(db_dir.path()).await?;
         assert!(!db_dir.path().join(OUTGOING_DIR).exists());
         Ok(())
     }

@@ -453,10 +453,9 @@ impl UserCubitBase {
     /// devices. Fails without a change if the server cannot be reached.
     #[frb(positional)]
     pub async fn delete_chat(&self, chat_id: ChatId) -> anyhow::Result<()> {
-        let core_user = &self.context.core_user;
         self.context
             .outgoing
-            .release(core_user, core_user.delete_and_erase_chat(chat_id))
+            .release(self.context.core_user.delete_and_erase_chat(chat_id))
             .await
     }
 
@@ -464,10 +463,9 @@ impl UserCubitBase {
     /// no longer accept it, and erases the chat.
     #[frb(positional)]
     pub async fn retract_contact_request(&self, chat_id: ChatId) -> anyhow::Result<()> {
-        let core_user = &self.context.core_user;
         self.context
             .outgoing
-            .release(core_user, core_user.retract_contact_request(chat_id))
+            .release(self.context.core_user.retract_contact_request(chat_id))
             .await
     }
 
@@ -475,10 +473,9 @@ impl UserCubitBase {
     /// Their sender is not told.
     #[frb(positional)]
     pub async fn decline_contact_request(&self, chat_id: ChatId) -> anyhow::Result<()> {
-        let core_user = &self.context.core_user;
         self.context
             .outgoing
-            .release(core_user, core_user.decline_contact_request(chat_id))
+            .release(self.context.core_user.decline_contact_request(chat_id))
             .await
     }
 
@@ -487,10 +484,9 @@ impl UserCubitBase {
     /// Used for development purposes.
     #[frb(positional)]
     pub async fn dev_erase_chat(&self, chat_id: ChatId) -> anyhow::Result<()> {
-        let core_user = &self.context.core_user;
         self.context
             .outgoing
-            .release(core_user, core_user.erase_chat(chat_id))
+            .release(self.context.core_user.erase_chat(chat_id))
             .await
     }
 
@@ -911,7 +907,7 @@ mod tests {
         let context = NotificationContextBase::new(&service);
         let outgoing = OutgoingStore::new(
             std::env::temp_dir(),
-            user.client_record_id(),
+            user.clone(),
             crate::outgoing_store::ProcessKind::App,
         );
         UserCubitBase::new(&User::from_core_user(user.clone(), outgoing), &context)
