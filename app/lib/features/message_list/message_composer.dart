@@ -47,11 +47,7 @@ import 'package:air/share/pending_share.dart';
 import 'package:provider/provider.dart';
 
 import 'package:air/platform/method_channel.dart'
-    show
-        ClipboardImage,
-        getClipboardFilePaths,
-        getClipboardImage,
-        pastedImages;
+    show ClipboardImage, getClipboardFilePaths, getClipboardImage, pastedImages;
 
 import 'package:air/features/message_list/message_renderer.dart';
 
