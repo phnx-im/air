@@ -34,7 +34,7 @@ pub(crate) fn describe_metrics() {
     );
     describe_counter!(
         identity::METRIC_REJECTED,
-        "Requests rejected by the rate limit of their authenticated identity, by gRPC method"
+        "Requests rejected by the rate limit of their authenticated identity, by gRPC service and method"
     );
 }
 

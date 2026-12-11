@@ -175,6 +175,17 @@ mod test {
     }
 
     #[sqlx::test]
+    async fn an_unreachable_database_allows_the_request(pool: PgPool) {
+        let limits = limits(&pool, 1, 1).await;
+        pool.close().await;
+
+        for _ in 0..2 {
+            assert!(limits.allow_provision(bucket(1)).await);
+            assert!(limits.allow_link_by(QsUserId::random()).await);
+        }
+    }
+
+    #[sqlx::test]
     async fn the_two_rpcs_do_not_share_an_allowance(pool: PgPool) {
         let limits = limits(&pool, 1, 100).await;
         assert!(limits.allow_provision(bucket(1)).await);

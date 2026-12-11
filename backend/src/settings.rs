@@ -266,8 +266,8 @@ impl Default for RateLimitsSettings {
 /// Limits per gRPC method and authenticated identity.
 ///
 /// An identity is an AS user or username, a QS user or client, or a member of
-/// a DS group. Each limit allows bursts of up to `burst` requests and replenishes one
-/// request every `period`, in milliseconds. E.g.
+/// a DS group. Each limit allows bursts of up to `burst` requests and
+/// replenishes one request every `period`, in milliseconds. E.g.
 /// `AIR_RATELIMITS_IDENTITY_METHODS_SENDMESSAGE_BURST=50` overrides the burst
 /// of `SendMessage`. A field left out falls back to the default.
 #[derive(Debug, Deserialize, Clone)]

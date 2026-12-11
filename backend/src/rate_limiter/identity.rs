@@ -5,6 +5,10 @@
 //! Rate limits per gRPC method and authenticated identity.
 
 use aircommon::identifiers::{QsClientId, QsUserId, QualifiedGroupId, UserId, UsernameHash};
+use airprotos::{
+    auth_service::v1::auth_service_server, delivery_service::v1::delivery_service_server,
+    queue_service::v1::queue_service_server,
+};
 use chrono::{DateTime, Utc};
 use metrics::counter;
 use mls_assist::openmls::prelude::LeafNodeIndex;
@@ -111,6 +115,15 @@ pub(crate) enum Identity<'a> {
 }
 
 impl Identity<'_> {
+    /// The gRPC service the identity authenticates to, as metrics label it.
+    fn grpc_service(self) -> &'static str {
+        match self {
+            Identity::AsUser(_) | Identity::AsUsername(_) => auth_service_server::SERVICE_NAME,
+            Identity::QsUser(_) | Identity::QsClient(_) => queue_service_server::SERVICE_NAME,
+            Identity::DsMember(..) | Identity::DsUser(_) => delivery_service_server::SERVICE_NAME,
+        }
+    }
+
     fn service(self) -> &'static str {
         match self {
             Identity::AsUser(_) | Identity::AsUsername(_) => "as",
@@ -183,7 +196,7 @@ pub(crate) async fn charge_identity(
     let key = identity.key(method);
     let now = Utc::now();
     let result = charge(connection, window_limit(limits, method), &key, 1, now).await;
-    check_decision(allow_on_error(result, &key), method, now)
+    check_decision(allow_on_error(result, &key), identity, method, now)
 }
 
 /// Charges like [`charge_identity`] in a transaction, e.g. one that holds the
@@ -205,7 +218,7 @@ pub(crate) async fn charge_identity_in_transaction(
             error!(%error, "Failed to charge rate limit bucket");
             Status::internal("database error")
         })?;
-    check_decision(decision, method, now)
+    check_decision(decision, identity, method, now)
 }
 
 /// Charges a request of `method` to `identity` without rejecting it.
@@ -220,7 +233,9 @@ pub(crate) async fn recharge_identity(
 ) {
     let key = identity.key(method);
     let limit = window_limit(limits, method);
-    allow_on_error(charge(connection, limit, &key, 1, Utc::now()).await, &key);
+    if let Err(error) = charge(connection, limit, &key, 1, Utc::now()).await {
+        error!(%error, "Failed to recharge rate limit bucket");
+    }
 }
 
 fn window_limit(limits: &IdentityRateLimitsSettings, method: RpcMethod) -> WindowLimit {
@@ -229,13 +244,19 @@ fn window_limit(limits: &IdentityRateLimitsSettings, method: RpcMethod) -> Windo
 
 fn check_decision(
     decision: RlDecision,
+    identity: Identity<'_>,
     method: RpcMethod,
     now: DateTime<Utc>,
 ) -> Result<(), Status> {
     let RlDecision::Denied { retry_at } = decision else {
         return Ok(());
     };
-    counter!(METRIC_REJECTED, "grpc_method" => method.as_str()).increment(1);
+    counter!(
+        METRIC_REJECTED,
+        "grpc_service" => identity.grpc_service(),
+        "grpc_method" => method.as_str(),
+    )
+    .increment(1);
     let mut status = Status::resource_exhausted("Too many requests");
     if let Some(retry_at) = retry_at {
         let millis = u64::try_from((retry_at - now).num_milliseconds()).unwrap_or(0);

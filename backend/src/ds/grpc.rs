@@ -616,7 +616,7 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
                 &mut charged,
             )
             .await;
-        let (fan_out, broadcast_to_all_client_queues) = match result {
+        let committed = match result {
             Ok(committed) => committed,
             Err(error) => {
                 self.recharge_member(&mut connection, method, charged).await;
@@ -626,11 +626,18 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
         // Not held during the fan out
         drop(connection);
 
-        let ApqFanOut {
-            broadcast: (qs_payload, destination_clients),
-            individual,
-            value,
-        } = fan_out;
+        let ApqCommitted {
+            fan_out:
+                ApqFanOut {
+                    broadcast: (qs_payload, destination_clients),
+                    individual,
+                    value,
+                },
+            broadcast_to_all_client_queues,
+            t_group_id,
+            t_new_epoch,
+            pq_group_id,
+        } = committed;
         self.fan_out_message_without_notifications(
             qs_payload,
             destination_clients,
@@ -648,13 +655,19 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
             };
         }
 
+        // The request is committed, so a failed cleanup only waits for the
+        // next commit.
+        if let Ok(mut connection) = self.acquire_connection().await {
+            cleanup_after_commit(&mut connection, t_group_id, t_new_epoch).await;
+            sweep_welcome_info(&mut connection, pq_group_id).await;
+        }
+
         Ok(value)
     }
 
     /// Body of [`Self::update_apq_group_state`] up to the commit.
     ///
-    /// Sets `charged` to the sender once the request is charged to it. Returns
-    /// what to fan out and whether to broadcast it to all client queues.
+    /// Sets `charged` to the sender once the request is charged to it.
     async fn update_apq_group_state_charged<R, P, T: Send, const TAG: u32>(
         &self,
         connection: &mut PgConnection,
@@ -663,7 +676,7 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
         sender_index: Option<LeafNodeIndex>,
         f: impl AsyncFnOnce(ApqVerificationData<'_, P>) -> Result<ApqFanOut<T>, Status>,
         charged: &mut Option<(QualifiedGroupId, LeafNodeIndex)>,
-    ) -> Result<(ApqFanOut<T>, bool), Status>
+    ) -> Result<ApqCommitted<T>, Status>
     where
         R: WithGroupStateEarKey + WithApqMessage + VerifiableRequest,
         P: VerifiedStruct<SignedRequest<R, TAG>>,
@@ -751,10 +764,13 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
             Status::internal("Failed to commit transaction")
         })?;
 
-        cleanup_after_commit(&mut *connection, t_qgid.group_uuid(), t_new_epoch).await;
-        sweep_welcome_info(connection, pq_qgid.group_uuid()).await;
-
-        Ok((fan_out, broadcast_to_all_client_queues))
+        Ok(ApqCommitted {
+            fan_out,
+            broadcast_to_all_client_queues,
+            t_group_id: t_qgid.group_uuid(),
+            t_new_epoch,
+            pq_group_id: pq_qgid.group_uuid(),
+        })
     }
 
     /// The same as `update_apq_group_state`, but does not perform any verification of the request
@@ -1010,6 +1026,15 @@ struct ApqVerificationData<'a, P> {
     message: ApqAssistedMessageIn,
     t_sender_index: LeafNodeIndex,
     ear_key: &'a GroupStateEarKey,
+}
+
+/// A committed APQ group update, with what is left to do after the commit.
+struct ApqCommitted<T> {
+    fan_out: ApqFanOut<T>,
+    broadcast_to_all_client_queues: bool,
+    t_group_id: uuid::Uuid,
+    t_new_epoch: u64,
+    pq_group_id: uuid::Uuid,
 }
 
 struct ApqFanOut<T> {
@@ -1718,6 +1743,8 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
                 },
             )
             .await?;
+        // Not held during the echo
+        drop(connection);
 
         if let Some(echo) = echo {
             self.dispatch_group_bootstrap_echo(echo, qs_client_reference)
