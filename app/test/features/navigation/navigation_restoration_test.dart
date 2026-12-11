@@ -250,8 +250,6 @@ void main() {
     'NavigationCubit persists its changes through the restoration',
     () async {
       final notificationContext = MockNotificationContext();
-      when(() => notificationContext.chatOpened(chatId: any(named: 'chatId')))
-          .thenAnswer((_) async {});
       final manager = _FakeRestorationManager()..deliver(null);
       final cubit = NavigationCubit(
         notificationContext: notificationContext,
@@ -261,7 +259,7 @@ void main() {
       await _settle();
 
       cubit.openHome();
-      await cubit.openChat(_chatId);
+      cubit.openChat(_chatId);
 
       final (restoration, _) = await start(manager.kill());
       expect(

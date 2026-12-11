@@ -52,15 +52,9 @@ class NavigationCubit extends Cubit<NavigationState> {
   /// reapply a stale restore.
   HomeNavigationState? takeRestoredHome() => _restoration?.takeRestoredHome();
 
-  /// Applies a restored home state, mirroring [openChat]'s side effect when
-  /// it restores an open chat.
-  Future<void> applyRestoredHome(HomeNavigationState home) async {
-    emit(NavigationState.home(home: home));
-    final chatId = home.chatId;
-    if (home.chatOpen && chatId != null) {
-      await notificationContext.chatOpened(chatId: chatId);
-    }
-  }
+  /// Applies a restored home state.
+  void applyRestoredHome(HomeNavigationState home) =>
+      emit(NavigationState.home(home: home));
 
   @override
   Future<void> close() {
@@ -74,10 +68,11 @@ class NavigationCubit extends Cubit<NavigationState> {
 
   void openHome() => emit(const NavigationState.home());
 
-  /// Opens [chatId], closing everything open over the previous chat, and
-  /// clears the chat's OS notifications. A pending share goes with it, so
-  /// reaching a chat any other way than through the picker drops the share.
-  Future<void> openChat(ChatId chatId) => _openChat(chatId);
+  /// Opens [chatId], closing everything open over the previous chat.
+  ///
+  /// A pending share goes with it, so reaching a chat any other way than
+  /// through the picker drops the share.
+  void openChat(ChatId chatId) => _openChat(chatId);
 
   /// Closes the chat and everything reachable over it.
   void closeChat() => _updateHome(
@@ -93,7 +88,7 @@ class NavigationCubit extends Cubit<NavigationState> {
   // Android share handoff
 
   /// Routes content the share activity handed over.
-  Future<void> openShare(PendingShare share, {ChatId? chatId}) async {
+  void openShare(PendingShare share, {ChatId? chatId}) {
     if (chatId == null) {
       emit(
         NavigationState.home(
@@ -104,14 +99,14 @@ class NavigationCubit extends Cubit<NavigationState> {
         ),
       );
     } else {
-      await _openChat(chatId, share: share);
+      _openChat(chatId, share: share);
     }
   }
 
   /// Opens the chat the user picked for the pending share.
-  Future<void> openShareDestination(ChatId chatId) async {
+  void openShareDestination(ChatId chatId) {
     if (state case HomeState(home: HomeNavigationState(:final pendingShare?))) {
-      await _openChat(chatId, share: pendingShare);
+      _openChat(chatId, share: pendingShare);
     }
   }
 
@@ -250,7 +245,7 @@ class NavigationCubit extends Cubit<NavigationState> {
   }
 
   /// Emits [chatId] as the open chat, with an optional pending share.
-  Future<void> _openChat(ChatId chatId, {PendingShare? share}) async {
+  void _openChat(ChatId chatId, {PendingShare? share}) {
     emit(
       NavigationState.home(
         home: HomeNavigationState(
@@ -260,7 +255,6 @@ class NavigationCubit extends Cubit<NavigationState> {
         ),
       ),
     );
-    await notificationContext.chatOpened(chatId: chatId);
   }
 
   void _pushChatDetails(ChatDetailsPage page) => _updateHome(

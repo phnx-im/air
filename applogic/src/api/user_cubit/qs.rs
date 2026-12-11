@@ -119,11 +119,13 @@ impl CubitContext {
         let user = User::from_core_user(self.core_user.clone());
         user.new_chat_notifications(&new_chats, &mut notifications)
             .await;
+        let local = suppression(*self.app_state.borrow(), *self.notification_policy.borrow());
         let chat_notifications = user
             .message_and_reaction_notifications(
                 &new_messages,
                 &reaction_notifications,
                 &chats_with_changed_notifications,
+                local,
                 siblings,
             )
             .await;

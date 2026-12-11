@@ -130,7 +130,7 @@ class _PendingShareRedirectState extends State<PendingShareRedirect> {
     }
     final chat = repository.getChat(widget.chatId);
     if (chat == null || !chat.canShareInto) {
-      unawaited(navigationCubit.openShare(share));
+      navigationCubit.openShare(share);
     }
   }
 
