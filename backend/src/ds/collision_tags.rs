@@ -10,7 +10,7 @@ use airprotos::{
     delivery_service::v1::SendMessageCollisionTags,
 };
 use prost::Message;
-use sqlx::{PgExecutor, PgPool};
+use sqlx::{Connection, PgConnection, PgExecutor};
 use tonic::Code;
 use uuid::Uuid;
 
@@ -86,13 +86,13 @@ impl From<CollisionTagError> for tonic::Status {
 /// `GenerationCollisionDetail` that tells the client which sorted-position tag
 /// collided.
 pub(super) async fn check_and_insert(
-    pool: &PgPool,
+    connection: &mut PgConnection,
     group_id: Uuid,
     epoch: i64,
     tags: impl TryInto<CollisionTags, Error = CollisionTagError>,
 ) -> Result<(), CollisionTagError> {
     let tags = tags.try_into()?;
-    let mut tx = pool.begin().await?;
+    let mut tx = connection.begin().await?;
     let collisions: Vec<i64> = sqlx::query_scalar!(
         r#"
           WITH ins AS (

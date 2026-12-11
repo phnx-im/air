@@ -9,6 +9,7 @@ use std::time::Duration;
 use airbackend::settings::RateLimitsSettings;
 use aircoreclient::clients::MarkChatAsRead;
 use airserver_test_harness::utils::{
+    NO_IDENTITY_RATE_LIMITS,
     core_user_ext::CoreUserExt,
     setup::{TestBackend, TestBackendParams},
 };
@@ -22,6 +23,7 @@ async fn rate_limited_message_is_held_and_sent_in_order() {
         rate_limits: Some(RateLimitsSettings {
             period: PERIOD,
             burst: 100, // must be large enough to survive setup calls
+            identity: NO_IDENTITY_RATE_LIMITS,
         }),
         ..Default::default()
     })

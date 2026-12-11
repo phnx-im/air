@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM rate_limit_bucket WHERE key_value IN (\n                SELECT key_value FROM rate_limit_bucket\n                WHERE tat <= $1\n                FOR UPDATE SKIP LOCKED\n            )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c39db8b0de88e0e0b894d8bb7c203938d99d6b5536d7c798cdae8bfd3ba336de"
+}
