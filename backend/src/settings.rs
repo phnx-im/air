@@ -263,10 +263,10 @@ impl Default for RateLimitsSettings {
     }
 }
 
-/// Limits per gRPC method and authenticated identity: an AS user or username,
-/// a QS user or client, or a member of a DS group.
+/// Limits per gRPC method and authenticated identity.
 ///
-/// Each limit allows bursts of up to `burst` requests and replenishes one
+/// An identity is an AS user or username, a QS user or client, or a member of
+/// a DS group. Each limit allows bursts of up to `burst` requests and replenishes one
 /// request every `period`, in milliseconds. E.g.
 /// `AIR_RATELIMITS_IDENTITY_METHODS_SENDMESSAGE_BURST=50` overrides the burst
 /// of `SendMessage`. A field left out falls back to the default.
@@ -277,9 +277,10 @@ pub struct IdentityRateLimitsSettings {
         deserialize_with = "deserialize_identity_default"
     )]
     pub default: BurstLimit,
-    /// Overrides by gRPC method name, case-insensitive, since environment
-    /// variables arrive lowercased. A name applies in every service with a
-    /// method of that name.
+    /// Overrides by gRPC method name, case-insensitive.
+    ///
+    /// Case-insensitive since environment variables arrive lowercased. A name
+    /// applies in every service with a method of that name.
     #[serde(default)]
     pub methods: BTreeMap<String, BurstLimitOverride>,
 }

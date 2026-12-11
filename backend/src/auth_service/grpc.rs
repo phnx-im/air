@@ -41,6 +41,7 @@ use privacypass::{
     private_tokens::Ristretto255,
 };
 use semver::Version;
+use sqlx::{PgConnection, Postgres, pool::PoolConnection};
 use tls_codec::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tokio_stream::StreamExt;
@@ -63,8 +64,36 @@ use crate::{
 
 use super::{
     AuthService,
+    client_record::ClientRecord,
     usernames::{UsernameQueues, UsernameRecord, UsernameRefresh},
 };
+
+async fn load_client_verifying_key(
+    connection: &mut PgConnection,
+    user_id: &identifiers::UserId,
+) -> Result<keys::ClientVerifyingKey, Status> {
+    ClientRecord::load(connection, user_id)
+        .await
+        .map_err(|error| {
+            error!(%error, ?user_id, "failed to load client");
+            Status::internal("database error")
+        })?
+        .map(|record| record.credential.verifying_key().clone())
+        .ok_or_else(|| Status::not_found("unknown client"))
+}
+
+async fn load_username_verifying_key(
+    connection: &mut PgConnection,
+    hash: identifiers::UsernameHash,
+) -> Result<keys::UsernameVerifyingKey, Status> {
+    UsernameRecord::load_verifying_key(connection, &hash)
+        .await
+        .map_err(|error| {
+            error!(%error, "failed to load verifying key");
+            Status::internal("database error")
+        })?
+        .ok_or_else(|| Status::not_found("unknown username"))
+}
 
 /// Rejects a connection package upload that exceeds the shared limits.
 ///
@@ -114,10 +143,11 @@ impl GrpcAs {
         P: VerifiedStruct<SignedRequest<R, TAG>>,
     {
         let user_id = request.inner().user_id()?;
-        let client_verifying_key = self.load_client_verifying_key(&user_id).await?;
+        let mut connection = self.acquire_connection().await?;
+        let client_verifying_key = load_client_verifying_key(&mut connection, &user_id).await?;
         let payload = self.verify_request(request, &client_verifying_key)?;
         charge_identity(
-            &self.inner.db_pool,
+            &mut connection,
             &self.identity_limits,
             method,
             Identity::AsUser(&user_id),
@@ -126,18 +156,11 @@ impl GrpcAs {
         Ok((user_id, payload))
     }
 
-    async fn load_client_verifying_key(
-        &self,
-        user_id: &identifiers::UserId,
-    ) -> Result<keys::ClientVerifyingKey, Status> {
-        self.inner
-            .load_client_verifying_key(user_id)
-            .await
-            .map_err(|error| {
-                error!(%error, ?user_id, "failed to load client");
-                Status::internal("database error")
-            })?
-            .ok_or_else(|| Status::not_found("unknown client"))
+    async fn acquire_connection(&self) -> Result<PoolConnection<Postgres>, Status> {
+        self.inner.db_pool.acquire().await.map_err(|error| {
+            error!(%error, "failed to acquire connection");
+            Status::internal("database error")
+        })
     }
 
     async fn verify_username_auth<R, P, const TAG: u32>(
@@ -150,29 +173,17 @@ impl GrpcAs {
         P: VerifiedStruct<SignedRequest<R, TAG>>,
     {
         let hash = request.inner().username_hash()?;
-        let verifying_key = self.load_username_verifying_key(hash).await?;
+        let mut connection = self.acquire_connection().await?;
+        let verifying_key = load_username_verifying_key(&mut connection, hash).await?;
         let payload = self.verify_request(request, &verifying_key)?;
         charge_identity(
-            &self.inner.db_pool,
+            &mut connection,
             &self.identity_limits,
             method,
             Identity::AsUsername(&hash),
         )
         .await?;
         Ok((hash, payload))
-    }
-
-    async fn load_username_verifying_key(
-        &self,
-        hash: identifiers::UsernameHash,
-    ) -> Result<keys::UsernameVerifyingKey, Status> {
-        UsernameRecord::load_verifying_key(&self.inner.db_pool, &hash)
-            .await
-            .map_err(|error| {
-                error!(%error, "failed to load verifying key");
-                Status::internal("database error")
-            })?
-            .ok_or_else(|| Status::not_found("unknown username"))
     }
 
     fn verify_request<R, P>(
@@ -494,18 +505,20 @@ impl auth_service_server::AuthService for GrpcAs {
             .clone()
             .ok_or_missing_field("hash")?
             .try_into()?;
-        let username_verifying_key = self.load_username_verifying_key(hash).await?;
+        let mut connection = self.acquire_connection().await?;
+        let username_verifying_key = load_username_verifying_key(&mut connection, hash).await?;
         let payload = self.verify_request::<_, PublishConnectionPackagesPayload>(
             request,
             &username_verifying_key,
         )?;
         charge_identity(
-            &self.inner.db_pool,
+            &mut connection,
             &self.identity_limits,
             RpcMethod::PublishConnectionPackages,
             Identity::AsUsername(&hash),
         )
         .await?;
+        drop(connection);
         // Legacy packages are dropped. Clients publish them only together with
         // a signed last resort package, which a fetch always serves first.
         let signed_connection_packages = payload

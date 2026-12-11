@@ -9,7 +9,7 @@ use airprotos::delivery_service::v1::StorageObjectType;
 use chrono::{DateTime, Utc};
 
 use crate::{
-    rate_limiter::{RlDecision, RlKey, RlOperation, charge},
+    rate_limiter::{RlDecision, RlKey, RlOperation, allow_on_error, charge},
     settings::StorageSettings,
 };
 
@@ -47,7 +47,11 @@ impl Ds {
 
         let key = RlKey::new(operation, &[b"user_uuid", payer.uuid().as_bytes()]);
         let now = Utc::now();
-        match charge(&self.db_pool, quota, &key, content_length, now).await {
+        let result = match self.db_pool.acquire().await {
+            Ok(mut connection) => charge(&mut connection, quota, &key, content_length, now).await,
+            Err(error) => Err(error),
+        };
+        match allow_on_error(result, &key) {
             RlDecision::Allowed => Ok(()),
             RlDecision::Denied { retry_at } => Err(ProvisionObjectError::QuotaExceeded {
                 limit_bytes: quota.limit,

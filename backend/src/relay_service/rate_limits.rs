@@ -13,7 +13,9 @@ use crate::{
     bucket_key::{BucketKey, load_or_generate_ip_bucket_key},
     client_ip::IpBucket,
     qs::Qs,
-    rate_limiter::{BUCKET_SWEEP_INTERVAL, RlKey, RlOperation, charge, sweep_empty_buckets},
+    rate_limiter::{
+        BUCKET_SWEEP_INTERVAL, RlKey, RlOperation, allow_on_error, charge, sweep_empty_buckets,
+    },
     settings::{RelaySettings, WindowLimit},
 };
 
@@ -87,9 +89,11 @@ impl RelayLimits {
             limit,
             window: TIME_WINDOW,
         };
-        charge(&self.pool, limit, &key, 1, Utc::now())
-            .await
-            .is_allowed()
+        let result = match self.pool.acquire().await {
+            Ok(mut connection) => charge(&mut connection, limit, &key, 1, Utc::now()).await,
+            Err(error) => Err(error),
+        };
+        allow_on_error(result, &key).is_allowed()
     }
 }
 

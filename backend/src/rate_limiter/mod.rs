@@ -9,7 +9,7 @@ use std::time::Duration;
 use chrono::{DateTime, TimeDelta, Utc};
 use metrics::{counter, describe_counter};
 use sha2::{Digest, Sha256};
-use sqlx::{Acquire, PgConnection, PgPool, Postgres};
+use sqlx::{PgConnection, PgPool};
 use tracing::error;
 
 use crate::settings::WindowLimit;
@@ -17,7 +17,9 @@ use crate::settings::WindowLimit;
 mod identity;
 mod persistence;
 
-pub(crate) use identity::{Identity, RpcMethod, charge_identity, recharge_identity};
+pub(crate) use identity::{
+    Identity, RpcMethod, charge_identity, charge_identity_in_transaction, recharge_identity,
+};
 
 use persistence::RlBucket;
 
@@ -143,36 +145,30 @@ impl RlKey {
 /// The bucket holds max `limit.limit` and drains it over `limit.window`. When
 /// the bucket is full, nothing can be charged anymore.
 ///
-/// `db` is a pool or a connection, which may be in a transaction. The charge
-/// runs in its own transaction, a savepoint in the latter case, so a failure
-/// leaves the caller's transaction usable. A failure in the database allows the
-/// charge, not to lock out users in case of an outage.
+/// The charge is a single statement, so it needs no transaction of its own.
+/// `connection` may be in the caller's transaction, which then undoes the
+/// charge if it rolls back, and is aborted if the charge fails. Outside a
+/// transaction, pass a failure to [`allow_on_error`].
 pub(crate) async fn charge(
-    db: impl Acquire<'_, Database = Postgres>,
+    connection: &mut PgConnection,
     limit: WindowLimit,
     key: &RlKey,
     cost: u64,
     now: DateTime<Utc>,
-) -> RlDecision {
+) -> sqlx::Result<RlDecision> {
     if cost == 0 {
-        return RlDecision::Allowed;
+        return Ok(RlDecision::Allowed);
     }
     let Some(drain_time) = drain_time(limit, cost) else {
-        return RlDecision::Denied { retry_at: None };
+        return Ok(RlDecision::Denied { retry_at: None });
     };
-    let result = async {
-        let mut txn = db.begin().await?;
-        let decision = try_charge(&mut txn, limit.window, key, drain_time, now).await?;
-        txn.commit().await?;
-        Ok(decision)
-    }
-    .await;
-    allow_on_error(result, key)
+    try_charge(connection, limit.window, key, drain_time, now).await
 }
 
-/// Allows the charge if the database failed, so an outage does not lock out
-/// users.
-fn allow_on_error(result: sqlx::Result<RlDecision>, key: &RlKey) -> RlDecision {
+/// Allows the charge if the database failed.
+///
+/// So an outage does not lock out users.
+pub(crate) fn allow_on_error(result: sqlx::Result<RlDecision>, key: &RlKey) -> RlDecision {
     result.unwrap_or_else(|error| {
         error!(%error, "Failed to charge rate limit bucket");
         counter!(METRIC_STORAGE_ERRORS, "operation" => key.operation.rpc_name()).increment(1);

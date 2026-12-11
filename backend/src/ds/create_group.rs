@@ -42,7 +42,7 @@ use crate::{
         process::Provider,
     },
     qs::QsConnector,
-    rate_limiter::{RlKey, RlOperation, charge},
+    rate_limiter::{RlKey, RlOperation, allow_on_error, charge},
     settings::{DsSettings, WindowLimit},
 };
 
@@ -308,7 +308,11 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
             limit: 100,
             window: TimeDelta::days(1),
         };
-        let decision = charge(&self.ds.db_pool, limit, &rl_key, 1, Utc::now()).await;
+        let result = match self.ds.db_pool.acquire().await {
+            Ok(mut connection) => charge(&mut connection, limit, &rl_key, 1, Utc::now()).await,
+            Err(error) => Err(error),
+        };
+        let decision = allow_on_error(result, &rl_key);
         if !decision.is_allowed() {
             return Err(Status::resource_exhausted(
                 "Too many requests, please try again later",

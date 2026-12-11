@@ -17,6 +17,7 @@ use airprotos::{
     },
     signed::{SignedRequest, VerifiableRequest},
 };
+use sqlx::{Postgres, pool::PoolConnection};
 use tonic::Status;
 use tracing::error;
 
@@ -41,7 +42,8 @@ impl GrpcQs {
         P: VerifiedStruct<SignedRequest<R, TAG>>,
     {
         let user_id = request.inner().user_id()?;
-        let verifying_key = UserRecord::load_verifying_key(&self.qs.db_pool, &user_id)
+        let mut connection = self.acquire_connection().await?;
+        let verifying_key = UserRecord::load_verifying_key(&mut *connection, &user_id)
             .await
             .map_err(|error| {
                 error!(%error, "failed to load user verifying key");
@@ -50,7 +52,7 @@ impl GrpcQs {
             .ok_or_else(|| Status::not_found("unknown QS user"))?;
         let payload = self.verify_request(request, &verifying_key)?;
         charge_identity(
-            &self.qs.db_pool,
+            &mut connection,
             &self.identity_limits,
             method,
             Identity::QsUser(&user_id),
@@ -107,11 +109,12 @@ impl GrpcQs {
         P: VerifiedStruct<SignedRequest<R, TAG>>,
     {
         let client_id = request.inner().client_id()?;
+        let mut connection = self.acquire_connection().await?;
         let ClientAuthRecord {
             verifying_key,
             user_id,
             owner_state,
-        } = QsClientRecord::load_auth_record(&self.qs.db_pool, &client_id)
+        } = QsClientRecord::load_auth_record(&mut *connection, &client_id)
             .await
             .map_err(|error| {
                 error!(%error, "failed to load client verifying key");
@@ -127,13 +130,20 @@ impl GrpcQs {
         }
         let payload = self.verify_request(request, &verifying_key)?;
         charge_identity(
-            &self.qs.db_pool,
+            &mut connection,
             &self.identity_limits,
             method,
             Identity::QsClient(&client_id),
         )
         .await?;
         Ok((payload, user_id))
+    }
+
+    async fn acquire_connection(&self) -> Result<PoolConnection<Postgres>, Status> {
+        self.qs.db_pool.acquire().await.map_err(|error| {
+            error!(%error, "failed to acquire connection");
+            Status::internal("database error")
+        })
     }
 
     fn verify_request<R, P>(

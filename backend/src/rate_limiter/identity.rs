@@ -8,12 +8,13 @@ use aircommon::identifiers::{QsClientId, QsUserId, QualifiedGroupId, UserId, Use
 use chrono::{DateTime, Utc};
 use metrics::counter;
 use mls_assist::openmls::prelude::LeafNodeIndex;
-use sqlx::{Acquire, Postgres};
+use sqlx::PgConnection;
 use tonic::{Status, metadata::MetadataValue};
+use tracing::error;
 
-use crate::settings::IdentityRateLimitsSettings;
+use crate::settings::{IdentityRateLimitsSettings, WindowLimit};
 
-use super::{RlDecision, RlKey, RlOperation, charge};
+use super::{RlDecision, RlKey, RlOperation, allow_on_error, charge};
 
 pub(super) const METRIC_REJECTED: &str = "air_identity_rate_limited_total";
 
@@ -101,6 +102,8 @@ pub(crate) enum Identity<'a> {
     AsUsername(&'a UsernameHash),
     QsUser(&'a QsUserId),
     QsClient(&'a QsClientId),
+    /// A group member at a leaf.
+    ///
     /// Leaf indices are reused, so resyncing into another leaf starts with a
     /// fresh allowance.
     DsMember(&'a QualifiedGroupId, LeafNodeIndex),
@@ -116,6 +119,8 @@ impl Identity<'_> {
         }
     }
 
+    /// The kind of the identity, as part of its key.
+    ///
     /// Keeps identities of different kinds apart, e.g. a QS user and a QS
     /// client with the same UUID.
     fn kind(self) -> &'static [u8] {
@@ -165,42 +170,61 @@ impl Identity<'_> {
 
 /// Charges one request of the gRPC `method` to `identity`.
 ///
-/// `db` may be a transaction that already holds the group, so the request
-/// needs no second connection. The charge is then undone if it rolls back.
-/// Fails with `ResourceExhausted` and a `retry-after` in seconds, which clients
-/// back off on.
+/// `connection` is the one the request already uses, outside a transaction.
+/// A failure in the database allows the request. Fails with
+/// `ResourceExhausted` and a `retry-after` in seconds, which clients back off
+/// on.
 pub(crate) async fn charge_identity(
-    db: impl Acquire<'_, Database = Postgres>,
+    connection: &mut PgConnection,
     limits: &IdentityRateLimitsSettings,
     method: RpcMethod,
     identity: Identity<'_>,
 ) -> Result<(), Status> {
     let key = identity.key(method);
     let now = Utc::now();
-    let decision = charge(
-        db,
-        limits.limit(method.as_str()).window_limit(),
-        &key,
-        1,
-        now,
-    )
-    .await;
+    let result = charge(connection, window_limit(limits, method), &key, 1, now).await;
+    check_decision(allow_on_error(result, &key), method, now)
+}
+
+/// Charges like [`charge_identity`] in a transaction, e.g. one that holds the
+/// group.
+///
+/// Its rollback undoes the charge. A failure in the database fails the
+/// request, since it aborted the transaction, which then cannot commit.
+pub(crate) async fn charge_identity_in_transaction(
+    txn: &mut PgConnection,
+    limits: &IdentityRateLimitsSettings,
+    method: RpcMethod,
+    identity: Identity<'_>,
+) -> Result<(), Status> {
+    let key = identity.key(method);
+    let now = Utc::now();
+    let decision = charge(txn, window_limit(limits, method), &key, 1, now)
+        .await
+        .map_err(|error| {
+            error!(%error, "Failed to charge rate limit bucket");
+            Status::internal("database error")
+        })?;
     check_decision(decision, method, now)
 }
 
 /// Charges a request of `method` to `identity` without rejecting it.
 ///
-/// For a request that failed after [`charge_identity`] on a transaction, whose
+/// For a request that failed after [`charge_identity_in_transaction`], whose
 /// rollback undid the charge. Without it, failing requests would never count.
 pub(crate) async fn recharge_identity(
-    db: impl Acquire<'_, Database = Postgres>,
+    connection: &mut PgConnection,
     limits: &IdentityRateLimitsSettings,
     method: RpcMethod,
     identity: Identity<'_>,
 ) {
     let key = identity.key(method);
-    let limit = limits.limit(method.as_str()).window_limit();
-    let _ = charge(db, limit, &key, 1, Utc::now()).await;
+    let limit = window_limit(limits, method);
+    allow_on_error(charge(connection, limit, &key, 1, Utc::now()).await, &key);
+}
+
+fn window_limit(limits: &IdentityRateLimitsSettings, method: RpcMethod) -> WindowLimit {
+    limits.limit(method.as_str()).window_limit()
 }
 
 fn check_decision(
@@ -227,7 +251,7 @@ fn check_decision(
 mod tests {
     use std::{collections::BTreeMap, time::Duration};
 
-    use sqlx::PgPool;
+    use sqlx::{Connection, PgPool, query};
     use tonic::Code;
     use uuid::Uuid;
 
@@ -250,13 +274,14 @@ mod tests {
         let limits = limits(2);
         let client = QsClientId::from(Uuid::new_v4());
         let identity = Identity::QsClient(&client);
+        let mut connection = pool.acquire().await.unwrap();
         for _ in 0..2 {
-            charge_identity(&pool, &limits, RpcMethod::Listen, identity)
+            charge_identity(&mut connection, &limits, RpcMethod::Listen, identity)
                 .await
                 .unwrap();
         }
 
-        let status = charge_identity(&pool, &limits, RpcMethod::Listen, identity)
+        let status = charge_identity(&mut connection, &limits, RpcMethod::Listen, identity)
             .await
             .unwrap_err();
         assert_eq!(status.code(), Code::ResourceExhausted);
@@ -280,16 +305,52 @@ mod tests {
         let identity = Identity::DsMember(&qgid, LeafNodeIndex::new(0));
         let method = RpcMethod::GroupOperation;
 
-        let mut txn = pool.begin().await.unwrap();
-        charge_identity(&mut *txn, &limits, method, identity)
+        let mut connection = pool.acquire().await.unwrap();
+        let mut txn = connection.begin().await.unwrap();
+        charge_identity_in_transaction(&mut txn, &limits, method, identity)
             .await
             .unwrap();
         txn.rollback().await.unwrap();
-        recharge_identity(&pool, &limits, method, identity).await;
+        recharge_identity(&mut connection, &limits, method, identity).await;
 
-        charge_identity(&pool, &limits, method, identity)
+        charge_identity(&mut connection, &limits, method, identity)
             .await
             .unwrap_err();
+    }
+
+    #[sqlx::test]
+    async fn a_database_error_allows_the_request_outside_a_transaction(pool: PgPool) {
+        let client = QsClientId::from(Uuid::new_v4());
+        let mut connection = pool.acquire().await.unwrap();
+        let mut txn = connection.begin().await.unwrap();
+        query("SELECT 1 / 0").execute(&mut *txn).await.unwrap_err();
+
+        charge_identity(
+            &mut txn,
+            &limits(1),
+            RpcMethod::Listen,
+            Identity::QsClient(&client),
+        )
+        .await
+        .unwrap();
+    }
+
+    #[sqlx::test]
+    async fn a_database_error_fails_the_request_in_a_transaction(pool: PgPool) {
+        let client = QsClientId::from(Uuid::new_v4());
+        let mut connection = pool.acquire().await.unwrap();
+        let mut txn = connection.begin().await.unwrap();
+        query("SELECT 1 / 0").execute(&mut *txn).await.unwrap_err();
+
+        let status = charge_identity_in_transaction(
+            &mut txn,
+            &limits(1),
+            RpcMethod::Listen,
+            Identity::QsClient(&client),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(status.code(), Code::Internal);
     }
 
     #[sqlx::test]
@@ -300,6 +361,7 @@ mod tests {
         let user = QsUserId::from(uuid);
         let other = QsClientId::from(Uuid::new_v4());
         let qgid = QualifiedGroupId::new(Uuid::new_v4(), "localhost".parse().unwrap());
+        let mut connection = pool.acquire().await.unwrap();
 
         for (method, identity) in [
             (RpcMethod::Listen, Identity::QsClient(&client)),
@@ -315,12 +377,12 @@ mod tests {
                 Identity::DsMember(&qgid, LeafNodeIndex::new(1)),
             ),
         ] {
-            charge_identity(&pool, &limits, method, identity)
+            charge_identity(&mut connection, &limits, method, identity)
                 .await
                 .unwrap();
         }
         charge_identity(
-            &pool,
+            &mut connection,
             &limits,
             RpcMethod::Listen,
             Identity::QsClient(&client),

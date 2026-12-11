@@ -38,7 +38,7 @@ use mls_assist::{
     openmls::prelude::{GroupEpoch, GroupId, LeafNode, LeafNodeIndex, Sender, SignaturePublicKey},
 };
 use semver::Version;
-use sqlx::{PgConnection, PgTransaction};
+use sqlx::{Connection, PgConnection, PgTransaction, Postgres, pool::PoolConnection};
 use thiserror::Error;
 use tokio::{
     sync::mpsc,
@@ -62,7 +62,9 @@ use crate::{
     errors::GroupOperationError,
     messages::intra_backend::{DsFanOutMessage, DsFanOutPayload},
     qs::QsConnector,
-    rate_limiter::{Identity, RpcMethod, charge_identity, recharge_identity},
+    rate_limiter::{
+        Identity, RpcMethod, charge_identity, charge_identity_in_transaction, recharge_identity,
+    },
     settings::IdentityRateLimitsSettings,
 };
 
@@ -99,6 +101,56 @@ impl<E: Into<Status>> From<E> for LoadGroupStateError {
     }
 }
 
+async fn begin(connection: &mut PgConnection) -> Result<PgTransaction<'_>, Status> {
+    connection.begin().await.map_err(|error| {
+        error!(%error, "Failed to start transaction");
+        Status::internal("Failed to start transaction")
+    })
+}
+
+/// Best-effort cleanup of the per-epoch tables of a group.
+///
+/// Called after the transaction is committed, so failures here are
+/// non-fatal: the next commit sweeps again.
+async fn cleanup_after_commit(connection: &mut PgConnection, group_id: uuid::Uuid, new_epoch: u64) {
+    super::collision_tags::delete_old(
+        &mut *connection,
+        group_id,
+        new_epoch,
+        MAX_PAST_EPOCHS as u64,
+    )
+    .await
+    .inspect_err(|error| {
+        error!(%error, "Failed to clean up old collision tags");
+    })
+    .ok();
+
+    sweep_welcome_info(&mut *connection, group_id).await;
+    sweep_epoch_snapshots(connection, group_id).await;
+}
+
+/// Best-effort sweep of a group's expired welcome information.
+async fn sweep_welcome_info(connection: &mut PgConnection, group_id: uuid::Uuid) {
+    DsWelcomeInfo::delete_expired(connection, group_id, WELCOME_INFO_EXPIRATION)
+        .await
+        .inspect_err(|error| {
+            error!(%error, "Failed to clean up expired welcome info");
+        })
+        .ok();
+}
+
+/// Best-effort sweep of a group's expired epoch snapshots.
+///
+/// Snapshots are keyed by the T leg's group id, so only that leg is swept.
+async fn sweep_epoch_snapshots(connection: &mut PgConnection, group_id: uuid::Uuid) {
+    DsEpochSnapshot::delete_expired(connection, group_id, EPOCH_SNAPSHOT_EXPIRATION)
+        .await
+        .inspect_err(|error| {
+            error!(%error, "Failed to clean up expired epoch snapshots");
+        })
+        .ok();
+}
+
 fn to_status(e: LoadGroupStateError) -> Status {
     match e {
         LoadGroupStateError::Status(status) => status,
@@ -130,16 +182,26 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
         self
     }
 
-    /// Charges a request that failed after its charge as `charged` on a group
-    /// transaction, since the rollback undid that charge.
+    async fn acquire_connection(&self) -> Result<PoolConnection<Postgres>, Status> {
+        self.ds.db_pool.acquire().await.map_err(|error| {
+            error!(%error, "Failed to acquire DB connection");
+            Status::internal("Failed to acquire DB connection")
+        })
+    }
+
+    /// Charges a failed request again, as its rollback undid its charge.
+    ///
+    /// `charged` is who the request was charged to on a group transaction, and
+    /// `connection` is the one the transaction ran on.
     async fn recharge_member(
         &self,
+        connection: &mut PgConnection,
         method: RpcMethod,
         charged: Option<(QualifiedGroupId, LeafNodeIndex)>,
     ) {
         if let Some((qgid, sender_index)) = charged {
             recharge_identity(
-                &self.ds.db_pool,
+                connection,
                 &self.identity_limits,
                 method,
                 Identity::DsMember(&qgid, sender_index),
@@ -225,10 +287,7 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
         qgid: &QualifiedGroupId,
         ear_key: &GroupStateEarKey,
     ) -> Result<(StorableDsGroupData<false>, DsGroupState), LoadGroupStateError> {
-        let mut connection = self.ds.db_pool.acquire().await.map_err(|error| {
-            error!(%error, "Failed to acquire DB connection");
-            Status::internal("Failed to acquire DB connection")
-        })?;
+        let mut connection = self.acquire_connection().await?;
         self.load_group_state::<false>(&mut connection, qgid, ear_key)
             .await
     }
@@ -374,10 +433,12 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
     /// The same as `update_group_state`, but does not perform any verification
     /// of the request.
     ///
-    /// `f` also gets the connection of the transaction.
+    /// The transaction runs on `connection`. `f` also gets the connection of
+    /// the transaction.
     #[tracing::instrument(level = "info", skip_all, fields(group = Empty))]
     async fn update_group_state_without_verification<T: Send>(
         &self,
+        connection: &mut PgConnection,
         qgid: &QualifiedGroupId,
         ear_key: &GroupStateEarKey,
         f: impl AsyncFnOnce(
@@ -388,10 +449,7 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
     ) -> Result<T, Status> {
         self.record_group(qgid);
 
-        let txn = self.ds.db_pool.begin().await.map_err(|error| {
-            error!(%error, "Failed to start transaction");
-            Status::internal("Failed to start transaction")
-        })?;
+        let txn = begin(connection).await?;
         let (mut txn, mut group_state, mut group_data) = self
             .load_for_update_or_not_found(txn, qgid, ear_key)
             .await?;
@@ -409,53 +467,9 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
             Status::internal("Failed to commit transaction")
         })?;
 
-        self.cleanup_after_commit(qgid.group_uuid(), new_epoch)
-            .await;
+        cleanup_after_commit(connection, qgid.group_uuid(), new_epoch).await;
 
         Ok(value)
-    }
-
-    /// Best-effort cleanup of the per-epoch tables of a group.
-    ///
-    /// Called after the transaction is committed, so failures here are
-    /// non-fatal: the next commit sweeps again.
-    async fn cleanup_after_commit(&self, group_id: uuid::Uuid, new_epoch: u64) {
-        super::collision_tags::delete_old(
-            &self.ds.db_pool,
-            group_id,
-            new_epoch,
-            MAX_PAST_EPOCHS as u64,
-        )
-        .await
-        .inspect_err(|error| {
-            error!(%error, "Failed to clean up old collision tags");
-        })
-        .ok();
-
-        self.sweep_welcome_info(group_id).await;
-        self.sweep_epoch_snapshots(group_id).await;
-    }
-
-    /// Best-effort sweep of a group's expired welcome information.
-    async fn sweep_welcome_info(&self, group_id: uuid::Uuid) {
-        DsWelcomeInfo::delete_expired(&self.ds.db_pool, group_id, WELCOME_INFO_EXPIRATION)
-            .await
-            .inspect_err(|error| {
-                error!(%error, "Failed to clean up expired welcome info");
-            })
-            .ok();
-    }
-
-    /// Best-effort sweep of a group's expired epoch snapshots.
-    ///
-    /// Snapshots are keyed by the T leg's group id, so only that leg is swept.
-    async fn sweep_epoch_snapshots(&self, group_id: uuid::Uuid) {
-        DsEpochSnapshot::delete_expired(&self.ds.db_pool, group_id, EPOCH_SNAPSHOT_EXPIRATION)
-            .await
-            .inspect_err(|error| {
-                error!(%error, "Failed to clean up expired epoch snapshots");
-            })
-            .ok();
     }
 
     /// Enqueue the echo of an accepted creation or bootstrap-carrying join to
@@ -491,20 +505,30 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
         R: WithGroupStateEarKey + WithMessage + VerifiableRequest,
         P: VerifiedStruct<SignedRequest<R, TAG>>,
     {
+        let mut connection = self.acquire_connection().await?;
         let mut charged = None;
         let result = self
-            .update_group_state_charged(method, request, sender_index, f, &mut charged)
+            .update_group_state_charged(
+                &mut connection,
+                method,
+                request,
+                sender_index,
+                f,
+                &mut charged,
+            )
             .await;
         if result.is_err() {
-            self.recharge_member(method, charged).await;
+            self.recharge_member(&mut connection, method, charged).await;
         }
         result
     }
 
-    /// Body of [`Self::update_group_state`], which sets `charged` to the
-    /// sender once the request is charged to it.
+    /// Body of [`Self::update_group_state`].
+    ///
+    /// Sets `charged` to the sender once the request is charged to it.
     async fn update_group_state_charged<R, P, T: Send, const TAG: u32>(
         &self,
+        connection: &mut PgConnection,
         method: RpcMethod,
         request: SignedRequest<R, TAG>,
         sender_index: Option<LeafNodeIndex>,
@@ -520,17 +544,14 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
         let qgid = message.validated_qgid(self.ds.own_domain())?;
         self.record_group(&qgid);
 
-        let txn = self.ds.db_pool.begin().await.map_err(|error| {
-            error!(%error, "Failed to start transaction");
-            Status::internal("Failed to start transaction")
-        })?;
+        let txn = begin(connection).await?;
         let (mut txn, mut group_state, group_data) = self
             .load_for_update_or_not_found(txn, &qgid, &ear_key)
             .await?;
 
         let (payload, sender_index, message) = verify_message(request, &group_state, sender_index)?;
         Span::current().record("sender", sender_index.u32());
-        charge_identity(
+        charge_identity_in_transaction(
             &mut txn,
             &self.identity_limits,
             method,
@@ -558,8 +579,7 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
             Status::internal("Failed to commit transaction")
         })?;
 
-        self.cleanup_after_commit(qgid.group_uuid(), new_epoch)
-            .await;
+        cleanup_after_commit(connection, qgid.group_uuid(), new_epoch).await;
 
         Ok(value)
     }
@@ -584,26 +604,66 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
         R: WithGroupStateEarKey + WithApqMessage + VerifiableRequest,
         P: VerifiedStruct<SignedRequest<R, TAG>>,
     {
+        let mut connection = self.acquire_connection().await?;
         let mut charged = None;
         let result = self
-            .update_apq_group_state_charged(method, request, sender_index, f, &mut charged)
+            .update_apq_group_state_charged(
+                &mut connection,
+                method,
+                request,
+                sender_index,
+                f,
+                &mut charged,
+            )
             .await;
-        if result.is_err() {
-            self.recharge_member(method, charged).await;
+        let (fan_out, broadcast_to_all_client_queues) = match result {
+            Ok(committed) => committed,
+            Err(error) => {
+                self.recharge_member(&mut connection, method, charged).await;
+                return Err(error);
+            }
+        };
+        // Not held during the fan out
+        drop(connection);
+
+        let ApqFanOut {
+            broadcast: (qs_payload, destination_clients),
+            individual,
+            value,
+        } = fan_out;
+        self.fan_out_message_without_notifications(
+            qs_payload,
+            destination_clients,
+            broadcast_to_all_client_queues,
+        )
+        .await;
+        for message in individual {
+            if let Err(error) = self
+                .qs_connector
+                .dispatch(message)
+                .await
+                .map_err(DistributeMessageError::Connector)
+            {
+                error!(%error, "Failed to dispatch message");
+            };
         }
-        result
+
+        Ok(value)
     }
 
-    /// Body of [`Self::update_apq_group_state`], which sets `charged` to the
-    /// sender once the request is charged to it.
+    /// Body of [`Self::update_apq_group_state`] up to the commit.
+    ///
+    /// Sets `charged` to the sender once the request is charged to it. Returns
+    /// what to fan out and whether to broadcast it to all client queues.
     async fn update_apq_group_state_charged<R, P, T: Send, const TAG: u32>(
         &self,
+        connection: &mut PgConnection,
         method: RpcMethod,
         request: SignedRequest<R, TAG>,
         sender_index: Option<LeafNodeIndex>,
         f: impl AsyncFnOnce(ApqVerificationData<'_, P>) -> Result<ApqFanOut<T>, Status>,
         charged: &mut Option<(QualifiedGroupId, LeafNodeIndex)>,
-    ) -> Result<T, Status>
+    ) -> Result<(ApqFanOut<T>, bool), Status>
     where
         R: WithGroupStateEarKey + WithApqMessage + VerifiableRequest,
         P: VerifiedStruct<SignedRequest<R, TAG>>,
@@ -615,10 +675,7 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
         let pq_qgid = message.pq_message.validated_qgid(self.ds.own_domain())?;
         self.record_group(&t_qgid);
 
-        let txn = self.ds.db_pool.begin().await.map_err(|error| {
-            error!(%error, "Failed to start transaction");
-            Status::internal("Failed to start transaction")
-        })?;
+        let txn = begin(connection).await?;
 
         let (txn, mut t_group_state, t_group_data) = self
             .load_for_update_or_not_found(txn, &t_qgid, &ear_key)
@@ -631,7 +688,7 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
         let (payload, t_sender_index) =
             resolve_and_verify(request, &message.t_message, &t_group_state, sender_index)?;
         Span::current().record("sender", t_sender_index.u32());
-        charge_identity(
+        charge_identity_in_transaction(
             &mut txn,
             &self.identity_limits,
             method,
@@ -673,11 +730,7 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
         let broadcast_to_all_client_queues = t_group_state.broadcast_to_all_client_queues();
 
         // Process group operation
-        let ApqFanOut {
-            broadcast: (qs_payload, destination_clients),
-            individual,
-            value,
-        } = f(ApqVerificationData {
+        let fan_out = f(ApqVerificationData {
             payload,
             t_group_state: &mut t_group_state,
             pq_group_state: &mut pq_group_state,
@@ -698,29 +751,10 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
             Status::internal("Failed to commit transaction")
         })?;
 
-        // Fan out
-        self.fan_out_message_without_notifications(
-            qs_payload,
-            destination_clients,
-            broadcast_to_all_client_queues,
-        )
-        .await;
-        for message in individual {
-            if let Err(error) = self
-                .qs_connector
-                .dispatch(message)
-                .await
-                .map_err(DistributeMessageError::Connector)
-            {
-                error!(%error, "Failed to dispatch message");
-            };
-        }
+        cleanup_after_commit(&mut *connection, t_qgid.group_uuid(), t_new_epoch).await;
+        sweep_welcome_info(connection, pq_qgid.group_uuid()).await;
 
-        self.cleanup_after_commit(t_qgid.group_uuid(), t_new_epoch)
-            .await;
-        self.sweep_welcome_info(pq_qgid.group_uuid()).await;
-
-        Ok(value)
+        Ok((fan_out, broadcast_to_all_client_queues))
     }
 
     /// The same as `update_apq_group_state`, but does not perform any verification of the request
@@ -743,10 +777,8 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
         let pq_qgid = message.pq_message.validated_qgid(self.ds.own_domain())?;
         self.record_group(&t_qgid);
 
-        let txn = self.ds.db_pool.begin().await.map_err(|error| {
-            error!(%error, "Failed to start transaction");
-            Status::internal("Failed to start transaction")
-        })?;
+        let mut connection = self.acquire_connection().await?;
+        let txn = begin(&mut connection).await?;
         let (txn, mut t_group_state, t_group_data) = self
             .load_for_update_or_not_found(txn, &t_qgid, ear_key)
             .await?;
@@ -767,9 +799,8 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
             Status::internal("Failed to commit transaction")
         })?;
 
-        self.cleanup_after_commit(t_qgid.group_uuid(), t_new_epoch)
-            .await;
-        self.sweep_welcome_info(pq_qgid.group_uuid()).await;
+        cleanup_after_commit(&mut connection, t_qgid.group_uuid(), t_new_epoch).await;
+        sweep_welcome_info(&mut connection, pq_qgid.group_uuid()).await;
 
         Ok(value)
     }
@@ -1641,8 +1672,10 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
             .try_into()?;
         let group_bootstrap = request.group_bootstrap;
 
+        let mut connection = self.acquire_connection().await?;
         let (timestamp, echo) = self
             .update_group_state_without_verification(
+                &mut connection,
                 &qgid,
                 &ear_key,
                 async |group_state, _group_data, _connection| {
@@ -1795,8 +1828,10 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
             .ok_or_missing_field("qs_client_reference")?
             .try_into()?;
 
+        let mut connection = self.acquire_connection().await?;
         let timestamp = self
             .update_group_state_without_verification(
+                &mut connection,
                 &qgid,
                 &ear_key,
                 async |group_state, _group_data, _connection| {
@@ -2191,8 +2226,9 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
 
         // No transaction needed as we do not update the group state and
         // application messages are out-of-order tolerant.
+        let mut connection = self.acquire_connection().await?;
         let (_, group_state) = self
-            .load_group_state_immutable(&qgid, &ear_key)
+            .load_group_state::<false>(&mut connection, &qgid, &ear_key)
             .await
             .map_err(to_status)?;
         ensure_no_tombstone(&group_state)?;
@@ -2201,7 +2237,7 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
         let sender_key = sender_verifying_key(&group_state, sender_index)?;
         let payload: SendMessagePayload = request.verify(&sender_key).map_err(InvalidSignature)?;
         charge_identity(
-            &self.ds.db_pool,
+            &mut connection,
             &self.identity_limits,
             RpcMethod::SendMessage,
             Identity::DsMember(&qgid, sender_index),
@@ -2211,13 +2247,15 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
         if let Some(tags) = payload.collision_tags {
             let msg_epoch = message.epoch().as_u64();
             super::collision_tags::check_and_insert(
-                &self.ds.db_pool,
+                &mut connection,
                 qgid.group_uuid(),
                 msg_epoch as i64,
                 tags,
             )
             .await?;
         }
+        // Not held during the fan out
+        drop(connection);
 
         let destination_clients = group_state.other_destination_clients(sender_index);
         let broadcast_to_all_client_queues = group_state.broadcast_to_all_client_queues();
@@ -2676,9 +2714,11 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
         let qgid = payload.validated_qgid(self.ds.own_domain())?;
         let sender_index = payload.sender.ok_or_missing_field("sender")?.into();
 
+        let mut connection = self.acquire_connection().await?;
         let mut charged = None;
         let result = self
             .update_group_state_without_verification(
+                &mut connection,
                 &qgid,
                 &ear_key,
                 async |group_state, _group_data, connection| {
@@ -2686,7 +2726,7 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
                     let sender_key = sender_verifying_key(group_state, sender_index)?;
                     let payload: UpdateProfileKeyPayload =
                         request.verify(&sender_key).map_err(InvalidSignature)?;
-                    charge_identity(
+                    charge_identity_in_transaction(
                         &mut *connection,
                         &self.identity_limits,
                         RpcMethod::UpdateProfileKey,
@@ -2727,7 +2767,7 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
             )
             .await;
         if result.is_err() {
-            self.recharge_member(RpcMethod::UpdateProfileKey, charged)
+            self.recharge_member(&mut connection, RpcMethod::UpdateProfileKey, charged)
                 .await;
         }
         result?;
@@ -2765,8 +2805,9 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
                 let qgid = payload.validated_qgid(self.ds.own_domain())?;
                 let sender_index = payload.sender.ok_or_missing_field("sender")?.into();
 
+                let mut connection = self.acquire_connection().await?;
                 let (_group_data, group_state) = self
-                    .load_group_state_immutable(&qgid, &ear_key)
+                    .load_group_state::<false>(&mut connection, &qgid, &ear_key)
                     .await
                     .map_err(to_status)?;
                 ensure_no_tombstone(&group_state)?;
@@ -2775,7 +2816,7 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
 
                 let payload = request.verify(&sender_key).map_err(InvalidSignature)?;
                 charge_identity(
-                    &self.ds.db_pool,
+                    &mut connection,
                     &self.identity_limits,
                     RpcMethod::ProvisionAttachment,
                     Identity::DsMember(&qgid, sender_index),
@@ -2797,8 +2838,9 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
                 let payload = request
                     .verify(&client_verifying_key)
                     .map_err(InvalidSignature)?;
+                let mut connection = self.acquire_connection().await?;
                 charge_identity(
-                    &self.ds.db_pool,
+                    &mut connection,
                     &self.identity_limits,
                     RpcMethod::ProvisionAttachment,
                     Identity::DsUser(&user_id),
@@ -2860,8 +2902,9 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
                 let qgid = payload.validated_qgid(self.ds.own_domain())?;
                 let sender_index = payload.sender.ok_or_missing_field("sender")?.into();
 
+                let mut connection = self.acquire_connection().await?;
                 let (_group_data, group_state) = self
-                    .load_group_state_immutable(&qgid, &ear_key)
+                    .load_group_state::<false>(&mut connection, &qgid, &ear_key)
                     .await
                     .map_err(to_status)?;
 
@@ -2869,7 +2912,7 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
 
                 let payload = request.verify(&sender_key).map_err(InvalidSignature)?;
                 charge_identity(
-                    &self.ds.db_pool,
+                    &mut connection,
                     &self.identity_limits,
                     RpcMethod::GetAttachmentUrl,
                     Identity::DsMember(&qgid, sender_index),
@@ -2891,8 +2934,9 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
                 let payload = request
                     .verify(&client_verifying_key)
                     .map_err(InvalidSignature)?;
+                let mut connection = self.acquire_connection().await?;
                 charge_identity(
-                    &self.ds.db_pool,
+                    &mut connection,
                     &self.identity_limits,
                     RpcMethod::GetAttachmentUrl,
                     Identity::DsUser(&user_id),
@@ -2941,8 +2985,9 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
 
         // No transaction needed as we do not update the group state and
         // application messages are out-of-order tolerant.
+        let mut connection = self.acquire_connection().await?;
         let (_, group_state) = self
-            .load_group_state_immutable(&qgid, &ear_key)
+            .load_group_state::<false>(&mut connection, &qgid, &ear_key)
             .await
             .map_err(to_status)?;
         ensure_no_tombstone(&group_state)?;
@@ -2952,7 +2997,7 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
         let payload: TargetedMessagePayload =
             request.verify(&sender_key).map_err(InvalidSignature)?;
         charge_identity(
-            &self.ds.db_pool,
+            &mut connection,
             &self.identity_limits,
             RpcMethod::TargetedMessage,
             Identity::DsMember(&qgid, sender_index),
@@ -2962,13 +3007,15 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
         if let Some(tags) = payload.collision_tags {
             let msg_epoch = message.epoch().as_u64();
             super::collision_tags::check_and_insert(
-                &self.ds.db_pool,
+                &mut connection,
                 qgid.group_uuid(),
                 msg_epoch as i64,
                 tags,
             )
             .await?;
         }
+        // Not held during the dispatch
+        drop(connection);
 
         let destination_client = group_state
             .qs_client_ref_by_index(recipient_index)
