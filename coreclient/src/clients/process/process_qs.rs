@@ -28,7 +28,7 @@ use airprotos::client::{
 };
 use anyhow::{Context, Result, bail, ensure};
 use apqmls::messages::ApqMlsMessageIn;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use mimi_content::{Disposition, MessageStatus, MessageStatusReport, MimiContent, NestedPart};
 use mimi_room_policy::RoleIndex;
 use openmls::{
@@ -589,7 +589,9 @@ impl CoreUser {
                 .await?;
 
         let mut chat = Chat::new_group_chat(group_id.clone(), attributes);
-        chat.last_read = *ds_timestamp;
+        // The "added you" message below is unread, so it notifies about being
+        // added, unless another device read the chat.
+        chat.last_read = *ds_timestamp - TimeDelta::milliseconds(1);
         let own_profile_key = UserProfileKey::load_own(&mut *txn).await?;
         // If we've been in that chat before, we delete the old chat
         // first and then create a new one. We do leave the messages

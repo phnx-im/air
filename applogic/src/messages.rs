@@ -145,7 +145,7 @@ impl User {
         debug!("fetch QS messages");
         let (
             ProcessedQsMessages {
-                new_chats,
+                new_chats: _,
                 new_messages,
                 errors: _,
                 processed: _,
@@ -164,8 +164,6 @@ impl User {
                     FetchAndProcessAllMessagesError::Fatal(error.into())
                 }
             })?;
-        self.new_chat_notifications(&new_chats, &mut notifications)
-            .await;
         let ChatNotificationsBatch {
             additions,
             mut empty_chats,
@@ -174,7 +172,6 @@ impl User {
                 &new_messages,
                 &reaction_notifications,
                 &chats_with_changed_notifications,
-                &new_chats,
                 sibling_client_states.as_ref(),
             )
             .await;

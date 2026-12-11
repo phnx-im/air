@@ -9,10 +9,7 @@ use std::sync::Arc;
 use aircommon::identifiers::UserId;
 use aircoreclient::{
     Asset, Chat, ChatId, ChatMessage, ChatNotificationEntry, ChatType, Message, UserProfile,
-    clients::{
-        CoreUser, SiblingClientStates,
-        process::process_qs::{NewChat, ReactionNotification},
-    },
+    clients::{CoreUser, SiblingClientStates, process::process_qs::ReactionNotification},
 };
 use serde::{Deserialize, Serialize};
 #[cfg(target_os = "linux")]
@@ -117,14 +114,12 @@ impl User {
     ///   Their new entries are marked as notified, which also clears their
     ///   posted notifications.
     /// - Messages read or notified about, e.g. on another device, don't alert.
-    ///   Chats left with nothing to notify about are returned as empty, except
-    ///   for `new_chats`.
+    ///   Chats left with nothing to notify about are returned as empty.
     pub(crate) async fn message_and_reaction_notifications(
         &self,
         messages: &[ChatMessage],
         reactions: &[ReactionNotification],
         changed_chats: &[ChatId],
-        new_chats: &[NewChat],
         siblings: Option<&SiblingClientStates>,
     ) -> ChatNotificationsBatch {
         // Load all chats at one to avoid multiple lookups in db
@@ -262,12 +257,6 @@ impl User {
                 }
             }
         }
-
-        // A new chat's "added you" message is at its watermark, so the chat
-        // looks empty, but being added to it still notifies
-        batch
-            .empty_chats
-            .retain(|chat_id| !new_chats.iter().any(|new| new.chat_id == *chat_id));
 
         batch
     }
@@ -427,37 +416,6 @@ impl User {
                     is_reaction: true,
                     timestamp: reaction.created_at.timestamp_millis(),
                 })
-            }
-        }
-    }
-
-    /// Send notifications for new chats.
-    pub(crate) async fn new_chat_notifications(
-        &self,
-        new_chats: &[NewChat],
-        notifications: &mut Vec<NotificationContent>,
-    ) {
-        for NewChat { chat_id, added_by } in new_chats {
-            // A chat one of our own clients added us in (e.g. self-group).
-            if added_by == self.user.user_id() {
-                continue;
-            }
-            if let Some(chat) = self.user.chat(chat_id).await {
-                if chat.is_muted() {
-                    continue;
-                }
-                let title = format!(
-                    "You were added to {}",
-                    chat.attributes().map(|a| a.title()).unwrap_or("a group"),
-                );
-                let body = "Say hi to everyone".to_owned();
-                notifications.push(NotificationContent {
-                    identifier: NotificationId::random(),
-                    title: title.to_owned(),
-                    body: body.to_owned(),
-                    chat_id: *chat_id,
-                    conversation: None,
-                });
             }
         }
     }
@@ -851,7 +809,6 @@ mod tests {
                 &processed.new_messages,
                 &processed.reaction_notifications,
                 &processed.chats_with_changed_notifications,
-                &processed.new_chats,
                 None,
             )
             .await;

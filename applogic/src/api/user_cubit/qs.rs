@@ -104,7 +104,7 @@ impl CubitContext {
     async fn show_notifications_for_processed_qs_messages(
         &self,
         ProcessedQsMessages {
-            new_chats,
+            new_chats: _,
             new_messages,
             errors: _,
             processed: _,
@@ -115,16 +115,13 @@ impl CubitContext {
         }: ProcessedQsMessages,
         siblings: Option<&SiblingClientStates>,
     ) {
-        let mut notifications = Vec::with_capacity(new_chats.len() + new_messages.len());
+        let mut notifications = Vec::with_capacity(new_messages.len());
         let user = User::from_core_user(self.core_user.clone());
-        user.new_chat_notifications(&new_chats, &mut notifications)
-            .await;
         let chat_notifications = user
             .message_and_reaction_notifications(
                 &new_messages,
                 &reaction_notifications,
                 &chats_with_changed_notifications,
-                &new_chats,
                 siblings,
             )
             .await;
