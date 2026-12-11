@@ -11,6 +11,10 @@ use crate::clients::{QsListenResponder, own_client_info::OwnClientInfo};
 
 use super::{CoreUser, process_qs::ProcessedQsMessages};
 
+/// Number of accumulated messages that are processed before the queue is
+/// fully drained.
+pub const MAX_ACCUMULATED_MESSAGES: usize = 32;
+
 /// A processor for the streamed QS events.
 ///
 /// This processor is meant to be used in the streaming context where the events are streamed one
@@ -60,13 +64,17 @@ impl QsStreamProcessor {
             Some(listen_response::Event::Message(message)) => match message.try_into() {
                 Ok(message) => {
                     // Invariant: after a message there is always an Empty event as sentinel
-                    // => accumulated messages will be processed there
+                    // => remaining accumulated messages will be processed there
                     self.messages.push(message);
 
                     // Stop the background task and wait until it is fully stopped
                     core_user.outbound_service().stop().await;
 
-                    QsProcessEventResult::Accumulated
+                    if self.messages.len() < MAX_ACCUMULATED_MESSAGES {
+                        QsProcessEventResult::Accumulated
+                    } else {
+                        self.process_accumulated(core_user, false).await
+                    }
                 }
                 Err(error) => {
                     error!(%error, "failed to convert QS message; dropping");
@@ -75,58 +83,7 @@ impl QsStreamProcessor {
             },
             // Empty event indicates that the queue is empty
             Some(listen_response::Event::Empty(_)) => {
-                let drained_at = Utc::now();
-                let max_sequence_number = self.messages.last().map(|m| m.sequence_number);
-
-                let messages = std::mem::take(&mut self.messages);
-                let num_messages = messages.len();
-
-                let processed_messages = core_user.fully_process_qs_messages(messages).await;
-                let has_new_connections = !processed_messages.new_connections.is_empty();
-
-                let result = if processed_messages.processed < num_messages {
-                    error!(
-                        processed_messages.processed,
-                        num_messages, "failed to fully process messages"
-                    );
-                    QsProcessEventResult::PartiallyProcessed {
-                        dropped: num_messages - processed_messages.processed,
-                        processed: processed_messages,
-                    }
-                } else {
-                    if let Some(max_sequence_number) = max_sequence_number {
-                        // We received some messages, so we can ack them *after* they were fully
-                        // processed. In particular, the queue ratchet sequence number has been already
-                        // written back into the database.
-                        if let Some(responder) = self.responder.as_ref() {
-                            // Acks all messages before max_sequence_number + 1 (exclusive)
-                            responder.ack(max_sequence_number + 1).await;
-                        } else {
-                            error!("logic error: no responder to ack QS messages");
-                        }
-                    }
-
-                    core_user
-                        .discard_unconfirmed_group_creations(drained_at)
-                        .await
-                        .inspect_err(|error| {
-                            error!(%error, "Failed to discard unconfirmed group creations");
-                        })
-                        .ok();
-
-                    QsProcessEventResult::FullyProcessed {
-                        processed: processed_messages,
-                    }
-                };
-
-                // The caller notifies right after this returns, so a new
-                // connection waits for the run that fetches its sender profile.
-                let outbound_run = core_user.outbound_service().start();
-                if has_new_connections {
-                    outbound_run.await;
-                }
-
-                result
+                self.process_accumulated(core_user, true).await
             }
             Some(listen_response::Event::VersionStatus(VersionStatus { max_devices, .. })) => {
                 write_max_devices(core_user, max_devices)
@@ -140,6 +97,71 @@ impl QsStreamProcessor {
             Some(listen_response::Event::SiblingClientState(_))
             | Some(listen_response::Event::KeepAlive(_)) => QsProcessEventResult::Ignored,
         }
+    }
+
+    async fn process_accumulated(
+        &mut self,
+        core_user: &CoreUser,
+        drained: bool,
+    ) -> QsProcessEventResult {
+        let drained_at = Utc::now();
+        let max_sequence_number = self.messages.last().map(|m| m.sequence_number);
+
+        let messages = std::mem::take(&mut self.messages);
+        let num_messages = messages.len();
+
+        let processed_messages = core_user.fully_process_qs_messages(messages).await;
+        let has_new_connections = !processed_messages.new_connections.is_empty();
+
+        let result = if processed_messages.processed < num_messages {
+            error!(
+                processed_messages.processed,
+                num_messages, "failed to fully process messages"
+            );
+            QsProcessEventResult::PartiallyProcessed {
+                dropped: num_messages - processed_messages.processed,
+                processed: processed_messages,
+            }
+        } else {
+            if let Some(max_sequence_number) = max_sequence_number {
+                // We received some messages, so we can ack them *after* they were fully
+                // processed. In particular, the queue ratchet sequence number has been already
+                // written back into the database.
+                if let Some(responder) = self.responder.as_ref() {
+                    // Acks all messages before max_sequence_number + 1 (exclusive)
+                    responder.ack(max_sequence_number + 1).await;
+                } else {
+                    error!("logic error: no responder to ack QS messages");
+                }
+            }
+
+            if drained {
+                core_user
+                    .discard_unconfirmed_group_creations(drained_at)
+                    .await
+                    .inspect_err(|error| {
+                        error!(%error, "Failed to discard unconfirmed group creations");
+                    })
+                    .ok();
+            }
+
+            QsProcessEventResult::FullyProcessed {
+                processed: processed_messages,
+            }
+        };
+
+        // The caller notifies right after this returns, so a new connection
+        // waits for the fetch of its sender profile.
+        if drained {
+            let outbound_run = core_user.outbound_service().start();
+            if has_new_connections {
+                outbound_run.await;
+            }
+        } else if has_new_connections {
+            core_user.outbound_service().fetch_profiles().await;
+        }
+
+        result
     }
 }
 

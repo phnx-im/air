@@ -44,7 +44,7 @@ impl OutboundServiceContext {
         }
     }
 
-    async fn fetch_profiles(self) {
+    pub(super) async fn fetch_profiles(self) {
         if let Err(error) = Self::try_fetch_profiles(self).await {
             error!(%error, "Failed to fetch profiles");
         }

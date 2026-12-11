@@ -7,8 +7,8 @@
 use std::time::Duration;
 
 use aircoreclient::clients::{
-    MarkChatAsRead,
-    process::qs_stream::{QsProcessEventResult, QsStreamProcessor},
+    MarkChatAsRead, listen_response,
+    process::qs_stream::{MAX_ACCUMULATED_MESSAGES, QsProcessEventResult, QsStreamProcessor},
 };
 use airserver_test_harness::utils::setup::TestBackend;
 use mimi_content::MimiContent;
@@ -127,6 +127,47 @@ async fn failing_message_does_not_block_qs_batch() {
             QsProcessEventResult::PartiallyProcessed { .. } => unreachable!(),
         }
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn long_qs_backlog_is_processed_in_chunks() {
+    let mut setup = TestBackend::single().await;
+    let [alice, bob] = setup.add_users().await;
+    let chat_id = setup.connect_users(&alice, &bob).await;
+
+    const NUM_MESSAGES: usize = MAX_ACCUMULATED_MESSAGES + 8;
+    for idx in 0..NUM_MESSAGES {
+        let content = MimiContent::simple_markdown_message("Hello bob".into(), [idx as u8; 16]);
+        alice
+            .send_message(chat_id, content, None, MarkChatAsRead::No)
+            .await
+            .unwrap();
+    }
+    alice.outbound_service().run_once().await;
+
+    let (mut stream, responder) = bob.listen_queue().await.unwrap();
+    let mut processor = QsStreamProcessor::new(Some(responder));
+
+    let mut chunks = Vec::new();
+    while let Some(Ok(event)) = stream.next().await {
+        let drained = matches!(event.event, Some(listen_response::Event::Empty(_)));
+        match processor.process_event(&bob, event).await {
+            QsProcessEventResult::FullyProcessed { processed } => {
+                chunks.push(processed.processed);
+            }
+            QsProcessEventResult::PartiallyProcessed { .. } => unreachable!(),
+            QsProcessEventResult::Accumulated | QsProcessEventResult::Ignored => (),
+        }
+        if drained {
+            break;
+        }
+    }
+
+    // The queue can hold a few more messages than the sent ones, e.g. from
+    // connecting the users
+    assert_eq!(chunks.len(), 2, "chunks: {chunks:?}");
+    assert_eq!(chunks[0], MAX_ACCUMULATED_MESSAGES);
+    assert_eq!(bob.unread_messages_count(chat_id).await, NUM_MESSAGES);
 }
 
 // #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
