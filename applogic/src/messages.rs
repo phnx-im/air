@@ -193,6 +193,7 @@ impl User {
 
         self.new_connection_request_notifications(&new_connections, &mut notifications)
             .await;
+        notifications.retain(|notification| !empty_chats.contains(&notification.chat_id));
 
         Ok(ProcessedMessages {
             notifications_content: notifications,

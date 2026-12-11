@@ -130,10 +130,14 @@ impl CubitContext {
         notifications.extend(chat_notifications.additions);
         user.new_connection_request_notifications(&new_connections, &mut notifications)
             .await;
-        self.show_notifications(notifications).await;
 
+        // A later message can cancel the notification of an earlier one, e.g.
+        // when another device read the chat, so only what is left is shown.
         let mut stale_chats = chat_notifications.empty_chats;
         stale_chats.extend(removed_chats);
+        notifications.retain(|notification| !stale_chats.contains(&notification.chat_id));
+        self.show_notifications(notifications).await;
+
         if !stale_chats.is_empty() {
             self.notification_service
                 .cancel_chat_notifications(stale_chats)

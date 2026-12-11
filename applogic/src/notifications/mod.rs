@@ -116,6 +116,8 @@ impl User {
     /// - Chats suppressed by a sibling client never alert.
     ///   Their new entries are marked as notified, which also clears their
     ///   posted notifications.
+    /// - Messages read or notified about, e.g. on another device, don't alert.
+    ///   Chats left with nothing to notify about are returned as empty.
     pub(crate) async fn message_and_reaction_notifications(
         &self,
         messages: &[ChatMessage],
@@ -196,6 +198,7 @@ impl User {
                     continue;
                 }
                 if let Some((chat, AlertMode::Alert)) = chats.get(&message.chat_id())
+                    && !is_read_or_notified(chat, message)
                     && (!chat.is_muted() || message.mentions_me())
                     && let Some(body) = self.notification_text(message, chat.chat_type()).await
                 {
@@ -230,11 +233,11 @@ impl User {
                 }
             }
 
-            // Silent chats: only for cancel-on-empty
+            // Cancel-on-empty, also for alerting chats: another device may
+            // have read them in the same batch.
             for (chat_id, (chat, alert)) in chats {
-                if let AlertMode::Silent = alert
-                    && let ChatNotificationsRebuildOutcome::Empty =
-                        self.rebuild_chat_notification(chat, alert).await
+                if let ChatNotificationsRebuildOutcome::Empty =
+                    self.rebuild_chat_notification(chat, alert).await
                 {
                     batch.empty_chats.push(chat_id);
                 }
@@ -267,11 +270,10 @@ impl User {
             return ChatNotificationsRebuildOutcome::Empty;
         };
 
-        // Silent rebuilds update the conversation content in-place. This can only be expressed
-        // on Android via the MessagingStyle notification. On all other platforms, such
-        // notifications are skipped. Note: an empty rebuild set still cancels above.
-        #[cfg(not(target_os = "android"))]
-        if let AlertMode::Silent = alert {
+        // Only Android shows the rebuilt conversation, via the MessagingStyle notification. All
+        // other platforms show one notification per message and only use the rebuild to cancel
+        // on empty, above.
+        if cfg!(not(target_os = "android")) {
             return ChatNotificationsRebuildOutcome::Skip;
         }
 
@@ -584,6 +586,17 @@ async fn chat_avatar(user: &CoreUser, chat: &Chat) -> Option<Vec<u8>> {
                 Asset::Value(bytes) => bytes,
             }),
     }
+}
+
+/// Whether the message was read or notified about, e.g. on another device.
+#[cfg(not(target_os = "android"))]
+fn is_read_or_notified(chat: &Chat, message: &ChatMessage) -> bool {
+    let watermark = chat
+        .notified_until
+        .map_or(chat.last_read(), |notified_until| {
+            notified_until.max(chat.last_read())
+        });
+    message.timestamp() <= watermark
 }
 
 async fn chat_title(user: &CoreUser, chat: &Chat) -> String {
