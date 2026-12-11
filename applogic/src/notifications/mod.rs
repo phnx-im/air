@@ -268,13 +268,6 @@ impl User {
         chat: Chat,
         alert: AlertMode,
     ) -> ChatNotificationsRebuildOutcome {
-        // A muted chat only alerts when a new message mentions the local user.
-        if let AlertMode::Silent = alert
-            && chat.is_muted()
-        {
-            return ChatNotificationsRebuildOutcome::Skip;
-        }
-
         let rebuild = match self.user.chat_notification_rebuild_set(chat.id()).await {
             Ok(rebuild) => rebuild,
             Err(error) => {
@@ -285,6 +278,12 @@ impl User {
         let Some(newest) = rebuild.rebuild_set.entries.last() else {
             return ChatNotificationsRebuildOutcome::Empty;
         };
+        
+        if let AlertMode::Silent = alert
+            && chat.is_muted()
+        {
+            return ChatNotificationsRebuildOutcome::Skip;
+        }
 
         // Only Android shows the rebuilt conversation, via the MessagingStyle notification. All
         // other platforms show one notification per message and only use the rebuild to cancel
