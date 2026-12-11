@@ -8,8 +8,12 @@ use std::sync::Arc;
 
 use aircommon::identifiers::UserId;
 use aircoreclient::{
-    Asset, Chat, ChatId, ChatMessage, ChatNotificationEntry, ChatType, Message, UserProfile,
-    clients::{CoreUser, SiblingClientStates, process::process_qs::ReactionNotification},
+    Asset, Chat, ChatId, ChatMessage, ChatNotificationEntry, ChatType, EventMessage, Message,
+    SystemMessage, UserProfile,
+    clients::{
+        CoreUser, SiblingClientStates,
+        process::process_qs::{NewChat, ReactionNotification},
+    },
 };
 use serde::{Deserialize, Serialize};
 #[cfg(target_os = "linux")]
@@ -34,10 +38,16 @@ enum AlertMode {
 }
 
 impl User {
-    /// Whether we are at the origin of this message: sent by us, or produced
-    /// by one of our own group operations, from any of our clients.
-    fn is_own_message(&self, message: &ChatMessage) -> bool {
-        message.message().actor() == Some(self.user.user_id())
+    /// Whether this message never alerts: we caused it ourselves, from any of
+    /// our clients, or it added us, which the new chat notification covers.
+    fn is_quiet(&self, message: &ChatMessage) -> bool {
+        let own_user = self.user.user_id();
+        message.message().actor() == Some(own_user)
+            || matches!(
+                message.message(),
+                Message::Event(EventMessage::System(SystemMessage::Add(_, added)))
+                    if added == own_user
+            )
     }
 
     /// Preview of the content of a message.
@@ -135,7 +145,7 @@ impl User {
         // Chats to alert
         for chat_id in messages
             .iter()
-            .filter(|message| !self.is_own_message(message))
+            .filter(|message| !self.is_quiet(message))
             .map(|message| message.chat_id())
             .chain(reactions.iter().map(|reaction| reaction.chat_id))
         {
@@ -162,7 +172,7 @@ impl User {
         for chat_id in changed_chats.iter().copied().chain(
             messages
                 .iter()
-                .filter(|message| self.is_own_message(message))
+                .filter(|message| self.is_quiet(message))
                 .map(|message| message.chat_id()),
         ) {
             if let Entry::Vacant(entry) = chats.entry(chat_id)
@@ -192,7 +202,7 @@ impl User {
             // One notification per fresh message/reaction, with a random ID so entries accumulate.
             let mut fresh_chats = HashSet::new();
             for message in messages {
-                if self.is_own_message(message) {
+                if self.is_quiet(message) {
                     continue;
                 }
                 let Some((chat, AlertMode::Alert)) = chats.get(&message.chat_id()) else {
@@ -294,7 +304,7 @@ impl User {
         let mut body = None;
         for entry in rebuild.rebuild_set.entries.iter().rev() {
             if let ChatNotificationEntry::Message(message) = entry
-                && self.is_own_message(message)
+                && self.is_quiet(message)
             {
                 continue;
             }
@@ -412,6 +422,37 @@ impl User {
                     is_reaction: true,
                     timestamp: reaction.created_at.timestamp_millis(),
                 })
+            }
+        }
+    }
+
+    /// Send notifications for new chats.
+    pub(crate) async fn new_chat_notifications(
+        &self,
+        new_chats: &[NewChat],
+        notifications: &mut Vec<NotificationContent>,
+    ) {
+        for NewChat { chat_id, added_by } in new_chats {
+            // A chat one of our own clients added us in (e.g. self-group).
+            if added_by == self.user.user_id() {
+                continue;
+            }
+            if let Some(chat) = self.user.chat(chat_id).await {
+                if chat.is_muted() {
+                    continue;
+                }
+                let title = format!(
+                    "You were added to {}",
+                    chat.attributes().map(|a| a.title()).unwrap_or("a group"),
+                );
+                let body = "Say hi to everyone".to_owned();
+                notifications.push(NotificationContent {
+                    identifier: NotificationId::random(),
+                    title: title.to_owned(),
+                    body: body.to_owned(),
+                    chat_id: *chat_id,
+                    conversation: None,
+                });
             }
         }
     }
