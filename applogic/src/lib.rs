@@ -18,6 +18,7 @@ pub(crate) mod mark_as_read;
 pub(crate) mod message_content;
 pub(crate) mod messages;
 pub(crate) mod notifications;
+pub(crate) mod outgoing_store;
 pub(crate) mod util;
 
 #[cfg(test)]

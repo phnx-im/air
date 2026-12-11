@@ -559,7 +559,12 @@ mod tests {
         let alice = setup.add_user().await;
         let alice2 = alice.add_synced_device().await;
 
-        let user2 = User::from_core_user(alice2.clone());
+        let outgoing = crate::outgoing_store::OutgoingStore::new(
+            std::env::temp_dir(),
+            alice2.clone(),
+            crate::outgoing_store::ProcessKind::App,
+        );
+        let user2 = User::from_core_user(alice2.clone(), outgoing);
         let cubit = UserSettingsCubitBase::new(&user2, load_user_settings(&user2).await);
         let mut settings = cubit.subscribe();
         assert!(settings.borrow().generate_link_previews);

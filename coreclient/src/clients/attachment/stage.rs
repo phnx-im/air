@@ -98,6 +98,12 @@ impl AttachmentFile {
         inner.delete_on_drop.store(false, Ordering::Relaxed);
     }
 
+    /// Whether the file is deleted with the last clone.
+    pub fn is_owned(&self) -> bool {
+        let Self(inner) = self;
+        inner.delete_on_drop.load(Ordering::Relaxed)
+    }
+
     pub fn path(&self) -> &Path {
         let Self(inner) = self;
         &inner.path
@@ -159,6 +165,14 @@ impl StagedAttachment {
 
     pub fn path(&self) -> &Path {
         self.file.path()
+    }
+
+    /// Names the attachment `filename` instead of the name of its file.
+    ///
+    /// For a file that was renamed before it was staged.
+    pub fn with_filename(mut self, filename: String) -> Self {
+        self.probed.filename = filename;
+        self
     }
 
     pub(crate) fn into_file(self) -> AttachmentFile {

@@ -109,8 +109,6 @@ final _editDraft = UiMessageDraft(
   isCommitted: true,
 );
 
-const _pathProviderChannel = MethodChannel('plugins.flutter.io/path_provider');
-
 List<UiStagedAttachment> _stagedPdfs(int count) => [
   for (var i = 0; i < count; i++)
     UiStagedAttachment(
@@ -1242,10 +1240,11 @@ void main() {
 
     setUp(() {
       tempDir = Directory.systemTemp.createTempSync('composer_paste_test');
-      messenger.setMockMethodCallHandler(
-        _pathProviderChannel,
-        (call) async => tempDir.path,
-      );
+      when(() => chatDetailsCubit.newStagedPath(any()))
+          .thenAnswer((invocation) {
+            final ext = invocation.positionalArguments.single as String;
+            return '${tempDir.path}/pasted.$ext';
+          });
       initMethodChannel(
         StreamController<ChatId>().sink,
         StreamController<ShareHandoff>().sink,
@@ -1266,7 +1265,6 @@ void main() {
 
     tearDown(() {
       platform.setMethodCallHandler(null);
-      messenger.setMockMethodCallHandler(_pathProviderChannel, null);
       tempDir.deleteSync(recursive: true);
     });
 

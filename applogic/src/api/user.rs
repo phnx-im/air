@@ -26,6 +26,8 @@ use flutter_rust_bridge::frb;
 use tracing::error;
 use uuid::Uuid;
 
+use crate::outgoing_store::{OutgoingStore, ProcessKind};
+
 use super::{
     registration::{CreateUserError, RegistrationChallenge},
     types::{UiClientRecord, UiUserId, UiUserProfile},
@@ -61,11 +63,33 @@ impl From<PlatformPushToken> for PushToken {
 // See <https://github.com/phnx-im/air/issues/297>
 pub struct User {
     pub(crate) user: CoreUser,
+    pub(crate) outgoing: OutgoingStore,
 }
 
 impl User {
-    pub(crate) fn from_core_user(core_user: CoreUser) -> Self {
-        Self { user: core_user }
+    pub(crate) fn from_core_user(core_user: CoreUser, outgoing: OutgoingStore) -> Self {
+        Self {
+            user: core_user,
+            outgoing,
+        }
+    }
+
+    /// User of the app process with a cleaned outgoing store.
+    pub(crate) async fn with_db_path(core_user: CoreUser, db_path: &str) -> Self {
+        let outgoing = OutgoingStore::new(db_path, core_user.clone(), ProcessKind::App);
+        let user = Self::from_core_user(core_user, outgoing);
+        user.clean_outgoing().await;
+        user
+    }
+
+    /// Deletes the outgoing files that dead processes of the own kind left
+    /// behind.
+    ///
+    /// Must run before the process stages any file.
+    pub(crate) async fn clean_outgoing(&self) {
+        if let Err(error) = self.outgoing.clean().await {
+            error!(%error, "Failed to clean outgoing files");
+        }
     }
 
     /// Creates a new user with a generated `uuid` at the domain `domain`.
@@ -97,7 +121,7 @@ impl User {
             error!(%error, "Could not set own user profile");
         }
 
-        Ok(Self { user })
+        Ok(Self::with_db_path(user, &path).await)
     }
 
     /// Loads all client records from the air database
@@ -120,7 +144,7 @@ impl User {
 
     pub async fn load(db_path: String, client_record_id: Uuid) -> anyhow::Result<Self> {
         let user = CoreUser::load(&db_path, client_record_id).await?;
-        Ok(Self { user: user.clone() })
+        Ok(Self::with_db_path(user, &db_path).await)
     }
 
     /// Loads the default user from the given database path
@@ -130,6 +154,18 @@ impl User {
     /// * the most recent user with finished registration, or if none
     /// * the most recent user, if any.
     pub async fn load_default(path: String) -> Result<Option<Self>> {
+        let user = Self::load_default_for(path, ProcessKind::App).await?;
+        if let Some(user) = &user {
+            user.clean_outgoing().await;
+        }
+        Ok(user)
+    }
+
+    /// Loads the default user like [`Self::load_default`] with the outgoing
+    /// store of a process of `kind`.
+    ///
+    /// Does not clean the store.
+    pub(crate) async fn load_default_for(path: String, kind: ProcessKind) -> Result<Option<Self>> {
         let mut records = ClientRecord::load_all_from_air_db(&path).await?;
         records.sort_unstable_by_key(|record| {
             let is_finished = matches!(record.client_record_state, ClientRecordState::Finished);
@@ -156,7 +192,8 @@ impl User {
             return Ok(None);
         };
 
-        Ok(Some(Self { user }))
+        let outgoing = OutgoingStore::new(&path, user.clone(), kind);
+        Ok(Some(Self::from_core_user(user, outgoing)))
     }
 
     /// Update the push token.
