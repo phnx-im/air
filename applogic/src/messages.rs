@@ -174,6 +174,7 @@ impl User {
                 &new_messages,
                 &reaction_notifications,
                 &chats_with_changed_notifications,
+                &new_chats,
                 sibling_client_states.as_ref(),
             )
             .await;

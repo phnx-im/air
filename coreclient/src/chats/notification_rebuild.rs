@@ -65,7 +65,20 @@ impl ChatNotificationRebuildSet {
     }
 }
 
+fn notification_watermark(
+    last_read: DateTime<Utc>,
+    notified_until: Option<DateTime<Utc>>,
+) -> DateTime<Utc> {
+    notified_until.unwrap_or(last_read).max(last_read)
+}
+
 impl Chat {
+    /// Messages up to this timestamp are read or notified about, and never
+    /// notify.
+    pub fn notification_watermark(&self) -> DateTime<Utc> {
+        notification_watermark(self.last_read, self.notified_until)
+    }
+
     /// Loads the notification rebuild set for `chat_id`.
     ///
     /// Includes messages newer than `max(last_read, notified_until)` (deleted messages are dropped)
@@ -83,11 +96,7 @@ impl Chat {
             return Ok(Default::default());
         };
 
-        // Messages are gated by both watermarks: unread (relative to `last_read`) and not yet
-        // notified (relative to `notified_until`).
-        let messages_since = notified_until
-            .map(|notified_until| notified_until.max(last_read))
-            .unwrap_or(last_read);
+        let messages_since = notification_watermark(last_read, notified_until);
         // Reactions are never marked as read, they are gated only by `notified_until`.
         let reactions_since = notified_until;
 

@@ -124,6 +124,7 @@ impl CubitContext {
                 &new_messages,
                 &reaction_notifications,
                 &chats_with_changed_notifications,
+                &new_chats,
                 siblings,
             )
             .await;

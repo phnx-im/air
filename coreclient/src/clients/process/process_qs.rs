@@ -571,7 +571,10 @@ impl CoreUser {
             Self::chat_attributes_from_group_data(txn, &group, &sender_user_id, ds_timestamp)
                 .await?;
 
-        let chat = Chat::new_group_chat(group_id.clone(), attributes);
+        let mut chat = Chat::new_group_chat(group_id.clone(), attributes);
+        // What arrived after we were added is unread, even if the welcome is
+        // processed late, e.g. when catching up.
+        chat.last_read = *ds_timestamp;
         let own_profile_key = UserProfileKey::load_own(&mut *txn).await?;
         // If we've been in that chat before, we delete the old chat
         // first and then create a new one. We do leave the messages

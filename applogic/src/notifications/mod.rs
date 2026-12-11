@@ -117,12 +117,14 @@ impl User {
     ///   Their new entries are marked as notified, which also clears their
     ///   posted notifications.
     /// - Messages read or notified about, e.g. on another device, don't alert.
-    ///   Chats left with nothing to notify about are returned as empty.
+    ///   Chats left with nothing to notify about are returned as empty, except
+    ///   for `new_chats`.
     pub(crate) async fn message_and_reaction_notifications(
         &self,
         messages: &[ChatMessage],
         reactions: &[ReactionNotification],
         changed_chats: &[ChatId],
+        new_chats: &[NewChat],
         siblings: Option<&SiblingClientStates>,
     ) -> ChatNotificationsBatch {
         // Load all chats at one to avoid multiple lookups in db
@@ -193,13 +195,19 @@ impl User {
         #[cfg(not(target_os = "android"))]
         {
             // One notification per fresh message/reaction, with a random ID so entries accumulate.
+            let mut fresh_chats = HashSet::new();
             for message in messages {
                 if self.is_own_message(message) {
                     continue;
                 }
-                if let Some((chat, AlertMode::Alert)) = chats.get(&message.chat_id())
-                    && !is_read_or_notified(chat, message)
-                    && (!chat.is_muted() || message.mentions_me())
+                let Some((chat, AlertMode::Alert)) = chats.get(&message.chat_id()) else {
+                    continue;
+                };
+                if message.timestamp() <= chat.notification_watermark() {
+                    continue;
+                }
+                fresh_chats.insert(chat.id());
+                if (!chat.is_muted() || message.mentions_me())
                     && let Some(body) = self.notification_text(message, chat.chat_type()).await
                 {
                     batch.additions.push(NotificationContent {
@@ -234,15 +242,22 @@ impl User {
             }
 
             // Cancel-on-empty, also for alerting chats: another device may
-            // have read them in the same batch.
+            // have read them in the same batch. A chat with a fresh message is
+            // not empty, so it needs no rebuild to find out.
             for (chat_id, (chat, alert)) in chats {
-                if let ChatNotificationsRebuildOutcome::Empty =
-                    self.rebuild_chat_notification(chat, alert).await
+                if !fresh_chats.contains(&chat_id)
+                    && let ChatNotificationsRebuildOutcome::Empty =
+                        self.rebuild_chat_notification(chat, alert).await
                 {
                     batch.empty_chats.push(chat_id);
                 }
             }
         }
+
+        // A new chat starts out read, but being added to it still notifies
+        batch
+            .empty_chats
+            .retain(|chat_id| !new_chats.iter().any(|new| new.chat_id == *chat_id));
 
         batch
     }
@@ -588,17 +603,6 @@ async fn chat_avatar(user: &CoreUser, chat: &Chat) -> Option<Vec<u8>> {
     }
 }
 
-/// Whether the message was read or notified about, e.g. on another device.
-#[cfg(not(target_os = "android"))]
-fn is_read_or_notified(chat: &Chat, message: &ChatMessage) -> bool {
-    let watermark = chat
-        .notified_until
-        .map_or(chat.last_read(), |notified_until| {
-            notified_until.max(chat.last_read())
-        });
-    message.timestamp() <= watermark
-}
-
 async fn chat_title(user: &CoreUser, chat: &Chat) -> String {
     match chat.chat_type() {
         ChatType::Group(attrs) => attrs.title().to_owned(),
@@ -838,6 +842,7 @@ mod tests {
                 &processed.new_messages,
                 &processed.reaction_notifications,
                 &processed.chats_with_changed_notifications,
+                &processed.new_chats,
                 None,
             )
             .await;
