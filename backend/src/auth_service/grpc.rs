@@ -499,6 +499,13 @@ impl auth_service_server::AuthService for GrpcAs {
             request,
             &username_verifying_key,
         )?;
+        charge_identity(
+            &self.inner.db_pool,
+            &self.identity_limits,
+            RpcMethod::PublishConnectionPackages,
+            Identity::AsUsername(&hash),
+        )
+        .await?;
         // Legacy packages are dropped. Clients publish them only together with
         // a signed last resort package, which a fetch always serves first.
         let signed_connection_packages = payload
