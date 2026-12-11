@@ -183,6 +183,7 @@ pub struct ReactionNotification {
     pub chat_id: ChatId,
     pub reactor: UserId,
     pub emoji: String,
+    pub created_at: DateTime<Utc>,
     pub original_chat_message: ChatMessage,
 }
 
@@ -588,8 +589,6 @@ impl CoreUser {
                 .await?;
 
         let mut chat = Chat::new_group_chat(group_id.clone(), attributes);
-        // What arrived after we were added is unread, even if the welcome is
-        // processed late, e.g. when catching up.
         chat.last_read = *ds_timestamp;
         let own_profile_key = UserProfileKey::load_own(&mut *txn).await?;
         // If we've been in that chat before, we delete the old chat
@@ -1506,6 +1505,7 @@ impl CoreUser {
             chat_id,
             reactor: sender.clone(),
             emoji,
+            created_at: *ds_timestamp,
             original_chat_message: target,
         });
         Ok((notification, None))

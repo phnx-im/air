@@ -220,9 +220,18 @@ impl User {
                 }
             }
             for reaction in reactions {
-                if let Some((chat, AlertMode::Alert)) = chats.get(&reaction.chat_id)
-                    && !chat.is_muted()
+                let Some((chat, AlertMode::Alert)) = chats.get(&reaction.chat_id) else {
+                    continue;
+                };
+                // Reactions are never marked as read, only notified about
+                if chat
+                    .notified_until
+                    .is_some_and(|notified_until| reaction.created_at <= notified_until)
                 {
+                    continue;
+                }
+                fresh_chats.insert(chat.id());
+                if !chat.is_muted() {
                     let reactor = self.user.user_profile(&reaction.reactor).await.display_name;
                     let emoji = &reaction.emoji;
                     // TODO: Localization
@@ -242,8 +251,8 @@ impl User {
             }
 
             // Cancel-on-empty, also for alerting chats: another device may
-            // have read them in the same batch. A chat with a fresh message is
-            // not empty, so it needs no rebuild to find out.
+            // have read them in the same batch. A chat with a fresh message or
+            // reaction is not empty, so it needs no rebuild to find out.
             for (chat_id, (chat, alert)) in chats {
                 if !fresh_chats.contains(&chat_id)
                     && let ChatNotificationsRebuildOutcome::Empty =
@@ -278,7 +287,7 @@ impl User {
         let Some(newest) = rebuild.rebuild_set.entries.last() else {
             return ChatNotificationsRebuildOutcome::Empty;
         };
-        
+
         if let AlertMode::Silent = alert
             && chat.is_muted()
         {
