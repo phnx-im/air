@@ -9,7 +9,7 @@ use tracing::{debug, error, warn};
 
 use crate::clients::{QsListenResponder, own_client_info::OwnClientInfo};
 
-use super::{ChatId, CoreUser, process_qs::ProcessedQsMessages};
+use super::{CoreUser, process_qs::ProcessedQsMessages};
 
 /// Number of accumulated messages that are processed before the queue is
 /// fully drained.
@@ -30,8 +30,6 @@ pub struct QsStreamProcessor {
     /// which messages should be fetched from the server. In case, the app is shut down, the
     /// messages will be received again.
     messages: Vec<QueueMessage>,
-    /// New connection requests of chunks processed before the queue was drained.
-    deferred_new_connection_requests: Vec<ChatId>,
 }
 
 impl QsStreamProcessor {
@@ -39,7 +37,6 @@ impl QsStreamProcessor {
         Self {
             responder,
             messages: Vec::new(),
-            deferred_new_connection_requests: Vec::new(),
         }
     }
 
@@ -101,7 +98,7 @@ impl QsStreamProcessor {
             | Some(listen_response::Event::KeepAlive(_)) => QsProcessEventResult::Ignored,
         }
     }
-    
+
     async fn process_accumulated(
         &mut self,
         core_user: &CoreUser,
@@ -113,15 +110,7 @@ impl QsStreamProcessor {
         let messages = std::mem::take(&mut self.messages);
         let num_messages = messages.len();
 
-        let mut processed_messages = core_user.fully_process_qs_messages(messages).await;
-        if drained {
-            let mut new_connection_requests = std::mem::take(&mut self.deferred_new_connection_requests);
-            new_connection_requests.append(&mut processed_messages.new_connections);
-            processed_messages.new_connections = new_connection_requests;
-        } else {
-            self.deferred_new_connection_requests
-                .append(&mut processed_messages.new_connections);
-        }
+        let processed_messages = core_user.fully_process_qs_messages(messages).await;
         let has_new_connections = !processed_messages.new_connections.is_empty();
 
         let result = if processed_messages.processed < num_messages {
@@ -161,13 +150,15 @@ impl QsStreamProcessor {
             }
         };
 
+        // The caller notifies right after this returns, so a new connection
+        // waits for the fetch of its sender profile.
         if drained {
-            // The caller notifies right after this returns, so a new
-            // connection waits for the run that fetches its sender profile.
             let outbound_run = core_user.outbound_service().start();
             if has_new_connections {
                 outbound_run.await;
             }
+        } else if has_new_connections {
+            core_user.outbound_service().fetch_profiles().await;
         }
 
         result
