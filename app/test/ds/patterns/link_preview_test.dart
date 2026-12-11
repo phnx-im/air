@@ -332,6 +332,10 @@ void main() {
       expect(taps, 1);
     });
 
+    // The height leaves room for hosts whose UI font wraps more lines than
+    // Roboto, like San Francisco on macOS.
+    const shapesViewSize = Size(400, 1200);
+
     Widget shapes({required bool isSelf, double width = 360}) => SizedBox(
       width: width,
       child: Column(
@@ -364,7 +368,7 @@ void main() {
 
     for (final (isSelf, name) in [(false, 'other'), (true, 'self')]) {
       testWidgets('renders every shape ($name)', (tester) async {
-        sizeView(tester, const Size(400, 1080));
+        sizeView(tester, shapesViewSize);
         await tester.pumpWidget(buildSubject(shapes(isSelf: isSelf)));
         await tester.pumpAndSettle();
 
@@ -387,7 +391,7 @@ void main() {
     });
 
     testWidgets('renders every shape (dark mode)', (tester) async {
-      sizeView(tester, const Size(400, 1080));
+      sizeView(tester, shapesViewSize);
       tester.platformDispatcher.platformBrightnessTestValue = .dark;
       addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
 
