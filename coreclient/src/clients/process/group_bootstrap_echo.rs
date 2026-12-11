@@ -165,7 +165,8 @@ impl CoreUser {
         let attributes =
             Self::chat_attributes_from_group_data(txn, group, self.user_id(), ds_timestamp).await?;
 
-        let chat = Chat::new_group_chat(group.group_id().clone(), attributes);
+        let mut chat = Chat::new_group_chat(group.group_id().clone(), attributes);
+        chat.last_read = *ds_timestamp;
         chat.store(&mut *txn).await?;
         ChatMessage::new_system_message(
             chat.id(),
@@ -230,8 +231,9 @@ impl CoreUser {
                     group.store_update(&mut *txn, Some(now), Some(now)).await?;
                 }
 
-                let chat =
+                let mut chat =
                     Chat::new_onboarding_connection_chat(group.group_id().clone(), user_id.clone());
+                chat.last_read = *ds_timestamp;
 
                 // This client may already hold pending requests of the
                 // sender, forwarded by a sibling or from a targeted message,

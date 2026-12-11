@@ -254,7 +254,8 @@ impl User {
             }
         }
 
-        // A new chat starts out read, but being added to it still notifies
+        // A new chat's "added you" message is at its watermark, so the chat
+        // looks empty, but being added to it still notifies
         batch
             .empty_chats
             .retain(|chat_id| !new_chats.iter().any(|new| new.chat_id == *chat_id));
