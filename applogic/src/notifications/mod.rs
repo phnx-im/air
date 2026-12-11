@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet, hash_map::Entry};
 #[cfg(target_os = "linux")]
 use std::sync::Arc;
 
-use aircommon::identifiers::UserId;
+use aircommon::{identifiers::UserId, messages::client_state::NotificationSuppression};
 use aircoreclient::{
     Asset, Chat, ChatId, ChatMessage, ChatNotificationEntry, ChatType, Message, UserProfile,
     clients::{
@@ -113,7 +113,7 @@ impl User {
     ///   retractions), and chats whose only new messages we caused ourselves
     ///   from a sibling client, rebuild silently.
     /// - Alerting wins when a chat appears in both
-    /// - Chats suppressed by a sibling client never alert.
+    /// - Chats suppressed by this or a sibling client never alert.
     ///   Their new entries are marked as notified, which also clears their
     ///   posted notifications.
     pub(crate) async fn message_and_reaction_notifications(
@@ -121,6 +121,7 @@ impl User {
         messages: &[ChatMessage],
         reactions: &[ReactionNotification],
         changed_chats: &[ChatId],
+        local: NotificationSuppression,
         siblings: Option<&SiblingClientStates>,
     ) -> ChatNotificationsBatch {
         // Load all chats at one to avoid multiple lookups in db
@@ -140,7 +141,9 @@ impl User {
             .map(|message| message.chat_id())
             .chain(reactions.iter().map(|reaction| reaction.chat_id))
         {
-            if siblings.is_some_and(|siblings| siblings.suppresses(chat_id)) {
+            if local.suppresses(chat_id.uuid())
+                || siblings.is_some_and(|siblings| siblings.suppresses(chat_id))
+            {
                 if let Entry::Vacant(entry) = chats.entry(chat_id)
                     && let Some(chat) = self.user.chat(&chat_id).await
                 {
@@ -825,6 +828,7 @@ mod tests {
                 &processed.new_messages,
                 &processed.reaction_notifications,
                 &processed.chats_with_changed_notifications,
+                NotificationSuppression::None,
                 None,
             )
             .await;

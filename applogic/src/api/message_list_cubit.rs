@@ -427,6 +427,18 @@ impl MessageListCubitBase {
         let store = user_cubit.core_user().clone();
         let store_notifications = store.db_notifications();
 
+        // The chat is on screen, so what it notified about is seen.
+        let notified_store = store.clone();
+        let notification_service = user_cubit.notification_service().clone();
+        spawn_from_sync(async move {
+            if let Err(error) = notified_store.mark_chat_notified(chat_id).await {
+                error!(%error, "Failed to mark chat as notified");
+            }
+            notification_service
+                .cancel_chat_notifications([chat_id])
+                .await;
+        });
+
         let core = CubitCore::new();
         let (commands_tx, commands_rx) = mpsc::channel(4);
         let (transitions_tx, _) = broadcast::channel(64);

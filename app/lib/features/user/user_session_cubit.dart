@@ -91,7 +91,7 @@ class UserSessionCubit extends Cubit<UserSessionState> {
     if (navigationState is! HomeState && !navigationState.isCreatingAccount) {
       final restoredHome = _navigationCubit.takeRestoredHome();
       if (restoredHome != null) {
-        await _navigationCubit.applyRestoredHome(restoredHome);
+        _navigationCubit.applyRestoredHome(restoredHome);
       } else {
         _navigationCubit.openHome();
       }

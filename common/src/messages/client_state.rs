@@ -37,6 +37,17 @@ pub enum NotificationSuppression {
     Unknown,
 }
 
+impl NotificationSuppression {
+    /// Whether notifications of the chat with `chat_id` are suppressed.
+    pub fn suppresses(&self, chat_id: Uuid) -> bool {
+        match self {
+            NotificationSuppression::None | NotificationSuppression::Unknown => false,
+            NotificationSuppression::Chat(id) => *id == chat_id,
+            NotificationSuppression::All => true,
+        }
+    }
+}
+
 /// The padding hides which kind of [`Suppression`] a client reports.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, SerializeTaggedMap, DeserializeTaggedMap)]
 pub struct ClientState {

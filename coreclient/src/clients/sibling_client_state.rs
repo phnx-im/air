@@ -97,11 +97,7 @@ impl SiblingClientStates {
     pub fn suppresses(&self, chat_id: ChatId) -> bool {
         self.states
             .values()
-            .any(|SiblingClientState { suppression, .. }| match suppression {
-                NotificationSuppression::None | NotificationSuppression::Unknown => false,
-                NotificationSuppression::Chat(id) => *id == chat_id.uuid(),
-                NotificationSuppression::All => true,
-            })
+            .any(|SiblingClientState { suppression, .. }| suppression.suppresses(chat_id.uuid()))
     }
 }
 
