@@ -406,6 +406,7 @@
   "helpScreen_contactUs": "Kontakt Air",
   "helpScreen_versionInfo": "Versjonsinformasjon",
   "helpScreen_licenses": "Lisenser",
+  "helpScreen_checkForUpdates": "Se etter oppdateringer",
   "licensesScreen_title": "Lisenser",
   "licensesScreen_searchHint": "Søk etter pakker",
   "licensesScreen_packageCount": "{count, plural, =0 {Ingen pakker} one {{count} pakke} other {{count} pakker}}",

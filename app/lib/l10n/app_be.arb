@@ -405,6 +405,7 @@
   "helpScreen_contactUs": "Звязацца з камандай Air",
   "helpScreen_versionInfo": "Звесткі пра версію",
   "helpScreen_licenses": "Ліцэнзіі",
+  "helpScreen_checkForUpdates": "Праверыць абнаўленні",
   "licensesScreen_title": "Ліцэнзіі",
   "licensesScreen_searchHint": "Пошук пакетаў",
   "licensesScreen_packageCount": "{count, plural, =0 {Няма пакетаў} one {{count} пакет} few {{count} пакеты} many {{count} пакетаў} other {{count} пакета}}",

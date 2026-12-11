@@ -44,7 +44,7 @@ thiserror.workspace = true
 tls_codec.workspace = true
 tokio.workspace = true
 tokio-stream.workspace = true
-tokio-util.workspace = true
+tokio-util = { workspace = true, features = ["rt"] }
 tonic.workspace = true
 tracing.workspace = true
 uuid = { workspace = true, features = ["v4", "serde"] }

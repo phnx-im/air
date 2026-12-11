@@ -405,6 +405,7 @@
   "helpScreen_contactUs": "Kontakt s timom Air",
   "helpScreen_versionInfo": "Podaci o verziji",
   "helpScreen_licenses": "Licence",
+  "helpScreen_checkForUpdates": "Provjeri ažuriranja",
   "licensesScreen_title": "Licence",
   "licensesScreen_searchHint": "Pretraživanje paketa",
   "licensesScreen_packageCount": "{count, plural, =0 {Nema paketa} one {{count} paket} few {{count} paketa} other {{count} paketa}}",

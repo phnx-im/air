@@ -2157,6 +2157,10 @@
   "@helpScreen_licenses": {
     "description": "Row label in the help section that opens the open source licenses."
   },
+  "helpScreen_checkForUpdates": "Check for updates",
+  "@helpScreen_checkForUpdates": {
+    "description": "Row label in the help section of the Windows direct download that asks the built-in updater to look for a newer version."
+  },
 
   "licensesScreen_title": "Licenses",
   "@licensesScreen_title": {

@@ -406,6 +406,7 @@
   "helpScreen_contactUs": "Skontaktuj się z Air",
   "helpScreen_versionInfo": "Informacje o wersji",
   "helpScreen_licenses": "Licencje",
+  "helpScreen_checkForUpdates": "Sprawdź aktualizacje",
   "licensesScreen_title": "Licencje",
   "licensesScreen_searchHint": "Szukaj pakietów",
   "licensesScreen_packageCount": "{count, plural, =0 {Brak pakietów} one {{count} pakiet} few {{count} pakiety} many {{count} pakietów} other {{count} pakietu}}",
