@@ -421,13 +421,11 @@ impl ProductionPushNotificationProvider {
                 ApnsPostError::Network(error) => PushNotificationError::NetworkError(error),
             })?;
 
+        if is_invalid_apns_token(status, &response) {
+            return Err(PushNotificationError::InvalidToken(response));
+        }
         match status {
             StatusCode::OK => Ok(()),
-            // If the token is invalid, we might want to know it and
-            // delete it
-            StatusCode::GONE => Err(PushNotificationError::InvalidToken(response)),
-            // If the status code is not OK or GONE, we might want to
-            // log the error
             s => Err(PushNotificationError::Other(format!(
                 "Unexpected status code: {s} with body: {response}"
             ))),
@@ -628,6 +626,21 @@ impl ProductionPushNotificationProvider {
 /// The error with its causes. reqwest's own message stops at "error sending
 /// request", the cause underneath says whether it was DNS, TLS, or a refused
 /// connection. The URL is stripped, since it carries the device token.
+#[derive(Deserialize)]
+struct ApnsErrorBody {
+    reason: String,
+}
+
+/// Whether an APNs response says the device token will never work again.
+fn is_invalid_apns_token(status: StatusCode, response: &str) -> bool {
+    match status {
+        StatusCode::GONE => true, // does not exist anymore
+        StatusCode::BAD_REQUEST => serde_json::from_str::<ApnsErrorBody>(response)
+            .is_ok_and(|body| body.reason == "BadDeviceToken"),
+        _ => false, // usually a token used in the wrong environment
+    }
+}
+
 fn describe(error: reqwest::Error) -> String {
     format!("{:#}", anyhow::Error::new(error.without_url()))
 }
@@ -996,6 +1009,35 @@ RuOFVdhF4VDmuJ+USHdp8yxU25gDjamZtr3YXOWCTHeOW9fuY8pkQO9Msg==
 
         let key = jsonwebtoken::DecodingKey::from_rsa_pem(TEST_RSA_PUBLIC_KEY.as_bytes()).unwrap();
         insta::assert_json_snapshot!(decode_jwt(&token, Algorithm::RS256, &key));
+    }
+
+    #[test]
+    fn invalid_apns_token_responses() {
+        let reason = |reason: &str| format!(r#"{{"reason":"{reason}"}}"#);
+
+        assert!(is_invalid_apns_token(
+            StatusCode::GONE,
+            &reason("Unregistered")
+        ));
+        assert!(is_invalid_apns_token(
+            StatusCode::BAD_REQUEST,
+            &reason("BadDeviceToken")
+        ));
+
+        assert!(!is_invalid_apns_token(StatusCode::OK, ""));
+        assert!(!is_invalid_apns_token(
+            StatusCode::BAD_REQUEST,
+            &reason("BadPayload")
+        ));
+        assert!(!is_invalid_apns_token(
+            StatusCode::BAD_REQUEST,
+            &reason("DeviceTokenNotForTopic")
+        ));
+        assert!(!is_invalid_apns_token(StatusCode::BAD_REQUEST, "not json"));
+        assert!(!is_invalid_apns_token(
+            StatusCode::FORBIDDEN,
+            &reason("BadDeviceToken")
+        ));
     }
 
     #[test]
