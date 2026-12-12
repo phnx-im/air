@@ -1,0 +1,98 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT\n                c.chat_id AS \"chat_id: ChatId\",\n                u.user_uuid AS \"user_uuid: Uuid\",\n                u.user_domain AS \"user_domain: Fqdn\",\n                u.epoch AS \"epoch: u64\",\n                u.decryption_key_index AS \"decryption_key_index: UserProfileKeyIndex\",\n                u.display_name AS \"display_name: BaseDisplayName<true>\",\n                u.profile_picture AS \"profile_picture: Asset\"\n            FROM chat c\n            INNER JOIN user u ON u.user_uuid = c.connection_user_uuid\n                AND u.user_domain = c.connection_user_domain\n            WHERE c.chat_id IN (SELECT unhex(value) FROM json_each(?))",
+  "describe": {
+    "columns": [
+      {
+        "name": "chat_id: ChatId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "chat",
+            "name": "chat_id"
+          }
+        }
+      },
+      {
+        "name": "user_uuid: Uuid",
+        "ordinal": 1,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "user_uuid"
+          }
+        }
+      },
+      {
+        "name": "user_domain: Fqdn",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "user_domain"
+          }
+        }
+      },
+      {
+        "name": "epoch: u64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "epoch"
+          }
+        }
+      },
+      {
+        "name": "decryption_key_index: UserProfileKeyIndex",
+        "ordinal": 4,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "decryption_key_index"
+          }
+        }
+      },
+      {
+        "name": "display_name: BaseDisplayName<true>",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "name": "profile_picture: Asset",
+        "ordinal": 6,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "profile_picture"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "62d011f8de78d279327e190fe53f673d91642df74389256b4679d341402fba1e"
+}

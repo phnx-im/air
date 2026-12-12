@@ -75,6 +75,10 @@ impl MimiId {
             .map_err(|_| MimiIdCalculationError::InvalidIdLength)
     }
 
+    pub fn as_bytes(&self) -> &[u8; 32] {
+        &self.0
+    }
+
     pub fn as_slice(&self) -> &[u8] {
         self.0.as_slice()
     }

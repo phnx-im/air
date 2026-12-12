@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT\n                message_id AS \"message_id: MessageId\",\n                user_uuid AS \"user_uuid: Uuid\",\n                user_domain AS \"user_domain: Fqdn\"\n            FROM message_mention\n            WHERE message_id IN (SELECT unhex(value) FROM json_each(?))\n            ORDER BY message_id, position",
+  "describe": {
+    "columns": [
+      {
+        "name": "message_id: MessageId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "message_mention",
+            "name": "message_id"
+          }
+        }
+      },
+      {
+        "name": "user_uuid: Uuid",
+        "ordinal": 1,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "message_mention",
+            "name": "user_uuid"
+          }
+        }
+      },
+      {
+        "name": "user_domain: Fqdn",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "message_mention",
+            "name": "user_domain"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "3a3deded594843d117a4d3db2fdf174cda4eb260860686a9be1eaded895dfec6"
+}

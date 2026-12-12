@@ -170,7 +170,7 @@ async fn is_expired_record(connection: impl ReadConnection, chat: &Chat) -> anyh
 
 /// When the open contact request the chat shows expires, if it shows one. For
 /// incoming requests, that is the sender's newest request.
-async fn open_request_expires_at(
+pub(crate) async fn open_request_expires_at(
     connection: impl ReadConnection,
     chat: &Chat,
 ) -> anyhow::Result<Option<DateTime<Utc>>> {
