@@ -43,6 +43,7 @@ pub(crate) mod reactions;
 pub(crate) mod request_expiry;
 mod sqlx_support;
 pub(crate) mod status;
+pub(crate) mod summary;
 
 /// Id of a chat
 #[derive(Debug, Copy, Clone, Eq, PartialEq, Hash, PartialOrd, Ord, Serialize, Deserialize)]

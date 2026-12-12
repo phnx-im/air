@@ -38,6 +38,7 @@ pub use crate::{
         notification_rebuild::ChatNotificationEntry,
         pending::AcceptContactRequestError,
         reactions::LastReaction,
+        summary::ChatSummary,
     },
     clients::{
         AccountDeletionStatus, MarkChatAsRead,

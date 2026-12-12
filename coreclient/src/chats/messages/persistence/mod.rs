@@ -5,7 +5,7 @@
 mod delete;
 mod mention_backfill;
 
-use std::fmt;
+use std::{collections::HashMap, fmt};
 
 use aircommon::{
     codec::{BlobDecoded, BlobEncoded, PersistenceCodec},
@@ -30,7 +30,10 @@ use crate::{
         reactions::Reaction,
     },
     clients::attachment::{MessageAttachmentRecord, MessageAttachments},
-    db::access::{ReadConnection, WriteConnection},
+    db::{
+        access::{ReadConnection, WriteConnection},
+        id_set::json_id_set,
+    },
 };
 
 use super::{ErrorMessage, EventMessage};
@@ -1023,33 +1026,7 @@ impl ChatMessage {
         mut connection: impl ReadConnection,
         chat_id: ChatId,
     ) -> sqlx::Result<Option<Self>> {
-        Self::load_last(&mut connection, chat_id)
-            .await?
-            .with_loaded_in_reply_to(&mut connection)
-            .await
-    }
-
-    /// Get the last message in the chat with its mentions, for a preview.
-    ///
-    /// Unlike [`Self::last_message`], it loads neither the reply, nor the
-    /// reactions, nor the edit count.
-    pub(crate) async fn last_message_preview(
-        mut connection: impl ReadConnection,
-        chat_id: ChatId,
-    ) -> sqlx::Result<Option<Self>> {
-        let Some(mut message) = Self::load_last(&mut connection, chat_id).await? else {
-            return Ok(None);
-        };
-        message.timestamped_message.mentions =
-            Self::load_mentions(&mut connection, message.message_id).await?;
-        Ok(Some(message))
-    }
-
-    async fn load_last(
-        mut connection: impl ReadConnection,
-        chat_id: ChatId,
-    ) -> sqlx::Result<Option<Self>> {
-        Ok(query_as!(
+        query_as!(
             SqlChatMessage,
             r#"SELECT
                 message_id AS "message_id: _",
@@ -1074,7 +1051,82 @@ impl ChatMessage {
         )
         .fetch_optional(connection.as_mut())
         .await?
-        .map(ChatMessage::from))
+        .map(ChatMessage::from)
+        .with_loaded_in_reply_to(&mut connection)
+        .await
+    }
+
+    /// The last message of each of the chats with the given ids, with its
+    /// mentions, for a preview.
+    ///
+    /// Unlike [`Self::last_message`], it loads neither the reply, nor the
+    /// reactions, nor the edit count. A chat without messages has no entry.
+    pub(crate) async fn last_message_previews(
+        mut connection: impl ReadConnection,
+        chat_ids: &[ChatId],
+    ) -> sqlx::Result<HashMap<ChatId, Self>> {
+        let ids = json_id_set(chat_ids.iter().map(|id| id.uuid.as_bytes()));
+        let mut messages: Vec<ChatMessage> = query_as!(
+            SqlChatMessage,
+            r#"SELECT
+                m.message_id AS "message_id: _",
+                m.mimi_id AS "mimi_id: _",
+                m.chat_id AS "chat_id: _",
+                m.timestamp AS "timestamp: _",
+                m.sender_user_uuid AS "sender_user_uuid: _",
+                m.sender_user_domain AS "sender_user_domain: _",
+                m.content AS "content: _",
+                m.sent,
+                m.status,
+                m.edited_at AS "edited_at: _",
+                b.user_uuid IS NOT NULL AS "is_blocked!: _",
+                m.in_reply_to_mimi_id AS "in_reply_to_mimi_id: _",
+                m.mentions_me
+            FROM json_each(?) j
+            INNER JOIN message m ON m.message_id = (
+                SELECT message_id FROM message
+                WHERE chat_id = unhex(j.value)
+                ORDER BY timestamp DESC LIMIT 1
+            )
+            LEFT JOIN blocked_contact b ON b.user_uuid = m.sender_user_uuid
+                AND b.user_domain = m.sender_user_domain"#,
+            ids,
+        )
+        .fetch_all(connection.as_mut())
+        .await?
+        .into_iter()
+        .map(ChatMessage::from)
+        .collect();
+
+        let message_ids = json_id_set(messages.iter().map(|m| m.message_id.uuid.as_bytes()));
+        let rows = query!(
+            r#"SELECT
+                message_id AS "message_id: MessageId",
+                user_uuid AS "user_uuid: Uuid",
+                user_domain AS "user_domain: Fqdn"
+            FROM message_mention
+            WHERE message_id IN (SELECT unhex(value) FROM json_each(?))
+            ORDER BY message_id, position"#,
+            message_ids,
+        )
+        .fetch_all(connection.as_mut())
+        .await?;
+        let mut mentions: HashMap<MessageId, Vec<UserId>> = HashMap::new();
+        for row in rows {
+            mentions
+                .entry(row.message_id)
+                .or_default()
+                .push(UserId::new(row.user_uuid, row.user_domain));
+        }
+        for message in &mut messages {
+            message.timestamped_message.mentions =
+                mentions.remove(&message.message_id).unwrap_or_default();
+        }
+
+        Ok(messages
+            .into_iter()
+            .map(|message| (message.chat_id, message))
+            .collect())
     }
 
     /// Get the last message in the chat, if it is a system message.

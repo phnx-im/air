@@ -1,10 +1,10 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT\n                reaction_mimi_id AS \"reaction_mimi_id: _\",\n                target_mimi_id AS \"target_mimi_id: _\",\n                chat_id AS \"chat_id: _\",\n                sender_user_uuid AS \"sender_user_uuid: _\",\n                sender_user_domain AS \"sender_user_domain: _\",\n                emoji,\n                created_at AS \"created_at: _\"\n            FROM reaction\n            WHERE target_mimi_id = ?1\n                AND (?4 OR (sender_user_uuid = ?2 AND sender_user_domain = ?3))\n            ORDER BY created_at DESC, reaction_mimi_id DESC\n            LIMIT 1",
+  "query": "SELECT\n                reaction_mimi_id AS \"reaction_mimi_id!: _\",\n                target_mimi_id AS \"target_mimi_id!: _\",\n                chat_id AS \"chat_id!: _\",\n                sender_user_uuid AS \"sender_user_uuid!: _\",\n                sender_user_domain AS \"sender_user_domain!: _\",\n                emoji AS \"emoji!\",\n                created_at AS \"created_at!: _\"\n            FROM (\n                SELECT *, ROW_NUMBER() OVER (\n                    PARTITION BY target_mimi_id\n                    ORDER BY created_at DESC, reaction_mimi_id DESC\n                ) AS rank\n                FROM reaction\n                WHERE target_mimi_id IN (SELECT unhex(value) FROM json_each(?1))\n                    AND (\n                        target_mimi_id IN (SELECT unhex(value) FROM json_each(?2))\n                        OR (sender_user_uuid = ?3 AND sender_user_domain = ?4)\n                    )\n            )\n            WHERE rank = 1",
   "describe": {
     "columns": [
       {
-        "name": "reaction_mimi_id: _",
+        "name": "reaction_mimi_id!: _",
         "ordinal": 0,
         "type_info": "Blob",
         "origin": {
@@ -15,7 +15,7 @@
         }
       },
       {
-        "name": "target_mimi_id: _",
+        "name": "target_mimi_id!: _",
         "ordinal": 1,
         "type_info": "Blob",
         "origin": {
@@ -26,7 +26,7 @@
         }
       },
       {
-        "name": "chat_id: _",
+        "name": "chat_id!: _",
         "ordinal": 2,
         "type_info": "Blob",
         "origin": {
@@ -37,7 +37,7 @@
         }
       },
       {
-        "name": "sender_user_uuid: _",
+        "name": "sender_user_uuid!: _",
         "ordinal": 3,
         "type_info": "Blob",
         "origin": {
@@ -48,7 +48,7 @@
         }
       },
       {
-        "name": "sender_user_domain: _",
+        "name": "sender_user_domain!: _",
         "ordinal": 4,
         "type_info": "Text",
         "origin": {
@@ -59,7 +59,7 @@
         }
       },
       {
-        "name": "emoji",
+        "name": "emoji!",
         "ordinal": 5,
         "type_info": "Text",
         "origin": {
@@ -70,7 +70,7 @@
         }
       },
       {
-        "name": "created_at: _",
+        "name": "created_at!: _",
         "ordinal": 6,
         "type_info": "Text",
         "origin": {
@@ -94,5 +94,5 @@
       false
     ]
   },
-  "hash": "03f2c9fa0f3ee4517d5f4989d11f6aa3ec134c4c16eebb822004e0fb57fb15a9"
+  "hash": "dbc4bbaac4fec3733d96634061b5198df25754b6b961bda52943ad9657b77793"
 }

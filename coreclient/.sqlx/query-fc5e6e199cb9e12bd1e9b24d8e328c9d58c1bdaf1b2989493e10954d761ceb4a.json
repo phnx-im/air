@@ -1,0 +1,86 @@
+{
+  "db_name": "SQLite",
+  "query": "\n                    SELECT\n                        d.chat_id AS \"chat_id: ChatId\",\n                        d.message,\n                        d.editing_id AS \"editing_id: MessageId\",\n                        d.updated_at AS \"updated_at: DateTime<Utc>\",\n                        d.is_committed,\n                        d.in_reply_to_mimi_id AS \"in_reply_to_mimi_id: MimiId\"\n                    FROM message_draft d\n                    INNER JOIN chat c ON c.chat_id = d.chat_id\n                    LEFT JOIN blocked_contact b ON b.user_uuid = c.connection_user_uuid\n                        AND b.user_domain = c.connection_user_domain\n                    WHERE d.chat_id IN (SELECT unhex(value) FROM json_each(?1))\n                        AND c.status = ?2\n                        AND b.user_uuid IS NULL\n                ",
+  "describe": {
+    "columns": [
+      {
+        "name": "chat_id: ChatId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "message_draft",
+            "name": "chat_id"
+          }
+        }
+      },
+      {
+        "name": "message",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "message_draft",
+            "name": "message"
+          }
+        }
+      },
+      {
+        "name": "editing_id: MessageId",
+        "ordinal": 2,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "message_draft",
+            "name": "editing_id"
+          }
+        }
+      },
+      {
+        "name": "updated_at: DateTime<Utc>",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "message_draft",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "name": "is_committed",
+        "ordinal": 4,
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "message_draft",
+            "name": "is_committed"
+          }
+        }
+      },
+      {
+        "name": "in_reply_to_mimi_id: MimiId",
+        "ordinal": 5,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "message_draft",
+            "name": "in_reply_to_mimi_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "fc5e6e199cb9e12bd1e9b24d8e328c9d58c1bdaf1b2989493e10954d761ceb4a"
+}

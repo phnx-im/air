@@ -5,6 +5,7 @@
 //! Database access and observability
 
 pub mod access;
+pub(crate) mod id_set;
 pub mod notification;
 mod persistence;
 

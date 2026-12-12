@@ -270,15 +270,6 @@ impl CoreUser {
         Ok(ChatMessage::last_message(self.db().read().await?, chat_id).await?)
     }
 
-    /// The last message in the chat with only what a preview shows, see
-    /// [`ChatMessage::last_message_preview`].
-    pub async fn last_message_preview(
-        &self,
-        chat_id: ChatId,
-    ) -> anyhow::Result<Option<ChatMessage>> {
-        Ok(ChatMessage::last_message_preview(self.db().read().await?, chat_id).await?)
-    }
-
     /// The own last message in the chat, if it can still be edited at `now`.
     pub async fn last_editable_message(
         &self,
