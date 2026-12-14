@@ -61,13 +61,25 @@ impl RlBucket {
         .await
     }
 
+    /// Deletes the buckets that are empty at `now`.
+    ///
+    /// Skips buckets locked by a charge in an open transaction, so the sweep
+    /// neither waits for it nor holds up charges of the buckets it already
+    /// deleted. The next sweep gets them.
     pub(super) async fn delete_empty(
         connection: impl PgExecutor<'_>,
         now: DateTime<Utc>,
     ) -> sqlx::Result<()> {
-        query!("DELETE FROM rate_limit_bucket WHERE tat <= $1", now)
-            .execute(connection)
-            .await?;
+        query!(
+            "DELETE FROM rate_limit_bucket WHERE key_value IN (
+                SELECT key_value FROM rate_limit_bucket
+                WHERE tat <= $1
+                FOR UPDATE SKIP LOCKED
+            )",
+            now
+        )
+        .execute(connection)
+        .await?;
         Ok(())
     }
 }
@@ -77,7 +89,7 @@ mod tests {
     use std::time::Duration;
 
     use chrono::SubsecRound;
-    use sqlx::{PgPool, query_scalar};
+    use sqlx::{Connection, PgPool, query, query_scalar};
 
     use crate::{
         rate_limiter::{RlDecision, RlOperation, charge, sweep_empty_buckets},
@@ -110,61 +122,130 @@ mod tests {
 
     #[sqlx::test]
     async fn charges_over_the_limit_are_denied(pool: PgPool) {
+        let mut connection = pool.acquire().await.unwrap();
         let key = test_key(b"test");
         let now = now();
 
-        assert!(charge(&pool, LIMIT, &key, 6, now).await.is_allowed());
-        assert!(charge(&pool, LIMIT, &key, 4, now).await.is_allowed());
-        assert!(!charge(&pool, LIMIT, &key, 1, now).await.is_allowed());
+        assert!(
+            charge(&mut connection, LIMIT, &key, 6, now)
+                .await
+                .unwrap()
+                .is_allowed()
+        );
+        assert!(
+            charge(&mut connection, LIMIT, &key, 4, now)
+                .await
+                .unwrap()
+                .is_allowed()
+        );
+        assert!(
+            !charge(&mut connection, LIMIT, &key, 1, now)
+                .await
+                .unwrap()
+                .is_allowed()
+        );
         assert_eq!(bucket_count(&pool).await, 1);
     }
 
     #[sqlx::test]
     async fn the_bucket_drains_over_the_window(pool: PgPool) {
+        let mut connection = pool.acquire().await.unwrap();
         let key = test_key(b"test");
         let start = now();
-        assert!(charge(&pool, LIMIT, &key, 10, start).await.is_allowed());
+        assert!(
+            charge(&mut connection, LIMIT, &key, 10, start)
+                .await
+                .unwrap()
+                .is_allowed()
+        );
 
         let later = start + TimeDelta::days(3);
-        assert!(!charge(&pool, LIMIT, &key, 4, later).await.is_allowed());
-        assert!(charge(&pool, LIMIT, &key, 3, later).await.is_allowed());
+        assert!(
+            !charge(&mut connection, LIMIT, &key, 4, later)
+                .await
+                .unwrap()
+                .is_allowed()
+        );
+        assert!(
+            charge(&mut connection, LIMIT, &key, 3, later)
+                .await
+                .unwrap()
+                .is_allowed()
+        );
 
         let drained = later + LIMIT.window;
-        assert!(charge(&pool, LIMIT, &key, 10, drained).await.is_allowed());
+        assert!(
+            charge(&mut connection, LIMIT, &key, 10, drained)
+                .await
+                .unwrap()
+                .is_allowed()
+        );
     }
 
     #[sqlx::test]
     async fn an_idle_bucket_holds_no_more_than_the_limit(pool: PgPool) {
+        let mut connection = pool.acquire().await.unwrap();
         let key = test_key(b"test");
         let start = now();
-        assert!(charge(&pool, LIMIT, &key, 10, start).await.is_allowed());
+        assert!(
+            charge(&mut connection, LIMIT, &key, 10, start)
+                .await
+                .unwrap()
+                .is_allowed()
+        );
 
         let idle = start + LIMIT.window * 3;
-        assert!(charge(&pool, LIMIT, &key, 10, idle).await.is_allowed());
-        assert!(!charge(&pool, LIMIT, &key, 1, idle).await.is_allowed());
+        assert!(
+            charge(&mut connection, LIMIT, &key, 10, idle)
+                .await
+                .unwrap()
+                .is_allowed()
+        );
+        assert!(
+            !charge(&mut connection, LIMIT, &key, 1, idle)
+                .await
+                .unwrap()
+                .is_allowed()
+        );
     }
 
     #[sqlx::test]
     async fn a_denial_retries_once_the_charge_fits(pool: PgPool) {
+        let mut connection = pool.acquire().await.unwrap();
         let key = test_key(b"test");
         let start = now();
-        assert!(charge(&pool, LIMIT, &key, 9, start).await.is_allowed());
+        assert!(
+            charge(&mut connection, LIMIT, &key, 9, start)
+                .await
+                .unwrap()
+                .is_allowed()
+        );
 
         // 4 of the 5 units have to drain first.
         let retry_at = start + TimeDelta::days(4);
         assert_eq!(
-            charge(&pool, LIMIT, &key, 5, start).await,
+            charge(&mut connection, LIMIT, &key, 5, start)
+                .await
+                .unwrap(),
             RlDecision::Denied {
                 retry_at: Some(retry_at)
             }
         );
-        assert!(charge(&pool, LIMIT, &key, 5, retry_at).await.is_allowed());
+        assert!(
+            charge(&mut connection, LIMIT, &key, 5, retry_at)
+                .await
+                .unwrap()
+                .is_allowed()
+        );
     }
 
     #[sqlx::test]
     async fn a_charge_over_the_limit_never_fits(pool: PgPool) {
+        let mut connection = pool.acquire().await.unwrap();
         assert_eq!(
-            charge(&pool, LIMIT, &test_key(b"test"), 11, now()).await,
+            charge(&mut connection, LIMIT, &test_key(b"test"), 11, now())
+                .await
+                .unwrap(),
             RlDecision::Denied { retry_at: None }
         );
         assert_eq!(bucket_count(&pool).await, 0);
@@ -172,21 +253,25 @@ mod tests {
 
     #[sqlx::test]
     async fn keys_have_separate_buckets(pool: PgPool) {
+        let mut connection = pool.acquire().await.unwrap();
         let now = now();
 
         assert!(
-            charge(&pool, LIMIT, &test_key(b"a"), 10, now)
+            charge(&mut connection, LIMIT, &test_key(b"a"), 10, now)
                 .await
+                .unwrap()
                 .is_allowed()
         );
         assert!(
-            charge(&pool, LIMIT, &test_key(b"b"), 10, now)
+            charge(&mut connection, LIMIT, &test_key(b"b"), 10, now)
                 .await
+                .unwrap()
                 .is_allowed()
         );
         assert!(
-            !charge(&pool, LIMIT, &test_key(b"a"), 1, now)
+            !charge(&mut connection, LIMIT, &test_key(b"a"), 1, now)
                 .await
+                .unwrap()
                 .is_allowed()
         );
     }
@@ -206,7 +291,11 @@ mod tests {
             let pool = pool.clone();
             let key = key.clone();
             charges.push(tokio::spawn(async move {
-                charge(&pool, LIMIT, &key, 1, now).await.is_allowed()
+                let mut connection = pool.acquire().await.unwrap();
+                charge(&mut connection, LIMIT, &key, 1, now)
+                    .await
+                    .unwrap()
+                    .is_allowed()
             }));
         }
 
@@ -221,16 +310,19 @@ mod tests {
 
     #[sqlx::test]
     async fn delete_empty_keeps_filled_buckets(pool: PgPool) {
+        let mut connection = pool.acquire().await.unwrap();
         let start = now();
         assert!(
-            charge(&pool, LIMIT, &test_key(b"old"), 1, start)
+            charge(&mut connection, LIMIT, &test_key(b"old"), 1, start)
                 .await
+                .unwrap()
                 .is_allowed()
         );
         let later = start + TimeDelta::days(1);
         assert!(
-            charge(&pool, LIMIT, &test_key(b"new"), 1, later)
+            charge(&mut connection, LIMIT, &test_key(b"new"), 1, later)
                 .await
+                .unwrap()
                 .is_allowed()
         );
 
@@ -247,15 +339,22 @@ mod tests {
 
     #[sqlx::test]
     async fn a_charge_of_zero_fits_without_touching_the_bucket(pool: PgPool) {
+        let mut connection = pool.acquire().await.unwrap();
         let key = test_key(b"test");
         let now = now();
 
         assert!(
-            charge(&pool, LIMIT, &key, LIMIT.limit, now)
+            charge(&mut connection, LIMIT, &key, LIMIT.limit, now)
                 .await
+                .unwrap()
                 .is_allowed()
         );
-        assert!(charge(&pool, LIMIT, &key, 0, now).await.is_allowed());
+        assert!(
+            charge(&mut connection, LIMIT, &key, 0, now)
+                .await
+                .unwrap()
+                .is_allowed()
+        );
         assert_eq!(
             RlBucket::load(&pool, &key).await.unwrap().unwrap().tat,
             now + LIMIT.window
@@ -263,22 +362,24 @@ mod tests {
     }
 
     #[sqlx::test]
-    async fn an_unreachable_database_allows_the_charge(pool: PgPool) {
-        pool.close().await;
+    async fn a_database_error_fails_the_charge(pool: PgPool) {
+        let mut connection = pool.acquire().await.unwrap();
+        let mut txn = connection.begin().await.unwrap();
+        query("SELECT 1 / 0").execute(&mut *txn).await.unwrap_err();
 
-        assert!(
-            charge(&pool, LIMIT, &test_key(b"test"), 1, now())
-                .await
-                .is_allowed()
-        );
+        charge(&mut txn, LIMIT, &test_key(b"test"), 1, now())
+            .await
+            .unwrap_err();
     }
 
     #[sqlx::test]
     async fn the_sweep_deletes_empty_buckets(pool: PgPool) {
+        let mut connection = pool.acquire().await.unwrap();
         let drained = now() - TimeDelta::days(2);
         assert!(
-            charge(&pool, LIMIT, &test_key(b"test"), 1, drained)
+            charge(&mut connection, LIMIT, &test_key(b"test"), 1, drained)
                 .await
+                .unwrap()
                 .is_allowed()
         );
 

@@ -17,19 +17,24 @@ use airprotos::{
     },
     signed::{SignedRequest, VerifiableRequest},
 };
+use sqlx::{Postgres, pool::PoolConnection};
 use tonic::Status;
 use tracing::error;
 
-use crate::qs::{
-    client_record::{ClientAuthRecord, OwnerState, QsClientRecord},
-    grpc::GrpcQs,
-    user_record::UserRecord,
+use crate::{
+    qs::{
+        client_record::{ClientAuthRecord, OwnerState, QsClientRecord},
+        grpc::GrpcQs,
+        user_record::UserRecord,
+    },
+    rate_limiter::{Identity, RpcMethod, charge_identity},
 };
 
 impl GrpcQs {
     /// Verifies request with QS user authentication.
     pub(super) async fn verify_user_auth<R, P, const TAG: u32>(
         &self,
+        method: RpcMethod,
         request: SignedRequest<R, TAG>,
     ) -> Result<P, Status>
     where
@@ -37,14 +42,23 @@ impl GrpcQs {
         P: VerifiedStruct<SignedRequest<R, TAG>>,
     {
         let user_id = request.inner().user_id()?;
-        let verifying_key = UserRecord::load_verifying_key(&self.qs.db_pool, &user_id)
+        let mut connection = self.acquire_connection().await?;
+        let verifying_key = UserRecord::load_verifying_key(&mut *connection, &user_id)
             .await
             .map_err(|error| {
                 error!(%error, "failed to load user verifying key");
                 Status::internal("database error")
             })?
             .ok_or_else(|| Status::not_found("unknown QS user"))?;
-        self.verify_request(request, &verifying_key)
+        let payload = self.verify_request(request, &verifying_key)?;
+        charge_identity(
+            &mut connection,
+            &self.identity_limits,
+            method,
+            Identity::QsUser(&user_id),
+        )
+        .await?;
+        Ok(payload)
     }
 
     /// Verifies request with QS client authentication.
@@ -52,6 +66,7 @@ impl GrpcQs {
     /// Fails for clients of deleted users.
     pub(super) async fn verify_client_auth<R, P, const TAG: u32>(
         &self,
+        method: RpcMethod,
         request: SignedRequest<R, TAG>,
     ) -> Result<P, Status>
     where
@@ -59,7 +74,7 @@ impl GrpcQs {
         P: VerifiedStruct<SignedRequest<R, TAG>>,
     {
         let (payload, _) = self
-            .verify_client_auth_with(request, ClientAuthScope::ActiveUser)
+            .verify_client_auth_with(method, request, ClientAuthScope::ActiveUser)
             .await?;
         Ok(payload)
     }
@@ -72,18 +87,20 @@ impl GrpcQs {
     /// Also returns the user of the client.
     pub(super) async fn verify_queue_client_auth_with_user_id<R, P, const TAG: u32>(
         &self,
+        method: RpcMethod,
         request: SignedRequest<R, TAG>,
     ) -> Result<(P, identifiers::QsUserId), Status>
     where
         R: WithQsClientId + VerifiableRequest,
         P: VerifiedStruct<SignedRequest<R, TAG>>,
     {
-        self.verify_client_auth_with(request, ClientAuthScope::Queue)
+        self.verify_client_auth_with(method, request, ClientAuthScope::Queue)
             .await
     }
 
     async fn verify_client_auth_with<R, P, const TAG: u32>(
         &self,
+        method: RpcMethod,
         request: SignedRequest<R, TAG>,
         scope: ClientAuthScope,
     ) -> Result<(P, identifiers::QsUserId), Status>
@@ -92,11 +109,12 @@ impl GrpcQs {
         P: VerifiedStruct<SignedRequest<R, TAG>>,
     {
         let client_id = request.inner().client_id()?;
+        let mut connection = self.acquire_connection().await?;
         let ClientAuthRecord {
             verifying_key,
             user_id,
             owner_state,
-        } = QsClientRecord::load_auth_record(&self.qs.db_pool, &client_id)
+        } = QsClientRecord::load_auth_record(&mut *connection, &client_id)
             .await
             .map_err(|error| {
                 error!(%error, "failed to load client verifying key");
@@ -111,7 +129,21 @@ impl GrpcQs {
             | (ClientAuthScope::Queue, OwnerState::Active | OwnerState::Deleted) => {}
         }
         let payload = self.verify_request(request, &verifying_key)?;
+        charge_identity(
+            &mut connection,
+            &self.identity_limits,
+            method,
+            Identity::QsClient(&client_id),
+        )
+        .await?;
         Ok((payload, user_id))
+    }
+
+    async fn acquire_connection(&self) -> Result<PoolConnection<Postgres>, Status> {
+        self.qs.db_pool.acquire().await.map_err(|error| {
+            error!(%error, "failed to acquire connection");
+            Status::internal("database error")
+        })
     }
 
     fn verify_request<R, P>(

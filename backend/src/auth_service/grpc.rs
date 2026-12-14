@@ -41,6 +41,7 @@ use privacypass::{
     private_tokens::Ristretto255,
 };
 use semver::Version;
+use sqlx::{PgConnection, Postgres, pool::PoolConnection};
 use tls_codec::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tokio_stream::StreamExt;
@@ -58,12 +59,42 @@ use crate::{
     client_ip::ClientIp,
     errors::auth_service::RedeemTokenError,
     listen_session::{ListenRequestHandler, spawn_listen_session},
+    rate_limiter::{Identity, RpcMethod, charge_identity},
+    settings::IdentityRateLimitsSettings,
 };
 
 use super::{
     AuthService,
+    client_record::ClientRecord,
     usernames::{UsernameQueues, UsernameRecord, UsernameRefresh},
 };
+
+async fn load_client_verifying_key(
+    connection: &mut PgConnection,
+    user_id: &identifiers::UserId,
+) -> Result<keys::ClientVerifyingKey, Status> {
+    ClientRecord::load(connection, user_id)
+        .await
+        .map_err(|error| {
+            error!(%error, ?user_id, "failed to load client");
+            Status::internal("database error")
+        })?
+        .map(|record| record.credential.verifying_key().clone())
+        .ok_or_else(|| Status::not_found("unknown client"))
+}
+
+async fn load_username_verifying_key(
+    connection: &mut PgConnection,
+    hash: identifiers::UsernameHash,
+) -> Result<keys::UsernameVerifyingKey, Status> {
+    UsernameRecord::load_verifying_key(connection, &hash)
+        .await
+        .map_err(|error| {
+            error!(%error, "failed to load verifying key");
+            Status::internal("database error")
+        })?
+        .ok_or_else(|| Status::not_found("unknown username"))
+}
 
 /// Rejects a connection package upload that exceeds the shared limits.
 ///
@@ -87,15 +118,27 @@ fn check_connection_package_limits(packages: &[SignedConnectionPackage]) -> Resu
 pub struct GrpcAs {
     inner: AuthService,
     tasks: TaskTracker,
+    identity_limits: IdentityRateLimitsSettings,
 }
 
 impl GrpcAs {
     pub fn new(inner: AuthService, tasks: TaskTracker) -> Self {
-        Self { inner, tasks }
+        Self {
+            inner,
+            tasks,
+            identity_limits: IdentityRateLimitsSettings::default(),
+        }
+    }
+
+    /// Sets the limits per gRPC method and authenticated identity.
+    pub fn with_identity_limits(mut self, limits: IdentityRateLimitsSettings) -> Self {
+        self.identity_limits = limits;
+        self
     }
 
     async fn verify_user_auth<R, P, const TAG: u32>(
         &self,
+        method: RpcMethod,
         request: SignedRequest<R, TAG>,
     ) -> Result<(identifiers::UserId, P), Status>
     where
@@ -103,27 +146,29 @@ impl GrpcAs {
         P: VerifiedStruct<SignedRequest<R, TAG>>,
     {
         let user_id = request.inner().user_id()?;
-        let client_verifying_key = self.load_client_verifying_key(&user_id).await?;
+        let mut connection = self.acquire_connection().await?;
+        let client_verifying_key = load_client_verifying_key(&mut connection, &user_id).await?;
         let payload = self.verify_request(request, &client_verifying_key)?;
+        charge_identity(
+            &mut connection,
+            &self.identity_limits,
+            method,
+            Identity::AsUser(&user_id),
+        )
+        .await?;
         Ok((user_id, payload))
     }
 
-    async fn load_client_verifying_key(
-        &self,
-        user_id: &identifiers::UserId,
-    ) -> Result<keys::ClientVerifyingKey, Status> {
-        self.inner
-            .load_client_verifying_key(user_id)
-            .await
-            .map_err(|error| {
-                error!(%error, ?user_id, "failed to load client");
-                Status::internal("database error")
-            })?
-            .ok_or_else(|| Status::not_found("unknown client"))
+    async fn acquire_connection(&self) -> Result<PoolConnection<Postgres>, Status> {
+        self.inner.db_pool.acquire().await.map_err(|error| {
+            error!(%error, "failed to acquire connection");
+            Status::internal("database error")
+        })
     }
 
     async fn verify_username_auth<R, P, const TAG: u32>(
         &self,
+        method: RpcMethod,
         request: SignedRequest<R, TAG>,
     ) -> Result<(identifiers::UsernameHash, P), Status>
     where
@@ -131,22 +176,17 @@ impl GrpcAs {
         P: VerifiedStruct<SignedRequest<R, TAG>>,
     {
         let hash = request.inner().username_hash()?;
-        let verifying_key = self.load_username_verifying_key(hash).await?;
+        let mut connection = self.acquire_connection().await?;
+        let verifying_key = load_username_verifying_key(&mut connection, hash).await?;
         let payload = self.verify_request(request, &verifying_key)?;
+        charge_identity(
+            &mut connection,
+            &self.identity_limits,
+            method,
+            Identity::AsUsername(&hash),
+        )
+        .await?;
         Ok((hash, payload))
-    }
-
-    async fn load_username_verifying_key(
-        &self,
-        hash: identifiers::UsernameHash,
-    ) -> Result<keys::UsernameVerifyingKey, Status> {
-        UsernameRecord::load_verifying_key(&self.inner.db_pool, &hash)
-            .await
-            .map_err(|error| {
-                error!(%error, "failed to load verifying key");
-                Status::internal("database error")
-            })?
-            .ok_or_else(|| Status::not_found("unknown username"))
     }
 
     fn verify_request<R, P>(
@@ -438,7 +478,7 @@ impl auth_service_server::AuthService for GrpcAs {
     ) -> Result<Response<DeleteUserResponse>, Status> {
         let signed_request = request.into_inner();
         let (user_id, payload) = self
-            .verify_user_auth::<_, DeleteUserPayload, _>(signed_request)
+            .verify_user_auth::<_, DeleteUserPayload, _>(RpcMethod::DeleteUser, signed_request)
             .await?;
         self.verify_client_version(payload.client_metadata.as_ref())?;
         let payload_user_id: identifiers::UserId =
@@ -468,11 +508,20 @@ impl auth_service_server::AuthService for GrpcAs {
             .clone()
             .ok_or_missing_field("hash")?
             .try_into()?;
-        let username_verifying_key = self.load_username_verifying_key(hash).await?;
+        let mut connection = self.acquire_connection().await?;
+        let username_verifying_key = load_username_verifying_key(&mut connection, hash).await?;
         let payload = self.verify_request::<_, PublishConnectionPackagesPayload>(
             request,
             &username_verifying_key,
         )?;
+        charge_identity(
+            &mut connection,
+            &self.identity_limits,
+            RpcMethod::PublishConnectionPackages,
+            Identity::AsUsername(&hash),
+        )
+        .await?;
+        drop(connection);
         // Legacy packages are dropped. Clients publish them only together with
         // a signed last resort package, which a fetch always serves first.
         let signed_connection_packages = payload
@@ -532,7 +581,7 @@ impl auth_service_server::AuthService for GrpcAs {
     ) -> Result<Response<StageUserProfileResponse>, Status> {
         let request = request.into_inner();
         let (user_id, payload) = self
-            .verify_user_auth::<_, StageUserProfilePayload, _>(request)
+            .verify_user_auth::<_, StageUserProfilePayload, _>(RpcMethod::StageUserProfile, request)
             .await?;
         self.verify_client_version(payload.client_metadata.as_ref())?;
         let params = StageUserProfileParamsTbs {
@@ -552,7 +601,7 @@ impl auth_service_server::AuthService for GrpcAs {
     ) -> Result<Response<MergeUserProfileResponse>, Status> {
         let request = request.into_inner();
         let (user_id, payload) = self
-            .verify_user_auth::<_, MergeUserProfilePayload, _>(request)
+            .verify_user_auth::<_, MergeUserProfilePayload, _>(RpcMethod::MergeUserProfile, request)
             .await?;
         self.verify_client_version(payload.client_metadata.as_ref())?;
         let params = MergeUserProfileParamsTbs { user_id };
@@ -585,7 +634,7 @@ impl auth_service_server::AuthService for GrpcAs {
     ) -> Result<Response<IssueTokensResponse>, Status> {
         let request = request.into_inner();
         let (user_id, payload) = self
-            .verify_user_auth::<_, IssueTokensPayload, _>(request)
+            .verify_user_auth::<_, IssueTokensPayload, _>(RpcMethod::IssueTokens, request)
             .await?;
         self.verify_client_version(payload.client_metadata.as_ref())?;
 
@@ -614,7 +663,7 @@ impl auth_service_server::AuthService for GrpcAs {
     ) -> Result<Response<IssueTokenBatchResponse>, Status> {
         let request = request.into_inner();
         let (user_id, payload) = self
-            .verify_user_auth::<_, IssueTokenBatchPayload, _>(request)
+            .verify_user_auth::<_, IssueTokenBatchPayload, _>(RpcMethod::IssueTokenBatch, request)
             .await?;
         self.verify_client_version(payload.client_metadata.as_ref())?;
 
@@ -661,7 +710,7 @@ impl auth_service_server::AuthService for GrpcAs {
     ) -> Result<Response<ReportSpamResponse>, Status> {
         let request = request.into_inner();
         let (_user_id, payload) = self
-            .verify_user_auth::<_, ReportSpamPayload, _>(request)
+            .verify_user_auth::<_, ReportSpamPayload, _>(RpcMethod::ReportSpam, request)
             .await?;
         self.verify_client_version(payload.client_metadata.as_ref())?;
 
@@ -718,7 +767,7 @@ impl auth_service_server::AuthService for GrpcAs {
         let request = request.into_inner();
 
         let (hash, payload) = self
-            .verify_username_auth::<_, DeleteUsernamePayload, _>(request)
+            .verify_username_auth::<_, DeleteUsernamePayload, _>(RpcMethod::DeleteUsername, request)
             .await?;
         self.verify_client_version(payload.client_metadata.as_ref())?;
 
@@ -749,7 +798,10 @@ impl auth_service_server::AuthService for GrpcAs {
         let request = request.into_inner();
 
         let (hash, payload) = self
-            .verify_username_auth::<_, RefreshUsernamePayload, _>(request)
+            .verify_username_auth::<_, RefreshUsernamePayload, _>(
+                RpcMethod::RefreshUsername,
+                request,
+            )
             .await?;
         self.verify_client_version(payload.client_metadata.as_ref())?;
         let token = username_token(payload.token)?;
@@ -813,7 +865,10 @@ impl auth_service_server::AuthService for GrpcAs {
             .and_then(|payload| payload.client_metadata.as_ref());
         self.verify_client_version(client_metadata)?;
         let (hash, _payload) = self
-            .verify_username_auth::<_, InitListenUsernamePayload, _>(signed_request)
+            .verify_username_auth::<_, InitListenUsernamePayload, _>(
+                RpcMethod::ListenUsername,
+                signed_request,
+            )
             .await?;
 
         let messages = self.inner.username_queues.listen(hash).await?;
