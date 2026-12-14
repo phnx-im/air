@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::{collections::HashMap, fmt, str::FromStr};
+use std::{collections::HashMap, fmt, path::PathBuf, str::FromStr};
 
 use aircommon::identifiers::{RemoteAttachmentId, RemoteAttachmentIdParseError};
 use chrono::{DateTime, Utc};
@@ -53,6 +53,13 @@ impl Default for AttachmentLimits {
 }
 
 impl CoreUser {
+    /// Source files of the uploads that are not processed yet.
+    ///
+    /// A file the caller stored for an upload must be kept while it is listed.
+    pub async fn outgoing_source_paths(&self) -> anyhow::Result<Vec<PathBuf>> {
+        Ok(AttachmentTransferRecord::load_source_paths(self.db().read().await?).await?)
+    }
+
     pub async fn pending_attachments(&self) -> anyhow::Result<Vec<AttachmentId>> {
         Ok(AttachmentTransferRecord::load_queued_downloads(self.db().read().await?).await?)
     }

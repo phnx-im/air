@@ -16,7 +16,7 @@ import 'registration.dart';
 import 'types.dart';
 part 'user.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `from_core_user`, `into_create_user_error`, `load_ui_record`
+// These functions are ignored because they are not marked as `pub`: `clean_outgoing`, `from_core_user`, `into_create_user_error`, `load_default_for`, `load_ui_record`, `with_db_path`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<User>>

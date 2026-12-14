@@ -10,6 +10,7 @@ use chrono::Utc;
 use mimi_content::{
     Disposition, MessageStatus, MimiContent, NestedPart, content_container::PartSemantics,
 };
+use tracing::warn;
 
 use crate::{
     AttachmentContent, AttachmentId, AttachmentProgress, AttachmentStatus, BlockedContactError,
@@ -20,7 +21,7 @@ use crate::{
         CoreUser,
         attachment::{
             AttachmentRecord, AttachmentTransferRecord, MessageAttachmentRecord, NewAttachment,
-            persistence::{AttachmentRole, TransferFailure},
+            persistence::{AttachmentRole, TransferFailure, UploadSourceRecord},
             process::AttachmentPart,
             stage::StagedAttachment,
             thumbnail::store_ready_thumbnail,
@@ -52,8 +53,9 @@ impl CoreUser {
 
     /// Restarts the failed uploads of a held message and queues it again.
     ///
-    /// Fails if an upload failed before its attachment was processed, because
-    /// there is nothing to upload again.
+    /// An upload that failed before its attachment was processed restarts from
+    /// its source file. Fails without a change if that file is unknown or gone,
+    /// because there is nothing to upload again.
     pub async fn retry_message(&self, message_id: MessageId) -> anyhow::Result<Vec<UploadHandle>> {
         let (chat_id, uploads) = self
             .db()
@@ -75,16 +77,30 @@ impl CoreUser {
                     let reference = MessageAttachmentRecord::load_first(&mut *txn, attachment_id)
                         .await?
                         .context("Attachment without a message")?;
-                    let bytes =
-                        match AttachmentRecord::load_content(&mut *txn, attachment_id).await? {
-                            AttachmentContent::UploadFailed(bytes) => bytes,
-                            _ => bail!("Attachment {attachment_id} has no content to upload"),
-                        };
-                    uploads.push((reference, bytes));
+                    let source = match AttachmentRecord::load_content(&mut *txn, attachment_id)
+                        .await?
+                    {
+                        AttachmentContent::UploadFailed(bytes) => {
+                            AttachmentSource::Processed(bytes)
+                        }
+                        _ => {
+                            let record = UploadSourceRecord::load(&mut *txn, attachment_id).await?;
+                            let source = match record {
+                                Some(record) => {
+                                    AttachmentSource::recorded(record, &reference).await
+                                }
+                                None => None,
+                            };
+                            source.with_context(|| {
+                                format!("Attachment {attachment_id} has no content to upload")
+                            })?
+                        }
+                    };
+                    uploads.push((reference, source));
                 }
 
                 let now = Utc::now();
-                for (reference, _bytes) in &uploads {
+                for (reference, _source) in &uploads {
                     AttachmentTransferRecord::restart_upload(
                         &mut *txn,
                         reference.attachment_id,
@@ -105,9 +121,7 @@ impl CoreUser {
 
         Ok(uploads
             .into_iter()
-            .map(|(reference, bytes)| {
-                self.upload_handle(chat_id, reference, AttachmentSource::Processed(bytes))
-            })
+            .map(|(reference, source)| self.upload_handle(chat_id, reference, source))
             .collect())
     }
 
@@ -187,8 +201,8 @@ impl CoreUser {
     /// Restarts the uploads of queued messages that a killed process left
     /// running.
     ///
-    /// An upload without stored content cannot be restarted. It is failed,
-    /// which holds its message.
+    /// An upload without stored content restarts from its source file. Without
+    /// a source file it is failed, which holds its message.
     pub async fn resume_interrupted_uploads(&self) -> anyhow::Result<Vec<UploadHandle>> {
         let uploads = self
             .db()
@@ -202,13 +216,24 @@ impl CoreUser {
                     else {
                         continue;
                     };
-                    match AttachmentRecord::load_content(&mut *txn, attachment_id).await? {
+                    let source = match AttachmentRecord::load_content(&mut *txn, attachment_id)
+                        .await?
+                    {
                         AttachmentContent::Uploading(bytes) => {
+                            Some(AttachmentSource::Processed(bytes))
+                        }
+                        _ => match UploadSourceRecord::load(&mut *txn, attachment_id).await? {
+                            Some(record) => AttachmentSource::recorded(record, &reference).await,
+                            None => None,
+                        },
+                    };
+                    match source {
+                        Some(source) => {
                             AttachmentTransferRecord::restart_upload(&mut *txn, attachment_id, now)
                                 .await?;
-                            uploads.push((chat_id, reference, bytes));
+                            uploads.push((chat_id, reference, source));
                         }
-                        _ => {
+                        None => {
                             AttachmentTransferRecord::fail_upload(
                                 &mut *txn,
                                 attachment_id,
@@ -225,9 +250,7 @@ impl CoreUser {
 
         Ok(uploads
             .into_iter()
-            .map(|(chat_id, reference, bytes)| {
-                self.upload_handle(chat_id, reference, AttachmentSource::Processed(bytes))
-            })
+            .map(|(chat_id, reference, source)| self.upload_handle(chat_id, reference, source))
             .collect())
     }
 
@@ -378,8 +401,23 @@ impl MessageComposer<'_> {
                 for upload in &uploads {
                     let attachment_id = upload.attachment.attachment_id;
                     match &upload.source {
-                        AttachmentSource::File { .. } => {
+                        AttachmentSource::File { file, .. } => {
                             upload.attachment.store(&mut *txn, None).await?;
+                            // A path we do not own may change content before a
+                            // retry, so only an owned file is recorded
+                            if file.is_owned() {
+                                match file.path().to_str() {
+                                    Some(path) => {
+                                        AttachmentTransferRecord::set_source(
+                                            &mut *txn,
+                                            attachment_id,
+                                            path,
+                                        )
+                                        .await?;
+                                    }
+                                    None => warn!(%attachment_id, "Source path is not UTF-8"),
+                                }
+                            }
                         }
                         AttachmentSource::Processed(bytes) => {
                             upload.attachment.store(&mut *txn, Some(bytes)).await?;
@@ -405,6 +443,17 @@ impl MessageComposer<'_> {
                 Ok(message)
             })
             .await?;
+
+        // The database owns a recorded file now, so that a dropped upload task
+        // leaves it for a retry
+        for upload in &uploads {
+            if let AttachmentSource::File { file, .. } = &upload.source
+                && file.is_owned()
+                && file.path().to_str().is_some()
+            {
+                file.keep();
+            }
+        }
 
         let uploads = uploads
             .into_iter()
@@ -803,15 +852,22 @@ struct PlannedUpload {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::assert_matches;
+pub(crate) mod tests {
+    use std::{assert_matches, path::PathBuf};
 
     use tempfile::{TempDir, tempdir};
 
     use super::*;
+
     use crate::{
-        chats::messages::content::{PartIndex, VisitedPart},
-        clients::attachment::stage::AttachmentFile,
+        AttachmentFile,
+        chats::{
+            messages::content::{PartIndex, VisitedPart},
+            persistence::tests::test_chat,
+        },
+        clients::test_utils::offline_user,
+        db::access::DbAccess,
+        utils::persistence::open_db_in_memory,
     };
 
     fn staged(
@@ -1073,6 +1129,232 @@ mod tests {
             parts.as_slice(),
             [NestedPart::NullPart { .. }, NestedPart::MultiPart { .. }]
         );
+        Ok(())
+    }
+
+    /// A user with a chat.
+    pub(crate) async fn sender() -> anyhow::Result<(CoreUser, ChatId)> {
+        let db = DbAccess::for_tests(open_db_in_memory().await?);
+        let user = offline_user(db).await?;
+        let chat = test_chat();
+        chat.store(user.db().write().await?).await?;
+        Ok((user, chat.id()))
+    }
+
+    /// Sends `file` and drops the upload before it runs, as a killed process
+    /// does.
+    pub(crate) async fn send_unprocessed(
+        user: &CoreUser,
+        chat_id: ChatId,
+        file: AttachmentFile,
+    ) -> anyhow::Result<(MessageId, AttachmentId, PathBuf)> {
+        let Ok(staged) = user.stage_attachment(file, None).await? else {
+            bail!("attachment must be accepted");
+        };
+        let path = staged.path().to_owned();
+        let ComposedMessage { message, uploads } = user
+            .compose(chat_id)
+            .text("caption".to_owned())
+            .attachment(staged)
+            .send()
+            .await?;
+        let [upload] = uploads.as_slice() else {
+            bail!("expected one upload");
+        };
+        let attachment_id = upload.attachment_id;
+        drop(uploads);
+        Ok((message.id(), attachment_id, path))
+    }
+
+    async fn status(
+        user: &CoreUser,
+        attachment_id: AttachmentId,
+    ) -> anyhow::Result<AttachmentStatus> {
+        AttachmentRecord::status(user.db().read().await?, attachment_id)
+            .await?
+            .context("attachment is gone")
+    }
+
+    #[tokio::test]
+    async fn owned_upload_resumes_from_its_source() -> anyhow::Result<()> {
+        let (user, chat_id) = sender().await?;
+        let source_dir = tempdir()?;
+        let source = source_dir.path().join("report.pdf");
+        std::fs::write(&source, b"report")?;
+
+        let (_message_id, attachment_id, path) =
+            send_unprocessed(&user, chat_id, AttachmentFile::owned(&source)).await?;
+        assert_eq!(path, source);
+        // The dropped upload left the file to the database
+        assert!(path.exists());
+
+        let uploads = user.resume_interrupted_uploads().await?;
+        let [upload] = uploads.as_slice() else {
+            bail!("expected one resumed upload");
+        };
+        assert_eq!(upload.attachment_id, attachment_id);
+        assert_eq!(
+            status(&user, attachment_id).await?,
+            AttachmentStatus::Uploading
+        );
+        let source =
+            AttachmentTransferRecord::load_source(user.db().read().await?, attachment_id).await?;
+        assert_eq!(source, Some(path));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn upload_that_is_not_owned_fails_on_resume_and_retry() -> anyhow::Result<()> {
+        let (user, chat_id) = sender().await?;
+        let source_dir = tempdir()?;
+        let source = source_dir.path().join("report.pdf");
+        std::fs::write(&source, b"report")?;
+
+        let (message_id, attachment_id, path) =
+            send_unprocessed(&user, chat_id, AttachmentFile::new(&source)).await?;
+        assert_eq!(path, source);
+        let source =
+            AttachmentTransferRecord::load_source(user.db().read().await?, attachment_id).await?;
+        assert_eq!(source, None);
+
+        let uploads = user.resume_interrupted_uploads().await?;
+        assert!(uploads.is_empty());
+        assert_eq!(
+            status(&user, attachment_id).await?,
+            AttachmentStatus::UploadFailed
+        );
+
+        assert!(user.retry_message(message_id).await.is_err());
+        assert_eq!(
+            status(&user, attachment_id).await?,
+            AttachmentStatus::UploadFailed
+        );
+        assert!(path.exists());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn upload_without_source_fails_on_resume() -> anyhow::Result<()> {
+        let (user, chat_id) = sender().await?;
+        let source_dir = tempdir()?;
+        let source = source_dir.path().join("report.pdf");
+        std::fs::write(&source, b"report")?;
+
+        let (_message_id, attachment_id, _path) =
+            send_unprocessed(&user, chat_id, AttachmentFile::owned(&source)).await?;
+        std::fs::remove_file(&source)?;
+
+        let uploads = user.resume_interrupted_uploads().await?;
+        assert!(uploads.is_empty());
+        assert_eq!(
+            status(&user, attachment_id).await?,
+            AttachmentStatus::UploadFailed
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn failed_upload_retries_from_its_source() -> anyhow::Result<()> {
+        let (user, chat_id) = sender().await?;
+        let source_dir = tempdir()?;
+        let source = source_dir.path().join("report.pdf");
+        std::fs::write(&source, b"report")?;
+
+        let (message_id, attachment_id, _path) =
+            send_unprocessed(&user, chat_id, AttachmentFile::owned(&source)).await?;
+        user.fail_cancelled_upload(attachment_id).await?;
+        assert_eq!(
+            status(&user, attachment_id).await?,
+            AttachmentStatus::UploadFailed
+        );
+
+        let uploads = user.retry_message(message_id).await?;
+        assert_eq!(uploads.len(), 1);
+        assert_eq!(
+            status(&user, attachment_id).await?,
+            AttachmentStatus::Uploading
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn retry_fails_when_the_source_is_gone() -> anyhow::Result<()> {
+        let (user, chat_id) = sender().await?;
+        let source_dir = tempdir()?;
+        let source = source_dir.path().join("report.pdf");
+        std::fs::write(&source, b"report")?;
+
+        let (message_id, attachment_id, _path) =
+            send_unprocessed(&user, chat_id, AttachmentFile::owned(&source)).await?;
+        user.fail_cancelled_upload(attachment_id).await?;
+        std::fs::remove_file(&source)?;
+
+        assert!(user.retry_message(message_id).await.is_err());
+        assert_eq!(
+            status(&user, attachment_id).await?,
+            AttachmentStatus::UploadFailed
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn sending_without_the_failed_attachment_releases_its_source() -> anyhow::Result<()> {
+        let (user, chat_id) = sender().await?;
+        let source_dir = tempdir()?;
+        let source = source_dir.path().join("report.pdf");
+        std::fs::write(&source, b"report")?;
+
+        let (message_id, attachment_id, path) =
+            send_unprocessed(&user, chat_id, AttachmentFile::owned(&source)).await?;
+        user.fail_cancelled_upload(attachment_id).await?;
+
+        assert_eq!(
+            user.outgoing_source_paths().await?,
+            std::slice::from_ref(&path)
+        );
+        user.send_without_failed_attachments(message_id).await?;
+        // Left to the caller that stored it
+        assert!(path.exists());
+        assert!(user.outgoing_source_paths().await?.is_empty());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn deleting_the_message_releases_its_source() -> anyhow::Result<()> {
+        let (user, chat_id) = sender().await?;
+        let source_dir = tempdir()?;
+        let owned = source_dir.path().join("owned.pdf");
+        std::fs::write(&owned, b"owned")?;
+        let not_owned = source_dir.path().join("not-owned.pdf");
+        std::fs::write(&not_owned, b"not owned")?;
+
+        let (owned_message_id, _, owned_path) =
+            send_unprocessed(&user, chat_id, AttachmentFile::owned(&owned)).await?;
+        let (message_id, _, _) =
+            send_unprocessed(&user, chat_id, AttachmentFile::new(&not_owned)).await?;
+
+        assert_eq!(
+            user.outgoing_source_paths().await?,
+            std::slice::from_ref(&owned_path)
+        );
+
+        user.delete_message(owned_message_id).await?;
+        user.delete_message(message_id).await?;
+        assert!(owned_path.exists());
+        assert!(not_owned.exists());
+        assert!(user.outgoing_source_paths().await?.is_empty());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn unprocessed_upload_lists_its_source() -> anyhow::Result<()> {
+        let (user, chat_id) = sender().await?;
+        let source_dir = tempdir()?;
+        let source = source_dir.path().join("report.pdf");
+        std::fs::write(&source, b"report")?;
+        let (_, _, path) = send_unprocessed(&user, chat_id, AttachmentFile::owned(&source)).await?;
+
+        assert_eq!(user.outgoing_source_paths().await?, [path]);
         Ok(())
     }
 }

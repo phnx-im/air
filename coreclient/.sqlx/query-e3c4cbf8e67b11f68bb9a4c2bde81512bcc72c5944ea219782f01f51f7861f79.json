@@ -1,0 +1,45 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT\n                t.source_path AS \"source_path!\",\n                a.content_type,\n                (a.width IS NOT NULL AND a.height IS NOT NULL) AS \"is_image!: bool\"\n            FROM attachment_transfer t\n            JOIN attachment a ON a.attachment_id = t.attachment_id\n            WHERE t.attachment_id = ? AND t.direction = ? AND t.source_path IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "name": "source_path!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "attachment_transfer",
+            "name": "source_path"
+          }
+        }
+      },
+      {
+        "name": "content_type",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "attachment",
+            "name": "content_type"
+          }
+        }
+      },
+      {
+        "name": "is_image!: bool",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "e3c4cbf8e67b11f68bb9a4c2bde81512bcc72c5944ea219782f01f51f7861f79"
+}
