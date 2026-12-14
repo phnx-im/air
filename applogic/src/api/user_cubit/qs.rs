@@ -116,7 +116,7 @@ impl CubitContext {
         siblings: Option<&SiblingClientStates>,
     ) {
         let mut notifications = Vec::with_capacity(new_chats.len() + new_messages.len());
-        let user = User::from_core_user(self.core_user.clone());
+        let user = User::from_core_user(self.core_user.clone(), self.outgoing.clone());
         user.new_chat_notifications(&new_chats, &mut notifications)
             .await;
         let chat_notifications = user

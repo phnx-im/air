@@ -35,6 +35,7 @@ use crate::{
         user::User,
     },
     composer_link_preview::ComposerLinkPreview,
+    outgoing_store::{OutgoingStore, ProcessKind},
     util::{Cubit, CubitCore, spawn_from_sync},
 };
 
@@ -129,6 +130,7 @@ pub struct ShareState {
 pub struct ShareCubitBase {
     core: CubitCore<ShareState>,
     core_user: Arc<OnceLock<CoreUser>>,
+    outgoing: Arc<OnceLock<OutgoingStore>>,
     /// What each chat already received, tracked over retries.
     progress: Mutex<HashMap<ChatId, ChatSendProgress>>,
     /// Link preview of the shared text message.
@@ -140,7 +142,10 @@ pub struct ShareCubitBase {
 /// A shared attachment that is ready to be sent.
 #[derive(Debug, Clone)]
 struct StagedShare {
-    path: String,
+    /// Owned once it is moved into the store at the first send
+    file: AttachmentFile,
+    /// Name of the shared file, lost when it is moved into the store
+    filename: Option<String>,
     /// There for an image, any other file is sent without it
     thumbnail: Option<SourceThumbnail>,
 }
@@ -155,6 +160,7 @@ impl ShareCubitBase {
     pub fn new(db_path: String) -> Self {
         let core = CubitCore::new();
         let core_user = Arc::new(OnceLock::new());
+        let outgoing = Arc::new(OnceLock::new());
 
         let load_task = core
             .cancellation_token()
@@ -162,13 +168,15 @@ impl ShareCubitBase {
             .run_until_cancelled_owned({
                 let state_tx = core.state_tx().clone();
                 let core_user = core_user.clone();
-                async move { load_and_emit_state(db_path, state_tx, core_user).await }
+                let outgoing = outgoing.clone();
+                async move { load_and_emit_state(db_path, state_tx, core_user, outgoing).await }
             });
         spawn_from_sync(load_task);
 
         Self {
             core,
             core_user,
+            outgoing,
             progress: Mutex::new(HashMap::new()),
             link_preview: Default::default(),
             staged: Default::default(),
@@ -211,8 +219,15 @@ impl ShareCubitBase {
             Some(pixels) => Some(pixels.into_thumbnail().await?),
             None => None,
         };
+        let file = AttachmentFile::new(attachment.path);
+        let filename = file
+            .path()
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned());
         self.staged.lock().push(StagedShare {
-            path: attachment.path,
+            // The file stays with the native host until it is sent
+            file,
+            filename,
             thumbnail,
         });
         Ok(())
@@ -308,16 +323,25 @@ impl ShareCubitBase {
     /// them, reported as [`UiShareSendStatus::Queued`].
     pub async fn send(&self, chat_ids: Vec<ChatId>, message: Option<String>) -> anyhow::Result<()> {
         let core_user = self.core_user.get().context("user is not loaded")?.clone();
+        let outgoing = self.outgoing.get().context("user is not loaded")?;
 
         // Capture store notifications of all writes below. They are
         // persisted at the end, so that the main app in its own process can
         // reload its stores.
         let pending_store_notifications = core_user.pending_db_notifications();
 
-        let attachments = self.staged.lock().clone();
-        let status = self
-            .send_impl(&core_user, chat_ids, attachments, message)
-            .await;
+        let status = match self.take_ownership(outgoing).await {
+            Ok(attachments) => {
+                self.send_impl(&core_user, outgoing, chat_ids, attachments, message)
+                    .await
+            }
+            Err(error) => {
+                error!(%error, "Failed to move shared attachments into the store");
+                UiShareSendStatus::Failed {
+                    error: UiShareSendError::Other,
+                }
+            }
+        };
 
         for notification in pending_store_notifications {
             if let Err(error) = core_user.enqueue_db_notification(&notification).await {
@@ -329,9 +353,40 @@ impl ShareCubitBase {
         Ok(())
     }
 
+    /// Moves the staged files into the store of the user, once.
+    ///
+    /// The native host deletes its files when the sheet closes. Each chat
+    /// then sends its own link of a stored file.
+    async fn take_ownership(&self, outgoing: &OutgoingStore) -> anyhow::Result<Vec<StagedShare>> {
+        let staged = self.staged.lock().clone();
+        let mut owned = Vec::with_capacity(staged.len());
+        for StagedShare {
+            file,
+            filename,
+            thumbnail,
+        } in staged
+        {
+            let file = if file.is_owned() {
+                file
+            } else {
+                outgoing
+                    .take_ownership(AttachmentFile::owned(file.path()))
+                    .await?
+            };
+            owned.push(StagedShare {
+                file,
+                filename,
+                thumbnail,
+            });
+        }
+        *self.staged.lock() = owned.clone();
+        Ok(owned)
+    }
+
     async fn send_impl(
         &self,
         core_user: &CoreUser,
+        outgoing: &OutgoingStore,
         chat_ids: Vec<ChatId>,
         attachments: Vec<StagedShare>,
         message: Option<String>,
@@ -375,6 +430,7 @@ impl ShareCubitBase {
                 report_progress(0, 0.0);
                 let sent = send_attachments(
                     core_user,
+                    outgoing,
                     chat_id,
                     &attachments,
                     message.clone(),
@@ -446,8 +502,9 @@ async fn load_and_emit_state(
     db_path: String,
     state_tx: watch::Sender<ShareState>,
     core_user_cell: Arc<OnceLock<CoreUser>>,
+    outgoing_cell: Arc<OnceLock<OutgoingStore>>,
 ) {
-    let user = match User::load_default(db_path).await {
+    let user = match User::load_default_for(db_path, ProcessKind::Share).await {
         Ok(user) => user,
         Err(error) => {
             error!(%error, "Failed to load default user");
@@ -463,9 +520,17 @@ async fn load_and_emit_state(
         return;
     };
 
-    let core_user = user.user;
+    // Before the cells are set, since send stages files only through them
+    user.clean_outgoing().await;
+
+    let User {
+        user: core_user,
+        outgoing,
+    } = user;
     let chats = load_share_chats(&core_user).await;
-    // The cell is only set here, so the error cannot happen.
+    // The cells are only set here, so the errors cannot happen. The store
+    // goes first, since send gets it after the user.
+    let _ = outgoing_cell.set(outgoing);
     let _ = core_user_cell.set(core_user);
 
     state_tx.send_modify(|state| {
@@ -530,6 +595,7 @@ impl From<UiShareSendError> for AttachmentSendError {
 /// message are retried instead.
 async fn send_attachments(
     core_user: &CoreUser,
+    outgoing: &OutgoingStore,
     chat_id: ChatId,
     attachments: &[StagedShare],
     caption: Option<String>,
@@ -547,7 +613,9 @@ async fn send_attachments(
                 return Err(UiShareSendError::Other.into());
             }
         },
-        None => store_attachments_message(core_user, chat_id, attachments, caption).await?,
+        None => {
+            store_attachments_message(core_user, outgoing, chat_id, attachments, caption).await?
+        }
     };
 
     // The message is stored and queued, it is sent once its upload is done.
@@ -578,6 +646,7 @@ async fn send_attachments(
 /// Stores the message of the attachments and returns its uploads.
 async fn store_attachments_message(
     core_user: &CoreUser,
+    outgoing: &OutgoingStore,
     chat_id: ChatId,
     attachments: &[StagedShare],
     caption: Option<String>,
@@ -586,8 +655,13 @@ async fn store_attachments_message(
     // mark older messages as read.
     let mut composer = core_user.compose(chat_id).mark_as_read(MarkChatAsRead::No);
     for attachment in attachments {
-        // The file stays with the native host
-        let file = AttachmentFile::new(&attachment.path);
+        let file = match outgoing.link_staged(&attachment.file).await {
+            Ok(file) => file,
+            Err(error) => {
+                error!(%error, "Failed to link shared attachment");
+                return Err(UiShareSendError::Other);
+            }
+        };
         let thumbnail = attachment.thumbnail.clone();
         let staged = match core_user.stage_attachment(file, thumbnail).await {
             Ok(Ok(staged)) => staged,
@@ -596,6 +670,10 @@ async fn store_attachments_message(
                 error!(%error, "Failed to stage shared attachment");
                 return Err(UiShareSendError::Other);
             }
+        };
+        let staged = match &attachment.filename {
+            Some(filename) => staged.with_filename(filename.clone()),
+            None => staged,
         };
         composer = composer.attachment(staged);
     }
@@ -720,6 +798,7 @@ mod tests {
             temp_dir.path().to_str().unwrap().to_owned(),
             state_tx.clone(),
             core_user.clone(),
+            Arc::new(OnceLock::new()),
         )
         .await;
 

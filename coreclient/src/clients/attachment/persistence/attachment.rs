@@ -346,6 +346,19 @@ impl AttachmentRecord {
         }
     }
 
+    /// Loads the stored content of the attachment, whatever its status.
+    pub(crate) async fn content(
+        mut connection: impl ReadConnection,
+        attachment_id: AttachmentId,
+    ) -> sqlx::Result<Option<Vec<u8>>> {
+        query_scalar!(
+            "SELECT content FROM attachment_content WHERE attachment_id = ?",
+            attachment_id,
+        )
+        .fetch_optional(connection.as_mut())
+        .await
+    }
+
     pub(crate) async fn has_content(
         mut connection: impl ReadConnection,
         attachment_id: AttachmentId,

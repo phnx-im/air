@@ -18,6 +18,7 @@ use crate::{
     logging::{LogKind, init_logger},
     messages::FetchAndProcessAllMessagesError,
     notifications::{NotificationContent, NotificationId},
+    outgoing_store::ProcessKind,
 };
 
 use aircoreclient::ChatId;
@@ -138,7 +139,7 @@ fn panic_message(payload: &(dyn Any + Send)) -> &str {
 /// Load the user and retrieve messages
 async fn retrieve_messages(path: String) -> anyhow::Result<NotificationBatch> {
     info!(path, "Retrieving messages with DB path");
-    let user = User::load_default(path)
+    let user = User::load_default_for(path, ProcessKind::App)
         .await
         .context("Failed to load user")?
         .context("User not found: the database contained no user data")?;
@@ -213,7 +214,7 @@ async fn persist_notification_dismissal(
         .context("Failed to parse newest timestamp")?
         .with_timezone(&Utc);
 
-    let user = User::load_default(path)
+    let user = User::load_default_for(path, ProcessKind::App)
         .await
         .context("Failed to load user")?
         .context("User not found: the database contained no user data")?;
