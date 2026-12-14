@@ -594,7 +594,9 @@ impl CoreUser {
         let mut chat = Chat::new_group_chat(group_id.clone(), attributes);
         // Keeps the "added you" message unread, so the chat is not empty
         // unless another device read it
-        chat.last_read = *ds_timestamp - TimeDelta::milliseconds(1);
+        chat.last_read = ds_timestamp
+            .checked_sub_signed(TimeDelta::milliseconds(1))
+            .unwrap_or(*ds_timestamp);
         let own_profile_key = UserProfileKey::load_own(&mut *txn).await?;
         // If we've been in that chat before, we delete the old chat
         // first and then create a new one. We do leave the messages
