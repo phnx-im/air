@@ -15,10 +15,12 @@
 //!    `Extensions<GroupContext>`. Holds the third layer next to unrelated things: the QS client
 //!    reference in leaves, required capabilities and group data extension in the group context.
 
+use std::iter;
+
 use aircommon::codec;
 use mls_assist::components::ComponentsList;
 use openmls::{
-    component::{ComponentId, ComponentType},
+    component::{ComponentData, ComponentId, ComponentType},
     components::vc_derivation_info::VC_COMPONENT_ID,
     group::GroupContext,
     prelude::{
@@ -207,35 +209,74 @@ impl GroupAppData {
         })
     }
 
-    fn to_dictionary(&self) -> Result<AppDataDictionary, codec::Error> {
-        let mut component_ids = vec![AIR_COMPONENT_ID];
-        if self.safe_aad_components.is_some() {
-            component_ids.push(ComponentType::SafeAad.into());
+    fn component_ids(&self) -> impl Iterator<Item = ComponentId> {
+        [
+            Some(AIR_COMPONENT_ID),
+            self.safe_aad_components
+                .is_some()
+                .then_some(ComponentType::SafeAad.into()),
+            self.profile
+                .is_some()
+                .then_some(AIR_GROUP_PROFILE_COMPONENT_ID),
+        ]
+        .into_iter()
+        .flatten()
+    }
+
+    /// Writes into `dict`, adding to the `AppComponents` list and never removing from it.
+    fn write_into(&self, dict: &mut AppDataDictionary) -> Result<(), codec::Error> {
+        let app_components = ComponentType::AppComponents.into();
+        let mut component_ids = components_list(dict, app_components)
+            .map(|list| list.component_ids)
+            .unwrap_or_default();
+        let wanted = self.component_ids();
+        for id in wanted {
+            if !component_ids.contains(&id) {
+                component_ids.push(id);
+            }
         }
-        if self.profile.is_some() {
-            component_ids.push(AIR_GROUP_PROFILE_COMPONENT_ID);
-        }
-        let mut dict = AppDataDictionary::new();
-        insert_components_list(
-            &mut dict,
-            ComponentType::AppComponents.into(),
-            component_ids,
-        );
+        insert_components_list(dict, app_components, component_ids);
+
         if let Some(ids) = &self.safe_aad_components {
-            insert_components_list(&mut dict, ComponentType::SafeAad.into(), ids.clone());
+            insert_components_list(dict, ComponentType::SafeAad.into(), ids.clone());
         }
         if let Some(profile) = &self.profile {
             dict.insert(AIR_GROUP_PROFILE_COMPONENT_ID, profile.to_bytes()?);
         }
         insert_air_component(
-            &mut dict,
+            dict,
             &AirComponent {
                 features: AirFeatures::default_leaf_or_key_package_features(),
                 is_self_group: self.is_self_group,
                 tombstone: self.tombstone.clone(),
             },
         );
+        Ok(())
+    }
+
+    fn to_dictionary(&self) -> Result<AppDataDictionary, codec::Error> {
+        let mut dict = AppDataDictionary::new();
+        self.write_into(&mut dict)?;
         Ok(dict)
+    }
+
+    pub fn to_components(
+        &self,
+        extensions: &Extensions<GroupContext>,
+    ) -> Result<Vec<ComponentData>, codec::Error> {
+        let mut dict = extensions
+            .app_data_dictionary()
+            .map(|extension| extension.dictionary().clone())
+            .unwrap_or_default();
+        self.write_into(&mut dict)?;
+
+        let owned = iter::once(ComponentType::AppComponents.into()).chain(self.component_ids());
+        Ok(owned
+            .filter_map(|id| {
+                dict.get(&id)
+                    .map(|data| ComponentData::from_parts(id, data.to_vec().into()))
+            })
+            .collect())
     }
 
     // Layer 3 and 4: extension and extensions list.
@@ -575,6 +616,71 @@ mod test {
         );
         assert!(!dict.contains(&AIR_GROUP_PROFILE_COMPONENT_ID));
         assert!(!app_components(&dict).contains(&AIR_GROUP_PROFILE_COMPONENT_ID));
+    }
+
+    #[test]
+    fn components_match_extension() {
+        let data = GroupAppData {
+            is_self_group: true,
+            safe_aad_components: Some(vec![VC_COMPONENT_ID]),
+            profile: Some(test_profile()),
+            tombstone: Some(GroupTombstone::deleted(TimeStamp::now())),
+        };
+
+        let mut dict = AppDataDictionary::new();
+        for component in data.to_components(&Extensions::empty()).unwrap() {
+            dict.insert(component.id(), component.data().to_vec());
+        }
+
+        assert_eq!(dict, dictionary_of(data.to_extension().unwrap()));
+    }
+
+    #[test]
+    fn components_keep_foreign_components() {
+        const FOREIGN_COMPONENT_ID: ComponentId = 0x0006;
+        let app_components_id: ComponentId = ComponentType::AppComponents.into();
+        let mut dict = AppDataDictionary::new();
+        insert_components_list(
+            &mut dict,
+            app_components_id,
+            vec![AIR_COMPONENT_ID, FOREIGN_COMPONENT_ID],
+        );
+        insert_air_component(&mut dict, &AirComponent::default());
+        dict.insert(FOREIGN_COMPONENT_ID, b"foreign".to_vec());
+        let extensions = Extensions::from_vec(vec![Extension::AppDataDictionary(
+            AppDataDictionaryExtension::new(dict.clone()),
+        )])
+        .unwrap();
+
+        let data = GroupAppData {
+            is_self_group: false,
+            safe_aad_components: None,
+            profile: Some(test_profile()),
+            tombstone: None,
+        };
+        let components = data.to_components(&extensions).unwrap();
+        assert!(
+            components
+                .iter()
+                .all(|component| component.id() != FOREIGN_COMPONENT_ID)
+        );
+
+        for component in components {
+            dict.insert(component.id(), component.data().to_vec());
+        }
+        let ids = components_list(&dict, app_components_id)
+            .unwrap()
+            .component_ids;
+        assert_eq!(
+            ids,
+            [
+                AIR_COMPONENT_ID,
+                FOREIGN_COMPONENT_ID,
+                AIR_GROUP_PROFILE_COMPONENT_ID
+            ]
+        );
+        assert_eq!(dict.get(&FOREIGN_COMPONENT_ID), Some(&b"foreign"[..]));
+        assert_eq!(GroupAppData::from_dictionary(&dict), Some(data));
     }
 
     /// An undecodable profile component reads as no profile, so callers fall back to the legacy

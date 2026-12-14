@@ -37,7 +37,7 @@ use crate::{
     groups::{NewGroupContext, openmls_provider::AirOpenMlsProvider, self_group::SelfGroup},
     job::{
         chat_operation::{ChatOperation, DerivationEpoch},
-        create_chat::CreateChat,
+        create_chat::{CreateChat, ProfileFormat},
         pending_chat_operation::{PendingChatOperation, test_utils::PendingChatOperationInfo},
     },
     key_stores::indexed_keys::StorableIndexedKey,
@@ -550,16 +550,18 @@ impl CoreUser {
         job.staged_commit_message_bytes()
     }
 
-    /// Creates a group whose group profile is stored in the group profile component.
-    pub async fn create_chat_with_profile_component(
+    /// Creates a group whose group profile is stored in the given format.
+    pub async fn create_chat_with_profile_format(
         &self,
         title: String,
+        picture: Option<Vec<u8>>,
         is_apq: bool,
+        profile_format: ProfileFormat,
     ) -> anyhow::Result<ChatId> {
-        let chat_attributes = ChatAttributes::new(title, None);
+        let chat_attributes = ChatAttributes::new(title, picture);
         let client_reference = self.create_own_client_reference()?;
-        let job =
-            CreateChat::new(chat_attributes, client_reference, is_apq).with_profile_component();
+        let job = CreateChat::new(chat_attributes, client_reference, is_apq)
+            .with_profile_format(profile_format);
         Ok(self.execute_job(job).await?)
     }
 
