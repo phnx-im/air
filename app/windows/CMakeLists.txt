@@ -51,6 +51,21 @@ endfunction()
 set(FLUTTER_MANAGED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/flutter")
 add_subdirectory(${FLUTTER_MANAGED_DIR})
 
+if(DEFINED FLUTTER_APP_FLAVOR)
+  set(APP_FLAVOR "${FLUTTER_APP_FLAVOR}")
+else()
+  set(APP_FLAVOR "staging")
+endif()
+
+# The AppUserModelID of this application, per flavor.
+if(APP_FLAVOR STREQUAL "production")
+  set(APPLICATION_ID "ms.air.Air")
+elseif(APP_FLAVOR STREQUAL "staging")
+  set(APPLICATION_ID "ms.air.Air.Staging")
+else()
+  set(APPLICATION_ID "ms.air.Air.${APP_FLAVOR}")
+endif()
+
 # Application build; see runner/CMakeLists.txt.
 add_subdirectory("runner")
 

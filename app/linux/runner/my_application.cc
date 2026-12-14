@@ -303,6 +303,9 @@ MyApplication *my_application_new(int argc, char** argv)
   // the application to be recognized beyond its binary name.
   g_set_prgname(APPLICATION_ID);
 
+  // Exported to Rust's applogic.
+  g_setenv("AIR_APP_ID", APPLICATION_ID, TRUE);
+
   return MY_APPLICATION(g_object_new(my_application_get_type(),
                                      "application-id", APPLICATION_ID,
                                      "flags", G_APPLICATION_DEFAULT_FLAGS,
