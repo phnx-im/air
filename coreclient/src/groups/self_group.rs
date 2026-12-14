@@ -8,7 +8,7 @@ use aircommon::credentials::LeafCredentialError;
 use aircommon::{
     credentials::{
         LeafCredential,
-        keys::{LeafSigningKeyRef, SelfGroupSigningKey},
+        keys::{LeafSigningKeyRef, SelfGroupSigningKey, UserSigningKey},
     },
     crypto::{aead::keys::IdentityLinkWrapperKey, indexed_aead::keys::UserProfileKey},
     messages::{client_ds::AadMessage, client_ds_out::ApqGroupOperationParamsOut},
@@ -20,11 +20,11 @@ use airprotos::client::{
         VirtualClientAction, VirtualClientCommitData, extract_virtual_client_commit_data,
     },
 };
-use anyhow::{Context, bail, ensure};
+use anyhow::{Context, anyhow, bail, ensure};
 use openmls::{
     components::vc_derivation_info::{KeyPackageUpload, process_vc_key_package_upload},
     group::GroupId,
-    prelude::{LeafNodeIndex, ProcessedMessage},
+    prelude::{LeafNodeIndex, ProcessedMessage, Proposal},
 };
 use openmls_traits::OpenMlsProvider;
 use tls_codec::Serialize;
@@ -37,8 +37,8 @@ use crate::{
     clients::{CoreUser, own_client_info::OwnClientInfo},
     db::access::{ReadConnection, ReadTransaction, WriteConnection, WriteDbTransaction},
     groups::{
-        Group, NewGroupContext, VerifiedGroup, openmls_provider::AirOpenMlsProvider,
-        self_group_message_key,
+        Group, NewGroupContext, PreparedInvitee, VerifiedGroup,
+        openmls_provider::AirOpenMlsProvider, self_group_message_key,
     },
     key_stores::{
         HeterogeneousVcKeyPackageBatch,
@@ -163,7 +163,8 @@ impl SelfGroup {
     pub fn pq_credential_contents(&self) -> anyhow::Result<Vec<Vec<u8>>> {
         Ok(self
             .group
-            .pq()
+            .pq
+            .as_ref()
             .context("self group without a PQ leg")?
             .mls_group
             .members()
@@ -213,6 +214,30 @@ impl SelfGroup {
             bundle,
             encrypted_welcome_attribution_infos: Default::default(),
         })
+    }
+
+    /// Stages a commit adding the given devices' leaves.
+    ///
+    /// The commit is signed with `signer`, the welcome attribution infos with
+    /// `wai_signer`. `app_ephemeral` rides along on the same commit when set.
+    pub(crate) async fn stage_add_clients(
+        &mut self,
+        connection: impl WriteConnection,
+        signer: &SelfGroupSigningKey,
+        wai_signer: &UserSigningKey,
+        invitees: Vec<PreparedInvitee>,
+        app_ephemeral: Option<Proposal>,
+    ) -> anyhow::Result<ApqGroupOperationParamsOut> {
+        self.group
+            .stage_apq_invite(
+                connection,
+                LeafSigningKeyRef::SelfGroup(signer),
+                wai_signer,
+                invitees,
+                app_ephemeral,
+            )
+            .await?
+            .map_err(|validation| anyhow!("self-group invite leaf validation: {validation:?}"))
     }
 
     /// Stages a commit removing the self-group leaves with the given client ids.

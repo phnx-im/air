@@ -9,6 +9,7 @@ pub(crate) mod merge;
 pub(crate) mod remove;
 pub(crate) mod update;
 
+use aircommon::messages::client_ds_out::{ApqGroupOperationParamsOut, GroupOperationParamsOut};
 use anyhow::{Context, Result};
 use openmls::{
     group::{CreateCommitError, ProposalValidationError},
@@ -63,3 +64,12 @@ pub(super) fn to_capabilities_mismatch(
         other => Err(other.into()),
     }
 }
+
+/// A staged commit either advancing only the T group, or both groups.
+pub(crate) enum StagedCommit<T, Apq> {
+    T(T),
+    Apq(Apq),
+}
+
+pub(crate) type StagedGroupOperation =
+    StagedCommit<GroupOperationParamsOut, ApqGroupOperationParamsOut>;

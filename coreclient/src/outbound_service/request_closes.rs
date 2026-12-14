@@ -20,6 +20,7 @@ use aircommon::{
     time::TimeStamp,
 };
 use airprotos::client::component::GroupTombstone;
+use anyhow::bail;
 use apqmls::commit_builder::ApqCommitMessageBundle;
 use mls_assist::messages::AssistedMessageOut;
 use tls_codec::DeserializeBytes;
@@ -29,7 +30,7 @@ use tracing::{error, info, warn};
 use crate::{
     chats::{ClosingConnectionRequest, DueClose},
     db::access::WriteDbTransaction,
-    groups::{ConnectionGroupJoin, Group, GroupClosed},
+    groups::{ConnectionGroupJoin, Group, GroupClosed, commit::StagedCommit},
     key_stores::indexed_keys::StorableIndexedKey,
     outbound_service::{error::OutboundServiceError, retry::RetryPolicy},
 };
@@ -200,9 +201,11 @@ impl OutboundServiceContext {
                 connection_group,
             ))
             .await??;
-            let delete = group
-                .stage_apq_delete(&mut *txn, &signer, tombstone)
-                .await?;
+            let StagedCommit::Apq(delete) =
+                group.stage_delete(&mut *txn, &signer, tombstone).await?
+            else {
+                bail!("APQ join produced a non-APQ group");
+            };
             Ok(CloseCommits::Apq {
                 join: Box::new(join),
                 delete: Box::new(delete),
@@ -221,7 +224,10 @@ impl OutboundServiceContext {
                     None,
                 ))
                 .await??;
-            let delete = group.stage_delete(&mut *txn, &signer, tombstone).await?;
+            let StagedCommit::T(delete) = group.stage_delete(&mut *txn, &signer, tombstone).await?
+            else {
+                bail!("T join produced a non-T group");
+            };
             Ok(CloseCommits::T {
                 join: Box::new(AssistedMessageOut::new(commit, Some(group_info))),
                 delete: Box::new(delete),

@@ -66,6 +66,7 @@ use crate::{
     groups::{
         DecryptedProfileInfos, Group, JoinSigners, VerifiedGroup,
         client_auth_info::StorableUserCredential,
+        commit::merge::MergeOutcome,
         pending_creation::PendingGroupCreation,
         process::{ProcessMessageProcessed, ProcessMessageResult},
     },
@@ -384,35 +385,32 @@ impl CoreUser {
         }
 
         // If yes, merge the commit and store the updated group
-        let (mut group_messages, group_data) =
-            group.merge_pending_commit(txn, None, timestamp).await?;
+        let MergeOutcome {
+            mut messages,
+            group_data,
+            pq_advanced,
+        } = group.merge_pending_commit(txn, None, timestamp).await?;
         group
             .group_mut()
-            .store_update(&mut *txn, Some(timestamp), None)
+            .store_update(&mut *txn, Some(timestamp), pq_advanced.then_some(timestamp))
             .await?;
 
         let mut chat = Chat::load_by_group_id(&mut *txn, &group_id)
             .await?
             .context("Can't find chat for commit response")?;
 
-        let pq_updated_at = group.is_apq().then_some(timestamp);
-        group
-            .group_mut()
-            .store_update(&mut *txn, Some(timestamp), pq_updated_at)
-            .await?;
-
         self.finalize_own_commit(
             txn,
             &group,
             &mut chat,
             group_data,
-            &mut group_messages,
+            &mut messages,
             key_package_batch,
             timestamp,
         )
         .await?;
 
-        CoreUser::store_new_messages(&mut *txn, chat.id(), group_messages).await?;
+        CoreUser::store_new_messages(&mut *txn, chat.id(), messages).await?;
 
         Ok(())
     }
@@ -1084,13 +1082,20 @@ impl CoreUser {
                 // Our own commit was echoed back before the matching
                 // `DsCommitResponse` arrived, so we merge it here and run
                 // the same side effects the response would have.
-                let (mut group_messages, group_data) = group
+                let MergeOutcome {
+                    mut messages,
+                    group_data,
+                    pq_advanced,
+                } = group
                     .merge_pending_commit(&mut *txn, None, ds_timestamp)
                     .await?;
-                let pq_updated_at = group.is_apq().then_some(ds_timestamp);
                 group
                     .group_mut()
-                    .store_update(&mut *txn, Some(ds_timestamp), pq_updated_at)
+                    .store_update(
+                        &mut *txn,
+                        Some(ds_timestamp),
+                        pq_advanced.then_some(ds_timestamp),
+                    )
                     .await?;
                 log_processed_commit(&group, &sender);
                 self.finalize_own_commit(
@@ -1098,7 +1103,7 @@ impl CoreUser {
                     &group,
                     &mut chat,
                     group_data,
-                    &mut group_messages,
+                    &mut messages,
                     key_package_batch,
                     ds_timestamp,
                 )
@@ -1109,10 +1114,10 @@ impl CoreUser {
                     && let AadPayload::DeleteGroup =
                         AadMessage::tls_deserialize_exact_bytes(&aad)?.into_payload()
                 {
-                    group_messages.clear();
+                    messages.clear();
                 }
                 HandledMessages {
-                    new_messages: group_messages,
+                    new_messages: messages,
                     ..Default::default()
                 }
             }
@@ -1653,11 +1658,15 @@ impl CoreUser {
                 }
             }
         }
-        let (messages_from_commit, group_data) = group
+        let MergeOutcome {
+            messages,
+            group_data,
+            ..
+        } = group
             .merge_pending_commit(&mut *txn, staged_commit, ds_timestamp)
             .await?;
 
-        group_messages.extend(messages_from_commit);
+        group_messages.extend(messages);
 
         if let Some(group_data) = group_data {
             let (chat_title, group_profile_part) =
@@ -2054,7 +2063,7 @@ fn log_processed_commit(group: &VerifiedGroup, sender: &Sender) {
     info!(
         group_id = ?group.group_id(),
         epoch = group.mls_group().epoch().as_u64(),
-        pq_epoch = group.pq().map(|pq| pq.mls_group.epoch().as_u64()),
+        pq_epoch = group.pq_epoch().map(|epoch| epoch.as_u64()),
         sender_index,
         "processed commit"
     );

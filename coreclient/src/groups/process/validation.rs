@@ -322,7 +322,7 @@ mod tests {
     use aircommon::{
         credentials::{
             SelfGroupCredential,
-            keys::{LeafSigningKeyRef, SelfGroupSigningKey, UserSigningKey},
+            keys::{SelfGroupSigningKey, UserSigningKey},
             test_utils::{malformed_self_group_credential, random_user_signing_key},
         },
         crypto::{aead::keys::WelcomeAttributionInfoEarKey, indexed_aead::keys::UserProfileKey},
@@ -463,7 +463,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn a_leaf_with_an_invalid_credential_can_be_removed() -> anyhow::Result<()> {
-        let (pool, user_signing_key, group_id) = setup_self_group().await?;
+        let (pool, user_signing_key, _group_id) = setup_self_group().await?;
         let malformed = Uuid::new_v4();
         let unverifiable = Uuid::new_v4();
 
@@ -505,20 +505,11 @@ mod tests {
                         user_credential: user_signing_key.credential().clone(),
                     });
                 }
-                let mut group = Group::load_clean_verified(&mut *txn, &group_id)
-                    .await?
-                    .context("no self group")?;
-                group
-                    .group_mut()
-                    .stage_apq_invite(
-                        &mut *txn,
-                        LeafSigningKeyRef::SelfGroup(&signer),
-                        &user_signing_key,
-                        invitees,
-                        None,
-                    )
-                    .await?
-                    .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+                let mut self_group = SelfGroup::load(&mut *txn).await?.context("no self group")?;
+                self_group
+                    .stage_add_clients(&mut *txn, &signer, &user_signing_key, invitees, None)
+                    .await?;
+                let mut group = self_group.into_verified_group();
                 group
                     .merge_pending_commit(&mut *txn, None, TimeStamp::now())
                     .await?;

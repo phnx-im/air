@@ -21,7 +21,7 @@ use crate::{
     Chat, ChatId,
     chats::request_expiry,
     db::access::WriteConnection,
-    groups::{Group, vc_epoch_retention::sweep_vc_derivation_epochs},
+    groups::{Group, GroupLegs, vc_epoch_retention::sweep_vc_derivation_epochs},
     job::{
         JobError,
         chat_operation::{ChatOperation, DerivationEpoch},
@@ -755,11 +755,7 @@ impl OutboundServiceContext {
                 Err(error) => return Err(OutboundServiceError::fatal(error)),
             };
 
-            if group.mls_group().pending_commit().is_some()
-                || group
-                    .pq()
-                    .is_some_and(|pq| pq.mls_group.pending_commit().is_some())
-            {
+            if group.has_pending_commit() {
                 debug!(
                     ?chat_id,
                     "Skipping self-update in chat because there is a pending commit"
@@ -768,19 +764,13 @@ impl OutboundServiceContext {
             }
 
             let now = Utc::now();
-            let t_self_update_at: DateTime<Utc> =
-                group.self_updated_at.map(From::from).unwrap_or_default();
-            let t_due = t_self_update_at + SELF_UPDATE_INTERVAL < now;
 
-            let pq_due = group.pq().is_some_and(|pq| {
-                let pq_self_update_at: DateTime<Utc> =
-                    pq.self_updated_at.map(From::from).unwrap_or_default();
-                pq_self_update_at + PQ_SELF_UPDATE_INTERVAL < now
-            });
-
-            if !t_due && !pq_due {
+            let Some(legs) = group
+                .due_self_update(now, SELF_UPDATE_INTERVAL, PQ_SELF_UPDATE_INTERVAL)
+                .map_err(OutboundServiceError::fatal)?
+            else {
                 return Ok(SelfUpdateOutcome::Skipped);
-            }
+            };
 
             // If a chat operation is pending, we skip updating this chat
             match PendingChatOperation::is_pending_for_chat(&mut read_txn, chat_id).await {
@@ -803,7 +793,7 @@ impl OutboundServiceContext {
                 Err(error) => return Err(OutboundServiceError::fatal(error)),
             }
 
-            (group, pq_due)
+            (group, matches!(legs, GroupLegs::Apq))
         };
 
         // The periodic self-update of the emulation group, i.e. the self group,

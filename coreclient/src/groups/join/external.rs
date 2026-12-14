@@ -100,7 +100,7 @@ impl Group {
             pq,
         } = external_commit_info;
 
-        ensure!(pq.is_none(), "APQ group in non-APQ stage_invite");
+        ensure!(pq.is_none(), "APQ group in non-APQ external join");
         let group_info_signer =
             group_info_signer_credential(&verifiable_group_info, &ratchet_tree_in);
 

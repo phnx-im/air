@@ -210,7 +210,7 @@ impl CoreUser {
         let Some(group) = Group::load(read, &group_id).await? else {
             return Ok(None);
         };
-        Ok(Some(group.is_apq() && group.pq().is_some()))
+        Ok(Some(group.legs()?.is_apq()))
     }
 
     /// Returns the (T, PQ) epochs of the self-group, or `None` if there is no persisted self-group.
@@ -226,7 +226,7 @@ impl CoreUser {
             return Ok(None);
         };
         let t_epoch = group.mls_group().epoch();
-        let pq_epoch = group.pq().map(|pq| pq.mls_group.epoch());
+        let pq_epoch = group.pq_epoch();
         Ok(Some((t_epoch, pq_epoch)))
     }
 
@@ -977,12 +977,7 @@ impl CoreUser {
         );
 
         let qgid: QualifiedGroupId = group_id.clone().try_into()?;
-        let pq_group_id = group
-            .pq()
-            .context("self group without a PQ leg")?
-            .mls_group
-            .group_id()
-            .clone();
+        let pq_group_id = group.pq_group_id().context("self group without a PQ leg")?;
         let info = self
             .api_clients()
             .get(qgid.owning_domain())?
@@ -1068,12 +1063,7 @@ impl CoreUser {
         let group = Group::load(read, &group_id)
             .await?
             .context("self group not persisted")?;
-        let pq_group_id = group
-            .pq()
-            .context("self group without a PQ leg")?
-            .mls_group
-            .group_id()
-            .clone();
+        let pq_group_id = group.pq_group_id().context("self group without a PQ leg")?;
         Ok((group_id, pq_group_id, group.group_state_ear_key().clone()))
     }
 
