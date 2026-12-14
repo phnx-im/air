@@ -181,8 +181,13 @@ impl OutboundServiceContext {
             .with_write_transaction(async |txn| -> anyhow::Result<()> {
                 ReactionQueue::remove(txn, dequeued.id).await?;
                 if let Some(reaction_mimi_id) = &dequeued.reaction_mimi_id
-                    && let Some(target_mimi_id) =
-                        Reaction::delete_by_mimi_id(&mut *txn, reaction_mimi_id).await?
+                    && let Some(target_mimi_id) = Reaction::delete_by_mimi_id(
+                        &mut *txn,
+                        reaction_mimi_id,
+                        dequeued.chat_id,
+                        self.user_id(),
+                    )
+                    .await?
                     && let Some(target) =
                         ChatMessage::load_by_mimi_id(&mut *txn, &target_mimi_id).await?
                 {

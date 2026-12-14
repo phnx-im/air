@@ -8,7 +8,7 @@ use openmls::group::{GroupEpoch, Member};
 
 use aircommon::{
     credentials::{RoomPolicyIdentity, SelfGroupCredential},
-    identifiers::{QualifiedGroupId, Username},
+    identifiers::{MimiId, QualifiedGroupId, Username},
     messages::connection_package::ConnectionPackageHash,
 };
 use openmls::prelude::GroupId;
@@ -30,7 +30,10 @@ use aircommon::{
 
 use crate::{
     ChatAttributes,
-    chats::ClosingConnectionRequest,
+    chats::{
+        ClosingConnectionRequest,
+        reactions::{Reaction, reaction_tombstone_content},
+    },
     groups::{NewGroupContext, openmls_provider::AirOpenMlsProvider, self_group::SelfGroup},
     job::{
         chat_operation::{ChatOperation, DerivationEpoch},
@@ -817,6 +820,21 @@ impl CoreUser {
             .await?;
 
         Ok(())
+    }
+
+    /// Builds a retraction of the stored reaction `sender` made with `emoji`
+    /// on `target`.
+    pub async fn reaction_retraction(
+        &self,
+        target: &MimiId,
+        sender: &UserId,
+        emoji: &str,
+    ) -> anyhow::Result<mimi_content::MimiContent> {
+        let reaction_mimi_id =
+            Reaction::load_mimi_id(self.db().read().await?, target, sender, emoji)
+                .await?
+                .context("reaction not found")?;
+        reaction_tombstone_content(target, &reaction_mimi_id)
     }
 
     /// Deletes the connection package keys of `username` to simulate a device
