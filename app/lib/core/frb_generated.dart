@@ -10636,11 +10636,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   AppDataDebugInfo dco_decode_app_data_debug_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return AppDataDebugInfo(
       components: dco_decode_list_String(arr[0]),
       airComponent: dco_decode_opt_box_autoadd_air_component_debug_info(arr[1]),
+      groupProfile: dco_decode_opt_box_autoadd_group_data_debug_info(arr[2]),
     );
   }
 
@@ -14586,9 +14587,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_airComponent = sse_decode_opt_box_autoadd_air_component_debug_info(
       deserializer,
     );
+    var var_groupProfile = sse_decode_opt_box_autoadd_group_data_debug_info(
+      deserializer,
+    );
     return AppDataDebugInfo(
       components: var_components,
       airComponent: var_airComponent,
+      groupProfile: var_groupProfile,
     );
   }
 
@@ -19608,6 +19613,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_String(self.components, serializer);
     sse_encode_opt_box_autoadd_air_component_debug_info(
       self.airComponent,
+      serializer,
+    );
+    sse_encode_opt_box_autoadd_group_data_debug_info(
+      self.groupProfile,
       serializer,
     );
   }

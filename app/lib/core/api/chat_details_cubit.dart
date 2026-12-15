@@ -214,11 +214,17 @@ class AirComponentDebugInfo {
 class AppDataDebugInfo {
   final List<String> components;
   final AirComponentDebugInfo? airComponent;
+  final GroupDataDebugInfo? groupProfile;
 
-  const AppDataDebugInfo({required this.components, this.airComponent});
+  const AppDataDebugInfo({
+    required this.components,
+    this.airComponent,
+    this.groupProfile,
+  });
 
   @override
-  int get hashCode => components.hashCode ^ airComponent.hashCode;
+  int get hashCode =>
+      components.hashCode ^ airComponent.hashCode ^ groupProfile.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -226,7 +232,8 @@ class AppDataDebugInfo {
       other is AppDataDebugInfo &&
           runtimeType == other.runtimeType &&
           components == other.components &&
-          airComponent == other.airComponent;
+          airComponent == other.airComponent &&
+          groupProfile == other.groupProfile;
 }
 
 /// The state of a single chat
