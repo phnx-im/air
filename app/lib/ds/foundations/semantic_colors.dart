@@ -136,11 +136,19 @@ class FunctionSuccess {
   const FunctionSuccess({required this.primary, required this.secondary});
 }
 
+/// A mention of the reader: [primary] is the text, [secondary] the chip.
+class FunctionMention {
+  final Color primary, secondary;
+
+  const FunctionMention({required this.primary, required this.secondary});
+}
+
 class FunctionPalette {
   final FunctionNeutral neutral;
   final Color link, danger;
   final FunctionSuccess success;
   final FunctionWarning warning;
+  final FunctionMention mention;
 
   const FunctionPalette({
     required this.neutral,
@@ -148,6 +156,7 @@ class FunctionPalette {
     required this.danger,
     required this.success,
     required this.warning,
+    required this.mention,
   });
 }
 
@@ -261,6 +270,8 @@ enum SemanticColor {
   functionSuccessSecondary,
   functionWarningPrimary,
   functionWarningSecondary,
+  functionMentionPrimary,
+  functionMentionSecondary,
 }
 
 extension SemanticColorAlias on SemanticColor {
@@ -432,6 +443,15 @@ extension SemanticColorAlias on SemanticColor {
       light: ChromaticRef(Hue.yellow, Shade.s100),
       dark: ChromaticRef(Hue.yellow, Shade.s900),
     ),
+    // A solid chip rather than a tint of warning, which read too green.
+    SemanticColor.functionMentionPrimary => const SemanticAlias(
+      light: ChromaticRef(Hue.yellow, Shade.s800),
+      dark: ChromaticRef(Hue.yellow, Shade.s300),
+    ),
+    SemanticColor.functionMentionSecondary => const SemanticAlias(
+      light: ChromaticRef(Hue.yellow, Shade.s50),
+      dark: ChromaticRef(Hue.yellow, Shade.s800, 0.5),
+    ),
   };
 
   Color resolve(Brightness brightness) => alias.resolve(brightness);
@@ -528,6 +548,10 @@ class SemanticPalette {
         warning: FunctionWarning(
           primary: r(SemanticColor.functionWarningPrimary),
           secondary: r(SemanticColor.functionWarningSecondary),
+        ),
+        mention: FunctionMention(
+          primary: r(SemanticColor.functionMentionPrimary),
+          secondary: r(SemanticColor.functionMentionSecondary),
         ),
       ),
       message: brightness == .dark ? _darkMessagePalette : _lightMessagePalette,
