@@ -30,6 +30,8 @@ use crate::{
 
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "windows")]
+mod windows;
 
 /// Alert mode of a chat
 enum AlertMode {
@@ -708,14 +710,10 @@ impl NotificationService {
         #[cfg(any(target_os = "ios", target_os = "android", target_os = "macos"))]
         self.dart_service.send_notification(notification).await;
         #[cfg(target_os = "windows")]
-        {
-            if let Err(error) = notify_rust::Notification::new()
-                .summary(notification.title.as_str())
-                .body(notification.body.as_str())
-                .show()
-            {
-                error!(%error, "Failed to send desktop notification");
-            }
+        match tokio::task::spawn_blocking(move || windows::show(notification)).await {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => error!(%error, "Failed to send desktop notification"),
+            Err(error) => error!(%error, "Failed to send desktop notification"),
         }
         #[cfg(target_os = "linux")]
         if let Some(notifier) = self.linux.get_or_init(linux::LinuxNotifier::new).await
@@ -758,9 +756,23 @@ impl NotificationService {
         {
             self.dart_service.get_active_notifications().await
         }
-        #[cfg(any(target_os = "linux", target_os = "windows"))]
+        #[cfg(target_os = "linux")]
         {
             Vec::new()
+        }
+        #[cfg(target_os = "windows")]
+        {
+            match tokio::task::spawn_blocking(windows::active).await {
+                Ok(Ok(handles)) => handles,
+                Ok(Err(error)) => {
+                    error!(%error, "Failed to list active notifications");
+                    Vec::new()
+                }
+                Err(error) => {
+                    error!(%error, "Failed to list active notifications");
+                    Vec::new()
+                }
+            }
         }
     }
 
@@ -768,6 +780,12 @@ impl NotificationService {
     pub(crate) async fn cancel_notifications(&self, identifiers: Vec<NotificationId>) {
         #[cfg(any(target_os = "ios", target_os = "android", target_os = "macos"))]
         self.dart_service.cancel_notifications(identifiers).await;
+        #[cfg(target_os = "windows")]
+        match tokio::task::spawn_blocking(move || windows::cancel(&identifiers)).await {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => error!(%error, "Failed to cancel notifications"),
+            Err(error) => error!(%error, "Failed to cancel notifications"),
+        }
     }
 }
 

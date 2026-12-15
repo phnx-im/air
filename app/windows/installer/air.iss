@@ -67,7 +67,8 @@ RestartApplications=no
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\Air"; Filename: "{app}\air.exe"
+; Toast notifications need the AppUserModelID registered on the shortcut.
+Name: "{autoprograms}\Air"; Filename: "{app}\air.exe"; AppUserModelID: "ms.air.Air"
 
 [Run]
 Filename: "{app}\air.exe"; Description: "{cm:LaunchProgram,Air}"; Flags: nowait postinstall skipifsilent
