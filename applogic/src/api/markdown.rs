@@ -1329,7 +1329,7 @@ But it ends after the paragraph"#,
         is_text(&elems[0], "A ", (0, 2));
         is_link(&elems[1], "https://a.com", (2, 15));
         is_text(&elems[2], " and ", (15, 20));
-        is_link(&elems[3], "https://b.com", (20, 33)); // note: regex includes trailing '.' due to \S+
+        is_link(&elems[3], "https://b.com", (20, 33));
         is_text(&elems[4], ".", (33, 34));
     }
 
