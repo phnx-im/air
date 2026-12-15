@@ -135,7 +135,7 @@ class ContactRequestDialog extends HookWidget {
           acceptedChatId != navigationCubit.state.chatId) {
         // The newest request was retracted, so an older one was accepted. Its
         // chat replaces this one.
-        await navigationCubit.openChat(acceptedChatId);
+        navigationCubit.openChat(acceptedChatId);
       }
     } catch (e, stackTrace) {
       Logger.detached("ContactRequestDialog")

@@ -812,7 +812,7 @@ class _LogsMenuButton extends StatelessWidget {
     if (navigator.mounted) {
       navigator.popUntil((route) => !isPageless(route));
     }
-    await navigationCubit.openShare(PendingShare(attachments: [attachment]));
+    navigationCubit.openShare(PendingShare(attachments: [attachment]));
   }
 
   /// Copies the same link the contact form attaches to its email.

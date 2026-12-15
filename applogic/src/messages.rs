@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use aircommon::messages::QueueMessage;
+use aircommon::messages::{QueueMessage, client_state::NotificationSuppression};
 use aircoreclient::{
     ChatId, StoredRequest,
     clients::{
@@ -174,6 +174,7 @@ impl User {
                 &new_messages,
                 &reaction_notifications,
                 &chats_with_changed_notifications,
+                NotificationSuppression::None,
                 sibling_client_states.as_ref(),
             )
             .await;

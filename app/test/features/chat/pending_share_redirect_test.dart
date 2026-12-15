@@ -37,8 +37,6 @@ void main() {
 
     setUp(() {
       final notificationContext = MockNotificationContext();
-      when(() => notificationContext.chatOpened(chatId: any(named: 'chatId')))
-          .thenAnswer((_) async {});
       navigationCubit = NavigationCubit(
         notificationContext: notificationContext,
       );
@@ -66,7 +64,7 @@ void main() {
     testWidgets('sends a share addressed to a missing chat to the picker', (
       tester,
     ) async {
-      await navigationCubit.openShare(share, chatId: missingId);
+      navigationCubit.openShare(share, chatId: missingId);
 
       await tester.pumpWidget(buildSubject(chatId: missingId));
       await tester.pumpAndSettle();
@@ -83,7 +81,7 @@ void main() {
     testWidgets('sends a share addressed to a blocked chat to the picker', (
       tester,
     ) async {
-      await navigationCubit.openShare(share, chatId: blocked.id);
+      navigationCubit.openShare(share, chatId: blocked.id);
 
       await tester.pumpWidget(buildSubject(chatId: blocked.id));
       await tester.pumpAndSettle();
@@ -95,7 +93,7 @@ void main() {
     testWidgets('leaves a share addressed to a shareable chat alone', (
       tester,
     ) async {
-      await navigationCubit.openShare(share, chatId: shareable.id);
+      navigationCubit.openShare(share, chatId: shareable.id);
 
       await tester.pumpWidget(buildSubject(chatId: shareable.id));
       await tester.pumpAndSettle();
@@ -111,7 +109,7 @@ void main() {
     });
 
     testWidgets('ignores a share addressed to another chat', (tester) async {
-      await navigationCubit.openShare(share, chatId: missingId);
+      navigationCubit.openShare(share, chatId: missingId);
 
       // Mounted for a chat navigation is not pointed at.
       await tester.pumpWidget(buildSubject(chatId: shareable.id));
@@ -126,7 +124,7 @@ void main() {
       tester,
     ) async {
       final repository = FakeChatsRepository([shareable], loaded: false);
-      await navigationCubit.openShare(share, chatId: missingId);
+      navigationCubit.openShare(share, chatId: missingId);
 
       await tester.pumpWidget(
         buildSubject(chatId: missingId, repository: repository),
@@ -143,7 +141,7 @@ void main() {
 
     testWidgets('redirects when the open chat is deleted', (tester) async {
       final repository = FakeChatsRepository([shareable]);
-      await navigationCubit.openShare(share, chatId: shareable.id);
+      navigationCubit.openShare(share, chatId: shareable.id);
 
       await tester.pumpWidget(
         buildSubject(chatId: shareable.id, repository: repository),
@@ -161,12 +159,12 @@ void main() {
     testWidgets('redirects a share that arrives for the open chat', (
       tester,
     ) async {
-      await navigationCubit.openChat(missingId);
+      navigationCubit.openChat(missingId);
       await tester.pumpWidget(buildSubject(chatId: missingId));
       await tester.pumpAndSettle();
       expect(home().shareDestinationOpen, isFalse);
 
-      await navigationCubit.openShare(share, chatId: missingId);
+      navigationCubit.openShare(share, chatId: missingId);
       await tester.pumpAndSettle();
 
       expect(home().shareDestinationOpen, isTrue);

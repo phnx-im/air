@@ -33,8 +33,6 @@ void main() {
 
   setUp(() {
     notificationContext = MockNotificationContext();
-    when(() => notificationContext.chatOpened(chatId: any(named: 'chatId')))
-        .thenAnswer((_) async {});
   });
 
   NavigationCubit subject() =>
@@ -74,11 +72,11 @@ void main() {
     test('opening a chat drops what was open over the previous one', () async {
       final cubit = subject();
       cubit.openHome();
-      await cubit.openChat(_chatId);
+      cubit.openChat(_chatId);
       cubit.openChatDetails();
       cubit.openGroupMembers();
 
-      await cubit.openChat(_otherChatId);
+      cubit.openChat(_otherChatId);
 
       expect(
         _home(cubit),
@@ -86,19 +84,10 @@ void main() {
       );
     });
 
-    test('opening a chat clears the notifications it already posted', () async {
-      final cubit = subject();
-      cubit.openHome();
-
-      await cubit.openChat(_chatId);
-
-      verify(() => notificationContext.chatOpened(chatId: _chatId)).called(1);
-    });
-
     test('closing a chat leaves the tab and the open section alone', () async {
       final cubit = subject();
       cubit.openHome();
-      await cubit.openChat(_chatId);
+      cubit.openChat(_chatId);
       cubit.openChatDetails();
       cubit.openYouSection(YouSection.help);
 
@@ -168,7 +157,7 @@ void main() {
     test('unwinds the chat details drill-down one level at a time', () async {
       final cubit = subject();
       cubit.openHome();
-      await cubit.openChat(_chatId);
+      cubit.openChat(_chatId);
       cubit.openChatDetails();
       cubit.openGroupMembers();
       cubit.openMemberDetails(_member);
@@ -212,7 +201,7 @@ void main() {
     test('takes a member back to the level they were reached from', () async {
       final cubit = subject();
       cubit.openHome();
-      await cubit.openChat(_chatId);
+      cubit.openChat(_chatId);
 
       // From the group's preview of its members.
       cubit.openChatDetails();
@@ -233,7 +222,7 @@ void main() {
     test('opens one level for a control tapped twice', () async {
       final cubit = subject();
       cubit.openHome();
-      await cubit.openChat(_chatId);
+      cubit.openChat(_chatId);
 
       cubit.openChatDetails();
       cubit.openChatDetails();
@@ -244,7 +233,7 @@ void main() {
     test('closing the details closes every level of them', () async {
       final cubit = subject();
       cubit.openHome();
-      await cubit.openChat(_chatId);
+      cubit.openChat(_chatId);
       cubit.openChatDetails();
       cubit.openGroupMembers();
       cubit.openMemberDetails(_member);
@@ -260,7 +249,7 @@ void main() {
     test('an open section outranks everything below it', () async {
       final cubit = subject();
       cubit.openHome();
-      await cubit.openChat(_chatId);
+      cubit.openChat(_chatId);
       cubit.openChatDetails();
       cubit.openYouSection(YouSection.help);
 
@@ -273,7 +262,7 @@ void main() {
     test('a section opened over a chat goes back to the chat', () async {
       final cubit = subject();
       cubit.openHome();
-      await cubit.openChat(_chatId);
+      cubit.openChat(_chatId);
       cubit.openYouSectionOverChat(YouSection.devices);
 
       expect(cubit.pop(), isTrue);
@@ -288,7 +277,7 @@ void main() {
         'profile', () async {
       final cubit = subject();
       cubit.openHome();
-      await cubit.openChat(_chatId);
+      cubit.openChat(_chatId);
       cubit.openYouSectionOverChat(YouSection.devices);
       cubit.openYouSection(YouSection.help);
 
@@ -343,7 +332,7 @@ void main() {
       final cubit = subject();
       cubit.openHome();
 
-      await cubit.openShare(const PendingShare(text: 'hi'));
+      cubit.openShare(const PendingShare(text: 'hi'));
 
       expect(
         _home(cubit),
@@ -358,7 +347,7 @@ void main() {
       final cubit = subject();
       cubit.openHome();
 
-      await cubit.openShare(const PendingShare(text: 'hi'), chatId: _chatId);
+      cubit.openShare(const PendingShare(text: 'hi'), chatId: _chatId);
 
       expect(
         _home(cubit),
@@ -368,16 +357,15 @@ void main() {
           pendingShare: const PendingShare(text: 'hi'),
         ),
       );
-      verify(() => notificationContext.chatOpened(chatId: _chatId)).called(1);
     });
 
     test('picking a destination carries the share into the chat', () async {
       final (share, dir) = await shareWithFile();
       final cubit = subject();
       cubit.openHome();
-      await cubit.openShare(share);
+      cubit.openShare(share);
 
-      await cubit.openShareDestination(_chatId);
+      cubit.openShareDestination(_chatId);
 
       expect(
         _home(cubit),
@@ -394,7 +382,7 @@ void main() {
       final cubit = subject();
       cubit.openHome();
 
-      await cubit.openShareDestination(_chatId);
+      cubit.openShareDestination(_chatId);
 
       expect(_home(cubit), const HomeNavigationState());
     });
@@ -403,7 +391,7 @@ void main() {
       final (share, dir) = await shareWithFile();
       final cubit = subject();
       cubit.openHome();
-      await cubit.openShare(share, chatId: _chatId);
+      cubit.openShare(share, chatId: _chatId);
 
       cubit.shareConsumed();
 
@@ -418,7 +406,7 @@ void main() {
       final (share, dir) = await shareWithFile();
       final cubit = subject();
       cubit.openHome();
-      await cubit.openShare(share);
+      cubit.openShare(share);
 
       cubit.cancelShare();
 
@@ -430,7 +418,7 @@ void main() {
       final (share, dir) = await shareWithFile();
       final cubit = subject();
       cubit.openHome();
-      await cubit.openShare(share);
+      cubit.openShare(share);
 
       expect(cubit.pop(), isTrue);
 
@@ -442,7 +430,7 @@ void main() {
       final (share, dir) = await shareWithFile();
       final cubit = subject();
       cubit.openHome();
-      await cubit.openShare(share, chatId: _chatId);
+      cubit.openShare(share, chatId: _chatId);
 
       expect(cubit.pop(), isTrue);
 
@@ -455,9 +443,9 @@ void main() {
       final (share, dir) = await shareWithFile();
       final cubit = subject();
       cubit.openHome();
-      await cubit.openShare(share);
+      cubit.openShare(share);
 
-      await cubit.openChat(_otherChatId);
+      cubit.openChat(_otherChatId);
 
       expect(
         _home(cubit),
@@ -471,9 +459,9 @@ void main() {
       final (second, secondDir) = await shareWithFile();
       final cubit = subject();
       cubit.openHome();
-      await cubit.openShare(first);
+      cubit.openShare(first);
 
-      await cubit.openShare(second, chatId: _chatId);
+      cubit.openShare(second, chatId: _chatId);
 
       expect(_home(cubit).pendingShare, second);
       await expectDeleted(firstDir);
