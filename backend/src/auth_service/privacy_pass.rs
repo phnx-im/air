@@ -10,7 +10,6 @@ use aircommon::{
 };
 use airprotos::auth_service::v1::OperationType;
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use privacypass::{
     Nonce, NonceStore, TruncatedTokenKeyId,
     amortized_tokens::server::Server,
@@ -389,19 +388,6 @@ pub(super) async fn load_batched_token_keys(
         .collect())
 }
 
-#[derive(Debug)]
-pub(in crate::auth_service) struct TokenAllowance {
-    pub(super) operation_type: OperationType,
-    pub(super) remaining: u16,
-    pub(super) valid_until: DateTime<Utc>,
-}
-
-impl TokenAllowance {
-    pub(super) fn is_valid_at(&self, at: DateTime<Utc>) -> bool {
-        self.valid_until > at
-    }
-}
-
 /// Tuple that bounds idempotent issuance to one batch.
 pub(in crate::auth_service) struct TokenIssuanceKey<'a> {
     pub(in crate::auth_service) user_id: &'a UserId,
@@ -411,12 +397,9 @@ pub(in crate::auth_service) struct TokenIssuanceKey<'a> {
 }
 
 mod persistence {
-    use aircommon::identifiers::UserId;
-    use airprotos::auth_service::v1::OperationType;
-    use chrono::{DateTime, Utc};
-    use sqlx::{PgConnection, PgExecutor, PgTransaction, query, query_scalar};
+    use sqlx::{PgConnection, query, query_scalar};
 
-    use super::{TokenAllowance, TokenIssuanceKey};
+    use super::TokenIssuanceKey;
     use crate::errors::StorageError;
 
     impl TokenIssuanceKey<'_> {
@@ -476,115 +459,6 @@ mod persistence {
             .fetch_optional(&mut *connection)
             .await
             .map_err(StorageError::from)
-        }
-    }
-
-    impl TokenAllowance {
-        pub(in crate::auth_service) async fn ensure_exists(
-            executor: impl PgExecutor<'_>,
-            user_id: &UserId,
-            operation_type: OperationType,
-            at: DateTime<Utc>,
-        ) -> sqlx::Result<bool> {
-            let remaining = operation_type.max_tokens_allowance();
-            let valid_until = operation_type.valid_until_starting_at(at);
-            let res = query!(
-                "INSERT INTO as_token_allowance (
-                    user_uuid,
-                    user_domain,
-                    operation_type,
-                    remaining,
-                    valid_until
-                ) VALUES($1, $2, $3, $4, $5)
-                ON CONFLICT DO NOTHING
-                ",
-                user_id.uuid(),
-                user_id.domain() as _,
-                operation_type as i16,
-                remaining as i16,
-                valid_until,
-            )
-            .execute(executor)
-            .await?;
-
-            Ok(res.rows_affected() > 0)
-        }
-
-        pub(in crate::auth_service) async fn update(
-            &self,
-            connection: impl PgExecutor<'_>,
-            user_id: &UserId,
-        ) -> Result<(), StorageError> {
-            query!(
-                "UPDATE as_token_allowance
-                    SET remaining = $4, valid_until = $5
-                    WHERE user_uuid = $1
-                        AND user_domain = $2
-                        AND operation_type = $3
-                ",
-                user_id.uuid(),
-                user_id.domain() as _,
-                self.operation_type as i16,
-                self.remaining as i16,
-                self.valid_until,
-            )
-            .execute(connection)
-            .await?;
-            Ok(())
-        }
-
-        #[cfg(test)]
-        pub(in crate::auth_service) async fn load(
-            connection: impl PgExecutor<'_>,
-            user_id: &UserId,
-            operation_type: OperationType,
-        ) -> Result<Option<Self>, StorageError> {
-            query!(
-                r#"SELECT
-                    remaining,
-                    valid_until
-                FROM as_token_allowance
-                WHERE user_uuid = $1 AND user_domain = $2 AND operation_type = $3"#,
-                user_id.uuid(),
-                user_id.domain() as _,
-                operation_type as i16,
-            )
-            .fetch_optional(connection)
-            .await?
-            .map(|record| {
-                Ok(Self {
-                    operation_type,
-                    remaining: record.remaining as u16,
-                    valid_until: record.valid_until,
-                })
-            })
-            .transpose()
-        }
-
-        pub(in crate::auth_service) async fn load_for_update(
-            txn: &mut PgTransaction<'_>,
-            user_id: &UserId,
-            operation_type: OperationType,
-        ) -> Result<Self, StorageError> {
-            let record = query!(
-                r#"SELECT
-                    remaining,
-                    valid_until
-                FROM as_token_allowance
-                WHERE user_uuid = $1 AND user_domain = $2 AND operation_type = $3
-                FOR UPDATE"#,
-                user_id.uuid(),
-                user_id.domain() as _,
-                operation_type as i16,
-            )
-            .fetch_one(txn.as_mut())
-            .await?;
-
-            Ok(Self {
-                operation_type,
-                remaining: record.remaining as u16,
-                valid_until: record.valid_until,
-            })
         }
     }
 }

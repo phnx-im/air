@@ -628,35 +628,6 @@ impl auth_service_server::AuthService for GrpcAs {
         }))
     }
 
-    async fn issue_tokens(
-        &self,
-        request: Request<SignedRequest<IssueTokensRequest>>,
-    ) -> Result<Response<IssueTokensResponse>, Status> {
-        let request = request.into_inner();
-        let (user_id, payload) = self
-            .verify_user_auth::<_, IssueTokensPayload, _>(RpcMethod::IssueTokens, request)
-            .await?;
-        self.verify_client_version(payload.client_metadata.as_ref())?;
-
-        let operation_type = payload
-            .operation_type
-            .try_into()
-            .map_err(|_| Status::invalid_argument("invalid operation type"))?;
-
-        let token_request: AmortizedBatchTokenRequest<Ristretto255> =
-            AmortizedBatchTokenRequest::tls_deserialize_exact(payload.token_request.as_slice())
-                .map_err(|_| Status::invalid_argument("invalid token request"))?;
-
-        let token_response = self
-            .inner
-            .as_issue_tokens(&user_id, operation_type, token_request, Utc::now())
-            .await?
-            .tls_serialize_detached()
-            .map_err(|_| Status::internal("failed to serialize token response"))?;
-
-        Ok(Response::new(IssueTokensResponse { token_response }))
-    }
-
     async fn issue_token_batch(
         &self,
         request: Request<SignedRequest<IssueTokenBatchRequest>>,
@@ -975,12 +946,6 @@ impl WithUserId for MergeUserProfileRequest {
     }
 }
 
-impl WithUserId for IssueTokensRequest {
-    fn user_id_proto(&self) -> Option<UserId> {
-        self.payload.as_ref()?.user_id.clone()
-    }
-}
-
 impl WithUserId for IssueTokenBatchRequest {
     fn user_id_proto(&self) -> Option<UserId> {
         self.payload.as_ref()?.user_id.clone()
@@ -1040,12 +1005,6 @@ mod tests {
         common::v1::{Signature, StatusDetails, StatusDetailsCode},
     };
     use chrono::Utc;
-    use privacypass::{
-        amortized_tokens::AmortizedBatchTokenRequest,
-        auth::authenticate::TokenChallenge,
-        common::private::{PrivateCipherSuite, PublicKey, deserialize_public_key},
-        private_tokens::Ristretto255,
-    };
     use prost::bytes::Bytes;
     use semver::Version;
     use sqlx::PgPool;
@@ -1055,11 +1014,7 @@ mod tests {
 
     use crate::{
         air_service::BackendService,
-        auth_service::{
-            AuthService, client_record::persistence::tests::store_random_client_record,
-            privacy_pass::load_batched_token_keys,
-            user_record::persistence::tests::store_random_user_record,
-        },
+        auth_service::{AuthService, client_api::privacy_pass::tests::issue_one_token},
         settings::VersionExpiration,
         settings::{RegistrationPolicy, RegistrationSettings},
         version::VersionPolicy,
@@ -1067,67 +1022,22 @@ mod tests {
 
     use super::*;
 
-    /// Creates an AuthService (which bootstraps the VOPRF keys) and returns the
-    /// public key used for `GetInviteCode` tokens.
-    async fn setup(pool: &PgPool) -> anyhow::Result<(AuthService, PublicKey<Ristretto255>)> {
-        let service = AuthService::initialize(
+    /// Creates an AuthService, which bootstraps the VOPRF keys.
+    async fn setup(pool: &PgPool) -> anyhow::Result<AuthService> {
+        Ok(AuthService::initialize(
             pool.clone(),
             "example.com".parse()?,
             Default::default(),
             0,
             CancellationToken::new(),
         )
-        .await?;
-
-        let public_key = load_batched_token_keys(pool)
-            .await?
-            .into_iter()
-            .find(|record| record.operation_type == OperationType::GetInviteCode)
-            .map(|record| deserialize_public_key::<Ristretto255>(&record.public_key))
-            .expect("no GetInviteCode key")?;
-
-        Ok((service, public_key))
-    }
-
-    fn build_challenge() -> TokenChallenge {
-        TokenChallenge::new(
-            Ristretto255::token_type(),
-            "example.com",
-            None,
-            &["example.com".to_string()],
-        )
+        .await?)
     }
 
     /// Issues a single `GetInviteCode` token for a fresh user and returns its
-    /// wire encoding. The allowance is one token per user per day, so every
-    /// token needs its own user.
-    async fn mint_token(
-        service: &AuthService,
-        public_key: PublicKey<Ristretto255>,
-        pool: &PgPool,
-    ) -> anyhow::Result<Vec<u8>> {
-        let user_record = store_random_user_record(pool).await?;
-        store_random_client_record(pool, user_record.user_id().clone()).await?;
-
-        let challenge = build_challenge();
-        let (token_request, token_state) =
-            AmortizedBatchTokenRequest::<Ristretto255>::new(public_key, &challenge, 1)?;
-
-        let token_response = service
-            .as_issue_tokens(
-                user_record.user_id(),
-                OperationType::GetInviteCode,
-                token_request,
-                Utc::now(),
-            )
-            .await?;
-
-        let token = token_response
-            .issue_tokens(&token_state)?
-            .into_iter()
-            .next()
-            .expect("no token issued");
-
+    /// wire encoding.
+    async fn mint_token(service: &AuthService, pool: &PgPool) -> anyhow::Result<Vec<u8>> {
+        let token = issue_one_token(service, pool, OperationType::GetInviteCode).await?;
         Ok(token.tls_serialize_detached()?)
     }
 
@@ -1148,8 +1058,8 @@ mod tests {
 
     #[sqlx::test]
     async fn get_invitation_codes_success(pool: PgPool) -> anyhow::Result<()> {
-        let (service, public_key) = setup(&pool).await?;
-        let token = mint_token(&service, public_key, &pool).await?;
+        let service = setup(&pool).await?;
+        let token = mint_token(&service, &pool).await?;
         let grpc_as = GrpcAs::new(service, TaskTracker::new());
 
         let codes = get_invitation_codes(&grpc_as, vec![token]).await?;
@@ -1162,8 +1072,8 @@ mod tests {
     /// detail telling the client to fetch new keys.
     #[sqlx::test]
     async fn get_invitation_codes_stale_key_errors(pool: PgPool) -> anyhow::Result<()> {
-        let (service, public_key) = setup(&pool).await?;
-        let token = mint_token(&service, public_key, &pool).await?;
+        let service = setup(&pool).await?;
+        let token = mint_token(&service, &pool).await?;
 
         sqlx::query("DELETE FROM as_batched_key WHERE operation_type = $1")
             .bind(OperationType::GetInviteCode as i16)
@@ -1184,8 +1094,8 @@ mod tests {
 
     #[sqlx::test]
     async fn get_invitation_codes_double_spend_errors(pool: PgPool) -> anyhow::Result<()> {
-        let (service, public_key) = setup(&pool).await?;
-        let token = mint_token(&service, public_key, &pool).await?;
+        let service = setup(&pool).await?;
+        let token = mint_token(&service, &pool).await?;
         let grpc_as = GrpcAs::new(service, TaskTracker::new());
 
         let codes = get_invitation_codes(&grpc_as, vec![token.clone()]).await?;
@@ -1207,9 +1117,9 @@ mod tests {
     /// One spent token among valid ones does not fail the whole request.
     #[sqlx::test]
     async fn get_invitation_codes_partial_success(pool: PgPool) -> anyhow::Result<()> {
-        let (service, public_key) = setup(&pool).await?;
-        let valid_token = mint_token(&service, public_key, &pool).await?;
-        let spent_token = mint_token(&service, public_key, &pool).await?;
+        let service = setup(&pool).await?;
+        let valid_token = mint_token(&service, &pool).await?;
+        let spent_token = mint_token(&service, &pool).await?;
         let grpc_as = GrpcAs::new(service, TaskTracker::new());
 
         let codes = get_invitation_codes(&grpc_as, vec![spent_token.clone()]).await?;
@@ -1223,7 +1133,7 @@ mod tests {
 
     #[sqlx::test]
     async fn get_invitation_codes_no_tokens_ok(pool: PgPool) -> anyhow::Result<()> {
-        let (service, _public_key) = setup(&pool).await?;
+        let service = setup(&pool).await?;
         let grpc_as = GrpcAs::new(service, TaskTracker::new());
 
         let codes = get_invitation_codes(&grpc_as, Vec::new()).await?;
@@ -1237,7 +1147,7 @@ mod tests {
         policy: RegistrationPolicy,
         client_ip: Option<ClientIp>,
     ) -> anyhow::Result<GetRegistrationInfoResponse> {
-        let (mut service, _public_key) = setup(pool).await?;
+        let mut service = setup(pool).await?;
         service.set_registration_settings(RegistrationSettings {
             policy,
             ..Default::default()
@@ -1310,7 +1220,7 @@ mod tests {
     async fn registration_info_without_client_metadata_is_rejected(
         pool: PgPool,
     ) -> anyhow::Result<()> {
-        let (service, _public_key) = setup(&pool).await?;
+        let service = setup(&pool).await?;
         let grpc_as = GrpcAs::new(service, TaskTracker::new());
 
         let status = grpc_as
@@ -1327,7 +1237,7 @@ mod tests {
     async fn publish_connection_packages_rejects_oversized_requests_first(
         pool: PgPool,
     ) -> anyhow::Result<()> {
-        let (service, _) = setup(&pool).await?;
+        let service = setup(&pool).await?;
         let grpc_as = GrpcAs::new(service, TaskTracker::new());
         let garbage = |count: usize, size: usize| -> Vec<SignedConnectionPackage> {
             (0..count)

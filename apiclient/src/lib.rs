@@ -211,9 +211,6 @@ pub(crate) fn classify_status(status: &Status) -> RequestErrorKind {
                 match StatusDetails::from_status(status).and_then(|details| details.detail) {
                     // A limit of the user, not a load problem of the server
                     Some(Detail::DeviceLimitReached(_)) => RequestErrorKind::Rejected,
-                    // The quota of a single operation type, it must not back off
-                    // every other request of the client
-                    Some(Detail::TokenQuotaExceeded(_)) => RequestErrorKind::Rejected,
                     // A limit of the user, which retrying soon does not lift
                     Some(Detail::UploadQuotaExceeded(_)) => RequestErrorKind::Rejected,
                     // Never sent with this code

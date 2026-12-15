@@ -346,10 +346,10 @@ mod tests {
     use crate::{
         air_service::BackendService,
         auth_service::{
+            client_api::privacy_pass::tests::issue_one_token,
             connection_package::persistence::tests::{
                 ConnectionPackageType, random_connection_package,
             },
-            usernames::tests::issue_token,
         },
     };
 
@@ -869,7 +869,7 @@ mod tests {
         );
         StorableConnectionPackage::store_multiple_for_username(&pool, [&stored], &hash).await?;
 
-        let token = issue_token(&service, &pool, OperationType::ConnectUsername).await?;
+        let token = issue_one_token(&service, &pool, OperationType::ConnectUsername).await?;
         let fetched = service.fetch_connection_package(&hash, token).await?;
         let FetchedConnectionPackage::Legacy(fetched) = fetched else {
             panic!("expected the legacy package");
