@@ -95,6 +95,175 @@ async fn retracted_reaction_is_removed_on_peer() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn member_cannot_retract_foreign_reaction() {
+    let mut setup = TestBackend::single().await;
+    let [alice, bob, charlie] = setup.add_users().await;
+
+    let group_chat = setup.connected_group(&alice, &[&bob, &charlie]).await;
+
+    let sent = setup
+        .send_message(group_chat, &alice, &[&bob, &charlie])
+        .await;
+    let bob_target = sent.recipient_message_id(bob.user_id());
+
+    bob.send_reaction(group_chat, bob_target, "🫪".to_owned())
+        .await
+        .unwrap();
+    bob.outbound_service().run_once().await;
+    alice.drain().await;
+    charlie.drain().await;
+
+    // Charlie builds a retraction of Bob's reaction from his own copy and
+    // sends it.
+    let retraction = charlie
+        .reaction_retraction(&sent.mimi_id, bob.user_id(), "🫪")
+        .await
+        .unwrap();
+    charlie
+        .send_mimi_content_without_confirmation(group_chat, retraction)
+        .await
+        .unwrap();
+
+    alice.drain().await;
+    bob.drain().await;
+    let expected = indexmap! { "🫪".to_owned() => vec![bob.user_id().clone()] };
+    assert_eq!(
+        alice.message_reactions(sent.own_message_id).await.unwrap(),
+        expected,
+    );
+    assert_eq!(bob.message_reactions(bob_target).await.unwrap(), expected);
+
+    // Bob's own retraction still removes it everywhere.
+    bob.delete_reaction(group_chat, bob_target, "🫪".to_owned())
+        .await
+        .unwrap();
+    bob.outbound_service().run_once().await;
+    alice.drain().await;
+    charlie.drain().await;
+    assert!(bob.message_reactions(bob_target).await.unwrap().is_empty());
+    assert!(
+        alice
+            .message_reactions(sent.own_message_id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        charlie
+            .message_reactions(sent.recipient_message_id(charlie.user_id()))
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn reaction_through_another_chat_is_ignored() {
+    let mut setup = TestBackend::single().await;
+    let [alice, bob, charlie] = setup.add_users().await;
+
+    let group_chat = setup.connected_group(&alice, &[&bob, &charlie]).await;
+    let bob_charlie_chat = setup.connect_users(&bob, &charlie).await;
+
+    let sent = setup
+        .send_message(group_chat, &alice, &[&bob, &charlie])
+        .await;
+
+    // Bob reacts to the group message through his chat with Charlie.
+    bob.send_reaction(
+        bob_charlie_chat,
+        sent.recipient_message_id(bob.user_id()),
+        "🫪".to_owned(),
+    )
+    .await
+    .unwrap();
+    bob.outbound_service().run_once().await;
+
+    charlie.drain().await;
+    assert!(
+        charlie
+            .message_reactions(sent.recipient_message_id(charlie.user_id()))
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn retraction_through_another_chat_fails() {
+    let mut setup = TestBackend::single().await;
+    let [alice, bob] = setup.add_users().await;
+    let chat_id = setup.connect_users(&alice, &bob).await;
+    let other_chat = setup.create_group(&bob).await;
+
+    let sent = setup.send_message(chat_id, &alice, &[&bob]).await;
+    let bob_target = sent.recipient_message_id(bob.user_id());
+
+    bob.send_reaction(chat_id, bob_target, "🫪".to_owned())
+        .await
+        .unwrap();
+    bob.outbound_service().run_once().await;
+
+    let result = bob
+        .delete_reaction(other_chat, bob_target, "🫪".to_owned())
+        .await;
+    assert!(result.is_err());
+    bob.outbound_service().run_once().await;
+
+    alice.drain().await;
+    let expected = indexmap! { "🫪".to_owned() => vec![bob.user_id().clone()] };
+    assert_eq!(bob.message_reactions(bob_target).await.unwrap(), expected);
+    assert_eq!(
+        alice.message_reactions(sent.own_message_id).await.unwrap(),
+        expected,
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn sibling_device_retracts_own_reaction() {
+    let mut setup = TestBackend::single().await;
+    let [alice, bob] = setup.add_users().await;
+    let chat_id = setup.connect_users(&alice, &bob).await;
+    let bob2 = bob.add_synced_device().await;
+
+    let sent = setup.send_message(chat_id, &alice, &[&bob]).await;
+    let bob_target = sent.recipient_message_id(bob.user_id());
+    let bob2_target = bob2.drain().await.new_messages.last().unwrap().id();
+
+    bob.send_reaction(chat_id, bob_target, "🫪".to_owned())
+        .await
+        .unwrap();
+    bob.outbound_service().run_once().await;
+    alice.drain().await;
+    bob2.drain().await;
+    assert_eq!(
+        bob2.message_reactions(bob2_target).await.unwrap(),
+        indexmap! { "🫪".to_owned() => vec![bob.user_id().clone()] },
+    );
+
+    bob2.delete_reaction(chat_id, bob2_target, "🫪".to_owned())
+        .await
+        .unwrap();
+    bob2.outbound_service().run_once().await;
+    alice.drain().await;
+    bob.drain().await;
+    assert!(
+        bob2.message_reactions(bob2_target)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        alice
+            .message_reactions(sent.own_message_id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(bob.message_reactions(bob_target).await.unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
 async fn reaction_survives_network_error() {
     let mut setup = TestBackend::single().await;
     let [alice, bob] = setup.add_users().await;

@@ -468,7 +468,8 @@ mod tests {
             Chat::load_notification_rebuild_set(&mut connection, chat.id(), &own_user).await?;
         assert_eq!(rebuild_set.entries.len(), 1);
 
-        Reaction::delete_by_mimi_id(&mut connection, &reaction_mimi_id).await?;
+        Reaction::delete_by_mimi_id(&mut connection, &reaction_mimi_id, chat.id(), &reactor)
+            .await?;
 
         let rebuild_set =
             Chat::load_notification_rebuild_set(&mut connection, chat.id(), &own_user).await?;

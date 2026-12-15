@@ -164,16 +164,29 @@ impl Reaction {
         Ok(res.map(|row| row.reaction_mimi_id))
     }
 
-    /// Delete a reaction by its own MimiId, returning the `target_mimi_id` of
-    /// the removed row (or `None` if no such reaction existed).
+    /// Delete the reaction `sender` made in `chat_id` with the given MimiId.
+    ///
+    /// Returns the `target_mimi_id` of the removed row, or `None` if no
+    /// reaction matches all three.
     pub(crate) async fn delete_by_mimi_id(
         mut connection: impl WriteConnection,
         reaction_mimi_id: &MimiId,
+        chat_id: ChatId,
+        sender: &UserId,
     ) -> sqlx::Result<Option<MimiId>> {
+        let sender_uuid = sender.uuid();
+        let sender_domain = sender.domain();
         let res = query!(
-            r#"DELETE FROM reaction WHERE reaction_mimi_id = ?
+            r#"DELETE FROM reaction
+            WHERE reaction_mimi_id = ?
+                AND chat_id = ?
+                AND sender_user_uuid = ?
+                AND sender_user_domain = ?
             RETURNING target_mimi_id AS "target_mimi_id: MimiId""#,
             reaction_mimi_id,
+            chat_id,
+            sender_uuid,
+            sender_domain,
         )
         .fetch_optional(connection.as_mut())
         .await?;
@@ -418,6 +431,52 @@ mod tests {
             Reaction::last_by_target_for_user(&mut connection, &third_target, &own_user, false)
                 .await?;
         assert!(between_others.is_none());
+
+        Ok(())
+    }
+
+    #[sqlx::test]
+    async fn delete_by_mimi_id_requires_sender_and_chat(pool: SqlitePool) -> anyhow::Result<()> {
+        let pool = DbAccess::for_tests(pool);
+        let mut connection = pool.write().await?;
+
+        let reactor = user();
+        let other = user();
+
+        let chat = test_chat();
+        chat.store(&mut connection).await?;
+
+        let target = MimiId::from_slice(&[1; 32]).unwrap();
+        let reaction_mimi_id = MimiId::from_slice(&[7; 32]).unwrap();
+        Reaction::new(
+            reaction_mimi_id,
+            target,
+            chat.id(),
+            reactor.clone(),
+            "emoji".to_owned(),
+            at(1),
+        )
+        .store(&mut connection)
+        .await?;
+
+        let wrong_sender =
+            Reaction::delete_by_mimi_id(&mut connection, &reaction_mimi_id, chat.id(), &other)
+                .await?;
+        assert!(wrong_sender.is_none());
+        let wrong_chat = Reaction::delete_by_mimi_id(
+            &mut connection,
+            &reaction_mimi_id,
+            ChatId::random(),
+            &reactor,
+        )
+        .await?;
+        assert!(wrong_chat.is_none());
+
+        let deleted =
+            Reaction::delete_by_mimi_id(&mut connection, &reaction_mimi_id, chat.id(), &reactor)
+                .await?;
+        assert_eq!(deleted, Some(target));
+        assert!(!Reaction::exists_by_mimi_id(&mut connection, &reaction_mimi_id).await?);
 
         Ok(())
     }

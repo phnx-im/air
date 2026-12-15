@@ -1460,20 +1460,23 @@ impl CoreUser {
         sender: &UserId,
         ds_timestamp: TimeStamp,
     ) -> anyhow::Result<(Option<ReactionNotification>, Option<ChatId>)> {
+        let chat_id = ChatId::try_from(group.group_id())?;
+
         // Retraction: `replaces` the previously sent reaction with an empty body.
         if let Some(replaced_mimi_id) = content.replaces.map(MimiId::from) {
-            let mut changed_chat = None;
-            if let Some(target_mimi_id) =
-                Reaction::delete_by_mimi_id(&mut *txn, &replaced_mimi_id).await?
-                && let Some(target) =
-                    ChatMessage::load_by_mimi_id(&mut *txn, &target_mimi_id).await?
-            {
-                txn.notifier().update(target.id());
-                if target.message().sender() == Some(self.user_id()) {
-                    changed_chat = Some(target.chat_id());
-                }
-            }
-            return Ok((None, changed_chat));
+            let Some(target_mimi_id) =
+                Reaction::delete_by_mimi_id(&mut *txn, &replaced_mimi_id, chat_id, sender).await?
+            else {
+                info!("Ignoring retraction without a matching reaction of the sender");
+                return Ok((None, None));
+            };
+            let Some(target) = ChatMessage::load_by_mimi_id(&mut *txn, &target_mimi_id).await?
+            else {
+                return Ok((None, None));
+            };
+            txn.notifier().update(target.id());
+            let target_is_own = target.message().sender() == Some(self.user_id());
+            return Ok((None, target_is_own.then_some(target.chat_id())));
         }
 
         // Add: `in_reply_to` references the reacted-to message.
@@ -1482,8 +1485,9 @@ impl CoreUser {
             return Ok((None, None));
         };
 
-        let Some(target) = ChatMessage::load_by_mimi_id(&mut *txn, &target_mimi_id).await? else {
-            warn!("Received reaction for unknown message, ignoring");
+        let target = ChatMessage::load_by_mimi_id(&mut *txn, &target_mimi_id).await?;
+        let Some(target) = target.filter(|target| target.chat_id() == chat_id) else {
+            warn!("Received reaction for a message unknown in this chat, ignoring");
             return Ok((None, None));
         };
 
@@ -1492,7 +1496,6 @@ impl CoreUser {
         };
         let emoji = String::from_utf8(body.clone()).context("Reaction emoji is not valid UTF-8")?;
 
-        let chat_id = target.chat_id();
         // Notify only when someone else reacts to a message we sent.
         let notify = sender != self.user_id() && target.message().sender() == Some(self.user_id());
 
