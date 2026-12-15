@@ -1,0 +1,12 @@
+New features:
+
+ - Mentions
+ - Send multiple attachments
+ - Mark contacts as verified
+ - Support for all remaining European language
+
+Fixes:
+
+ - Snackbars are now on their best behavior again
+ - Various fixes for link previews and attachments
+ - Various stability and performance fixes
