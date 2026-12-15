@@ -209,8 +209,8 @@ void main() {
 
       expect(find.byType(MuteButton), findsOneWidget);
       expect(find.text('Add people'), findsOneWidget);
-      expect(find.text('Leave'), findsOneWidget);
-      expect(find.text('Delete'), findsOneWidget);
+      expect(find.text('Leave group'), findsOneWidget);
+      expect(find.text('Delete group'), findsOneWidget);
     });
 
     testWidgets('offers only deleting once the chat is inactive', (
@@ -233,8 +233,8 @@ void main() {
 
       expect(find.byType(MuteButton), findsNothing);
       expect(find.text('Add people'), findsNothing);
-      expect(find.text('Leave'), findsNothing);
-      expect(find.text('Delete'), findsOneWidget);
+      expect(find.text('Leave group'), findsNothing);
+      expect(find.text('Delete group'), findsOneWidget);
     });
 
     group('delete', () {
@@ -242,13 +242,22 @@ void main() {
 
       Future<void> confirmDeletion(WidgetTester tester) async {
         await tester.pumpWidget(buildSubject());
-        await tester.ensureVisible(find.text('Delete'));
+        await tester.ensureVisible(find.text('Delete group'));
+        await tester.tap(find.text('Delete group'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Delete'));
         await tester.pumpAndSettle();
-        // The dialog's confirm button sits above the button that opened it.
-        await tester.tap(find.text('Delete').last);
-        await tester.pumpAndSettle();
       }
+
+      testWidgets('confirmation names the group', (tester) async {
+        await tester.pumpWidget(buildSubject());
+        await tester.ensureVisible(find.text('Delete group'));
+        await tester.tap(find.text('Delete group'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Delete group?'), findsOneWidget);
+        expect(find.textContaining('in the group “Group”'), findsOneWidget);
+      });
 
       testWidgets('deletes the chat and closes it once confirmed', (
         tester,

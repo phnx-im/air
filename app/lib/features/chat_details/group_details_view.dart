@@ -297,29 +297,26 @@ class _GroupActions extends StatelessWidget {
     final size = ButtonSize.current;
     final canLeave = !chat.isInactive;
 
-    return Row(
+    return Column(
+      crossAxisAlignment: .stretch,
       children: [
         if (canLeave) ...[
-          Expanded(
-            child: Button(
-              onPressed: () => _leave(context),
-              size: size,
-              type: ButtonType.secondary,
-              label: loc.groupDetails_leaveChat,
-            ),
-          ),
-
-          const SizedBox(width: S.s12),
-        ],
-
-        Expanded(
-          child: Button(
-            onPressed: () => _delete(context),
+          Button(
+            onPressed: () => _leave(context),
             size: size,
             type: ButtonType.secondary,
-            tone: ButtonTone.danger,
-            label: loc.groupDetails_deleteChat,
+            label: loc.groupDetails_leaveGroup,
           ),
+
+          const SizedBox(height: S.s12),
+        ],
+
+        Button(
+          onPressed: () => _delete(context),
+          size: size,
+          type: ButtonType.secondary,
+          tone: ButtonTone.danger,
+          label: loc.groupDetails_deleteGroup,
         ),
       ],
     );
@@ -351,9 +348,9 @@ class _GroupActions extends StatelessWidget {
 
     final confirmed = await showAdaptiveConfirm(
       context: context,
-      title: loc.deleteChatDialog_title,
-      description: loc.deleteChatDialog_content,
-      primaryActionText: loc.deleteChatDialog_delete,
+      title: loc.deleteGroupDialog_title,
+      description: loc.deleteGroupDialog_content(chat.title(loc)),
+      primaryActionText: loc.deleteGroupDialog_delete,
       primaryTone: ButtonTone.danger,
     );
     if (!confirmed) return;
@@ -363,7 +360,7 @@ class _GroupActions extends StatelessWidget {
     } catch (e, stackTrace) {
       _log.severe("Failed to delete chat: $e", e, stackTrace);
       showSnackBarStandalone(
-        (loc) => loc.deleteChatDialog_error,
+        (loc) => loc.deleteGroupDialog_error,
         tone: .danger,
       );
       return;

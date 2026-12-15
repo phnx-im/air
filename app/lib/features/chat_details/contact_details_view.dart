@@ -148,7 +148,7 @@ class _CallToActions extends StatelessWidget {
         Flexible(
           child: ButtonCTA(
             tokens: tokens,
-            label: loc.contactDetailsScreen_viewSafetyCode,
+            label: loc.contactDetailsScreen_verify,
             icon: AppIconType.shield,
             type: ButtonCTAType.secondary,
             onPressed: () =>

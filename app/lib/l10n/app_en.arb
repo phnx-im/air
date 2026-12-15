@@ -164,9 +164,9 @@
   "@contactDetailsScreen_chat": {
     "description": "Button on a contact's profile that opens the chat with them."
   },
-  "contactDetailsScreen_viewSafetyCode": "Safety code",
-  "@contactDetailsScreen_viewSafetyCode": {
-    "description": "Row label on a contact's profile that opens their safety code."
+  "contactDetailsScreen_verify": "Verify",
+  "@contactDetailsScreen_verify": {
+    "description": "Short label under a round button on a contact's profile that opens the safety code screen, where the user verifies the contact. Keep it as short as the source, it sits next to two other one-word labels."
   },
   "contactDetailsScreen_mute": "Mute",
   "@contactDetailsScreen_mute": {
@@ -2254,13 +2254,13 @@
   "@groupDetails_title": {
     "description": "Title of the pane showing a group's details."
   },
-  "groupDetails_leaveChat": "Leave",
-  "@groupDetails_leaveChat": {
-    "description": "Button on the group details pane that starts leaving the group."
+  "groupDetails_leaveGroup": "Leave group",
+  "@groupDetails_leaveGroup": {
+    "description": "Full-width button on the group details pane that starts leaving the group."
   },
-  "groupDetails_deleteChat": "Delete",
-  "@groupDetails_deleteChat": {
-    "description": "Button on the group details pane that starts deleting the chat."
+  "groupDetails_deleteGroup": "Delete group",
+  "@groupDetails_deleteGroup": {
+    "description": "Full-width destructive button on the group details pane that starts deleting the group from the user's chats list."
   },
   "groupDetails_addPeople": "Add people",
   "@groupDetails_addPeople": {
@@ -2377,7 +2377,7 @@
     "description": "Error shown when members cannot be added because one of them runs an app version that is too old."
   },
 
-  "leaveChatDialog_title": "Leave group",
+  "leaveChatDialog_title": "Leave group?",
   "@leaveChatDialog_title": {
     "description": "Title of the dialog confirming that the user leaves the group."
   },
@@ -2401,19 +2401,33 @@
 
   "deleteChatDialog_title": "Delete chat?",
   "@deleteChatDialog_title": {
-    "description": "Title of the dialog confirming that the chat is deleted."
-  },
-  "deleteChatDialog_content": "This chat will be deleted. There is no way to undo this.",
-  "@deleteChatDialog_content": {
-    "description": "Body of the delete chat dialog, warning that it cannot be undone."
+    "description": "Title of the dialog confirming that the chat of a contact request that ended without a connection is deleted."
   },
   "deleteChatDialog_delete": "Delete",
   "@deleteChatDialog_delete": {
-    "description": "Confirming button of the delete chat dialog."
+    "description": "Confirming button of the dialog deleting the chat of a contact request that ended without a connection."
   },
-  "deleteChatDialog_error": "Failed to delete chat. Try again.",
-  "@deleteChatDialog_error": {
-    "description": "Error banner shown when deleting a group chat from its details fails, for example while offline. The chat stays."
+
+  "deleteGroupDialog_title": "Delete group?",
+  "@deleteGroupDialog_title": {
+    "description": "Title of the dialog confirming that the user deletes a group from the group details pane."
+  },
+  "deleteGroupDialog_content": "If you delete the group, nobody will be able to send or receive messages in the group “{groupName}”. The group and its message history will be deleted from your chats list.",
+  "@deleteGroupDialog_content": {
+    "description": "Body of the delete group dialog. groupName is the group's title. Use the quotation marks of your language around it.",
+    "placeholders": {
+      "groupName": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteGroupDialog_delete": "Delete",
+  "@deleteGroupDialog_delete": {
+    "description": "Destructive confirming button of the delete group dialog."
+  },
+  "deleteGroupDialog_error": "Failed to delete group. Try again.",
+  "@deleteGroupDialog_error": {
+    "description": "Error banner shown when deleting a group from its details fails, for example while offline. The group stays."
   },
 
   "byteUnit_B": "B",
