@@ -19,7 +19,7 @@ use airprotos::client::{
     component::AIR_GROUP_PROFILE_COMPONENT_ID,
     group::GroupData,
 };
-use anyhow::{Context, Result, anyhow, ensure};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use mls_assist::messages::AssistedMessageOut;
 use openmls::{
     component::ComponentData,
@@ -34,12 +34,57 @@ use openmls::{
 use crate::{
     chats::GroupDataExt,
     db::access::WriteDbTransaction,
-    groups::{Group, openmls_provider::AirOpenMlsProvider},
+    groups::{
+        Group, GroupLegs, commit::StagedGroupOperation, openmls_provider::AirOpenMlsProvider,
+    },
     job::chat_operation::DerivationEpoch,
 };
 
 impl Group {
+    /// Stages a self-update, optionally changing the group data.
+    ///
+    /// `legs` are the groups to update. An APQ group also gets an update of
+    /// both groups if it has pending proposals. Errors if `legs` is
+    /// [`GroupLegs::Apq`] but the group is not an APQ group.
     pub(crate) async fn update(
+        &mut self,
+        txn: &mut WriteDbTransaction<'_>,
+        signer: LeafSigningKeyRef<'_>,
+        new_group_data: Option<GroupData>,
+        derivation_epoch: DerivationEpoch,
+        own_client_reference: &QsReference,
+        legs: GroupLegs,
+    ) -> Result<StagedGroupOperation> {
+        let full = match (self.legs()?, legs) {
+            (GroupLegs::Apq, GroupLegs::Apq) => true,
+            (GroupLegs::Apq, GroupLegs::T) => self.has_pending_proposals(),
+            (GroupLegs::T, GroupLegs::T) => false,
+            (GroupLegs::T, GroupLegs::Apq) => bail!("APQ update of a non-APQ group"),
+        };
+        if full {
+            self.apq_update(
+                txn,
+                signer,
+                new_group_data,
+                derivation_epoch,
+                own_client_reference,
+            )
+            .await
+            .map(StagedGroupOperation::Apq)
+        } else {
+            self.t_update(
+                txn,
+                signer,
+                new_group_data,
+                derivation_epoch,
+                own_client_reference,
+            )
+            .await
+            .map(StagedGroupOperation::T)
+        }
+    }
+
+    async fn t_update(
         &mut self,
         txn: &mut WriteDbTransaction<'_>,
         signer: LeafSigningKeyRef<'_>,
@@ -149,7 +194,7 @@ impl Group {
     /// Produces a single combined commit via apqmls that forces a self-update of the key material
     /// in both groups. Return [`ApqGroupOperationParamsOut`] so the caller can persist it as
     /// `ApqOther` pending chat operation.
-    pub(crate) async fn apq_update(
+    async fn apq_update(
         &mut self,
         txn: &mut WriteDbTransaction<'_>,
         signer: LeafSigningKeyRef<'_>,
@@ -175,7 +220,8 @@ impl Group {
             credential,
         )?;
         let pq_own_leaf_node = self
-            .pq()
+            .pq
+            .as_ref()
             .context("No PQ group found")?
             .mls_group
             .own_leaf_node()

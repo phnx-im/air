@@ -19,13 +19,16 @@ impl Group {
         mut connection: impl WriteConnection,
         signer: &impl Signer,
     ) -> Result<SelfRemoveParamsOut> {
+        self.legs()?; // checks legs integrity
+
         let provider = &AirOpenMlsProvider::new(connection.as_mut());
 
         let t_proposal = self
             .mls_group
             .leave_group_via_self_remove(provider, signer)?;
         let pq_proposal = self
-            .pq_mut()
+            .pq
+            .as_mut()
             .map(|pq| pq.mls_group.leave_group_via_self_remove(provider, signer))
             .transpose()?;
 
@@ -46,6 +49,8 @@ impl Group {
         signer: &impl Signer,
         existing: &SelfRemoveParamsOut,
     ) -> Result<SelfRemoveParamsOut> {
+        self.legs()?; // checks legs integrity
+
         let provider = &AirOpenMlsProvider::new(connection.as_mut());
 
         // T side: regenerate only if the T epoch drifted
@@ -60,7 +65,7 @@ impl Group {
             };
 
         // PQ side: regenerate only if the PQ epoch drifted (a FULL commit landed)
-        let pq_remove_proposal = match self.pq_mut() {
+        let pq_remove_proposal = match self.pq.as_mut() {
             Some(pq) => {
                 let pq_epoch = pq.mls_group.epoch();
                 let existing_pq = existing.pq_remove_proposal.as_ref();

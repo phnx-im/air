@@ -9,11 +9,13 @@ mod validation;
 use aircommon::{
     credentials::{LeafCredential, UserCredential},
     crypto::{aead::keys::EncryptedUserProfileKey, indexed_aead::keys::UserProfileKey},
+    utils::removed_client,
 };
 use airprotos::client::app_data::GroupAppData;
 use anyhow::{Context, Result, bail, ensure};
 use apqmls::{
     ApqMlsGroupMut,
+    extension::ApqInfo,
     messages::ApqProtocolMessage,
     processing::{ApqProcessMessageError, ApqProcessedMessage, resolve_partial_commit},
 };
@@ -34,7 +36,7 @@ use crate::{
     clients::api_clients::ApiClients,
     db::access::WriteDbTransaction,
     groups::{
-        Group, NewMemberProposalRejected,
+        Group, GroupLegs, InconsistentGroupLegs, NewMemberProposalRejected,
         openmls_provider::AirOpenMlsProvider,
         process::{
             self_group_payload::apply_self_group_payload,
@@ -103,7 +105,10 @@ impl Group {
             match self.mls_group.process_message(&provider, message) {
                 Ok(processed_message) => {
                     // Processes app data updates in the message, if any.
-                    resolve_partial_commit(&self.mls_group, &provider, processed_message)?
+                    let processed_message =
+                        resolve_partial_commit(&self.mls_group, &provider, processed_message)?;
+                    ensure_no_partial_membership_change(&self.mls_group, &processed_message)?;
+                    processed_message
                 }
                 Err(error) => return self.handle_process_message_error(error),
             }
@@ -371,22 +376,27 @@ impl Group {
         own_user_credential: &UserCredential,
         message: impl Into<ApqProtocolMessage>,
     ) -> Result<ProcessMessageResult> {
-        let Some(pq_group) = self.pq.as_ref() else {
-            // The local PQ group state is missing, e.g. because a legacy
-            // T-only resync dropped it. We can't process any APQ message in
-            // this state, but a resync restores both legs, so report the
-            // message as too distant instead of failing.
-            warn!("No local PQ group state; a resync is required");
-            return Ok(ProcessMessageResult::ResyncRequired(
-                ResyncReason::MissingPqGroupState,
-            ));
-        };
+        match self.legs() {
+            Ok(GroupLegs::Apq) => {}
+            Ok(GroupLegs::T) => bail!("APQ message for a non-APQ group"),
+            Err(InconsistentGroupLegs::MissingPq) => {
+                // The local PQ group state is missing, e.g. because a legacy T-only resync dropped
+                // it. We can't process any APQ message in this state, but a resync restores both
+                // legs.
+                warn!("No local PQ group state; a resync is required");
+                return Ok(ProcessMessageResult::ResyncRequired(
+                    ResyncReason::MissingPqGroupState,
+                ));
+            }
+            Err(error @ InconsistentGroupLegs::PqLegWithoutInfo) => return Err(error.into()),
+        }
 
         let message: ApqProtocolMessage = message.into();
         let is_handshake = message.t_protocol_message().is_handshake_message();
+        let (t_mls_group, pq_mls_group) = self.apq_mls_groups_mut()?;
         let epoch_check = EpochCheck::apq(
-            EpochCheck::new(is_handshake, message.t_epoch(), self.mls_group.epoch()),
-            EpochCheck::new(is_handshake, message.pq_epoch(), pq_group.mls_group.epoch()),
+            EpochCheck::new(is_handshake, message.t_epoch(), t_mls_group.epoch()),
+            EpochCheck::new(is_handshake, message.pq_epoch(), pq_mls_group.epoch()),
         );
         if let Some(result) = epoch_check.into_skipped_result() {
             return Ok(result);
@@ -425,14 +435,16 @@ impl Group {
         match pq_message.into_content() {
             ProcessedMessageContent::StagedCommitMessage(pq_staged_commit) => {
                 let provider = AirOpenMlsProvider::new(txn.as_mut());
-                self.pq_mut()
+                self.pq
+                    .as_mut()
                     .context("logic error: no PQ group")?
                     .mls_group
                     .merge_staged_commit(&provider, *pq_staged_commit)?;
             }
             ProcessedMessageContent::ProposalMessage(pq_queue_proposal) => {
                 let provider = AirOpenMlsProvider::new(txn.as_mut());
-                self.pq_mut()
+                self.pq
+                    .as_mut()
                     .context("logic error: no PQ group")?
                     .mls_group
                     .store_pending_proposal(provider.storage(), *pq_queue_proposal)?;
@@ -536,6 +548,34 @@ fn ensure_self_group_flag_unchanged(
         GroupAppData::is_self_group_context(staged_commit.group_context().extensions())
             == GroupAppData::is_self_group_context(mls_group.extensions()),
         "commit would toggle the self-group flag"
+    );
+    Ok(())
+}
+
+/// Rejects a commit without a PQ part that changes the membership of an APQ group.
+///
+/// Mirrors the DS check: such a commit can only be a PARTIAL self-update.
+fn ensure_no_partial_membership_change(
+    mls_group: &MlsGroup,
+    message: &ProcessedMessage,
+) -> Result<()> {
+    let ProcessedMessageContent::StagedCommitMessage(staged_commit) = message.content() else {
+        return Ok(());
+    };
+    let is_apq = ApqInfo::from_extensions(mls_group.extensions())
+        .ok()
+        .flatten()
+        .is_some();
+    if !is_apq {
+        return Ok(());
+    }
+    let changes_membership = staged_commit.add_proposals().next().is_some()
+        || staged_commit
+            .queued_proposals()
+            .any(|p| removed_client(p).is_some());
+    ensure!(
+        !changes_membership,
+        "commit without PQ part changes the membership of an APQ group"
     );
     Ok(())
 }

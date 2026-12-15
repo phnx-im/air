@@ -17,7 +17,7 @@ use tracing::{error, info};
 use crate::{
     clients::own_client_info::OwnClientInfo,
     db::access::DbAccess,
-    groups::{openmls_provider::AirOpenMlsProvider, self_group::SelfGroup},
+    groups::self_group::SelfGroup,
     job::pending_chat_operation::PendingChatOperation,
     key_stores::{
         HeterogeneousVcKeyPackageBatch, MemoryUserKeyStore, VcKeyPackageBatchConfig,
@@ -129,19 +129,11 @@ impl OutboundServiceContext {
                     return Ok(None);
                 }
 
-                let provider = AirOpenMlsProvider::new(txn.as_mut());
-
                 // No pending chat operation => clear orphaned pending commits
                 self_group
                     .group_mut()
-                    .mls_group_mut()
-                    .clear_pending_commit(provider.storage())?;
-                self_group
-                    .group_mut()
-                    .pq_mut()
-                    .context("Self-group is not APQ")?
-                    .mls_group
-                    .clear_pending_commit(provider.storage())?;
+                    .discard_pending_commit(&mut *txn)
+                    .await?;
 
                 let emulation_group_id = self_group.group().mls_group().group_id().clone();
 

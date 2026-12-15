@@ -22,6 +22,7 @@ apqmls.workspace = true
 blurhash.workspace = true
 chrono.workspace = true
 derive_more.workspace = true
+displaydoc.workspace = true
 encoding_rs.workspace = true
 enumset.workspace = true
 hex.workspace = true

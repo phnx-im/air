@@ -264,6 +264,7 @@ dependencies = [
  "cbor-diag",
  "chrono",
  "derive_more",
+ "displaydoc",
  "encoding_rs",
  "enumset",
  "hex",
