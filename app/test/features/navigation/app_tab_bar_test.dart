@@ -110,6 +110,42 @@ void main() {
       verify(() => navigationCubit.switchTab(HomeTab.chats)).called(1);
     });
 
+    testWidgets('tapping the active tab reselects it', (tester) async {
+      useTab(HomeTab.chats);
+      when(() => navigationCubit.switchTab(HomeTab.chats))
+          .thenAnswer((_) async {});
+      final reselected = <HomeTab>[];
+      await tester.pumpWidget(
+        buildSubject(
+          home: Scaffold(
+            body: Center(child: AppTabBar(onReselect: reselected.add)),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Chats'));
+
+      expect(reselected, [HomeTab.chats]);
+    });
+
+    testWidgets('tapping the inactive tab does not reselect', (tester) async {
+      useTab(HomeTab.chats);
+      when(() => navigationCubit.switchTab(HomeTab.profile))
+          .thenAnswer((_) async {});
+      final reselected = <HomeTab>[];
+      await tester.pumpWidget(
+        buildSubject(
+          home: Scaffold(
+            body: Center(child: AppTabBar(onReselect: reselected.add)),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('You'));
+
+      expect(reselected, isEmpty);
+    });
+
     // The mobile home layout stacks the bar over the tab content rather than
     // inside a Scaffold, so the bar has to bring its own Material. Without one
     // every label picks up the missing-Material marker: a yellow double

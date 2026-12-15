@@ -16,6 +16,7 @@ import 'package:air/features/you/you_screen.dart';
 import 'package:air/ds/components/panel/panel_surface.dart';
 import 'package:air/ds/components/resizable_panel/resizable_panel.dart';
 import 'package:air/ds/components/nav_rail/nav_rail_tokens.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:provider/provider.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -34,11 +35,27 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
-class _HomeScreenMobileLayout extends StatelessWidget {
+class _HomeScreenMobileLayout extends HookWidget {
   const _HomeScreenMobileLayout();
 
   @override
   Widget build(BuildContext context) {
+    final chatsScrollController = useScrollController();
+    final profileScrollController = useScrollController();
+
+    void scrollToTop(HomeTab tab) {
+      final controller = switch (tab) {
+        HomeTab.chats => chatsScrollController,
+        HomeTab.profile => profileScrollController,
+      };
+      if (!controller.hasClients) return;
+      controller.animateTo(
+        0,
+        duration: Effect.duration(MotionPreset.medium),
+        curve: Effect.easeOutQuart,
+      );
+    }
+
     final activeTab = context.select(
       (NavigationCubit cubit) => switch (cubit.state) {
         HomeState(:final home) => home.activeTab,
@@ -55,24 +72,26 @@ class _HomeScreenMobileLayout extends StatelessWidget {
             switchOutCurve: Effect.easeOutQuart,
             transitionBuilder: tabSwitchTransition,
             child: switch (activeTab) {
-              HomeTab.chats => const ChatListView(
-                key: ValueKey(HomeTab.chats),
+              HomeTab.chats => ChatListView(
+                key: const ValueKey(HomeTab.chats),
                 scaffold: true,
+                scrollController: chatsScrollController,
               ),
-              HomeTab.profile => const YouScreen(
-                key: ValueKey(HomeTab.profile),
+              HomeTab.profile => YouScreen(
+                key: const ValueKey(HomeTab.profile),
+                scrollController: profileScrollController,
               ),
             },
           ),
         ),
-        const Positioned(
+        Positioned(
           left: 0,
           right: 0,
           bottom: 0,
           // The boundary keeps the bar out of the route's layer, which is
           // re-recorded during scrolling; without it the whole pill repaints
           // on every scroll frame.
-          child: RepaintBoundary(child: AppTabBar()),
+          child: RepaintBoundary(child: AppTabBar(onReselect: scrollToTop)),
         ),
       ],
     );

@@ -18,12 +18,16 @@ class ChatListView extends StatefulWidget {
     super.key,
     this.scaffold = false,
     this.shareMode = false,
+    this.scrollController,
   });
 
   final bool scaffold;
 
   /// See [ChatListContent.shareMode].
   final bool shareMode;
+
+  /// See [ChatList.controller].
+  final ScrollController? scrollController;
 
   @override
   State<ChatListView> createState() => _ChatListViewState();
@@ -66,6 +70,7 @@ class _ChatListViewState extends State<ChatListView> {
         ),
         headerHeight: headerHeight,
         onScrollOffset: (offset) => _scrollOffset.value = offset,
+        scrollController: widget.scrollController,
         shareMode: widget.shareMode,
       ),
     );

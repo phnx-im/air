@@ -26,7 +26,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 /// Each row drills into its own screen ([YouSectionScreen]); the two-pane
 /// layout shows the same sections side by side instead, see `YouMenuPane`.
 class YouScreen extends StatelessWidget {
-  const YouScreen({super.key});
+  const YouScreen({super.key, this.scrollController});
+
+  final ScrollController? scrollController;
 
   @override
   Widget build(BuildContext context) {
@@ -55,6 +57,7 @@ class YouScreen extends StatelessWidget {
           topOpacity: YouFadeTokens.topOpacity,
           bottomOpacity: YouFadeTokens.bottomOpacity,
           builder: (topPadding, bottomPadding) => SingleChildScrollView(
+            controller: scrollController,
             padding: EdgeInsets.only(
               top: topPadding,
               bottom: bottomPadding,
