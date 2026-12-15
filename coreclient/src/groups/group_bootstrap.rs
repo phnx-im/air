@@ -321,7 +321,7 @@ mod tests {
         let context = if is_self_group {
             NewGroupContext::SelfGroup(GroupData::empty())
         } else {
-            NewGroupContext::LegacyChat(GroupData::empty())
+            NewGroupContext::Chat(GroupData::empty())
         };
         let (group, _params) = Group::create_apq_group(
             &mut *txn,

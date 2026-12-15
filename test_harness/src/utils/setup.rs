@@ -179,10 +179,10 @@ impl TestUser {
 }
 
 enum GroupKind {
-    /// Plain or APQ group with the profile in the group data extension.
-    Apq(bool),
     /// Plain or APQ group with the profile in the group profile component.
-    ProfileComponent(bool),
+    Apq(bool),
+    /// Plain or APQ group with the profile in the given format.
+    Profile(bool, ProfileFormat),
 }
 
 pub struct TestBackend {
@@ -1116,14 +1116,15 @@ impl TestBackend {
             .await
     }
 
-    /// Creates a group whose profile is stored in the group profile component.
-    pub async fn create_group_with_profile_component(
+    /// Creates a group whose profile is stored in the given format.
+    pub async fn create_group_with_profile_format(
         &self,
         user_id: &impl HasUserId,
         is_apq: bool,
+        profile_format: ProfileFormat,
     ) -> ChatId {
         let user_id = user_id.user_id();
-        self.create_group_inner(user_id, GroupKind::ProfileComponent(is_apq))
+        self.create_group_inner(user_id, GroupKind::Profile(is_apq, profile_format))
             .await
     }
 
@@ -1175,9 +1176,14 @@ impl TestBackend {
         let group_name = Uuid::new_v4().to_string();
         let chat_id = match kind {
             GroupKind::Apq(is_apq) => user.create_chat(group_name.clone(), None, is_apq).await,
-            GroupKind::ProfileComponent(is_apq) => {
-                user.create_chat_with_profile_component(group_name.clone(), is_apq)
-                    .await
+            GroupKind::Profile(is_apq, profile_format) => {
+                user.create_chat_with_profile_format(
+                    group_name.clone(),
+                    None,
+                    is_apq,
+                    profile_format,
+                )
+                .await
             }
         }
         .unwrap();

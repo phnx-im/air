@@ -7,7 +7,7 @@
 
 use std::slice;
 
-use aircoreclient::{EventMessage, Message, SystemMessage};
+use aircoreclient::{EventMessage, Message, ProfileFormat, SystemMessage};
 use airserver_test_harness::utils::{core_user_ext::CoreUserExt, setup::TestBackend};
 
 use crate::messaging::attachments::test_picture_bytes;
@@ -307,7 +307,7 @@ async fn profile_component_group_syncs_title_and_picture() {
     setup.connect_users(&alice, &bob).await;
 
     let chat_id = setup
-        .create_group_with_profile_component(&alice, setup.apq_groups)
+        .create_group_with_profile_format(&alice, setup.apq_groups, ProfileFormat::Component)
         .await;
     setup.invite_to_group(chat_id, &alice, &[&bob]).await;
 
@@ -360,4 +360,166 @@ async fn profile_component_group_syncs_title_and_picture() {
         alice_chat.attributes().unwrap().picture(),
         Some(expected_picture.as_slice())
     );
+}
+
+/// A self-update moves the legacy group profile into the component without any visible change.
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn legacy_group_profile_migrates_silently() {
+    let mut setup = TestBackend::single().await;
+    // Groups created before v0.23 have no app data dictionary and are never APQ.
+    let formats = [
+        (ProfileFormat::Legacy, setup.apq_groups),
+        (ProfileFormat::PreAppData, false),
+    ];
+    for (format, is_apq) in formats {
+        let [alice, bob] = setup.add_users().await;
+        setup.connect_users(&alice, &bob).await;
+
+        let chat_id = alice
+            .create_chat_with_profile_format(
+                "Legacy".to_owned(),
+                Some(test_picture_bytes()),
+                is_apq,
+                format,
+            )
+            .await
+            .unwrap();
+        // The harness only tracks groups it created, so invite without it
+        alice
+            .invite_users(chat_id, slice::from_ref(bob.user_id()))
+            .await
+            .unwrap();
+        bob.drain().await;
+        // Initial fetch of the group picture
+        bob.outbound_service().run_once().await;
+
+        let users = [&alice, &bob];
+        let mut before = Vec::new();
+        for user in users {
+            assert!(!user.has_group_profile_component(chat_id).await.unwrap());
+            let debug_info = user.chat_debug_info(chat_id).await.unwrap();
+            assert_eq!(
+                debug_info.app_data.is_none(),
+                format == ProfileFormat::PreAppData
+            );
+            let chat = user.expect_chat(chat_id).await;
+            let attributes = chat.attributes().unwrap();
+            assert!(attributes.picture().is_some());
+            before.push((
+                user.group_data(chat_id).await.unwrap().unwrap(),
+                attributes.title().to_owned(),
+                attributes.picture().map(ToOwned::to_owned),
+                user.messages(chat_id, 1000).await.unwrap().len(),
+            ));
+        }
+
+        // Bob's self-update migrates the group
+        bob.update_key(chat_id).await.unwrap();
+        for user in users {
+            user.drain().await;
+            user.outbound_service().run_once().await;
+        }
+
+        for (user, (group_data, title, picture, message_count)) in users.into_iter().zip(&before) {
+            assert!(user.has_group_profile_component(chat_id).await.unwrap());
+            let debug_info = user.chat_debug_info(chat_id).await.unwrap();
+            assert!(
+                debug_info.group_data.is_none(),
+                "legacy extension is removed"
+            );
+            let required = debug_info.required_capabilities.unwrap();
+            assert!(
+                required
+                    .extension_types
+                    .contains(&"AppDataDictionary".to_owned())
+            );
+            assert!(
+                required
+                    .proposal_types
+                    .contains(&"AppDataUpdate".to_owned())
+            );
+            assert!(
+                !required
+                    .extension_types
+                    .iter()
+                    .any(|t| t.starts_with("GroupData"))
+            );
+            assert_eq!(
+                user.group_data(chat_id).await.unwrap().as_ref(),
+                Some(group_data)
+            );
+            let chat = user.expect_chat(chat_id).await;
+            let attributes = chat.attributes().unwrap();
+            assert_eq!(attributes.title(), title);
+            assert_eq!(attributes.picture(), picture.as_deref());
+            assert_eq!(
+                user.messages(chat_id, 1000).await.unwrap().len(),
+                *message_count,
+                "migration creates no messages"
+            );
+        }
+
+        // A later self-update changes nothing either
+        alice.update_key(chat_id).await.unwrap();
+        for user in users {
+            user.drain().await;
+            user.outbound_service().run_once().await;
+        }
+        for (user, (group_data, _, _, message_count)) in users.into_iter().zip(&before) {
+            assert_eq!(
+                user.group_data(chat_id).await.unwrap().as_ref(),
+                Some(group_data)
+            );
+            assert_eq!(
+                user.messages(chat_id, 1000).await.unwrap().len(),
+                *message_count
+            );
+        }
+    }
+}
+
+/// A title edit on a legacy group migrates it and announces only the title change.
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn legacy_group_title_edit_migrates() {
+    let mut setup = TestBackend::single().await;
+    let [alice, bob] = setup.add_users().await;
+    setup.connect_users(&alice, &bob).await;
+
+    let chat_id = setup
+        .create_group_with_profile_format(&alice, setup.apq_groups, ProfileFormat::Legacy)
+        .await;
+    setup.invite_to_group(chat_id, &alice, &[&bob]).await;
+    assert!(!bob.has_group_profile_component(chat_id).await.unwrap());
+
+    let title = "New Title".to_owned();
+    alice.set_chat_title(chat_id, title.clone()).await.unwrap();
+    bob.drain().await;
+    bob.outbound_service().run_once().await;
+
+    for user in [&alice, &bob] {
+        assert!(user.has_group_profile_component(chat_id).await.unwrap());
+        let debug_info = user.chat_debug_info(chat_id).await.unwrap();
+        assert!(
+            debug_info.group_data.is_none(),
+            "legacy extension is removed"
+        );
+        assert_eq!(
+            user.expect_chat(chat_id)
+                .await
+                .attributes()
+                .unwrap()
+                .title(),
+            &title
+        );
+    }
+
+    let mut title_changes = Vec::new();
+    for message in bob.system_messages(chat_id).await {
+        match message {
+            SystemMessage::ChangeTitle { new_title, .. } => title_changes.push(new_title),
+            SystemMessage::ChangePicture(_) => panic!("unexpected picture change"),
+            _ => {}
+        }
+    }
+    assert_eq!(title_changes, [title]);
 }

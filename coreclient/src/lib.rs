@@ -86,3 +86,5 @@ pub use airprotos::client::self_group::LinkedDevice;
 
 #[cfg(feature = "test_utils")]
 pub use crate::groups::self_group::SelfGroup;
+#[cfg(feature = "test_utils")]
+pub use crate::job::create_chat::ProfileFormat;
