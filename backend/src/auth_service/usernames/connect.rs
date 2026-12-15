@@ -4,7 +4,6 @@
 
 use aircommon::{
     identifiers::UsernameHash, messages::connection_package::VersionedConnectionPackage,
-    time::ExpirationData,
 };
 use airprotos::{
     auth_service::{
@@ -22,7 +21,6 @@ use chrono::Utc;
 use displaydoc::Display;
 use futures_util::Stream;
 use privacypass::{amortized_tokens::AmortizedToken, private_tokens::Ristretto255};
-use sqlx::PgPool;
 use thiserror::Error;
 use tls_codec::Deserialize;
 use tokio::sync::mpsc;
@@ -55,14 +53,11 @@ pub(crate) trait ConnectUsernameProtocol {
         run_protocol(&self, incoming, &outgoing).await
     }
 
-    /// Returns `None` if the username does not exist or is expired.
-    async fn load_username_expiration_data(
-        &self,
-        hash: &UsernameHash,
-    ) -> sqlx::Result<Option<ExpirationData>>;
-
     /// Hands out a connection package of the username, redeeming `token`
     /// first.
+    ///
+    /// Fails with [`ConnectProtocolError::UsernameNotFound`] if the username
+    /// does not exist or is expired. The token then stays unspent.
     async fn fetch_connection_package(
         &self,
         hash: &UsernameHash,
@@ -128,15 +123,8 @@ async fn run_protocol_impl(
 
     let hash = fetch.hash.ok_or_missing_field("hash")?.try_into()?;
 
-    debug!("load username expiration data");
-    if protocol
-        .load_username_expiration_data(&hash)
-        .await?
-        .is_none()
-    {
-        return Err(ConnectProtocolError::UsernameNotFound);
-    }
-
+    // The username is looked up only after the token redeems, otherwise the
+    // fetch step answers whether a username exists without any token.
     let token = fetch.token.ok_or(ConnectProtocolError::MissingToken)?;
     let token = AmortizedToken::<Ristretto255>::tls_deserialize_exact(&token)
         .map_err(|_| ConnectProtocolError::MalformedToken)?;
@@ -257,13 +245,6 @@ impl From<ConnectProtocolError> for Status {
 }
 
 impl ConnectUsernameProtocol for AuthService {
-    async fn load_username_expiration_data(
-        &self,
-        hash: &UsernameHash,
-    ) -> sqlx::Result<Option<ExpirationData>> {
-        Self::load_username_expiration_data_impl(&self.db_pool, hash).await
-    }
-
     async fn fetch_connection_package(
         &self,
         hash: &UsernameHash,
@@ -273,6 +254,22 @@ impl ConnectUsernameProtocol for AuthService {
         debug!("redeem connection request token");
         self.as_redeem_token(&mut txn, token, OperationType::ConnectUsername)
             .await?;
+
+        // Released clients keep the token after NOT_FOUND, which is why a
+        // missing username rolls the redemption back with the transaction.
+        let Some(expiration_data) =
+            UsernameRecord::load_expiration_data(txn.as_mut(), hash).await?
+        else {
+            return Err(ConnectProtocolError::UsernameNotFound);
+        };
+        if !expiration_data.validate() {
+            // The delete runs after the rollback because it has to persist
+            // while the redemption does not.
+            txn.rollback().await?;
+            UsernameRecord::delete(&self.db_pool, hash).await?;
+            return Err(ConnectProtocolError::UsernameNotFound);
+        }
+
         let package = if let Some(package) =
             StorableSignedConnectionPackage::load_for_username(txn.as_mut(), hash).await?
         {
@@ -301,33 +298,13 @@ impl ConnectUsernameProtocol for AuthService {
     }
 }
 
-impl AuthService {
-    async fn load_username_expiration_data_impl(
-        pool: &PgPool,
-        hash: &UsernameHash,
-    ) -> sqlx::Result<Option<ExpirationData>> {
-        let expiration_data = UsernameRecord::load_expiration_data(pool, hash).await?;
-        let Some(expiration_data) = expiration_data else {
-            return Ok(None);
-        };
-
-        // Delete the username if the expiration date has passed
-        if !expiration_data.validate() {
-            UsernameRecord::delete(pool, hash).await?;
-            return Ok(None);
-        }
-
-        Ok(Some(expiration_data))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::{sync::LazyLock, time};
 
     use aircommon::{
-        credentials::keys::{UsernameSigningKey, UsernameVerifyingKey},
-        time::Duration,
+        credentials::keys::UsernameSigningKey,
+        time::{Duration, ExpirationData},
     };
     use airprotos::{
         auth_service::v1::{
@@ -338,6 +315,7 @@ mod tests {
     };
     use mockall::predicate::*;
     use privacypass::TokenType;
+    use sqlx::PgPool;
     use tls_codec::Serialize;
     use tokio::{sync::mpsc, task::JoinHandle, time::timeout};
     use tokio_stream::wrappers::ReceiverStream;
@@ -409,18 +387,11 @@ mod tests {
 
         let hash = UsernameHash::new([1; 32]);
 
-        // No fetch is expected, so the token is not redeemed. The username
-        // check comes first.
-        let mut mock_protocol = MockConnectUsernameProtocol::new();
-
+        let mut mock_protocol = protocol_mock();
         mock_protocol
-            .expect_load_username_expiration_data()
-            .with(eq(hash))
-            .returning(|_| Ok(None));
-
-        mock_protocol
-            .expect_version_policy()
-            .return_const(Default::default());
+            .expect_fetch_connection_package()
+            .withf(move |fetched_hash, _token| *fetched_hash == hash)
+            .returning(|_, _| Err(ConnectProtocolError::UsernameNotFound));
 
         let (requests, mut responses, run_handle) = run_test_protocol(mock_protocol);
 
@@ -444,18 +415,11 @@ mod tests {
         let signing_key = UsernameSigningKey::generate()?;
 
         let hash = UsernameHash::new([1; 32]);
-        let expiration_data = ExpirationData::new(Duration::days(1));
         let (_decryption_key, connection_package, _metadata) =
             SignedConnectionPackage::generate(hash, &signing_key, false)?;
         let connection_offer = ConnectionOfferMessage::default();
 
-        let mut mock_protocol = MockConnectUsernameProtocol::new();
-
-        mock_protocol
-            .expect_load_username_expiration_data()
-            .with(eq(hash))
-            .returning(move |_| Ok(Some(expiration_data.clone())));
-
+        let mut mock_protocol = protocol_mock();
         let inner_connection_package = connection_package.clone();
         mock_protocol
             .expect_fetch_connection_package()
@@ -470,10 +434,6 @@ mod tests {
             .expect_enqueue_connection_offer()
             .with(eq(hash), eq(connection_offer.clone()))
             .returning(|_, _| Ok(()));
-
-        mock_protocol
-            .expect_version_policy()
-            .return_const(Default::default());
 
         let (requests, mut responses, run_handle) = run_test_protocol(mock_protocol);
 
@@ -527,7 +487,6 @@ mod tests {
         let signing_key = UsernameSigningKey::generate()?;
 
         let hash = UsernameHash::new([1; 32]);
-        let expiration_data = ExpirationData::new(Duration::days(1));
         let connection_package = random_connection_package(
             signing_key.verifying_key().clone(),
             ConnectionPackageType::V2 {
@@ -535,13 +494,7 @@ mod tests {
             },
         );
 
-        let mut mock_protocol = MockConnectUsernameProtocol::new();
-
-        mock_protocol
-            .expect_load_username_expiration_data()
-            .with(eq(hash))
-            .returning(move |_| Ok(Some(expiration_data.clone())));
-
+        let mut mock_protocol = protocol_mock();
         let inner_connection_package = connection_package.clone();
         mock_protocol
             .expect_fetch_connection_package()
@@ -551,10 +504,6 @@ mod tests {
                     inner_connection_package.clone(),
                 ))
             });
-
-        mock_protocol
-            .expect_version_policy()
-            .return_const(Default::default());
 
         let (requests, mut responses, run_handle) = run_test_protocol(mock_protocol);
 
@@ -632,7 +581,6 @@ mod tests {
         let signing_key = UsernameSigningKey::generate()?;
 
         let hash = UsernameHash::new([1; 32]);
-        let expiration_data = ExpirationData::new(Duration::days(1));
         let connection_package = random_connection_package(
             signing_key.verifying_key().clone(),
             ConnectionPackageType::V2 {
@@ -640,13 +588,7 @@ mod tests {
             },
         );
 
-        let mut mock_protocol = MockConnectUsernameProtocol::new();
-
-        mock_protocol
-            .expect_load_username_expiration_data()
-            .with(eq(hash))
-            .returning(move |_| Ok(Some(expiration_data.clone())));
-
+        let mut mock_protocol = protocol_mock();
         let inner_connection_package = connection_package.clone();
         mock_protocol
             .expect_fetch_connection_package()
@@ -656,10 +598,6 @@ mod tests {
                     inner_connection_package.clone(),
                 ))
             });
-
-        mock_protocol
-            .expect_version_policy()
-            .return_const(Default::default());
 
         let (requests, mut responses, run_handle) = run_test_protocol(mock_protocol);
 
@@ -681,52 +619,6 @@ mod tests {
         );
 
         run_handle.await.expect("protocol panicked");
-
-        Ok(())
-    }
-
-    #[sqlx::test]
-    async fn load_username_expiration_data_loads(pool: PgPool) -> anyhow::Result<()> {
-        let hash = UsernameHash::new([1; 32]);
-        let expiration_data = ExpirationData::new(Duration::days(1));
-
-        let record = UsernameRecord {
-            username_hash: hash,
-            verifying_key: UsernameVerifyingKey::from_bytes(vec![1, 2, 3, 4, 5]),
-            expiration_data: expiration_data.clone(),
-        };
-        record.store(&pool).await?;
-
-        let expiration_data = AuthService::load_username_expiration_data_impl(&pool, &hash).await?;
-        assert_eq!(expiration_data.as_ref(), Some(&record.expiration_data));
-
-        Ok(())
-    }
-
-    #[sqlx::test]
-    async fn load_username_expiration_data_deletes_expired_username(
-        pool: PgPool,
-    ) -> anyhow::Result<()> {
-        let hash = UsernameHash::new([1; 32]);
-        let expiration_data = ExpirationData::new(Duration::zero());
-
-        let record = UsernameRecord {
-            username_hash: hash,
-            verifying_key: UsernameVerifyingKey::from_bytes(vec![1, 2, 3, 4, 5]),
-            expiration_data: expiration_data.clone(),
-        };
-        record.store(&pool).await?;
-
-        UsernameRecord::load_verifying_key(&pool, &hash)
-            .await?
-            .expect("username should exist");
-
-        let expiration_data = AuthService::load_username_expiration_data_impl(&pool, &hash).await?;
-        assert_eq!(expiration_data, None);
-
-        // Check that the record is deleted
-        let loaded = UsernameRecord::load_verifying_key(&pool, &hash).await?;
-        assert_eq!(loaded, None);
 
         Ok(())
     }
@@ -756,14 +648,8 @@ mod tests {
         }
     }
 
-    /// A protocol whose username exists.
-    fn protocol_with_username(hash: UsernameHash) -> MockConnectUsernameProtocol {
-        let expiration_data = ExpirationData::new(Duration::days(1));
+    fn protocol_mock() -> MockConnectUsernameProtocol {
         let mut mock_protocol = MockConnectUsernameProtocol::new();
-        mock_protocol
-            .expect_load_username_expiration_data()
-            .with(eq(hash))
-            .returning(move |_| Ok(Some(expiration_data.clone())));
         mock_protocol
             .expect_version_policy()
             .return_const(Default::default());
@@ -775,7 +661,7 @@ mod tests {
         init_test_tracing();
 
         let hash = UsernameHash::new([1; 32]);
-        let mut mock_protocol = protocol_with_username(hash);
+        let mut mock_protocol = protocol_mock();
         mock_protocol
             .expect_fetch_connection_package()
             .times(1)
@@ -798,7 +684,7 @@ mod tests {
 
         let hash = UsernameHash::new([1; 32]);
         // No fetch is expected: nothing is handed out for free.
-        let mock_protocol = protocol_with_username(hash);
+        let mock_protocol = protocol_mock();
 
         let (requests, mut responses, run_handle) = run_test_protocol(mock_protocol);
         requests.send(Ok(fetch_signed_request(hash, None))).await?;
@@ -815,7 +701,7 @@ mod tests {
 
         let hash = UsernameHash::new([1; 32]);
         // No fetch is expected: the token never makes it that far.
-        let mock_protocol = protocol_with_username(hash);
+        let mock_protocol = protocol_mock();
 
         let (requests, mut responses, run_handle) = run_test_protocol(mock_protocol);
         requests
@@ -843,15 +729,31 @@ mod tests {
         pool: &PgPool,
         hash: UsernameHash,
         signing_key: &UsernameSigningKey,
+        validity: Duration,
     ) -> anyhow::Result<()> {
         UsernameRecord {
             username_hash: hash,
             verifying_key: signing_key.verifying_key().clone(),
-            expiration_data: ExpirationData::new(Duration::days(1)),
+            expiration_data: ExpirationData::new(validity),
         }
         .store(pool)
         .await?;
         Ok(())
+    }
+
+    async fn store_legacy_package(
+        pool: &PgPool,
+        hash: UsernameHash,
+        signing_key: &UsernameSigningKey,
+    ) -> anyhow::Result<VersionedConnectionPackage> {
+        let package = random_connection_package(
+            signing_key.verifying_key().clone(),
+            ConnectionPackageType::V2 {
+                is_last_resort: false,
+            },
+        );
+        StorableConnectionPackage::store_multiple_for_username(pool, [&package], &hash).await?;
+        Ok(package)
     }
 
     /// The fallback used to live in the protocol, where the mock covered it.
@@ -860,14 +762,8 @@ mod tests {
         let service = setup(&pool).await?;
         let signing_key = UsernameSigningKey::generate()?;
         let hash = UsernameHash::new([1; 32]);
-        store_username(&pool, hash, &signing_key).await?;
-        let stored = random_connection_package(
-            signing_key.verifying_key().clone(),
-            ConnectionPackageType::V2 {
-                is_last_resort: false,
-            },
-        );
-        StorableConnectionPackage::store_multiple_for_username(&pool, [&stored], &hash).await?;
+        store_username(&pool, hash, &signing_key, Duration::days(1)).await?;
+        let stored = store_legacy_package(&pool, hash, &signing_key).await?;
 
         let token = issue_one_token(&service, &pool, OperationType::ConnectUsername).await?;
         let fetched = service.fetch_connection_package(&hash, token).await?;
@@ -875,6 +771,71 @@ mod tests {
             panic!("expected the legacy package");
         };
         assert_eq!(fetched, stored);
+        Ok(())
+    }
+
+    #[sqlx::test]
+    async fn fetch_connection_package_redeems_before_the_username_lookup(
+        pool: PgPool,
+    ) -> anyhow::Result<()> {
+        let service = setup(&pool).await?;
+        let unknown_hash = UsernameHash::new([1; 32]);
+        let token = AmortizedToken::<Ristretto255>::tls_deserialize_exact(dummy_token())?;
+
+        let result = service.fetch_connection_package(&unknown_hash, token).await;
+        let Err(ConnectProtocolError::TokenRedemption(_)) = result else {
+            panic!("expected a redemption error, got {result:?}");
+        };
+        Ok(())
+    }
+
+    #[sqlx::test]
+    async fn fetch_connection_package_keeps_the_token_of_an_unknown_username(
+        pool: PgPool,
+    ) -> anyhow::Result<()> {
+        let service = setup(&pool).await?;
+        let signing_key = UsernameSigningKey::generate()?;
+        let hash = UsernameHash::new([1; 32]);
+        let token = issue_one_token(&service, &pool, OperationType::ConnectUsername).await?;
+
+        let result = service.fetch_connection_package(&hash, token.clone()).await;
+        let Err(ConnectProtocolError::UsernameNotFound) = result else {
+            panic!("expected UsernameNotFound, got {result:?}");
+        };
+
+        store_username(&pool, hash, &signing_key, Duration::days(1)).await?;
+        store_legacy_package(&pool, hash, &signing_key).await?;
+        service.fetch_connection_package(&hash, token).await?;
+        Ok(())
+    }
+
+    #[sqlx::test]
+    async fn fetch_connection_package_deletes_an_expired_username(
+        pool: PgPool,
+    ) -> anyhow::Result<()> {
+        let service = setup(&pool).await?;
+        let signing_key = UsernameSigningKey::generate()?;
+        let hash = UsernameHash::new([1; 32]);
+        store_username(&pool, hash, &signing_key, Duration::zero()).await?;
+        let token = issue_one_token(&service, &pool, OperationType::ConnectUsername).await?;
+
+        let result = service.fetch_connection_package(&hash, token.clone()).await;
+        let Err(ConnectProtocolError::UsernameNotFound) = result else {
+            panic!("expected UsernameNotFound, got {result:?}");
+        };
+        assert_eq!(
+            UsernameRecord::load_expiration_data(&pool, &hash).await?,
+            None
+        );
+
+        // The token stays unspent.
+        service
+            .as_redeem_token(
+                pool.acquire().await?.as_mut(),
+                token,
+                OperationType::ConnectUsername,
+            )
+            .await?;
         Ok(())
     }
 }

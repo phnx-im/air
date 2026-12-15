@@ -437,7 +437,7 @@ pub(crate) mod tests {
         Ok(())
     }
 
-    /// `as_issue_single_token` issues exactly one token without checking allowance.
+    /// `as_issue_single_token` issues exactly one token.
     #[sqlx::test]
     async fn issue_single_token_for_delete(pool: PgPool) -> anyhow::Result<()> {
         let (service, public_keys) = setup_with_keypair(&pool).await?;
@@ -1113,7 +1113,7 @@ pub(crate) mod tests {
             .await;
 
         match issuance {
-            Err(IssueTokenBatchError::BadRequest(_)) => {}
+            Err(IssueTokenBatchError::BadRequest("unknown token key id")) => {}
             // There was a key collision, but then the proof on the client must fail.
             Ok(TokenBatchIssuance::Issued(response)) => {
                 assert!(response.issue_tokens(&token_state).is_err());
