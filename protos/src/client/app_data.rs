@@ -260,21 +260,30 @@ impl GroupAppData {
         Ok(dict)
     }
 
+    /// Returns a list of components that differ from those in `extensions`.
+    ///
+    /// Only the components this type writes are compared: the `AppComponents` list, the Air
+    /// component, SafeAad and the profile.
     pub fn to_components(
         &self,
         extensions: &Extensions<GroupContext>,
     ) -> Result<Vec<ComponentData>, codec::Error> {
-        let mut dict = extensions
+        let current = extensions
             .app_data_dictionary()
-            .map(|extension| extension.dictionary().clone())
-            .unwrap_or_default();
-        self.write_into(&mut dict)?;
+            .map(|extension| extension.dictionary());
 
+        let mut dict = AppDataDictionary::new();
+        // Re-seed app components to keep foreign ids
+        if let Some(data) = current.and_then(|cur| cur.get(&ComponentType::AppComponents.into())) {
+            dict.insert(ComponentType::AppComponents.into(), data.to_vec());
+        }
+        self.write_into(&mut dict)?;
         let owned = iter::once(ComponentType::AppComponents.into()).chain(self.component_ids());
         Ok(owned
             .filter_map(|id| {
-                dict.get(&id)
-                    .map(|data| ComponentData::from_parts(id, data.to_vec().into()))
+                let data = dict.remove(&id)?; // takes ownership of bytes
+                let changed = current.and_then(|cur| cur.get(&id)) != Some(data.as_slice());
+                changed.then(|| ComponentData::from_parts(id, data))
             })
             .collect())
     }
@@ -633,6 +642,19 @@ mod test {
         }
 
         assert_eq!(dict, dictionary_of(data.to_extension().unwrap()));
+    }
+
+    #[test]
+    fn unchanged_app_data_yields_no_components() {
+        let data = GroupAppData {
+            is_self_group: true,
+            safe_aad_components: Some(vec![VC_COMPONENT_ID]),
+            profile: Some(test_profile()),
+            tombstone: Some(GroupTombstone::deleted(TimeStamp::now())),
+        };
+        let extensions = Extensions::from_vec(vec![data.to_extension().unwrap()]).unwrap();
+
+        assert!(data.to_components(&extensions).unwrap().is_empty());
     }
 
     #[test]
