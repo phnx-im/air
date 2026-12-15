@@ -5,6 +5,8 @@
 use std::collections::{HashMap, HashSet, hash_map::Entry};
 #[cfg(target_os = "linux")]
 use std::sync::Arc;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+use std::sync::LazyLock;
 
 use aircommon::{identifiers::UserId, messages::client_state::NotificationSuppression};
 use aircoreclient::{
@@ -32,6 +34,18 @@ use crate::{
 mod linux;
 #[cfg(target_os = "windows")]
 mod windows;
+
+/// App id of the running flavor, as exported by the runner.
+///
+/// Falls back to the production id when the variable is unset, e.g. in tests.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+fn app_id() -> &'static str {
+    const ENV_VAR: &str = "AIR_APP_ID";
+    const FALLBACK: &str = "ms.air.Air";
+    static APP_ID: LazyLock<String> =
+        LazyLock::new(|| std::env::var(ENV_VAR).unwrap_or_else(|_| FALLBACK.to_owned()));
+    &APP_ID
+}
 
 /// Alert mode of a chat
 enum AlertMode {

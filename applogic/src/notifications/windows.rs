@@ -14,12 +14,6 @@ use uuid::Uuid;
 
 use crate::notifications::{NotificationContent, NotificationHandle, NotificationId};
 
-/// The AppUserModelID of the app.
-///
-/// Must match the installer's Start menu shortcut and the runner. Windows drops
-/// toasts with an unregistered ID.
-pub(super) const APP_ID: &str = "ms.air.Air";
-
 /// Shows a toast and blocks until it is handed to Windows.
 pub(super) fn show(notification: NotificationContent) -> ::windows::core::Result<()> {
     let NotificationContent {
@@ -51,13 +45,14 @@ pub(super) fn show(notification: NotificationContent) -> ::windows::core::Result
     if !chat.is_nil() {
         toast.SetGroup(&HSTRING::from(chat.to_string()))?;
     }
-    ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(APP_ID))?.Show(&toast)
+    ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(super::app_id()))?
+        .Show(&toast)
 }
 
 /// Lists the toasts of the app in the Notification Center.
 pub(super) fn active() -> ::windows::core::Result<Vec<NotificationHandle>> {
     let history = ToastNotificationManager::History()?;
-    let toasts = history.GetHistoryWithId(&APP_ID.into())?;
+    let toasts = history.GetHistoryWithId(&super::app_id().into())?;
     let mut handles = Vec::new();
     for toast in toasts {
         let Ok(identifier) = Uuid::parse_str(&toast.Tag()?.to_string()) else {
@@ -78,7 +73,7 @@ pub(super) fn active() -> ::windows::core::Result<Vec<NotificationHandle>> {
 pub(super) fn cancel(identifiers: &[NotificationId]) -> ::windows::core::Result<()> {
     let identifiers: HashSet<Uuid> = identifiers.iter().map(|id| id.0).collect();
     let history = ToastNotificationManager::History()?;
-    let app_id = HSTRING::from(APP_ID);
+    let app_id = HSTRING::from(super::app_id());
     for toast in history.GetHistoryWithId(&app_id)? {
         let tag = toast.Tag()?;
         let Ok(identifier) = Uuid::parse_str(&tag.to_string()) else {

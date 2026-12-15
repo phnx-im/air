@@ -55,7 +55,10 @@ impl LinuxNotifier {
         )
         .await?;
         proxy
-            .call_method("Register", &("ms.air.Air", HashMap::<&str, Variant>::new()))
+            .call_method(
+                "Register",
+                &(super::app_id(), HashMap::<&str, Variant>::new()),
+            )
             .await?;
         Ok(())
     }
@@ -139,7 +142,7 @@ async fn show_direct(
     // for GNOME 46+ compatibility
     hints.insert("sender-pid", std::process::id().into());
     hints.insert("x-gnome-stack-group", format!("air-chat-{chat_id}").into());
-    hints.insert("desktop-entry", "ms.air.Air".into());
+    hints.insert("desktop-entry", super::app_id().into());
 
     proxy
         .call_method(
@@ -147,7 +150,7 @@ async fn show_direct(
             &(
                 "Air",              // app_name
                 0u32,               // replaces_id
-                "ms.air.Air",       // icon
+                super::app_id(),    // icon
                 title,              // summary
                 body,               // body
                 Vec::<&str>::new(), // actions
