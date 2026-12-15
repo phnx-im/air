@@ -27,7 +27,6 @@ pub(crate) enum RpcMethod {
     // AS
     StageUserProfile,
     MergeUserProfile,
-    IssueTokens,
     IssueTokenBatch,
     ReportSpam,
     PublishConnectionPackages,
@@ -66,7 +65,6 @@ impl RpcMethod {
         match self {
             RpcMethod::StageUserProfile => "StageUserProfile",
             RpcMethod::MergeUserProfile => "MergeUserProfile",
-            RpcMethod::IssueTokens => "IssueTokens",
             RpcMethod::IssueTokenBatch => "IssueTokenBatch",
             RpcMethod::ReportSpam => "ReportSpam",
             RpcMethod::PublishConnectionPackages => "PublishConnectionPackages",

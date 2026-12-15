@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #![expect(clippy::doc_lazy_continuation)]
 
-use chrono::{DateTime, Datelike, Days, Months, Utc};
+use chrono::{DateTime, Datelike, Utc};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use strum::VariantArray;
 
@@ -20,14 +20,6 @@ impl OperationType {
             OperationType::AddUsername => 10,
             OperationType::GetInviteCode => 1,
             OperationType::ConnectUsername => 30,
-        }
-    }
-
-    pub fn valid_until_starting_at(&self, at: DateTime<Utc>) -> DateTime<Utc> {
-        match self {
-            OperationType::Unspecified => at,
-            OperationType::AddUsername => at + Months::new(1),
-            OperationType::GetInviteCode | OperationType::ConnectUsername => at + Days::new(1),
         }
     }
 

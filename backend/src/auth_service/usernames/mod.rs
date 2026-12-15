@@ -20,7 +20,7 @@ use tokio::task::spawn_blocking;
 use tonic::Status;
 use tracing::{error, warn};
 
-use crate::errors::auth_service::{IssueTokensError, RedeemTokenError};
+use crate::errors::auth_service::{IssueTokenBatchError, RedeemTokenError};
 
 use super::AuthService;
 
@@ -230,7 +230,7 @@ pub(crate) enum DeleteUsernameError {
     /// Username not found
     UsernameNotFound,
     /// Token issuance failed
-    TokenIssuance(#[from] IssueTokensError),
+    TokenIssuance(#[from] IssueTokenBatchError),
 }
 
 impl From<DeleteUsernameError> for Status {
@@ -276,29 +276,19 @@ impl From<RefreshUsernameError> for Status {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
-
     use aircommon::{
         identifiers::UsernameHash,
         time::{Duration, ExpirationData},
     };
     use airprotos::auth_service::v1::OperationType;
     use chrono::Utc;
-    use privacypass::{
-        amortized_tokens::{AmortizedBatchTokenRequest, AmortizedToken},
-        auth::authenticate::TokenChallenge,
-        common::private::{PrivateCipherSuite, PublicKey, deserialize_public_key},
-        private_tokens::Ristretto255,
-    };
+    use privacypass::{amortized_tokens::AmortizedToken, private_tokens::Ristretto255};
     use sqlx::PgPool;
     use tokio_util::sync::CancellationToken;
 
     use crate::{
         air_service::BackendService,
-        auth_service::{
-            AuthService, client_record::persistence::tests::store_random_client_record,
-            user_record::persistence::tests::store_random_user_record,
-        },
+        auth_service::{AuthService, client_api::privacy_pass::tests::issue_one_token},
     };
 
     use super::*;
@@ -326,55 +316,11 @@ mod tests {
         52, 45, 2, 134, 87, 81, 168, 75, 225, 173, 118, 108, 250,
     ]);
 
-    pub(super) async fn issue_token(
-        service: &AuthService,
-        pool: &PgPool,
-        operation_type: OperationType,
-    ) -> anyhow::Result<AmortizedToken<Ristretto255>> {
-        let public_keys: HashMap<OperationType, PublicKey<Ristretto255>> =
-            crate::auth_service::privacy_pass::load_batched_token_keys(pool)
-                .await?
-                .into_iter()
-                .filter_map(|btr| {
-                    let public_key =
-                        deserialize_public_key::<Ristretto255>(&btr.public_key).ok()?;
-                    Some((btr.operation_type, public_key))
-                })
-                .collect();
-
-        let public_key = *public_keys.get(&operation_type).unwrap();
-        let user_record = store_random_user_record(pool).await?;
-        let _client_record =
-            store_random_client_record(pool, user_record.user_id().clone()).await?;
-
-        let challenge = TokenChallenge::new(
-            Ristretto255::token_type(),
-            "example.com",
-            None,
-            &["example.com".to_string()],
-        );
-
-        let (token_request, token_state) =
-            AmortizedBatchTokenRequest::<Ristretto255>::new(public_key, &challenge, 1)?;
-
-        let token_response = service
-            .as_issue_tokens(
-                user_record.user_id(),
-                operation_type,
-                token_request,
-                Utc::now(),
-            )
-            .await?;
-
-        let mut tokens = token_response.issue_tokens(&token_state)?;
-        Ok(tokens.remove(0))
-    }
-
     async fn username_token(
         service: &AuthService,
         pool: &PgPool,
     ) -> anyhow::Result<AmortizedToken<Ristretto255>> {
-        issue_token(service, pool, OperationType::AddUsername).await
+        issue_one_token(service, pool, OperationType::AddUsername).await
     }
 
     // as_check_username_exists
