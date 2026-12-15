@@ -17,6 +17,7 @@ use crate::{
     bump_version::{self, Bump},
     release_notes,
     util::workspace_root,
+    validate_l10n::{self, ValidateArgs},
 };
 
 #[derive(clap::Args)]
@@ -55,6 +56,9 @@ impl std::str::FromStr for NextVersion {
 
 /// Cuts a `release/0.X` branch at the given commit (defaults to `origin/main`,
 /// which is fetched first) and commits the Linux metainfo release entry on it.
+///
+/// The ARB files at the commit must pass `validate-l10n` before anything is
+/// created.
 ///
 /// The release notes for the stores are committed on the release branch as
 /// well, unless the commit already has them. They come from
@@ -114,6 +118,7 @@ pub(crate) fn run(args: CutArgs) -> Result<()> {
         existing.trim().is_empty(),
         "{release_branch} already exists on origin"
     );
+    check_l10n(&shell, &commit)?;
 
     let next = match args.next {
         Some(NextVersion::Bump(bump)) => bump_version::increment(&current, bump),
@@ -172,6 +177,16 @@ pub(crate) fn run(args: CutArgs) -> Result<()> {
     println!("becomes an ancestor of main. Merge hotfixes on {release_branch} back");
     println!("the same way (-X ours keeps main's own version numbers on conflict).");
     Ok(())
+}
+
+/// Runs `validate-l10n` on the ARB files at the commit to cut.
+fn check_l10n(shell: &Shell, commit: &str) -> Result<()> {
+    cmd!(shell, "git switch --quiet --detach {commit}").run()?;
+    let checked = validate_l10n::run(ValidateArgs::default());
+    cmd!(shell, "git switch --quiet main").run()?;
+    checked.with_context(|| {
+        format!("the l10n checks fail at {commit}, fix the ARB files on main and cut again")
+    })
 }
 
 /// Returns the release notes of the version to commit on the release branch,

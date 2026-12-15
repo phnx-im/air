@@ -242,7 +242,7 @@ run-server:
 bump-version *args:
     cargo xtask bump-version {{args}}
 
-# Cut a release/0.X branch from main (at the given commit, default HEAD).
+# Cut a release/0.X branch at a commit of main (default origin/main) if it passes check-l10n.
 cut-release *args:
     cargo xtask cut-release {{args}}
 
