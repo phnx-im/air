@@ -28,26 +28,19 @@ modules:
   - name: air
     buildsystem: simple
     build-options:
-      append-path: /usr/lib/sdk/llvm23/bin:/var/lib/flutter/bin:/run/build/air/home/.cargo/bin
+      append-path: /usr/lib/sdk/llvm23/bin:/var/lib/flutter/bin:/var/lib/cargo/bin
       prepend-ld-library-path: /usr/lib/sdk/llvm23/lib
       env:
-        HOME: /run/build/air/home
+        # Toolchain from the rustup module
+        RUSTUP_HOME: /var/lib/rustup
+        RUSTUP_TOOLCHAIN: '{{ rust_channel }}'
+        CARGO_HOME: /run/build/air/cargo-home
+        # Location of the pub packages from pubspec-sources.json
         PUB_CACHE: /run/build/air/pub-cache
         AIR_BUILD_NUMBER: '{{ build_number }}'
     build-commands:
-      # Setup the Rust toolchain in $HOME
-      #
-      # Flutter's hooks_runner 1.5 passes only HOME and PATH to rustup and cargo.
-      # Since 1.6.2 (Flutter 3.50) RUSTUP_* and CARGO_* pass, then plain env vars
-      # are enough.
-      - mkdir -p $HOME/.cargo $HOME/.rustup
-      - ln -s /var/lib/rustup/toolchains /var/lib/rustup/update-hashes $HOME/.rustup/
-      - cp /var/lib/rustup/settings.toml $HOME/.rustup/
-      - ln -s /var/lib/cargo/bin $HOME/.cargo/bin
-      - cp cargo-config.toml $HOME/.cargo/config.toml
-      - rustup override set {{ rust_channel }} --path /run/build/air/src/applogic
-      # Config
-      - printf '\n[env]\nAIR_BUILD_NUMBER = "%s"\n' "$AIR_BUILD_NUMBER" >> $HOME/.cargo/config.toml
+      # Configure
+      - printf '\n[env]\nAIR_BUILD_NUMBER = "%s"\n' "$AIR_BUILD_NUMBER" >> .cargo/config.toml
       # Build
       - cd src/app && flutter pub get --offline --enforce-lockfile
       - cd src/app && flutter build linux --release --flavor {{ flavor }} --no-pub --build-number=${AIR_BUILD_NUMBER}
