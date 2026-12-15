@@ -51,7 +51,7 @@ class _HomeScreenMobileLayout extends HookWidget {
       if (!controller.hasClients) return;
       controller.animateTo(
         0,
-        duration: Effect.duration(MotionPreset.medium),
+        duration: Effect.duration(MotionPreset.regular),
         curve: Effect.easeOutQuart,
       );
     }
