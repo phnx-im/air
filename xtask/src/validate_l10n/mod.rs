@@ -296,6 +296,16 @@ pub(crate) struct ValidateArgs {
     template: String,
 }
 
+impl Default for ValidateArgs {
+    fn default() -> Self {
+        Self {
+            project_root: DEFAULT_PROJECT_ROOT.to_owned(),
+            arb_dir: DEFAULT_ARB_DIR.to_owned(),
+            template: DEFAULT_TEMPLATE.to_owned(),
+        }
+    }
+}
+
 pub(crate) fn run(args: ValidateArgs) -> Result<()> {
     let project_root = resolve(workspace_root().as_ref(), &args.project_root);
     let arb_dir = resolve(project_root.as_ref(), &args.arb_dir);

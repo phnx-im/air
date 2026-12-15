@@ -357,7 +357,7 @@ class _CreateGroupDetailsPane extends HookWidget {
       }
       if (!context.mounted) return;
       navigationCubit.pop();
-      await navigationCubit.openChat(chatId);
+      navigationCubit.openChat(chatId);
     } catch (error, stackTrace) {
       _log.severe(
         'Failed to create group "$groupName": $error',

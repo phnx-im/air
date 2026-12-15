@@ -50,13 +50,6 @@ impl NotificationContextBase {
         });
     }
 
-    /// Clears the notifications a chat has already posted, for when it opens.
-    pub async fn chat_opened(&self, chat_id: ChatId) {
-        self.notification_service
-            .cancel_chat_notifications([chat_id])
-            .await;
-    }
-
     #[frb(ignore)]
     pub(crate) fn subscribe(&self) -> watch::Receiver<NotificationPolicy> {
         self.policy_tx.subscribe()

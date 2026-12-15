@@ -581,7 +581,7 @@
       "used_by": [
         {
           "name": "ecdsa",
-          "version": "0.17.0",
+          "version": "0.17.1",
           "repository": "https://github.com/RustCrypto/signatures"
         },
         {

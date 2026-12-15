@@ -125,9 +125,7 @@ class _AppState extends State<App> {
       return;
     }
     _appRouter.dismissOverlays();
-    unawaited(
-      _navigationCubit.openShare(handoff.share, chatId: handoff.chatId),
-    );
+    _navigationCubit.openShare(handoff.share, chatId: handoff.chatId);
   }
 
   void _onOpenedLink(String url) {

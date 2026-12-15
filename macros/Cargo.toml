@@ -4,7 +4,7 @@
 
 [package]
 name = "airmacros"
-version = "0.28.0"
+version = "0.29.0"
 authors = ["Phoenix R&D GmbH <hello@phnx.im>"]
 edition = "2024"
 publish = false
