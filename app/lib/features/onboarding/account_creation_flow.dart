@@ -180,7 +180,7 @@ class _AccountCreationFlowState extends State<AccountCreationFlow> {
           ? Button(
               size: ButtonSize.small,
               type: ButtonType.secondary,
-              label: loc.usernameOnboarding_next,
+              label: loc.usernameOnboarding_skip,
               state: _isAddingUsername
                   ? ButtonState.disabled
                   : ButtonState.active,

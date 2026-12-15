@@ -333,7 +333,7 @@ void main() {
       await submit(tester, 'Join Air');
       await submit(tester, 'Create');
 
-      await submit(tester, 'Next');
+      await submit(tester, 'Skip');
 
       verify(() => navigationCubit.openHome()).called(1);
     });

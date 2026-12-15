@@ -694,9 +694,9 @@
   "@usernameOnboarding_error": {
     "description": "Error shown when adding a username during sign up fails on the server."
   },
-  "usernameOnboarding_next": "Next",
-  "@usernameOnboarding_next": {
-    "description": "Button that continues past the username step without adding one."
+  "usernameOnboarding_skip": "Skip",
+  "@usernameOnboarding_skip": {
+    "description": "Small button in the header of the last sign-up step, which asks for an optional username. Ends sign-up without adding a username and opens the chats list. Keep it short."
   },
   "usernameOnboarding_usernameInputName": "Username (optional)",
   "@usernameOnboarding_usernameInputName": {
@@ -1591,17 +1591,17 @@
   "@chatList_newGroup": {
     "description": "Menu item in the chat list header that starts creating a group chat."
   },
-  "chatList_noChats": "Add a contact or invite someone to Air",
-  "@chatList_noChats": {
-    "description": "Shown in the middle of the chats list while it has no chats, above the Add contact and Invite to Air buttons."
+  "chatList_addFirstContact": "Add your first contact to start messaging.",
+  "@chatList_addFirstContact": {
+    "description": "Shown in the middle of the chats list while it has no chats, above the Add contact button. New accounts land here right after sign-up."
   },
   "chatList_inviteToAir": "Invite to Air",
   "@chatList_inviteToAir": {
-    "description": "Item in the chats list's compose menu, after the new contact and new group items, and a button on the empty chats list. Opens a sheet with a message that invites someone to Air."
+    "description": "Item in the chats list's compose menu, after the new contact and new group items. Opens a sheet with a message that invites someone to Air."
   },
   "chatList_addContact": "Add contact",
   "@chatList_addContact": {
-    "description": "Button on the empty chats list that opens the form to add a contact by username."
+    "description": "The only button on the empty chats list, below the text asking to add a first contact. Opens the form to add a contact by username."
   },
   "inviteSheet_title": "Invite to Air",
   "@inviteSheet_title": {

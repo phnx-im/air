@@ -25,7 +25,6 @@ import 'package:air/features/chat/chats_repository.dart';
 import 'package:air/features/chat/mute_chat_sheet.dart';
 import 'package:air/features/chat_list/add_contact_dialog.dart';
 import 'package:air/features/chat_list/doze_reminder.dart';
-import 'package:air/features/chat_list/invite_sheet.dart';
 import 'package:air/features/chat_list/update_reminder.dart';
 import 'package:air/features/message_list/display_message_tile.dart';
 import 'package:air/features/navigation/navigation_cubit.dart';
@@ -184,35 +183,17 @@ class _NoChats extends StatelessWidget {
           mainAxisSize: .min,
           children: [
             _BalancedText(
-              loc.chatList_noChats,
+              loc.chatList_addFirstContact,
               style: typeScale.header.m.style(color: palette.text.quaternary),
             ),
             const SizedBox(height: S.s24),
-            // Each button as wide as the wider one, which makes the pair read
-            // as one block. Both are primary since the two ways out weigh the
-            // same.
-            IntrinsicWidth(
-              child: Column(
-                mainAxisSize: .min,
-                crossAxisAlignment: .stretch,
-                spacing: S.s12,
-                children: [
-                  Button(
-                    size: ButtonSize.current,
-                    type: .primary,
-                    label: loc.chatList_addContact,
-                    onPressed: () => showDialog(
-                      context: context,
-                      builder: (context) => const AddContactDialog(),
-                    ),
-                  ),
-                  Button(
-                    size: ButtonSize.current,
-                    type: .primary,
-                    label: loc.chatList_inviteToAir,
-                    onPressed: () => showInviteSheet(context),
-                  ),
-                ],
+            Button(
+              size: ButtonSize.current,
+              type: .primary,
+              label: loc.chatList_addContact,
+              onPressed: () => showDialog(
+                context: context,
+                builder: (context) => const AddContactDialog(),
               ),
             ),
           ],

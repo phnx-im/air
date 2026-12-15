@@ -7,7 +7,6 @@ import 'dart:typed_data';
 import 'package:air/features/chat/chats_repository.dart';
 import 'package:air/features/chat_list/add_contact_dialog.dart';
 import 'package:air/features/chat_list/chat_list_content.dart';
-import 'package:air/features/chat_list/invite_sheet.dart';
 import 'package:air/core/api/markdown.dart';
 import 'package:air/core/core.dart';
 import 'package:air/ds/foundations/foundations.dart';
@@ -437,15 +436,12 @@ void main() {
       expect(find.byType(AddContactDialog), findsOneWidget);
     });
 
-    testWidgets('an empty list offers to invite someone to Air', (
+    testWidgets('an empty list leaves inviting to the compose menu', (
       tester,
     ) async {
       await tester.pumpWidget(buildSubject(chats: []));
 
-      await tester.tap(find.text('Invite to Air'));
-      await tester.pumpAndSettle();
-
-      expect(find.byType(InviteView), findsOneWidget);
+      expect(find.text('Invite to Air'), findsNothing);
     });
 
     testWidgets('an empty list of share destinations offers no actions', (
