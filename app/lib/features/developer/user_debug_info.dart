@@ -72,16 +72,11 @@ class TimedTasksCard extends StatelessWidget {
   Future<void> _trigger(TimedTaskDebugInfo task) async {
     try {
       await user.triggerTimedTask(task.id);
-      showSnackBarStandalone(
-        (_) => 'Triggered ${task.name}',
-        tone: .success,
-        duration: const Duration(seconds: 2),
-      );
+      showSnackBarStandalone((_) => 'Triggered ${task.name}', tone: .success);
     } catch (error) {
       showSnackBarStandalone(
         (_) => 'Failed to trigger ${task.name}: $error',
         tone: .danger,
-        duration: const Duration(seconds: 3),
       );
     }
     onTriggered();

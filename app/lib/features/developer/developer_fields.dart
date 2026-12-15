@@ -204,11 +204,7 @@ class DeveloperInfoRow extends StatelessWidget {
       surface: developerCardFill(context),
       onTap: () {
         Clipboard.setData(ClipboardData(text: value));
-        showSnackBarStandalone(
-          (_) => 'Copied $label',
-          tone: .success,
-          duration: const Duration(seconds: 2),
-        );
+        showSnackBarStandalone((_) => 'Copied $label', tone: .success);
       },
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: S.s16, vertical: S.s12),
