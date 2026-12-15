@@ -48,9 +48,9 @@ modules:
       - install -d /app/lib/air /app/bin
       - cp -a src/app/build/linux/*/{{ flavor }}/release/bundle/. /app/lib/air/
       - ln -s ../lib/air/air /app/bin/air
-      - install -Dm644 src/app/linux/ms.air.Air.desktop /app/share/applications/ms.air.Air.desktop
-      - install -Dm644 src/app/linux/ms.air.Air.svg /app/share/icons/hicolor/scalable/apps/ms.air.Air.svg
-      - install -Dm644 src/app/linux/ms.air.Air.metainfo.xml /app/share/metainfo/ms.air.Air.metainfo.xml
+      - install -Dm644 src/app/linux/${FLATPAK_ID}.desktop /app/share/applications/${FLATPAK_ID}.desktop
+      - install -Dm644 src/app/linux/${FLATPAK_ID}.svg /app/share/icons/hicolor/scalable/apps/${FLATPAK_ID}.svg
+      - install -Dm644 src/app/linux/${FLATPAK_ID}.metainfo.xml /app/share/metainfo/${FLATPAK_ID}.metainfo.xml
       - install -Dm644 src/LICENSES/AGPL-3.0-or-later.txt /app/share/licenses/${FLATPAK_ID}/AGPL-3.0-or-later.txt
       - install -Dm644 air.service /app/share/dbus-1/services/${FLATPAK_ID}.service
     sources:
