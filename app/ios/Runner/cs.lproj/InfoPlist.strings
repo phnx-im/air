@@ -1,3 +1,4 @@
 CFBundleDisplayName = "Air";
 NSCameraUsageDescription = "Air používá fotoaparát k pořizování fotek do vašich chatů a ke skenování QR kódu při propojování zařízení.";
 NSPhotoLibraryUsageDescription = "Air používá vaši knihovnu fotek k odesílání fotek v chatech a k nastavení profilových obrázků a obrázků skupin.";
+NSPhotoLibraryAddUsageDescription = "Air ukládá fotky a videa z chatů do vaší knihovny fotek.";

@@ -6,7 +6,6 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:air/app.dart' show scaffoldMessengerKey;
 import 'package:air/core/api/markdown.dart';
 import 'package:air/core/core.dart';
 import 'package:air/core/lib.dart' show U8Array32;
@@ -29,11 +28,13 @@ import 'package:air/features/user/user_cubit.dart';
 import 'package:air/features/user/user_settings_cubit.dart';
 import 'package:air/features/user/users_cubit.dart';
 import 'package:air/l10n/l10n.dart';
+import 'package:air/platform/method_channel.dart';
 import 'package:air/share/pending_share.dart';
 import 'package:bloc_test/bloc_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:air/util/scaffold_messenger.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -193,9 +194,9 @@ void main() {
     child: Builder(
       builder: (context) => MaterialApp(
         debugShowCheckedModeBanner: false,
-        scaffoldMessengerKey: scaffoldMessengerKey,
         theme: testThemeData(MediaQuery.platformBrightnessOf(context)),
         localizationsDelegates: appLocalizationsDelegates,
+        builder: (context, child) => RootScaffold(child: child!),
         home: Scaffold(
           body: ChatScreenView(
             createMessageCubit: createMockMessageCubit,
@@ -235,6 +236,30 @@ void main() {
       expect(errorSnackbar(), findsOneWidget);
       expect(inputController.text, 'Hello there');
     });
+
+    for (final (name, safeArea) in [('', 0.0), ('_safe_area', 48.0)]) {
+      testWidgets('renders the error snackbar above the composer$name', (
+        tester,
+      ) async {
+        // Physical pixels
+        tester.view.padding = FakeViewPadding(
+          bottom: safeArea * tester.view.devicePixelRatio,
+        );
+        addTearDown(tester.view.resetPadding);
+        when(() => chatDetailsCubit.sendMessage(any()))
+            .thenAnswer((_) async => throw Exception('send failed'));
+
+        await tester.pumpWidget(buildSubject());
+        await tester.pump();
+
+        await typeAndSend(tester, 'Hello there');
+
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('goldens/composer_error_snackbar$name.png'),
+        );
+      });
+    }
 
     for (final (error, label) in [
       (
@@ -750,7 +775,7 @@ void main() {
 
       await tester.tap(buttonWith(AppIconType.plus));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(loc.attachment_otherFiles));
+      await tester.tap(find.text(loc.attachment_files));
       await tester.pumpAndSettle();
 
       expect(
@@ -1204,6 +1229,128 @@ void main() {
         ),
         findsOneWidget,
       );
+    });
+  });
+
+  group('MessageComposer keyboard image paste', () {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    late Directory tempDir;
+    late Completer<void> staged;
+
+    setUp(() {
+      tempDir = Directory.systemTemp.createTempSync('composer_paste_test');
+      when(() => chatDetailsCubit.newStagedPath(any()))
+          .thenAnswer((invocation) {
+            final ext = invocation.positionalArguments.single as String;
+            return '${tempDir.path}/pasted.$ext';
+          });
+      initMethodChannel(
+        StreamController<ChatId>().sink,
+        StreamController<ShareHandoff>().sink,
+        StreamController<String>().sink,
+      );
+      staged = Completer();
+      when(
+        () => chatDetailsCubit.stageAttachment(
+          any(),
+          isTempFile: any(named: 'isTempFile'),
+          pixels: any(named: 'pixels'),
+        ),
+      ).thenAnswer((_) async {
+        staged.complete();
+        return null;
+      });
+    });
+
+    tearDown(() {
+      platform.setMethodCallHandler(null);
+      tempDir.deleteSync(recursive: true);
+    });
+
+    // Sends what the iOS side sends when the keyboard pastes an image, then
+    // gives the composer time to write the image to disk and stage it.
+    Future<void> pasteFromKeyboard(
+      WidgetTester tester, {
+      List<int> bytes = const [1, 2, 3],
+      String? mimeType = 'image/png',
+    }) async {
+      final message = const StandardMethodCodec().encodeMethodCall(
+        MethodCall('pastedImage', {
+          'bytes': Uint8List.fromList(bytes),
+          'mimeType': ?mimeType,
+        }),
+      );
+      await tester.runAsync(
+        () => messenger.handlePlatformMessage(platform.name, message, (_) {}),
+      );
+      for (var i = 0; i < 10 && !staged.isCompleted; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+    }
+
+    void verifyNothingStaged() {
+      verifyNever(
+        () => chatDetailsCubit.stageAttachment(
+          any(),
+          isTempFile: any(named: 'isTempFile'),
+          pixels: any(named: 'pixels'),
+        ),
+      );
+    }
+
+    testWidgets('stages the image when the composer has focus', (tester) async {
+      await tester.pumpWidget(buildSubject());
+      await tester.pump();
+      await tester.showKeyboard(find.byType(TextField));
+
+      await pasteFromKeyboard(tester);
+
+      final path =
+          verify(
+                () => chatDetailsCubit.stageAttachment(
+                  captureAny(),
+                  isTempFile: true,
+                  pixels: any(named: 'pixels'),
+                ),
+              ).captured.single
+              as String;
+      expect(path, endsWith('.png'));
+      expect(File(path).readAsBytesSync(), [1, 2, 3]);
+    });
+
+    testWidgets('ignores the paste when the composer has no focus', (
+      tester,
+    ) async {
+      await tester.pumpWidget(buildSubject());
+      await tester.pump();
+
+      await pasteFromKeyboard(tester);
+
+      verifyNothingStaged();
+    });
+
+    testWidgets('ignores a paste without a mime type', (tester) async {
+      await tester.pumpWidget(buildSubject());
+      await tester.pump();
+      await tester.showKeyboard(find.byType(TextField));
+
+      await pasteFromKeyboard(tester, mimeType: null);
+
+      verifyNothingStaged();
+    });
+
+    testWidgets('ignores a paste without bytes', (tester) async {
+      await tester.pumpWidget(buildSubject());
+      await tester.pump();
+      await tester.showKeyboard(find.byType(TextField));
+
+      await pasteFromKeyboard(tester, bytes: const []);
+
+      verifyNothingStaged();
     });
   });
 }

@@ -14,10 +14,9 @@ use crate::{
     client_ip::IpBucket,
     qs::Qs,
     rate_limiter::{
-        RateLimiter, RlConfig, RlKey, RlOperation,
-        provider::{ALLOWANCE_SWEEP_INTERVAL, RlPostgresStorage, sweep_expired_allowances},
+        BUCKET_SWEEP_INTERVAL, RlKey, RlOperation, allow_on_error, charge, sweep_empty_buckets,
     },
-    settings::RelaySettings,
+    settings::{RelaySettings, WindowLimit},
 };
 
 /// Client addresses are never stored, only a keyed name for their bucket.
@@ -37,7 +36,7 @@ pub struct RelayLimits {
 
 impl RelayLimits {
     /// Loads the address bucket key from the QS database and starts deleting
-    /// expired allowances there until `stop` is cancelled.
+    /// empty rate limit buckets there until `stop` is cancelled.
     pub async fn new(
         qs: &Qs,
         settings: &RelaySettings,
@@ -45,10 +44,12 @@ impl RelayLimits {
     ) -> sqlx::Result<Self> {
         let pool = qs.db_pool().clone();
         let bucket_key = load_or_generate_ip_bucket_key(&pool).await?;
-        tokio::spawn(stop.run_until_cancelled_owned(sweep_expired_allowances(
-            pool.clone(),
-            ALLOWANCE_SWEEP_INTERVAL,
-        )));
+        tokio::spawn(
+            stop.run_until_cancelled_owned(sweep_empty_buckets(
+                pool.clone(),
+                BUCKET_SWEEP_INTERVAL,
+            )),
+        );
         Ok(Self {
             pool,
             bucket_key,
@@ -83,15 +84,16 @@ impl RelayLimits {
         RlKey::new(operation, &[b"ip", &bucket])
     }
 
-    async fn allow(&self, max_requests: u64, key: RlKey) -> bool {
-        let config = RlConfig {
-            max_requests,
-            time_window: TIME_WINDOW,
+    async fn allow(&self, limit: u64, key: RlKey) -> bool {
+        let limit = WindowLimit {
+            limit,
+            window: TIME_WINDOW,
         };
-        let storage = RlPostgresStorage::new(self.pool.clone());
-        RateLimiter::new(config, storage)
-            .allowed(key, Utc::now())
-            .await
+        let result = match self.pool.acquire().await {
+            Ok(mut connection) => charge(&mut connection, limit, &key, 1, Utc::now()).await,
+            Err(error) => Err(error),
+        };
+        allow_on_error(result, &key).is_allowed()
     }
 }
 
@@ -117,7 +119,7 @@ mod test {
     }
 
     async fn stored_keys(pool: &PgPool) -> Vec<Vec<u8>> {
-        sqlx::query_scalar!("SELECT key_value FROM allowance_record")
+        sqlx::query_scalar!("SELECT key_value FROM rate_limit_bucket")
             .fetch_all(pool)
             .await
             .unwrap()
@@ -170,6 +172,17 @@ mod test {
             limits.allow_link_by(QsUserId::random()).await,
             "the user's single attempt must survive unverified requests"
         );
+    }
+
+    #[sqlx::test]
+    async fn an_unreachable_database_allows_the_request(pool: PgPool) {
+        let limits = limits(&pool, 1, 1).await;
+        pool.close().await;
+
+        for _ in 0..2 {
+            assert!(limits.allow_provision(bucket(1)).await);
+            assert!(limits.allow_link_by(QsUserId::random()).await);
+        }
     }
 
     #[sqlx::test]

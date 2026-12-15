@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO rate_limit_bucket (key_value, tat)\n            VALUES ($1, $2::timestamptz + $3::interval)\n            ON CONFLICT (key_value) DO UPDATE\n                SET tat = GREATEST(rate_limit_bucket.tat, $2) + $3\n                WHERE GREATEST(rate_limit_bucket.tat, $2) + $3 <= $4\n            RETURNING tat",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "tat",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "rate_limit_bucket",
+            "name": "tat"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Timestamptz",
+        "Interval",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "275ac5a13e17e893ef5784e20fab16fc59d34684f8fc87cdde82b227c85737bd"
+}

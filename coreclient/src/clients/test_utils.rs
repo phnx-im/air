@@ -8,7 +8,7 @@ use openmls::group::{GroupEpoch, Member};
 
 use aircommon::{
     credentials::{RoomPolicyIdentity, SelfGroupCredential},
-    identifiers::{QualifiedGroupId, Username},
+    identifiers::{MimiId, QualifiedGroupId, Username},
     messages::connection_package::ConnectionPackageHash,
 };
 use openmls::prelude::GroupId;
@@ -30,11 +30,14 @@ use aircommon::{
 
 use crate::{
     ChatAttributes,
-    chats::ClosingConnectionRequest,
+    chats::{
+        ClosingConnectionRequest,
+        reactions::{Reaction, reaction_tombstone_content},
+    },
     groups::{NewGroupContext, openmls_provider::AirOpenMlsProvider, self_group::SelfGroup},
     job::{
         chat_operation::{ChatOperation, DerivationEpoch},
-        create_chat::CreateChat,
+        create_chat::{CreateChat, ProfileFormat},
         pending_chat_operation::{PendingChatOperation, test_utils::PendingChatOperationInfo},
     },
     key_stores::indexed_keys::StorableIndexedKey,
@@ -210,7 +213,7 @@ impl CoreUser {
         let Some(group) = Group::load(read, &group_id).await? else {
             return Ok(None);
         };
-        Ok(Some(group.is_apq() && group.pq().is_some()))
+        Ok(Some(group.legs()?.is_apq()))
     }
 
     /// Returns the (T, PQ) epochs of the self-group, or `None` if there is no persisted self-group.
@@ -226,7 +229,7 @@ impl CoreUser {
             return Ok(None);
         };
         let t_epoch = group.mls_group().epoch();
-        let pq_epoch = group.pq().map(|pq| pq.mls_group.epoch());
+        let pq_epoch = group.pq_epoch();
         Ok(Some((t_epoch, pq_epoch)))
     }
 
@@ -547,16 +550,18 @@ impl CoreUser {
         job.staged_commit_message_bytes()
     }
 
-    /// Creates a group whose group profile is stored in the group profile component.
-    pub async fn create_chat_with_profile_component(
+    /// Creates a group whose group profile is stored in the given format.
+    pub async fn create_chat_with_profile_format(
         &self,
         title: String,
+        picture: Option<Vec<u8>>,
         is_apq: bool,
+        profile_format: ProfileFormat,
     ) -> anyhow::Result<ChatId> {
-        let chat_attributes = ChatAttributes::new(title, None);
+        let chat_attributes = ChatAttributes::new(title, picture);
         let client_reference = self.create_own_client_reference()?;
-        let job =
-            CreateChat::new(chat_attributes, client_reference, is_apq).with_profile_component();
+        let job = CreateChat::new(chat_attributes, client_reference, is_apq)
+            .with_profile_format(profile_format);
         Ok(self.execute_job(job).await?)
     }
 
@@ -819,6 +824,21 @@ impl CoreUser {
         Ok(())
     }
 
+    /// Builds a retraction of the stored reaction `sender` made with `emoji`
+    /// on `target`.
+    pub async fn reaction_retraction(
+        &self,
+        target: &MimiId,
+        sender: &UserId,
+        emoji: &str,
+    ) -> anyhow::Result<mimi_content::MimiContent> {
+        let reaction_mimi_id =
+            Reaction::load_mimi_id(self.db().read().await?, target, sender, emoji)
+                .await?
+                .context("reaction not found")?;
+        reaction_tombstone_content(target, &reaction_mimi_id)
+    }
+
     /// Deletes the connection package keys of `username` to simulate a device
     /// still waiting for them.
     pub async fn forget_connection_package_keys(&self, username: &Username) -> anyhow::Result<()> {
@@ -977,12 +997,7 @@ impl CoreUser {
         );
 
         let qgid: QualifiedGroupId = group_id.clone().try_into()?;
-        let pq_group_id = group
-            .pq()
-            .context("self group without a PQ leg")?
-            .mls_group
-            .group_id()
-            .clone();
+        let pq_group_id = group.pq_group_id().context("self group without a PQ leg")?;
         let info = self
             .api_clients()
             .get(qgid.owning_domain())?
@@ -1068,12 +1083,7 @@ impl CoreUser {
         let group = Group::load(read, &group_id)
             .await?
             .context("self group not persisted")?;
-        let pq_group_id = group
-            .pq()
-            .context("self group without a PQ leg")?
-            .mls_group
-            .group_id()
-            .clone();
+        let pq_group_id = group.pq_group_id().context("self group without a PQ leg")?;
         Ok((group_id, pq_group_id, group.group_state_ear_key().clone()))
     }
 
@@ -1268,4 +1278,43 @@ impl CoreUser {
 
         Ok((commit, message))
     }
+}
+
+/// A user without a server. Enough for work that needs no network access.
+#[cfg(test)]
+pub(crate) async fn offline_user(db: DbAccess) -> anyhow::Result<CoreUser> {
+    use aircommon::{
+        credentials::test_utils::create_test_credentials,
+        crypto::{
+            aead::keys::PushTokenEarKey, hpke::ClientIdDecryptionKey, kdf::keys::SiblingSecret,
+        },
+    };
+
+    use crate::clients::create_user::QsRegisteredUserState;
+
+    let user_id = UserId::random("example.com".parse()?);
+    let (_, signing_key) = create_test_credentials(user_id.clone());
+    let key_store = MemoryUserKeyStore {
+        signing_key,
+        qs_client_signing_key: QsClientSigningKey::generate()?,
+        qs_user_signing_key: QsUserSigningKey::generate()?,
+        qs_queue_decryption_key: RatchetDecryptionKey::generate()?,
+        qs_client_id_encryption_key: ClientIdDecryptionKey::generate()?.encryption_key().clone(),
+        push_token_ear_key: PushTokenEarKey::random()?,
+        sibling_secret: SiblingSecret::random()?,
+        friendship_token: FriendshipToken::random()?,
+        wai_ear_key: WelcomeAttributionInfoEarKey::random()?,
+    };
+    let state = QsRegisteredUserState::new(
+        key_store,
+        QsUserId::random(),
+        QsClientId::random(&mut rand::rng()),
+    );
+    let lock_file = tempfile::NamedTempFile::new()?;
+    Ok(state.persist().await?.into_self_user(
+        db,
+        Uuid::new_v4(),
+        ApiClients::new(user_id.domain().clone(), None),
+        GlobalLock::from_path(lock_file.path())?,
+    ))
 }

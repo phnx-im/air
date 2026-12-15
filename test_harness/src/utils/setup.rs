@@ -38,11 +38,11 @@ use url::Url;
 use uuid::Uuid;
 
 use crate::utils::{
-    SentChallenges, SentPushes, controlled_listener::ControlHandle, core_user_ext::CoreUserExt,
-    spawn_app,
+    NO_IDENTITY_RATE_LIMITS, SentChallenges, SentPushes, controlled_listener::ControlHandle,
+    core_user_ext::CoreUserExt, spawn_app,
 };
 
-pub use airbackend::settings::RelaySettings;
+pub use airbackend::settings::{RelaySettings, WindowLimit};
 
 #[derive(Debug)]
 pub struct TestUser {
@@ -179,10 +179,10 @@ impl TestUser {
 }
 
 enum GroupKind {
-    /// Plain or APQ group with the profile in the group data extension.
-    Apq(bool),
     /// Plain or APQ group with the profile in the group profile component.
-    ProfileComponent(bool),
+    Apq(bool),
+    /// Plain or APQ group with the profile in the given format.
+    Profile(bool, ProfileFormat),
 }
 
 pub struct TestBackend {
@@ -222,6 +222,8 @@ pub struct TestBackendParams {
     pub registration: RegistrationSettings,
     pub unredeemable_code: Option<String>,
     pub max_attachment_size: u64,
+    /// Limits the bytes each user may provision for attachments and profiles.
+    pub upload_quota: Option<WindowLimit>,
     /// Overrides the configured device limit.
     pub max_devices: Option<u32>,
     pub ds: DsSettings,
@@ -233,6 +235,7 @@ impl TestBackendParams {
             rate_limits: Some(RateLimitsSettings {
                 period: Duration::from_millis(100),
                 burst: 10_000,
+                identity: NO_IDENTITY_RATE_LIMITS,
             }),
             ..Default::default()
         }
@@ -251,6 +254,7 @@ impl Default for TestBackendParams {
             },
             unredeemable_code: None,
             max_attachment_size: DEFAULT_MAX_ATTACHMENT_SIZE,
+            upload_quota: None,
             max_devices: None,
             ds: DsSettings::default(),
         }
@@ -1112,14 +1116,15 @@ impl TestBackend {
             .await
     }
 
-    /// Creates a group whose profile is stored in the group profile component.
-    pub async fn create_group_with_profile_component(
+    /// Creates a group whose profile is stored in the given format.
+    pub async fn create_group_with_profile_format(
         &self,
         user_id: &impl HasUserId,
         is_apq: bool,
+        profile_format: ProfileFormat,
     ) -> ChatId {
         let user_id = user_id.user_id();
-        self.create_group_inner(user_id, GroupKind::ProfileComponent(is_apq))
+        self.create_group_inner(user_id, GroupKind::Profile(is_apq, profile_format))
             .await
     }
 
@@ -1171,9 +1176,14 @@ impl TestBackend {
         let group_name = Uuid::new_v4().to_string();
         let chat_id = match kind {
             GroupKind::Apq(is_apq) => user.create_chat(group_name.clone(), None, is_apq).await,
-            GroupKind::ProfileComponent(is_apq) => {
-                user.create_chat_with_profile_component(group_name.clone(), is_apq)
-                    .await
+            GroupKind::Profile(is_apq, profile_format) => {
+                user.create_chat_with_profile_format(
+                    group_name.clone(),
+                    None,
+                    is_apq,
+                    profile_format,
+                )
+                .await
             }
         }
         .unwrap();

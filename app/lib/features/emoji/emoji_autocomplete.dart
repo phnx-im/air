@@ -107,7 +107,10 @@ class EmojiAutocompleteStrategy implements TextAutocompleteStrategy<Emoji> {
       padding: const EdgeInsets.symmetric(horizontal: S.s16, vertical: S.s8),
       child: Row(
         children: [
-          Text(suggestion.emoji, style: typeScale.body.m.style()),
+          Text(
+            suggestion.emoji,
+            style: emojiOnlyTextStyle(typeScale.body.m.style()),
+          ),
           const SizedBox(width: S.s8),
           Expanded(
             child: Text(

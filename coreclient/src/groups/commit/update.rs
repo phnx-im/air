@@ -15,11 +15,10 @@ use aircommon::{
     },
 };
 use airprotos::client::{
-    app_data::{ClientAppData, GroupAppDataExt},
-    component::AIR_GROUP_PROFILE_COMPONENT_ID,
+    app_data::{ClientAppData, GroupAppData, GroupAppDataExt},
     group::GroupData,
 };
-use anyhow::{Context, Result, anyhow, ensure};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use mls_assist::messages::AssistedMessageOut;
 use openmls::{
     component::ComponentData,
@@ -34,12 +33,58 @@ use openmls::{
 use crate::{
     chats::GroupDataExt,
     db::access::WriteDbTransaction,
-    groups::{Group, openmls_provider::AirOpenMlsProvider},
+    groups::{
+        Group, GroupLegs, commit::StagedGroupOperation, group_data::ProfileMigration,
+        openmls_provider::AirOpenMlsProvider,
+    },
     job::chat_operation::DerivationEpoch,
 };
 
 impl Group {
+    /// Stages a self-update, optionally changing the group data.
+    ///
+    /// `legs` are the groups to update. An APQ group also gets an update of
+    /// both groups if it has pending proposals. Errors if `legs` is
+    /// [`GroupLegs::Apq`] but the group is not an APQ group.
     pub(crate) async fn update(
+        &mut self,
+        txn: &mut WriteDbTransaction<'_>,
+        signer: LeafSigningKeyRef<'_>,
+        new_group_data: Option<GroupData>,
+        derivation_epoch: DerivationEpoch,
+        own_client_reference: &QsReference,
+        legs: GroupLegs,
+    ) -> Result<StagedGroupOperation> {
+        let full = match (self.legs()?, legs) {
+            (GroupLegs::Apq, GroupLegs::Apq) => true,
+            (GroupLegs::Apq, GroupLegs::T) => self.has_pending_proposals(),
+            (GroupLegs::T, GroupLegs::T) => false,
+            (GroupLegs::T, GroupLegs::Apq) => bail!("APQ update of a non-APQ group"),
+        };
+        if full {
+            self.apq_update(
+                txn,
+                signer,
+                new_group_data,
+                derivation_epoch,
+                own_client_reference,
+            )
+            .await
+            .map(StagedGroupOperation::Apq)
+        } else {
+            self.t_update(
+                txn,
+                signer,
+                new_group_data,
+                derivation_epoch,
+                own_client_reference,
+            )
+            .await
+            .map(StagedGroupOperation::T)
+        }
+    }
+
+    async fn t_update(
         &mut self,
         txn: &mut WriteDbTransaction<'_>,
         signer: LeafSigningKeyRef<'_>,
@@ -49,7 +94,10 @@ impl Group {
     ) -> Result<GroupOperationParamsOut> {
         let aad = AadMessage::empty_group_operation().tls_serialize_detached()?;
 
-        let (component_data, extensions) = self.group_data_update(new_group_data)?;
+        let GroupContextChanges {
+            extensions,
+            components,
+        } = self.group_context_changes(new_group_data)?;
 
         let credential = match signer.as_self_group() {
             Some(signer) => self.unpublished_self_group_credential(signer)?,
@@ -85,20 +133,19 @@ impl Group {
                 builder = builder.vc_emulation(provider.crypto(), provider.storage(), group_id)?;
             }
 
-            if let Some(component_data) = &component_data {
+            for component in &components {
                 builder = builder.add_proposal(Proposal::AppDataUpdate(Box::new(
-                    AppDataUpdateProposal::update(
-                        AIR_GROUP_PROFILE_COMPONENT_ID,
-                        component_data.data().to_vec(),
-                    ),
+                    AppDataUpdateProposal::update(component.id(), component.data().to_vec()),
                 )));
             }
 
             let mut builder = builder.load_psks(provider.storage())?;
 
-            if let Some(component_data) = component_data {
+            if !components.is_empty() {
                 let mut updater = builder.app_data_dictionary_updater();
-                updater.set(component_data);
+                for component in components {
+                    updater.set(component);
+                }
                 builder.with_app_data_dictionary_updates(updater.changes());
             }
 
@@ -121,26 +168,49 @@ impl Group {
         })
     }
 
-    /// If the group has a group profile component, `new_group_data` goes there.
-    /// Otherwise it goes into the group context extension.
-    fn group_data_update(
+    fn group_context_changes(
         &self,
         new_group_data: Option<GroupData>,
-    ) -> Result<(Option<ComponentData>, Option<Extensions<GroupContext>>)> {
+    ) -> Result<GroupContextChanges> {
+        if self.needs_profile_migration() {
+            let group_data = match new_group_data {
+                Some(group_data) => group_data,
+                None => self.group_data()?.unwrap_or_else(GroupData::empty),
+            };
+            let ProfileMigration {
+                extensions,
+                components,
+            } = self.prepare_profile_migration(group_data)?;
+            return Ok(GroupContextChanges {
+                extensions: Some(extensions),
+                components,
+            });
+        }
+
         let Some(group_data) = new_group_data else {
-            return Ok((None, None));
+            return Ok(Default::default());
         };
-        if self.mls_group.extensions().has_group_profile_component() {
-            let component_data = group_data.into_component().to_component_data()?;
-            Ok((Some(component_data), None))
+
+        let extensions = self.mls_group().extensions();
+        if extensions.has_group_profile_component() {
+            let mut app_data =
+                GroupAppData::from_group_context(extensions).context("Invalid group app data")?;
+            app_data.profile = Some(group_data.into_component());
+            Ok(GroupContextChanges {
+                extensions: None,
+                components: app_data.to_components(extensions)?,
+            })
         } else {
-            let bytes = group_data.encode()?;
-            let mut extensions = self.mls_group().extensions().clone();
+            // Not migratable, `needs_profile_migration` logged why
+            let mut extensions = extensions.clone();
             extensions.add_or_replace(Extension::Unknown(
                 GROUP_DATA_EXTENSION_TYPE,
-                UnknownExtension(bytes),
+                UnknownExtension(group_data.encode()?),
             ))?;
-            Ok((None, Some(extensions)))
+            Ok(GroupContextChanges {
+                extensions: Some(extensions),
+                components: Vec::new(),
+            })
         }
     }
 
@@ -149,7 +219,7 @@ impl Group {
     /// Produces a single combined commit via apqmls that forces a self-update of the key material
     /// in both groups. Return [`ApqGroupOperationParamsOut`] so the caller can persist it as
     /// `ApqOther` pending chat operation.
-    pub(crate) async fn apq_update(
+    async fn apq_update(
         &mut self,
         txn: &mut WriteDbTransaction<'_>,
         signer: LeafSigningKeyRef<'_>,
@@ -160,7 +230,10 @@ impl Group {
         let aad = AadMessage::empty_group_operation().tls_serialize_detached()?;
         self.mls_group.set_aad(aad);
 
-        let (component_data, group_context_extensions) = self.group_data_update(new_group_data)?;
+        let GroupContextChanges {
+            extensions,
+            components,
+        } = self.group_context_changes(new_group_data)?;
 
         let own_client_reference = self.is_self_group().then_some(own_client_reference);
         let credential = match signer.as_self_group() {
@@ -175,7 +248,8 @@ impl Group {
             credential,
         )?;
         let pq_own_leaf_node = self
-            .pq()
+            .pq
+            .as_ref()
             .context("No PQ group found")?
             .mls_group
             .own_leaf_node()
@@ -201,11 +275,11 @@ impl Group {
         if let Some(group_id) = vc_group_id {
             builder = builder.vc_emulation(group_id);
         }
-        if let Some(extensions) = group_context_extensions {
+        if let Some(extensions) = extensions {
             builder = builder.propose_t_group_context_extensions(extensions);
         }
-        if let Some(component_data) = component_data {
-            builder = builder.update_t_app_data(component_data);
+        for component in components {
+            builder = builder.update_t_app_data(component);
         }
         let bundle = builder.finalize(&provider, &signer, |_| true, |_| true)?;
 
@@ -327,6 +401,12 @@ impl Group {
         }
         Ok(leaf_node_parameters.build())
     }
+}
+
+#[derive(Default)]
+struct GroupContextChanges {
+    extensions: Option<Extensions<GroupContext>>,
+    components: Vec<ComponentData>,
 }
 
 pub(crate) fn client_reference_extension(

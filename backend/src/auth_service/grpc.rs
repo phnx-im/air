@@ -41,9 +41,11 @@ use privacypass::{
     private_tokens::Ristretto255,
 };
 use semver::Version;
+use sqlx::{PgConnection, Postgres, pool::PoolConnection};
 use tls_codec::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tokio_stream::StreamExt;
+use tokio_util::task::TaskTracker;
 use tonic::{Request, Response, Status, Streaming, async_trait};
 use tracing::{error, warn};
 
@@ -57,12 +59,42 @@ use crate::{
     client_ip::ClientIp,
     errors::auth_service::RedeemTokenError,
     listen_session::{ListenRequestHandler, spawn_listen_session},
+    rate_limiter::{Identity, RpcMethod, charge_identity},
+    settings::IdentityRateLimitsSettings,
 };
 
 use super::{
     AuthService,
+    client_record::ClientRecord,
     usernames::{UsernameQueues, UsernameRecord, UsernameRefresh},
 };
+
+async fn load_client_verifying_key(
+    connection: &mut PgConnection,
+    user_id: &identifiers::UserId,
+) -> Result<keys::ClientVerifyingKey, Status> {
+    ClientRecord::load(connection, user_id)
+        .await
+        .map_err(|error| {
+            error!(%error, ?user_id, "failed to load client");
+            Status::internal("database error")
+        })?
+        .map(|record| record.credential.verifying_key().clone())
+        .ok_or_else(|| Status::not_found("unknown client"))
+}
+
+async fn load_username_verifying_key(
+    connection: &mut PgConnection,
+    hash: identifiers::UsernameHash,
+) -> Result<keys::UsernameVerifyingKey, Status> {
+    UsernameRecord::load_verifying_key(connection, &hash)
+        .await
+        .map_err(|error| {
+            error!(%error, "failed to load verifying key");
+            Status::internal("database error")
+        })?
+        .ok_or_else(|| Status::not_found("unknown username"))
+}
 
 /// Rejects a connection package upload that exceeds the shared limits.
 ///
@@ -85,15 +117,28 @@ fn check_connection_package_limits(packages: &[SignedConnectionPackage]) -> Resu
 
 pub struct GrpcAs {
     inner: AuthService,
+    tasks: TaskTracker,
+    identity_limits: IdentityRateLimitsSettings,
 }
 
 impl GrpcAs {
-    pub fn new(inner: AuthService) -> Self {
-        Self { inner }
+    pub fn new(inner: AuthService, tasks: TaskTracker) -> Self {
+        Self {
+            inner,
+            tasks,
+            identity_limits: IdentityRateLimitsSettings::default(),
+        }
+    }
+
+    /// Sets the limits per gRPC method and authenticated identity.
+    pub fn with_identity_limits(mut self, limits: IdentityRateLimitsSettings) -> Self {
+        self.identity_limits = limits;
+        self
     }
 
     async fn verify_user_auth<R, P, const TAG: u32>(
         &self,
+        method: RpcMethod,
         request: SignedRequest<R, TAG>,
     ) -> Result<(identifiers::UserId, P), Status>
     where
@@ -101,27 +146,29 @@ impl GrpcAs {
         P: VerifiedStruct<SignedRequest<R, TAG>>,
     {
         let user_id = request.inner().user_id()?;
-        let client_verifying_key = self.load_client_verifying_key(&user_id).await?;
+        let mut connection = self.acquire_connection().await?;
+        let client_verifying_key = load_client_verifying_key(&mut connection, &user_id).await?;
         let payload = self.verify_request(request, &client_verifying_key)?;
+        charge_identity(
+            &mut connection,
+            &self.identity_limits,
+            method,
+            Identity::AsUser(&user_id),
+        )
+        .await?;
         Ok((user_id, payload))
     }
 
-    async fn load_client_verifying_key(
-        &self,
-        user_id: &identifiers::UserId,
-    ) -> Result<keys::ClientVerifyingKey, Status> {
-        self.inner
-            .load_client_verifying_key(user_id)
-            .await
-            .map_err(|error| {
-                error!(%error, ?user_id, "failed to load client");
-                Status::internal("database error")
-            })?
-            .ok_or_else(|| Status::not_found("unknown client"))
+    async fn acquire_connection(&self) -> Result<PoolConnection<Postgres>, Status> {
+        self.inner.db_pool.acquire().await.map_err(|error| {
+            error!(%error, "failed to acquire connection");
+            Status::internal("database error")
+        })
     }
 
     async fn verify_username_auth<R, P, const TAG: u32>(
         &self,
+        method: RpcMethod,
         request: SignedRequest<R, TAG>,
     ) -> Result<(identifiers::UsernameHash, P), Status>
     where
@@ -129,22 +176,17 @@ impl GrpcAs {
         P: VerifiedStruct<SignedRequest<R, TAG>>,
     {
         let hash = request.inner().username_hash()?;
-        let verifying_key = self.load_username_verifying_key(hash).await?;
+        let mut connection = self.acquire_connection().await?;
+        let verifying_key = load_username_verifying_key(&mut connection, hash).await?;
         let payload = self.verify_request(request, &verifying_key)?;
+        charge_identity(
+            &mut connection,
+            &self.identity_limits,
+            method,
+            Identity::AsUsername(&hash),
+        )
+        .await?;
         Ok((hash, payload))
-    }
-
-    async fn load_username_verifying_key(
-        &self,
-        hash: identifiers::UsernameHash,
-    ) -> Result<keys::UsernameVerifyingKey, Status> {
-        UsernameRecord::load_verifying_key(&self.inner.db_pool, &hash)
-            .await
-            .map_err(|error| {
-                error!(%error, "failed to load verifying key");
-                Status::internal("database error")
-            })?
-            .ok_or_else(|| Status::not_found("unknown username"))
     }
 
     fn verify_request<R, P>(
@@ -436,7 +478,7 @@ impl auth_service_server::AuthService for GrpcAs {
     ) -> Result<Response<DeleteUserResponse>, Status> {
         let signed_request = request.into_inner();
         let (user_id, payload) = self
-            .verify_user_auth::<_, DeleteUserPayload, _>(signed_request)
+            .verify_user_auth::<_, DeleteUserPayload, _>(RpcMethod::DeleteUser, signed_request)
             .await?;
         self.verify_client_version(payload.client_metadata.as_ref())?;
         let payload_user_id: identifiers::UserId =
@@ -466,11 +508,20 @@ impl auth_service_server::AuthService for GrpcAs {
             .clone()
             .ok_or_missing_field("hash")?
             .try_into()?;
-        let username_verifying_key = self.load_username_verifying_key(hash).await?;
+        let mut connection = self.acquire_connection().await?;
+        let username_verifying_key = load_username_verifying_key(&mut connection, hash).await?;
         let payload = self.verify_request::<_, PublishConnectionPackagesPayload>(
             request,
             &username_verifying_key,
         )?;
+        charge_identity(
+            &mut connection,
+            &self.identity_limits,
+            RpcMethod::PublishConnectionPackages,
+            Identity::AsUsername(&hash),
+        )
+        .await?;
+        drop(connection);
         // Legacy packages are dropped. Clients publish them only together with
         // a signed last resort package, which a fetch always serves first.
         let signed_connection_packages = payload
@@ -530,7 +581,7 @@ impl auth_service_server::AuthService for GrpcAs {
     ) -> Result<Response<StageUserProfileResponse>, Status> {
         let request = request.into_inner();
         let (user_id, payload) = self
-            .verify_user_auth::<_, StageUserProfilePayload, _>(request)
+            .verify_user_auth::<_, StageUserProfilePayload, _>(RpcMethod::StageUserProfile, request)
             .await?;
         self.verify_client_version(payload.client_metadata.as_ref())?;
         let params = StageUserProfileParamsTbs {
@@ -550,7 +601,7 @@ impl auth_service_server::AuthService for GrpcAs {
     ) -> Result<Response<MergeUserProfileResponse>, Status> {
         let request = request.into_inner();
         let (user_id, payload) = self
-            .verify_user_auth::<_, MergeUserProfilePayload, _>(request)
+            .verify_user_auth::<_, MergeUserProfilePayload, _>(RpcMethod::MergeUserProfile, request)
             .await?;
         self.verify_client_version(payload.client_metadata.as_ref())?;
         let params = MergeUserProfileParamsTbs { user_id };
@@ -577,42 +628,13 @@ impl auth_service_server::AuthService for GrpcAs {
         }))
     }
 
-    async fn issue_tokens(
-        &self,
-        request: Request<SignedRequest<IssueTokensRequest>>,
-    ) -> Result<Response<IssueTokensResponse>, Status> {
-        let request = request.into_inner();
-        let (user_id, payload) = self
-            .verify_user_auth::<_, IssueTokensPayload, _>(request)
-            .await?;
-        self.verify_client_version(payload.client_metadata.as_ref())?;
-
-        let operation_type = payload
-            .operation_type
-            .try_into()
-            .map_err(|_| Status::invalid_argument("invalid operation type"))?;
-
-        let token_request: AmortizedBatchTokenRequest<Ristretto255> =
-            AmortizedBatchTokenRequest::tls_deserialize_exact(payload.token_request.as_slice())
-                .map_err(|_| Status::invalid_argument("invalid token request"))?;
-
-        let token_response = self
-            .inner
-            .as_issue_tokens(&user_id, operation_type, token_request, Utc::now())
-            .await?
-            .tls_serialize_detached()
-            .map_err(|_| Status::internal("failed to serialize token response"))?;
-
-        Ok(Response::new(IssueTokensResponse { token_response }))
-    }
-
     async fn issue_token_batch(
         &self,
         request: Request<SignedRequest<IssueTokenBatchRequest>>,
     ) -> Result<Response<IssueTokenBatchResponse>, Status> {
         let request = request.into_inner();
         let (user_id, payload) = self
-            .verify_user_auth::<_, IssueTokenBatchPayload, _>(request)
+            .verify_user_auth::<_, IssueTokenBatchPayload, _>(RpcMethod::IssueTokenBatch, request)
             .await?;
         self.verify_client_version(payload.client_metadata.as_ref())?;
 
@@ -659,7 +681,7 @@ impl auth_service_server::AuthService for GrpcAs {
     ) -> Result<Response<ReportSpamResponse>, Status> {
         let request = request.into_inner();
         let (_user_id, payload) = self
-            .verify_user_auth::<_, ReportSpamPayload, _>(request)
+            .verify_user_auth::<_, ReportSpamPayload, _>(RpcMethod::ReportSpam, request)
             .await?;
         self.verify_client_version(payload.client_metadata.as_ref())?;
 
@@ -716,7 +738,7 @@ impl auth_service_server::AuthService for GrpcAs {
         let request = request.into_inner();
 
         let (hash, payload) = self
-            .verify_username_auth::<_, DeleteUsernamePayload, _>(request)
+            .verify_username_auth::<_, DeleteUsernamePayload, _>(RpcMethod::DeleteUsername, request)
             .await?;
         self.verify_client_version(payload.client_metadata.as_ref())?;
 
@@ -747,7 +769,10 @@ impl auth_service_server::AuthService for GrpcAs {
         let request = request.into_inner();
 
         let (hash, payload) = self
-            .verify_username_auth::<_, RefreshUsernamePayload, _>(request)
+            .verify_username_auth::<_, RefreshUsernamePayload, _>(
+                RpcMethod::RefreshUsername,
+                request,
+            )
             .await?;
         self.verify_client_version(payload.client_metadata.as_ref())?;
         let token = username_token(payload.token)?;
@@ -775,7 +800,7 @@ impl auth_service_server::AuthService for GrpcAs {
         let (outgoing_tx, outgoing_rx) = mpsc::channel(1);
 
         // protocol
-        tokio::spawn(
+        self.tasks.spawn(
             self.inner
                 .clone()
                 .connect_username_protocol(incoming, outgoing_tx),
@@ -811,7 +836,10 @@ impl auth_service_server::AuthService for GrpcAs {
             .and_then(|payload| payload.client_metadata.as_ref());
         self.verify_client_version(client_metadata)?;
         let (hash, _payload) = self
-            .verify_username_auth::<_, InitListenUsernamePayload, _>(signed_request)
+            .verify_username_auth::<_, InitListenUsernamePayload, _>(
+                RpcMethod::ListenUsername,
+                signed_request,
+            )
             .await?;
 
         let messages = self.inner.username_queues.listen(hash).await?;
@@ -918,12 +946,6 @@ impl WithUserId for MergeUserProfileRequest {
     }
 }
 
-impl WithUserId for IssueTokensRequest {
-    fn user_id_proto(&self) -> Option<UserId> {
-        self.payload.as_ref()?.user_id.clone()
-    }
-}
-
 impl WithUserId for IssueTokenBatchRequest {
     fn user_id_proto(&self) -> Option<UserId> {
         self.payload.as_ref()?.user_id.clone()
@@ -983,26 +1005,16 @@ mod tests {
         common::v1::{Signature, StatusDetails, StatusDetailsCode},
     };
     use chrono::Utc;
-    use privacypass::{
-        amortized_tokens::AmortizedBatchTokenRequest,
-        auth::authenticate::TokenChallenge,
-        common::private::{PrivateCipherSuite, PublicKey, deserialize_public_key},
-        private_tokens::Ristretto255,
-    };
     use prost::bytes::Bytes;
     use semver::Version;
     use sqlx::PgPool;
     use tls_codec::Serialize;
-    use tokio_util::sync::CancellationToken;
+    use tokio_util::{sync::CancellationToken, task::TaskTracker};
     use tonic::{Code, Request};
 
     use crate::{
         air_service::BackendService,
-        auth_service::{
-            AuthService, client_record::persistence::tests::store_random_client_record,
-            privacy_pass::load_batched_token_keys,
-            user_record::persistence::tests::store_random_user_record,
-        },
+        auth_service::{AuthService, client_api::privacy_pass::tests::issue_one_token},
         settings::VersionExpiration,
         settings::{RegistrationPolicy, RegistrationSettings},
         version::VersionPolicy,
@@ -1010,67 +1022,22 @@ mod tests {
 
     use super::*;
 
-    /// Creates an AuthService (which bootstraps the VOPRF keys) and returns the
-    /// public key used for `GetInviteCode` tokens.
-    async fn setup(pool: &PgPool) -> anyhow::Result<(AuthService, PublicKey<Ristretto255>)> {
-        let service = AuthService::initialize(
+    /// Creates an AuthService, which bootstraps the VOPRF keys.
+    async fn setup(pool: &PgPool) -> anyhow::Result<AuthService> {
+        Ok(AuthService::initialize(
             pool.clone(),
             "example.com".parse()?,
             Default::default(),
             0,
             CancellationToken::new(),
         )
-        .await?;
-
-        let public_key = load_batched_token_keys(pool)
-            .await?
-            .into_iter()
-            .find(|record| record.operation_type == OperationType::GetInviteCode)
-            .map(|record| deserialize_public_key::<Ristretto255>(&record.public_key))
-            .expect("no GetInviteCode key")?;
-
-        Ok((service, public_key))
-    }
-
-    fn build_challenge() -> TokenChallenge {
-        TokenChallenge::new(
-            Ristretto255::token_type(),
-            "example.com",
-            None,
-            &["example.com".to_string()],
-        )
+        .await?)
     }
 
     /// Issues a single `GetInviteCode` token for a fresh user and returns its
-    /// wire encoding. The allowance is one token per user per day, so every
-    /// token needs its own user.
-    async fn mint_token(
-        service: &AuthService,
-        public_key: PublicKey<Ristretto255>,
-        pool: &PgPool,
-    ) -> anyhow::Result<Vec<u8>> {
-        let user_record = store_random_user_record(pool).await?;
-        store_random_client_record(pool, user_record.user_id().clone()).await?;
-
-        let challenge = build_challenge();
-        let (token_request, token_state) =
-            AmortizedBatchTokenRequest::<Ristretto255>::new(public_key, &challenge, 1)?;
-
-        let token_response = service
-            .as_issue_tokens(
-                user_record.user_id(),
-                OperationType::GetInviteCode,
-                token_request,
-                Utc::now(),
-            )
-            .await?;
-
-        let token = token_response
-            .issue_tokens(&token_state)?
-            .into_iter()
-            .next()
-            .expect("no token issued");
-
+    /// wire encoding.
+    async fn mint_token(service: &AuthService, pool: &PgPool) -> anyhow::Result<Vec<u8>> {
+        let token = issue_one_token(service, pool, OperationType::GetInviteCode).await?;
         Ok(token.tls_serialize_detached()?)
     }
 
@@ -1091,9 +1058,9 @@ mod tests {
 
     #[sqlx::test]
     async fn get_invitation_codes_success(pool: PgPool) -> anyhow::Result<()> {
-        let (service, public_key) = setup(&pool).await?;
-        let token = mint_token(&service, public_key, &pool).await?;
-        let grpc_as = GrpcAs::new(service);
+        let service = setup(&pool).await?;
+        let token = mint_token(&service, &pool).await?;
+        let grpc_as = GrpcAs::new(service, TaskTracker::new());
 
         let codes = get_invitation_codes(&grpc_as, vec![token]).await?;
         assert_eq!(codes.len(), 1);
@@ -1105,15 +1072,15 @@ mod tests {
     /// detail telling the client to fetch new keys.
     #[sqlx::test]
     async fn get_invitation_codes_stale_key_errors(pool: PgPool) -> anyhow::Result<()> {
-        let (service, public_key) = setup(&pool).await?;
-        let token = mint_token(&service, public_key, &pool).await?;
+        let service = setup(&pool).await?;
+        let token = mint_token(&service, &pool).await?;
 
         sqlx::query("DELETE FROM as_batched_key WHERE operation_type = $1")
             .bind(OperationType::GetInviteCode as i16)
             .execute(&pool)
             .await?;
 
-        let grpc_as = GrpcAs::new(service);
+        let grpc_as = GrpcAs::new(service, TaskTracker::new());
         let status = get_invitation_codes(&grpc_as, vec![token])
             .await
             .expect_err("stale key should be rejected");
@@ -1127,9 +1094,9 @@ mod tests {
 
     #[sqlx::test]
     async fn get_invitation_codes_double_spend_errors(pool: PgPool) -> anyhow::Result<()> {
-        let (service, public_key) = setup(&pool).await?;
-        let token = mint_token(&service, public_key, &pool).await?;
-        let grpc_as = GrpcAs::new(service);
+        let service = setup(&pool).await?;
+        let token = mint_token(&service, &pool).await?;
+        let grpc_as = GrpcAs::new(service, TaskTracker::new());
 
         let codes = get_invitation_codes(&grpc_as, vec![token.clone()]).await?;
         assert_eq!(codes.len(), 1);
@@ -1150,10 +1117,10 @@ mod tests {
     /// One spent token among valid ones does not fail the whole request.
     #[sqlx::test]
     async fn get_invitation_codes_partial_success(pool: PgPool) -> anyhow::Result<()> {
-        let (service, public_key) = setup(&pool).await?;
-        let valid_token = mint_token(&service, public_key, &pool).await?;
-        let spent_token = mint_token(&service, public_key, &pool).await?;
-        let grpc_as = GrpcAs::new(service);
+        let service = setup(&pool).await?;
+        let valid_token = mint_token(&service, &pool).await?;
+        let spent_token = mint_token(&service, &pool).await?;
+        let grpc_as = GrpcAs::new(service, TaskTracker::new());
 
         let codes = get_invitation_codes(&grpc_as, vec![spent_token.clone()]).await?;
         assert_eq!(codes.len(), 1);
@@ -1166,8 +1133,8 @@ mod tests {
 
     #[sqlx::test]
     async fn get_invitation_codes_no_tokens_ok(pool: PgPool) -> anyhow::Result<()> {
-        let (service, _public_key) = setup(&pool).await?;
-        let grpc_as = GrpcAs::new(service);
+        let service = setup(&pool).await?;
+        let grpc_as = GrpcAs::new(service, TaskTracker::new());
 
         let codes = get_invitation_codes(&grpc_as, Vec::new()).await?;
         assert!(codes.is_empty());
@@ -1180,12 +1147,12 @@ mod tests {
         policy: RegistrationPolicy,
         client_ip: Option<ClientIp>,
     ) -> anyhow::Result<GetRegistrationInfoResponse> {
-        let (mut service, _public_key) = setup(pool).await?;
+        let mut service = setup(pool).await?;
         service.set_registration_settings(RegistrationSettings {
             policy,
             ..Default::default()
         });
-        let grpc_as = GrpcAs::new(service);
+        let grpc_as = GrpcAs::new(service, TaskTracker::new());
 
         let mut request = Request::new(GetRegistrationInfoRequest {
             client_metadata: Some(ClientMetadata::default()),
@@ -1253,8 +1220,8 @@ mod tests {
     async fn registration_info_without_client_metadata_is_rejected(
         pool: PgPool,
     ) -> anyhow::Result<()> {
-        let (service, _public_key) = setup(&pool).await?;
-        let grpc_as = GrpcAs::new(service);
+        let service = setup(&pool).await?;
+        let grpc_as = GrpcAs::new(service, TaskTracker::new());
 
         let status = grpc_as
             .get_registration_info(Request::new(GetRegistrationInfoRequest::default()))
@@ -1270,8 +1237,8 @@ mod tests {
     async fn publish_connection_packages_rejects_oversized_requests_first(
         pool: PgPool,
     ) -> anyhow::Result<()> {
-        let (service, _) = setup(&pool).await?;
-        let grpc_as = GrpcAs::new(service);
+        let service = setup(&pool).await?;
+        let grpc_as = GrpcAs::new(service, TaskTracker::new());
         let garbage = |count: usize, size: usize| -> Vec<SignedConnectionPackage> {
             (0..count)
                 .map(|_| SignedConnectionPackage {
@@ -1349,7 +1316,7 @@ mod tests {
             CancellationToken::new(),
         )
         .await?;
-        let grpc_as = GrpcAs::new(service);
+        let grpc_as = GrpcAs::new(service, TaskTracker::new());
         let request = Request::new(SignedRequest::new(
             PublishConnectionPackagesRequest {
                 payload: Some(PublishConnectionPackagesPayload {

@@ -137,7 +137,8 @@ impl CoreUser {
     /// Remove an emoji reaction we previously added to a message, and send the
     /// retraction to the other group members.
     ///
-    /// A no-op if we have no such reaction.
+    /// A no-op if we have no such reaction. Fails if the reaction is in a chat
+    /// other than `chat_id`.
     pub async fn delete_reaction(
         &self,
         chat_id: ChatId,
@@ -154,14 +155,18 @@ impl CoreUser {
                         return Ok(());
                     };
 
-                    let sender = self.user_id().clone();
+                    let sender = self.user_id();
                     let Some(reaction_mimi_id) =
-                        Reaction::load_mimi_id(&mut *txn, &target_mimi_id, &sender, &emoji).await?
+                        Reaction::load_mimi_id(&mut *txn, &target_mimi_id, sender, &emoji).await?
                     else {
                         return Ok(()); // we have no such reaction
                     };
 
-                    Reaction::delete_by_mimi_id(&mut *txn, &reaction_mimi_id).await?;
+                    Reaction::delete_by_mimi_id(&mut *txn, &reaction_mimi_id, chat_id, sender)
+                        .await?
+                        .with_context(|| {
+                            format!("Our reaction on {target:?} is not in chat {chat_id}")
+                        })?;
 
                     let content = reaction_tombstone_content(&target_mimi_id, &reaction_mimi_id)?;
                     let bytes = content.serialize()?;

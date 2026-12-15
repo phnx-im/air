@@ -37,9 +37,22 @@ pub(crate) struct CreateChat {
     pub chat_attributes: ChatAttributes,
     pub client_reference: QsReference,
     pub is_apq: bool,
-    /// Store the group profile in the group profile component instead of the
-    /// group data extension.
-    pub profile_component: bool,
+    pub profile_format: ProfileFormat,
+}
+
+/// Where a new chat stores its group profile.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ProfileFormat {
+    /// Group profile component
+    #[default]
+    Component,
+    /// Legacy group data extension
+    #[cfg(any(test, feature = "test_utils"))]
+    Legacy,
+    /// Legacy group data extension in a group context as created before v0.23,
+    /// without app data dictionary
+    #[cfg(any(test, feature = "test_utils"))]
+    PreAppData,
 }
 
 type DomainError = Infallible;
@@ -67,13 +80,13 @@ impl CreateChat {
             chat_attributes,
             client_reference,
             is_apq,
-            profile_component: false,
+            profile_format: ProfileFormat::default(),
         }
     }
 
     #[cfg(any(test, feature = "test_utils"))]
-    pub(crate) fn with_profile_component(mut self) -> Self {
-        self.profile_component = true;
+    pub(crate) fn with_profile_format(mut self, profile_format: ProfileFormat) -> Self {
+        self.profile_format = profile_format;
         self
     }
 
@@ -85,7 +98,7 @@ impl CreateChat {
             chat_attributes,
             client_reference,
             is_apq,
-            profile_component,
+            profile_format,
         } = self;
 
         let JobContext {
@@ -158,10 +171,12 @@ impl CreateChat {
             encrypted_title: Some(encrypted_title),
             external_group_profile,
         };
-        let context = if profile_component {
-            NewGroupContext::Chat(group_data)
-        } else {
-            NewGroupContext::LegacyChat(group_data)
+        let context = match profile_format {
+            ProfileFormat::Component => NewGroupContext::Chat(group_data),
+            #[cfg(any(test, feature = "test_utils"))]
+            ProfileFormat::Legacy => NewGroupContext::LegacyChat(group_data),
+            #[cfg(any(test, feature = "test_utils"))]
+            ProfileFormat::PreAppData => NewGroupContext::PreAppDataChat(group_data),
         };
 
         let own_user_id = key_store.signing_key.credential().user_id();

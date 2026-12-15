@@ -14,8 +14,7 @@ use super::types::UiUserId;
 
 const MAX_DEPTH: usize = 50;
 
-pub(crate) const IMAGE_PREVIEW: &str = "🖼️";
-pub(crate) const FILE_PREVIEW: &str = "📎";
+const IMAGE_PREVIEW: &str = "🖼️";
 
 pub(crate) static URL_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(

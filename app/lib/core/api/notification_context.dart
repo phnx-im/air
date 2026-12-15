@@ -21,9 +21,6 @@ part 'notification_context.freezed.dart';
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NotificationContextBase>>
 abstract class NotificationContextBase implements RustOpaqueInterface {
-  /// Clears the notifications a chat has already posted, for when it opens.
-  Future<void> chatOpened({required ChatId chatId});
-
   factory NotificationContextBase({
     required DartNotificationService notificationService,
   }) => RustLib.instance.api

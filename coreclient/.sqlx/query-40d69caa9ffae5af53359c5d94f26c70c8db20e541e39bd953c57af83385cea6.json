@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT source_path AS \"source_path!\"\n            FROM attachment_transfer\n            WHERE attachment_id = ? AND direction = ? AND source_path IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "name": "source_path!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "attachment_transfer",
+            "name": "source_path"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "40d69caa9ffae5af53359c5d94f26c70c8db20e541e39bd953c57af83385cea6"
+}

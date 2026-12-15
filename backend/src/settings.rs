@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use std::{
+    collections::BTreeMap,
     net::{IpAddr, Ipv4Addr, SocketAddr},
     path::PathBuf,
 };
@@ -166,6 +167,14 @@ pub struct StorageSettings {
     /// Path prefixes in the bucket for different storage object types
     #[serde(default)]
     pub storage_paths: StoragePaths,
+    /// Bytes a user may provision for attachments and profiles at once, which
+    /// become available again over the window. No quota when absent.
+    #[serde(default)]
+    pub upload_quota: Option<WindowLimit>,
+    /// Bytes a user may provision for debug logs at once, which become
+    /// available again over the window. No quota when absent.
+    #[serde(default)]
+    pub debug_logs_upload_quota: Option<WindowLimit>,
 }
 
 #[derive(Debug, Deserialize, Clone, Zeroize)]
@@ -227,22 +236,116 @@ impl DatabaseSettings {
     }
 }
 
-/// Every `period`, allow bursts of up to `burst`-many requests, and replenish one element after
-/// the `period`.
+/// Limits on every request, by client address and by authenticated identity.
+///
+/// Each limit allows bursts of up to `burst` requests and replenishes one
+/// request every `period`.
 #[derive(Debug, Deserialize, Clone)]
 pub struct RateLimitsSettings {
-    #[serde(with = "duration_millis", default = "default_500ms")]
+    /// Applies per client address, before the request is parsed.
+    #[serde(with = "duration_millis", default = "default_ip_period")]
     pub period: std::time::Duration,
-    #[serde(default = "default_burst")]
+    #[serde(default = "default_ip_burst")]
     pub burst: u32,
+    /// Applies per gRPC method and identity a request is authenticated as,
+    /// after its signature is verified.
+    #[serde(default)]
+    pub identity: IdentityRateLimitsSettings,
 }
 
 impl Default for RateLimitsSettings {
     fn default() -> Self {
         Self {
-            period: std::time::Duration::from_millis(500),
-            burst: 100,
+            period: default_ip_period(),
+            burst: default_ip_burst(),
+            identity: IdentityRateLimitsSettings::DEFAULT,
         }
+    }
+}
+
+/// Limits per gRPC method and authenticated identity.
+///
+/// An identity is an AS user or username, a QS user or client, or a member of
+/// a DS group. Each limit allows bursts of up to `burst` requests and
+/// replenishes one request every `period`, in milliseconds. E.g.
+/// `AIR_RATELIMITS_IDENTITY_METHODS_SENDMESSAGE_BURST=50` overrides the burst
+/// of `SendMessage`. A field left out falls back to the default.
+#[derive(Debug, Deserialize, Clone)]
+pub struct IdentityRateLimitsSettings {
+    #[serde(
+        default = "default_identity_limit",
+        deserialize_with = "deserialize_identity_default"
+    )]
+    pub default: BurstLimit,
+    /// Overrides by gRPC method name, case-insensitive.
+    ///
+    /// Case-insensitive since environment variables arrive lowercased. A name
+    /// applies in every service with a method of that name.
+    #[serde(default)]
+    pub methods: BTreeMap<String, BurstLimitOverride>,
+}
+
+impl IdentityRateLimitsSettings {
+    const DEFAULT: Self = Self {
+        default: default_identity_limit(),
+        methods: BTreeMap::new(),
+    };
+
+    pub fn limit(&self, method: &str) -> BurstLimit {
+        self.methods
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case(method))
+            .map_or(self.default, |(_, limit)| limit.or(self.default))
+    }
+}
+
+/// A token bucket of `burst` requests that refills one request every `period`.
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
+pub struct BurstLimit {
+    pub burst: u64,
+    #[serde(with = "duration_millis")]
+    pub period: std::time::Duration,
+}
+
+impl BurstLimit {
+    /// The same limit as a bucket that drains a full burst over its window.
+    pub fn window_limit(self) -> WindowLimit {
+        let micros = self.period.as_micros().saturating_mul(self.burst.into());
+        WindowLimit {
+            limit: self.burst,
+            window: Duration::microseconds(micros.try_into().unwrap_or(i64::MAX)),
+        }
+    }
+}
+
+/// A [`BurstLimit`] whose fields fall back to another one.
+#[derive(Debug, Deserialize, Clone, Copy, Default, PartialEq, Eq)]
+pub struct BurstLimitOverride {
+    pub burst: Option<u64>,
+    #[serde(default, deserialize_with = "duration_millis::deserialize_opt")]
+    pub period: Option<std::time::Duration>,
+}
+
+impl BurstLimitOverride {
+    pub fn or(self, fallback: BurstLimit) -> BurstLimit {
+        BurstLimit {
+            burst: self.burst.unwrap_or(fallback.burst),
+            period: self.period.unwrap_or(fallback.period),
+        }
+    }
+}
+
+fn deserialize_identity_default<'de, D>(d: D) -> Result<BurstLimit, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let limit = BurstLimitOverride::deserialize(d)?;
+    Ok(limit.or(default_identity_limit()))
+}
+
+impl Default for IdentityRateLimitsSettings {
+    fn default() -> Self {
+        Self::DEFAULT
     }
 }
 
@@ -346,12 +449,12 @@ pub struct RegistrationSettings {
     /// gate closes for it. Any window closes the gate, and an empty list never
     /// does.
     #[serde(default = "default_perip_thresholds")]
-    pub perip: Vec<RegistrationThreshold>,
+    pub perip: Vec<WindowLimit>,
     /// Challenge-free registrations the deployment may complete before the gate
     /// closes for everyone. Any window closes the gate, and an empty list never
     /// does.
     #[serde(default = "default_total_thresholds")]
-    pub total: Vec<RegistrationThreshold>,
+    pub total: Vec<WindowLimit>,
     /// Terms of the push-admission challenge, which is only offered while
     /// `admissionsession` is among the challenges.
     #[serde(default)]
@@ -384,10 +487,10 @@ pub struct AdmissionSettings {
     pub sessionlifetime: Duration,
     /// Challenges one endpoint may have sent to it.
     #[serde(default = "default_send_throttle")]
-    pub sendthrottle: RegistrationThreshold,
+    pub sendthrottle: WindowLimit,
     /// Registrations one endpoint admits. Every window applies.
     #[serde(default = "default_endpoint_quotas")]
-    pub quotas: Vec<RegistrationThreshold>,
+    pub quotas: Vec<WindowLimit>,
 }
 
 impl Default for AdmissionSettings {
@@ -413,11 +516,11 @@ pub enum RegistrationPolicy {
 }
 
 /// A limit and the rolling window it applies to.
-#[derive(Debug, Deserialize, Clone, Copy)]
-pub struct RegistrationThreshold {
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
+pub struct WindowLimit {
     pub limit: u64,
-    /// Required, since the two dimensions count over windows orders of
-    /// magnitude apart.
+    /// Length of the rolling window, in seconds. Required, since windows of
+    /// the same limit can be orders of magnitude apart.
     #[serde(with = "duration_seconds")]
     pub window: Duration,
 }
@@ -426,34 +529,34 @@ fn default_challenges() -> Vec<ChallengeKind> {
     vec![ChallengeKind::InvitationCode]
 }
 
-fn default_perip_thresholds() -> Vec<RegistrationThreshold> {
+fn default_perip_thresholds() -> Vec<WindowLimit> {
     vec![
-        RegistrationThreshold {
+        WindowLimit {
             limit: 3,
             window: Duration::seconds(10),
         },
-        RegistrationThreshold {
+        WindowLimit {
             limit: 10,
             window: Duration::hours(1),
         },
-        RegistrationThreshold {
+        WindowLimit {
             limit: 20,
             window: Duration::days(1),
         },
     ]
 }
 
-fn default_total_thresholds() -> Vec<RegistrationThreshold> {
+fn default_total_thresholds() -> Vec<WindowLimit> {
     vec![
-        RegistrationThreshold {
+        WindowLimit {
             limit: 100,
             window: Duration::seconds(60),
         },
-        RegistrationThreshold {
+        WindowLimit {
             limit: 300,
             window: Duration::hours(1),
         },
-        RegistrationThreshold {
+        WindowLimit {
             limit: 1000,
             window: Duration::days(1),
         },
@@ -464,8 +567,8 @@ fn default_session_lifetime() -> Duration {
     Duration::minutes(5)
 }
 
-fn default_send_throttle() -> RegistrationThreshold {
-    RegistrationThreshold {
+fn default_send_throttle() -> WindowLimit {
+    WindowLimit {
         limit: 10,
         window: Duration::hours(1),
     }
@@ -473,13 +576,13 @@ fn default_send_throttle() -> RegistrationThreshold {
 
 /// An honest signup needs one account, so the day window is what an attacker
 /// runs into and the month window caps what token rotation buys.
-fn default_endpoint_quotas() -> Vec<RegistrationThreshold> {
+fn default_endpoint_quotas() -> Vec<WindowLimit> {
     vec![
-        RegistrationThreshold {
+        WindowLimit {
             limit: 5,
             window: Duration::days(1),
         },
-        RegistrationThreshold {
+        WindowLimit {
             limit: 10,
             window: Duration::days(7),
         },
@@ -514,16 +617,25 @@ fn default_1week() -> Duration {
     Duration::days(7)
 }
 
-fn default_500ms() -> std::time::Duration {
-    std::time::Duration::from_millis(500)
+/// Linking a device to an account with about 150 chats fits in one burst.
+fn default_ip_period() -> std::time::Duration {
+    std::time::Duration::from_millis(200)
+}
+
+fn default_ip_burst() -> u32 {
+    600
+}
+
+/// A burst of 200 that refills at 4 requests per second.
+const fn default_identity_limit() -> BurstLimit {
+    BurstLimit {
+        burst: 200,
+        period: std::time::Duration::from_millis(250),
+    }
 }
 
 fn default_max_attachment_size() -> u64 {
     DEFAULT_MAX_ATTACHMENT_SIZE
-}
-
-fn default_burst() -> u32 {
-    100
 }
 
 fn default_bucket() -> String {
@@ -571,7 +683,7 @@ mod duration_seconds {
 }
 
 mod duration_millis {
-    use serde::de;
+    use serde::{Deserialize, de};
 
     use std::time::Duration;
 
@@ -582,6 +694,13 @@ mod duration_millis {
         let millis: u64 = serde::Deserialize::deserialize(d)?;
         Ok(Duration::from_millis(millis))
     }
+
+    pub fn deserialize_opt<'de, D>(d: D) -> Result<Option<Duration>, D::Error>
+    where
+        D: de::Deserializer<'de>,
+    {
+        Ok(Option::<u64>::deserialize(d)?.map(Duration::from_millis))
+    }
 }
 
 #[cfg(test)]
@@ -589,6 +708,108 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    fn storage_settings(extra: serde_json::Value) -> StorageSettings {
+        let mut value = json!({
+            "endpoint": "http://localhost:9000",
+            "region": "eu-west-1",
+            "access_key_id": "key",
+            "secret_access_key": "secret",
+        });
+        value
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        serde_json::from_value(value).unwrap()
+    }
+
+    #[test]
+    fn upload_quotas_are_absent_by_default() {
+        let settings = storage_settings(json!({}));
+        assert_eq!(settings.upload_quota, None);
+        assert_eq!(settings.debug_logs_upload_quota, None);
+    }
+
+    #[test]
+    fn upload_quotas_parse_bytes_and_window_seconds() {
+        let settings = storage_settings(json!({
+            "upload_quota": { "limit": 2_147_483_648_u64, "window": 604_800 },
+            "debug_logs_upload_quota": { "limit": 209_715_200, "window": 86_400 },
+        }));
+        assert_eq!(
+            settings.upload_quota,
+            Some(WindowLimit {
+                limit: 2_147_483_648,
+                window: Duration::days(7),
+            })
+        );
+        assert_eq!(
+            settings.debug_logs_upload_quota,
+            Some(WindowLimit {
+                limit: 209_715_200,
+                window: Duration::days(1),
+            })
+        );
+    }
+
+    #[test]
+    fn identity_limits_override_per_method() {
+        let settings: RateLimitsSettings = serde_json::from_value(json!({
+            "identity": {
+                "methods": { "sendmessage": { "burst": 50, "period": 100 } },
+            },
+        }))
+        .unwrap();
+        assert_eq!(
+            settings.identity.limit("SendMessage"),
+            BurstLimit {
+                burst: 50,
+                period: std::time::Duration::from_millis(100),
+            }
+        );
+        assert_eq!(settings.identity.limit("Resync"), default_identity_limit());
+    }
+
+    #[test]
+    fn identity_limits_partial_overrides_fall_back_to_default() {
+        let settings: RateLimitsSettings = serde_json::from_value(json!({
+            "identity": {
+                "default": { "burst": 100 },
+                "methods": {
+                    "sendmessage": { "burst": 50 },
+                    "resync": { "period": 10 },
+                },
+            },
+        }))
+        .unwrap();
+        let period = default_identity_limit().period;
+        assert_eq!(
+            settings.identity.limit("Listen"),
+            BurstLimit { burst: 100, period }
+        );
+        assert_eq!(
+            settings.identity.limit("SendMessage"),
+            BurstLimit { burst: 50, period }
+        );
+        assert_eq!(
+            settings.identity.limit("Resync"),
+            BurstLimit {
+                burst: 100,
+                period: std::time::Duration::from_millis(10),
+            }
+        );
+    }
+
+    #[test]
+    fn burst_limit_drains_a_full_burst_over_its_window() {
+        assert_eq!(
+            default_identity_limit().window_limit(),
+            WindowLimit {
+                limit: 200,
+                window: Duration::seconds(50),
+            }
+        );
+    }
 
     #[test]
     fn version_expiration_accepts_date_and_timestamp() {

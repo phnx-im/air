@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use std::{
+    collections::BTreeMap,
     net::SocketAddr,
     sync::{Arc, Mutex},
     time::Duration,
@@ -21,7 +22,10 @@ use airbackend::{
     ds::{Ds, storage::Storage},
     qs::{PushNotificationError, PushNotificationProvider, Qs},
     relay_service::{RelayLimits, Rs},
-    settings::{DatabaseSettings, RateLimitsSettings, RegistrationPolicy},
+    settings::{
+        BurstLimit, DatabaseSettings, IdentityRateLimitsSettings, RateLimitsSettings,
+        RegistrationPolicy,
+    },
 };
 use aircommon::{
     identifiers::Fqdn,
@@ -58,6 +62,16 @@ const LOCAL_CONFIG: &str = include_str!("../../../server/configuration/local.yam
 const TEST_RATE_LIMITS: RateLimitsSettings = RateLimitsSettings {
     period: Duration::from_millis(1),
     burst: 1000,
+    identity: NO_IDENTITY_RATE_LIMITS,
+};
+
+/// Loose enough that no test hits the identity limits by accident.
+pub const NO_IDENTITY_RATE_LIMITS: IdentityRateLimitsSettings = IdentityRateLimitsSettings {
+    default: BurstLimit {
+        burst: 1_000_000,
+        period: Duration::from_micros(1),
+    },
+    methods: BTreeMap::new(),
 };
 
 /// What the server tried to send to a push endpoint. The tests read the
@@ -202,6 +216,7 @@ pub(crate) async fn spawn_app(
         registration,
         unredeemable_code,
         max_attachment_size,
+        upload_quota,
         max_devices,
         ds: ds_settings,
     } = params;
@@ -297,6 +312,7 @@ pub(crate) async fn spawn_app(
         .clone()
         .expect("no storage configuration");
     storage_config.max_attachment_size = max_attachment_size;
+    storage_config.upload_quota = upload_quota;
     ds.set_storage(Storage::new(storage_config));
     ds.set_settings(ds_settings);
     ds.set_create_step_fault_hook(fault_hook.clone());

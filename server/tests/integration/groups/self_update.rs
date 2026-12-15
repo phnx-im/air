@@ -222,7 +222,6 @@ async fn apq_self_update_advances_both_timestamps() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
-#[ignore = "a T-only self-update advances the PQ self-update timestamp"]
 async fn t_only_self_update_keeps_pq_timestamp() {
     let mut setup = TestBackend::single().await;
     let alice = setup.add_user().await;

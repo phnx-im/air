@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:air/core/api/message_content.dart';
 import 'package:air/ds/components/button_icon/button_icon.dart';
 import 'package:air/ds/components/button_icon/button_icon_tokens.dart';
 import 'package:air/ds/foundations/foundations.dart';
@@ -13,10 +14,14 @@ import 'package:flutter/widgets.dart';
 @immutable
 class MessageInputMediaItem {
   const MessageInputMediaItem({
+    required this.id,
     this.image,
     required this.fileName,
     this.fileMeta,
   });
+
+  /// Tells the item apart from the others, also from one of the same file.
+  final AttachmentId id;
 
   /// The picture, shown still. Null for a file, which stages as a chip.
   final ImageProvider? image;
@@ -25,11 +30,6 @@ class MessageInputMediaItem {
 
   /// The chip's second line, "{EXT} • {size}".
   final String? fileMeta;
-
-  bool isSameAs(MessageInputMediaItem other) =>
-      other.image == image &&
-      other.fileName == fileName &&
-      other.fileMeta == fileMeta;
 }
 
 /// The strip of staged attachments shown above the field before sending.
@@ -56,7 +56,7 @@ class _MessageInputMediaState extends State<MessageInputMedia> {
     super.didUpdateWidget(old);
     // New items join at the end, also when one replaces the oldest
     final last = widget.items.lastOrNull;
-    if (last != null && !old.items.any(last.isSameAs)) {
+    if (last != null && !old.items.any((item) => item.id == last.id)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!_scroll.hasClients) return;
         const motion = MessageInputMediaTokens.scrollToNewMotion;
@@ -123,6 +123,7 @@ class _MessageInputMediaState extends State<MessageInputMedia> {
               children: [
                 for (final (index, item) in widget.items.indexed)
                   _MediaItem(
+                    key: ValueKey(item.id),
                     item: item,
                     onRemove: onRemove == null ? null : () => onRemove(index),
                   ),
@@ -136,7 +137,7 @@ class _MessageInputMediaState extends State<MessageInputMedia> {
 }
 
 class _MediaItem extends StatelessWidget {
-  const _MediaItem({required this.item, this.onRemove});
+  const _MediaItem({super.key, required this.item, this.onRemove});
 
   final MessageInputMediaItem item;
   final VoidCallback? onRemove;

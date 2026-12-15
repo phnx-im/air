@@ -1,3 +1,4 @@
 CFBundleDisplayName = "Air";
 NSCameraUsageDescription = "Air verwendet die Kamera, um Fotos für deine Chats aufzunehmen und beim Verknüpfen eines Geräts den QR-Code zu scannen.";
 NSPhotoLibraryUsageDescription = "Air verwendet deine Fotomediathek, um Fotos in Chats zu senden und Profil- und Gruppenbilder festzulegen.";
+NSPhotoLibraryAddUsageDescription = "Air speichert Fotos und Videos aus deinen Chats in deiner Fotomediathek.";

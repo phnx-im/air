@@ -33,7 +33,11 @@ use openmls::{
 use crate::{
     contacts::{ContactAddInfos, ContactKeyPackage},
     db::access::WriteConnection,
-    groups::{Group, commit::to_capabilities_mismatch, openmls_provider::AirOpenMlsProvider},
+    groups::{
+        Group, GroupLegs,
+        commit::{StagedGroupOperation, to_capabilities_mismatch},
+        openmls_provider::AirOpenMlsProvider,
+    },
 };
 
 /// One contact that has been prepared for inviting to a group.
@@ -44,16 +48,41 @@ pub(crate) struct PreparedInvitee {
 }
 
 impl Group {
-    /// Invite the given list of contacts to join the group.
+    /// Stages a commit inviting the given contacts to join the group.
     ///
-    /// Returns the [`GroupOperationParamsOut`] as input for the pending chat operation processing.
+    /// Commits to the T group only, or to both groups of an APQ group.
     pub(crate) async fn stage_invite(
+        &mut self,
+        connection: impl WriteConnection,
+        signer: &UserSigningKey,
+        invitees: Vec<PreparedInvitee>,
+    ) -> anyhow::Result<Result<StagedGroupOperation, LeafNodeValidationError>> {
+        match self.legs()? {
+            GroupLegs::T => self
+                .stage_t_invite(connection, signer, invitees)
+                .await
+                .map(|res| res.map(StagedGroupOperation::T)),
+
+            GroupLegs::Apq => self
+                .stage_apq_invite(
+                    connection,
+                    LeafSigningKeyRef::User(signer),
+                    signer,
+                    invitees,
+                    None,
+                )
+                .await
+                .map(|res| res.map(StagedGroupOperation::Apq)),
+        }
+    }
+
+    /// The T-only counterpart of [`Self::stage_apq_invite`].
+    async fn stage_t_invite(
         &mut self,
         mut connection: impl WriteConnection,
         signer: &UserSigningKey,
         invitees: Vec<PreparedInvitee>,
     ) -> anyhow::Result<Result<GroupOperationParamsOut, LeafNodeValidationError>> {
-        debug_assert!(!self.is_apq(), "APQ group in non-APQ stage_invite");
         let (key_packages, wai_keys, aad_message) = self.prepare_invitees(invitees)?;
         let key_packages = key_packages
             .into_iter()
@@ -122,7 +151,7 @@ impl Group {
     /// `app_ephemeral` rides along on the same commit when set. If `signer` is a self-group key
     /// and the corresponding credential is not in the leaf already, the new credential is put into
     /// the leaf carried by the commit.
-    pub(crate) async fn stage_apq_invite(
+    pub(in crate::groups) async fn stage_apq_invite(
         &mut self,
         mut connection: impl WriteConnection,
         signer: LeafSigningKeyRef<'_>,
@@ -130,7 +159,6 @@ impl Group {
         invitees: Vec<PreparedInvitee>,
         app_ephemeral: Option<Proposal>,
     ) -> anyhow::Result<Result<ApqGroupOperationParamsOut, LeafNodeValidationError>> {
-        debug_assert!(self.is_apq(), "Non-APQ group in APQ stage_invite");
         let leaf_node_parameters = match signer.as_self_group() {
             Some(signer) => self.self_group_leaf_node_parameters(signer)?,
             None => None,

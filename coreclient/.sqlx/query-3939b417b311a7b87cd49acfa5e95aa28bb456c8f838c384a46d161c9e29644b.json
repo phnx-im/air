@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE message_attachment SET part_index = ?\n            WHERE message_id = ? AND part_index = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "3939b417b311a7b87cd49acfa5e95aa28bb456c8f838c384a46d161c9e29644b"
+}

@@ -2,8 +2,8 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:math' as math;
 import 'dart:async' show unawaited;
-import 'dart:io';
 
 import 'package:air/core/core.dart';
 import 'package:air/ds/components/button/button.dart';
@@ -30,6 +30,8 @@ import 'package:air/features/emoji/emoji_repository.dart';
 import 'package:air/features/emoji/jumbo_emoji.dart';
 import 'package:air/features/message_list/attachment_message_bubble.dart';
 import 'package:air/features/message_list/delete_for_me_dialog.dart';
+import 'package:air/features/attachments/held_message_scope.dart';
+import 'package:air/features/message_list/held_message_menu.dart';
 import 'package:air/features/message_list/jump_highlight.dart';
 import 'package:air/features/message_list/link_preview_data.dart';
 import 'package:air/features/message_list/message_band.dart';
@@ -141,37 +143,49 @@ class TextMessageTile extends HookWidget {
     // Outside the row rather than around the bubble: the timestamp column hangs
     // off the list's trailing edge, which is the row's own edge and not the
     // bubble's.
-    return TimeRevealRow(
-      timestamp: timestamp,
-      bubbleKey: bubbleKey,
-      child: MessageRow(
-        tokens: tokens,
-        outgoing: isSender,
-        reserveAvatar: withParticipant,
-        avatar: withAvatar && profile != null
-            ? UserAvatar(
-                profile: profile,
-                size: tokens.avatarSize,
-                onPressed: openMemberDetails,
-              )
-            : null,
-        senderName: withName ? profile?.displayName : null,
-        onTapSender: withName && profile != null ? openMemberDetails : null,
-        child: _MessageView(
-          stamp: stamp,
-          messageId: messageId,
-          contentMessage: contentMessage,
-          inReplyToMessage: inReplyToMessage,
-          isSender: isSender,
-          status: status,
-          reactions: reactions,
-          mentions: mentions,
-          ownUserId: ownUserId,
-          timestamp: timestamp,
-          showsTime: showsTime,
-          bubbleKey: bubbleKey,
-          detailsPreview: ({required isHidden}) =>
-              _DetailsPreview(tile: this, isHidden: isHidden),
+    final content = contentMessage.content;
+    final isUnsent =
+        isSender &&
+        (status == UiMessageStatus.sending || status == UiMessageStatus.error);
+
+    return HeldMessageHost(
+      messageId: messageId,
+      attachments: content.attachments,
+      caption: content.plainBody,
+      isUnsent: isUnsent,
+      isHeld: isUnsent && status == UiMessageStatus.error,
+      child: TimeRevealRow(
+        timestamp: timestamp,
+        bubbleKey: bubbleKey,
+        child: MessageRow(
+          tokens: tokens,
+          outgoing: isSender,
+          reserveAvatar: withParticipant,
+          avatar: withAvatar && profile != null
+              ? UserAvatar(
+                  profile: profile,
+                  size: tokens.avatarSize,
+                  onPressed: openMemberDetails,
+                )
+              : null,
+          senderName: withName ? profile?.displayName : null,
+          onTapSender: withName && profile != null ? openMemberDetails : null,
+          child: _MessageView(
+            stamp: stamp,
+            messageId: messageId,
+            contentMessage: contentMessage,
+            inReplyToMessage: inReplyToMessage,
+            isSender: isSender,
+            status: status,
+            reactions: reactions,
+            mentions: mentions,
+            ownUserId: ownUserId,
+            timestamp: timestamp,
+            showsTime: showsTime,
+            bubbleKey: bubbleKey,
+            detailsPreview: ({required isHidden}) =>
+                _DetailsPreview(tile: this, isHidden: isHidden),
+          ),
         ),
       ),
     );
@@ -234,8 +248,18 @@ class TextMessageTile extends HookWidget {
         null => null,
       },
       editedLabel: isEdited ? loc.textMessage_edited : null,
+      retryLabel: delivery == MessageDeliveryStatus.failed
+          ? (_isMobilePlatform(context)
+                ? loc.messageBubble_tapToRetry
+                : loc.messageBubble_clickToRetry)
+          : null,
     );
   }
+}
+
+bool _isMobilePlatform(BuildContext context) {
+  final platform = Theme.of(context).platform;
+  return platform == TargetPlatform.android || platform == TargetPlatform.iOS;
 }
 
 /// The message as its row shows it at the end of the chat, for the message
@@ -327,6 +351,7 @@ class _MessageStamp extends StatelessWidget {
     required this.status,
     required this.statusLabel,
     required this.editedLabel,
+    required this.retryLabel,
   });
 
   final DateTime? timestamp;
@@ -335,14 +360,21 @@ class _MessageStamp extends StatelessWidget {
   final String? statusLabel;
   final String? editedLabel;
 
+  /// The link that opens the held menu, shown only on a held message.
+  final String? retryLabel;
+
   @override
   Widget build(BuildContext context) {
+    final held = HeldMessageScope.maybeOf(context);
+    final withRetry = retryLabel != null && held != null && held.isHeld;
     MessageMeta meta(String? label) => MessageMeta(
       timestamp: label,
       alignEnd: alignEnd,
       status: status,
       statusLabel: statusLabel,
       editedLabel: editedLabel,
+      actionLabel: withRetry ? retryLabel : null,
+      onAction: withRetry ? held.openMenu : null,
     );
 
     final at = timestamp;
@@ -412,8 +444,7 @@ class _MessageView extends HookWidget {
     }, [isHovered]);
 
     final platform = Theme.of(context).platform;
-    final isMobilePlatform =
-        platform == TargetPlatform.android || platform == TargetPlatform.iOS;
+    final isMobilePlatform = _isMobilePlatform(context);
     final isDesktopPlatform =
         platform == TargetPlatform.macOS ||
         platform == TargetPlatform.linux ||
@@ -519,10 +550,15 @@ class _MessageShell extends StatelessWidget {
 
   bool get _withHoverActions => !isMobilePlatform && isReplyable;
 
+  bool get _canSaveMessage =>
+      _canSave(contentMessage.content, isDeleted: isDeleted);
+
   /// Always reserve the space for hover buttons on non-mobile platforms
-  /// independently of the status of the message.
-  double get _hoverSlot =>
-      isMobilePlatform ? 0.0 : 2 * (_hoverTokens.size + _hoverTokens.gap);
+  /// independently of the status of the message. Messages with attachments
+  /// get a third button for Save.
+  double get _hoverSlot => isMobilePlatform
+      ? 0.0
+      : (_canSaveMessage ? 3 : 2) * (_hoverTokens.size + _hoverTokens.gap);
 
   /// Built when a menu opens at [position], so it acts on the attachment there.
   List<MessageAction> _actions(BuildContext context, Offset position) =>
@@ -617,6 +653,7 @@ class _MessageShell extends StatelessWidget {
           commands: commands,
           actions: actions,
           isReplyable: isReplyable,
+          leadsWithSave: _canSaveMessage,
         ),
         // The menu opens at the pointer, so it has no trigger to slide out of.
         slideDistance: 0,
@@ -733,8 +770,8 @@ class _MessageShell extends StatelessWidget {
   );
 
   /// What the pointer raises beside the bubble: react stays adjacent to it,
-  /// reply sits on the outer edge, and the message's time hangs off the end of
-  /// the two.
+  /// then reply, then Save on a message with attachments, and the message's
+  /// time hangs off the end of the buttons.
   ///
   /// A message nobody can reply to -- deleted, or failed on the way out --
   /// drops the buttons and keeps the time, which is the only way its time is
@@ -779,10 +816,25 @@ class _MessageShell extends StatelessWidget {
             revealed: hovered,
             onPressed: commands.reply,
           );
+          final save = _canSaveMessage
+              ? HoverAction(
+                  tokens: tokens,
+                  icon: AppIconType.download,
+                  fill: bubbleFill,
+                  revealed: hovered,
+                  onPressed: () => unawaited(
+                    saveAttachments(
+                      context,
+                      contentMessage.content.attachments,
+                    ),
+                  ),
+                )
+              : null;
+          final inner = [react, reply, ?save];
           final buttons = Row(
             mainAxisSize: .min,
             spacing: tokens.gap,
-            children: isSender ? [reply, react] : [react, reply],
+            children: isSender ? inner.reversed.toList() : inner,
           );
           return Row(
             mainAxisSize: .min,
@@ -956,19 +1008,43 @@ List<MessageAction> _messageActions(
   required bool isReplyable,
   required bool isSent,
 }) {
+  final held = HeldMessageScope.maybeOf(context);
+  if (held != null && held.isHeld) {
+    return heldMessageActions(
+      context,
+      messageId: held.messageId,
+      canSendWithout: held.canSendWithout,
+    );
+  }
+
   final loc = AppLocalizations.of(context);
   final palette = SemanticPalette.of(context);
   final plainBody = content.plainBody?.trim();
   final attachments = content.attachments;
-  // The attachment pressed, or the only one.
-  final menuAttachment =
-      pressedAttachment ??
-      (attachments.length == 1 ? attachments.single : null);
+  final canSave = _canSave(content, isDeleted: isDeleted);
   final messageId = commands.messageId;
   final now = AppClock.maybeOf(context)?.value ?? DateTime.now();
   final isEditable = editableUntil != null && now.isBefore(editableUntil);
 
   return [
+    if (canSave)
+      MessageAction(
+        label: loc.messageContextMenu_save,
+        leading: const AppIcon.download(size: _menuIconSize),
+        onSelected: () => unawaited(saveAttachments(context, attachments)),
+      ),
+    if (canSave && _isMobilePlatform(context))
+      MessageAction(
+        label: loc.messageContextMenu_share,
+        leading: const AppIcon.share(size: _menuIconSize),
+        // The attachment pressed, else all of them.
+        onSelected: () => unawaited(
+          shareAttachments(
+            context,
+            pressedAttachment != null ? [pressedAttachment] : attachments,
+          ),
+        ),
+      ),
     if (isReplyable)
       MessageAction(
         label: loc.messageContextMenu_reply,
@@ -1012,42 +1088,36 @@ List<MessageAction> _messageActions(
         }
       },
     ),
-    if (menuAttachment != null && !Platform.isIOS)
-      MessageAction(
-        label: loc.messageContextMenu_save,
-        leading: const AppIcon.download(size: _menuIconSize),
-        onSelected: () => unawaited(saveAttachment(context, menuAttachment)),
-      ),
-    if (attachments.isNotEmpty && Platform.isIOS)
-      MessageAction(
-        label: loc.messageContextMenu_share,
-        leading: const AppIcon.share(size: _menuIconSize),
-        onSelected: () => unawaited(
-          shareAttachments(
-            context,
-            menuAttachment != null ? [menuAttachment] : attachments,
-          ),
-        ),
-      ),
   ];
 }
 
+/// Whether the message offers Save, and Share on mobile.
+bool _canSave(UiMimiContent content, {required bool isDeleted}) =>
+    !isDeleted && content.attachments.isNotEmpty;
+
+/// The desktop context menu: [actions] with React added after Save, if the
+/// menu [leadsWithSave], else at the top.
 List<MenuItem> _contextMenuItems(
   BuildContext context, {
   required _MessageCommands commands,
   required List<MessageAction> actions,
   required bool isReplyable,
+  required bool leadsWithSave,
 }) {
   final loc = AppLocalizations.of(context);
-  final items = <MenuItem>[
-    if (isReplyable)
-      MenuItem(
-        label: loc.messageList_reactions_react,
-        leading: const AppIcon.smilePlus(size: _menuIconSize),
-        onPressed: commands.openReactionMenu,
-      ),
-  ];
-  for (final action in actions) {
+  final react = isReplyable
+      ? MessageAction(
+          label: loc.messageList_reactions_react,
+          leading: const AppIcon.smilePlus(size: _menuIconSize),
+          onSelected: commands.openReactionMenu,
+        )
+      : null;
+  final items = <MenuItem>[];
+  for (final action in [
+    if (leadsWithSave) ...actions.take(1),
+    ?react,
+    ...actions.skip(leadsWithSave ? 1 : 0),
+  ]) {
     if (action.insertSeparatorBefore) {
       items.add(const MenuItem.separator());
     }
@@ -1211,6 +1281,7 @@ class _MessageContent extends StatelessWidget {
         intrinsicWidth: stretched,
         child: _capped(
           padding,
+          maxWidth: linkBanner ? linkPreviewMaxWidth(linkData) : null,
           Column(
             mainAxisSize: .min,
             crossAxisAlignment: stretched ? .stretch : .start,
@@ -1240,12 +1311,18 @@ class _MessageContent extends StatelessWidget {
 
   /// Caps the content rather than the bubble, so the bubble still hugs what it
   /// carries once the text wraps.
-  Widget _capped(EdgeInsets padding, Widget child) => ConstrainedBox(
-    constraints: BoxConstraints(
-      maxWidth: (maxWidth - padding.horizontal).clamp(0.0, double.infinity),
-    ),
-    child: child,
-  );
+  ///
+  /// A [maxWidth] given here narrows the cap further.
+  Widget _capped(EdgeInsets padding, Widget child, {double? maxWidth}) =>
+      ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: math.min(
+            (this.maxWidth - padding.horizontal).clamp(0.0, double.infinity),
+            maxWidth ?? double.infinity,
+          ),
+        ),
+        child: child,
+      );
 
   Widget _highlighted(BuildContext context, Widget bubble) => JumpHighlight(
     id: messageId,

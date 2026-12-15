@@ -357,7 +357,7 @@ mod test {
 
     use aircommon::registration::ChallengeKind;
 
-    use crate::{bucket_key::load_or_generate_ip_bucket_key, settings::RegistrationThreshold};
+    use crate::{bucket_key::load_or_generate_ip_bucket_key, settings::WindowLimit};
 
     use super::*;
 
@@ -365,8 +365,8 @@ mod test {
         ClientIp::new(IpAddr::V4(Ipv4Addr::new(203, 0, 113, last)))
     }
 
-    fn threshold(limit: u64, window: Duration) -> RegistrationThreshold {
-        RegistrationThreshold { limit, window }
+    fn threshold(limit: u64, window: Duration) -> WindowLimit {
+        WindowLimit { limit, window }
     }
 
     /// A day-long window on both counters, which no test outlives.
@@ -380,8 +380,8 @@ mod test {
 
     fn settings_with(
         policy: RegistrationPolicy,
-        perip: Vec<RegistrationThreshold>,
-        total: Vec<RegistrationThreshold>,
+        perip: Vec<WindowLimit>,
+        total: Vec<WindowLimit>,
     ) -> RegistrationSettings {
         RegistrationSettings {
             policy,

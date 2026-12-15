@@ -39,7 +39,7 @@ class ShareBootstrap {
   final String dbPath;
 }
 
-Future<ShareBootstrap> _bootstrap() async {
+Future<ShareBootstrap> _bootstrap(SharePayload? payloadOverride) async {
   await initializeIntlData();
   await RustLib.init();
 
@@ -54,14 +54,21 @@ Future<ShareBootstrap> _bootstrap() async {
     _log.info('Skipping logging init: $e');
   }
 
-  final payload = await getSharePayload();
+  final payload = payloadOverride ?? await getSharePayload();
   final path = await dbPath();
   return ShareBootstrap(payload: payload, dbPath: path);
 }
 
 /// Minimal app shell around the [ShareScreen]
 class ShareApp extends StatefulWidget {
-  const ShareApp({super.key});
+  const ShareApp({super.key, this.payloadOverride, this.builder});
+
+  /// Shown in place of the payload the native host hands over, for running
+  /// the share UI outside the extension.
+  final SharePayload? payloadOverride;
+
+  /// Passed to [MaterialApp.builder].
+  final TransitionBuilder? builder;
 
   @override
   State<ShareApp> createState() => _ShareAppState();
@@ -73,7 +80,7 @@ class _ShareAppState extends State<ShareApp> {
   @override
   void initState() {
     super.initState();
-    _bootstrapFuture = _bootstrap();
+    _bootstrapFuture = _bootstrap(widget.payloadOverride);
   }
 
   @override
@@ -90,6 +97,7 @@ class _ShareAppState extends State<ShareApp> {
       theme: lightTheme,
       darkTheme: darkTheme,
       debugShowCheckedModeBanner: false,
+      builder: widget.builder,
       home: FutureBuilder<ShareBootstrap>(
         future: _bootstrapFuture,
         builder: (context, snapshot) {

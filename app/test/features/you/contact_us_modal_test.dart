@@ -2,7 +2,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'package:air/app.dart';
 import 'package:air/ds/components/button/button.dart';
 import 'package:air/ds/patterns/confirm_dialog/confirm_dialog.dart';
 import 'package:air/features/user/user_cubit.dart';
@@ -149,7 +148,7 @@ void main() {
     testWidgets('a failing log upload is reported in a snackbar', (
       tester,
     ) async {
-      scaffoldMessengerKey.currentState?.clearSnackBars();
+      clearSnackBarStandalone();
       final userCubit = MockUserCubit();
       when(() => userCubit.uploadLogs())
           .thenAnswer((_) async => throw Exception('offline'));
@@ -158,7 +157,6 @@ void main() {
         Builder(
           builder: (context) => MaterialApp(
             debugShowCheckedModeBanner: false,
-            scaffoldMessengerKey: scaffoldMessengerKey,
             theme: testThemeData(MediaQuery.platformBrightnessOf(context)),
             localizationsDelegates: appLocalizationsDelegates,
             builder: (context, child) => RootScaffold(child: child!),
@@ -177,7 +175,7 @@ void main() {
       verify(() => userCubit.uploadLogs()).called(1);
       expect(find.text("Couldn't upload logs"), findsOneWidget);
 
-      scaffoldMessengerKey.currentState?.removeCurrentSnackBar();
+      clearSnackBarStandalone();
       await tester.pumpAndSettle();
     });
 

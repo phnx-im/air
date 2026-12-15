@@ -40,6 +40,23 @@ Future<void> loadBackgroundConnectionEnabled() async {
   backgroundConnectionEnabled = await _invoke<bool>('bgConnIsEnabled') ?? false;
 }
 
+/// Turns the connection on or off. Takes effect the next time the app goes to
+/// the background.
+Future<void> setBackgroundConnectionEnabled(bool enabled) async {
+  backgroundConnectionEnabled = enabled;
+  await _invoke<void>('bgConnSetEnabled', {'enabled': enabled});
+}
+
+/// Whether to ask for the battery optimization exemption, which keeps the
+/// connection alive while the device is idle.
+Future<bool> showDozeBanner() async =>
+    await _invoke<bool>('bgConnShowDozeBanner') ?? false;
+
+Future<void> requestIgnoreBatteryOptimizations() =>
+    _invoke<void>('bgConnRequestIgnoreBatteryOptimizations');
+
+Future<void> dismissDozeBanner() => _invoke<void>('bgConnDismissDozeBanner');
+
 /// Starts the connection when a user is loaded, stops it otherwise.
 Future<void> setBackgroundConnectionUser({required bool hasUser}) =>
     _invoke<void>('bgConnUserChanged', {'hasUser': hasUser});

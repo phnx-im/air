@@ -26,7 +26,7 @@ use crate::{
     auth_service::{AuthService, registration_challenge::ChallengeVerdict},
     bucket_key::BucketKey,
     errors::auth_service::{AdmissionError, RegisterUserError},
-    settings::{AdmissionSettings, RegistrationThreshold},
+    settings::{AdmissionSettings, WindowLimit},
     window_counter::{bucket_lock_key, longest_window, reached, saturating_count, window_seconds},
 };
 
@@ -373,7 +373,7 @@ fn validate_push_token(token: &str) -> Result<(), AdmissionError> {
 async fn count_sends(
     executor: impl PgExecutor<'_>,
     bucket: &[u8; 32],
-    thresholds: &[RegistrationThreshold],
+    thresholds: &[WindowLimit],
 ) -> sqlx::Result<Vec<u64>> {
     // Counting the joined column, so a window that matches nothing counts zero
     // rather than the one row the outer join leaves it.
@@ -400,7 +400,7 @@ async fn count_sends(
 async fn count_consumptions(
     executor: impl PgExecutor<'_>,
     bucket: &[u8; 32],
-    thresholds: &[RegistrationThreshold],
+    thresholds: &[WindowLimit],
 ) -> sqlx::Result<Vec<u64>> {
     let counts = sqlx::query_scalar!(
         r#"
@@ -481,7 +481,7 @@ mod test {
 
     use crate::{
         air_service::BackendService,
-        settings::{RegistrationSettings, RegistrationThreshold},
+        settings::{RegistrationSettings, WindowLimit},
     };
 
     use super::*;
@@ -530,11 +530,11 @@ mod test {
     fn admission(quota: u64, sends: u64) -> AdmissionSettings {
         AdmissionSettings {
             sessionlifetime: Duration::minutes(5),
-            sendthrottle: RegistrationThreshold {
+            sendthrottle: WindowLimit {
                 limit: sends,
                 window: Duration::hours(1),
             },
-            quotas: vec![RegistrationThreshold {
+            quotas: vec![WindowLimit {
                 limit: quota,
                 window: Duration::days(1),
             }],

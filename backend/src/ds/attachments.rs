@@ -4,10 +4,11 @@
 
 // TODO: Adjust the names of the APIs <https://github.com/phnx-im/air/issues/1073>
 
-use aircommon::time::ExpirationData;
+use aircommon::{identifiers::UserId, time::ExpirationData};
 use airprotos::{
     common::v1::{
-        AttachmentTooLargeDetail, StatusDetails, StatusDetailsCode, status_details::Detail,
+        AttachmentTooLargeDetail, StatusDetails, StatusDetailsCode, UploadQuotaExceededDetail,
+        status_details::Detail,
     },
     delivery_service::v1::{
         GetAttachmentUrlResponse, HeaderEntry, ProvisionAttachmentResponse, StorageObjectType,
@@ -31,16 +32,23 @@ use crate::settings::{StoragePaths, StorageSettings};
 use super::{Ds, storage::Storage};
 
 impl Ds {
+    /// Provisions the upload of an object of `content_length` bytes and charges
+    /// it to the quota of `payer`, if any.
     pub(super) async fn provision_object(
         &self,
         object_id: Option<Uuid>,
         object_type: StorageObjectType,
         content_length: u64,
+        payer: Option<&UserId>,
     ) -> Result<ProvisionAttachmentResponse, ProvisionObjectError> {
         let Some(storage) = self.storage.as_ref() else {
             return Err(ProvisionObjectError::NoStorageConfigured);
         };
         check_content_length(storage.settings(), content_length)?;
+        if let Some(payer) = payer {
+            self.charge_upload(storage.settings(), payer, object_type, content_length)
+                .await?;
+        }
 
         let object_id = object_id.unwrap_or_else(Uuid::new_v4);
         let expiration = ExpirationData::now(storage.settings().upload_expiration);
@@ -215,6 +223,11 @@ pub(super) enum ProvisionObjectError {
     ContentLengthRequired,
     /// Attachment is too large: {actual_size} bytes > {max_size} bytes
     DataTooLarge { max_size: u64, actual_size: u64 },
+    /// Upload quota of {limit_bytes} bytes exceeded
+    QuotaExceeded {
+        limit_bytes: u64,
+        retry_after_secs: Option<u64>,
+    },
 }
 
 impl From<ProvisionObjectError> for Status {
@@ -266,6 +279,22 @@ impl From<ProvisionObjectError> for Status {
                     .into(),
                 )
             }
+            ProvisionObjectError::QuotaExceeded {
+                limit_bytes,
+                retry_after_secs,
+            } => Status::with_details(
+                Code::ResourceExhausted,
+                msg,
+                StatusDetails {
+                    code: StatusDetailsCode::UploadQuotaExceeded.into(),
+                    detail: Some(Detail::UploadQuotaExceeded(UploadQuotaExceededDetail {
+                        retry_after_secs,
+                        limit_bytes,
+                    })),
+                }
+                .encode_to_vec()
+                .into(),
+            ),
         }
     }
 }
@@ -333,6 +362,8 @@ mod test {
             download_debug_logs_expiration: Duration::seconds(60),
             max_attachment_size: aircommon::DEFAULT_MAX_ATTACHMENT_SIZE,
             storage_paths: Default::default(),
+            upload_quota: None,
+            debug_logs_upload_quota: None,
         };
         Storage::new(settings)
     }

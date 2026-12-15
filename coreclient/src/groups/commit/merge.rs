@@ -22,6 +22,14 @@ use crate::{
     groups::{Group, openmls_provider::AirOpenMlsProvider},
 };
 
+/// What merging a pending or staged commit produced.
+pub(crate) struct MergeOutcome {
+    pub(crate) messages: Vec<TimestampedMessage>,
+    pub(crate) group_data: Option<GroupData>,
+    /// Whether the PQ group merged a commit as well.
+    pub(crate) pq_advanced: bool,
+}
+
 impl Group {
     pub(crate) async fn discard_pending_commit(
         &mut self,
@@ -66,18 +74,18 @@ impl Group {
         &mut self,
         txn: &mut WriteDbTransaction<'_>,
         verified: &impl GroupStorageWitness,
-        staged_commit_option: impl Into<Option<StagedCommit>>,
+        staged_commit: impl Into<Option<StagedCommit>>,
         ds_timestamp: TimeStamp,
-    ) -> Result<(Vec<TimestampedMessage>, Option<GroupData>)> {
-        let staged_commit_option: Option<StagedCommit> = staged_commit_option.into();
+    ) -> Result<MergeOutcome> {
+        let staged_commit = staged_commit.into();
         let provider = AirOpenMlsProvider::new(txn.as_mut());
 
-        self.apply_staged_operations_to_room_state(staged_commit_option.as_ref())?;
+        self.apply_staged_operations_to_room_state(staged_commit.as_ref())?;
 
-        let (event_messages, group_data) = if let Some(staged_commit) = staged_commit_option {
+        let outcome = if let Some(staged_commit) = staged_commit {
             // Compute the messages we want to emit from the staged commit and the
             // client info diff.
-            let staged_commit_messages = TimestampedMessage::from_staged_commit(
+            let messages = TimestampedMessage::from_staged_commit(
                 self,
                 verified,
                 &staged_commit,
@@ -88,17 +96,18 @@ impl Group {
 
             self.mls_group
                 .merge_staged_commit(&provider, staged_commit)?;
-            if let Some(pq) = &mut self.pq
-                && pq.mls_group.pending_commit().is_some()
-            {
-                pq.mls_group.merge_pending_commit(&provider)?;
+            let pq_advanced = self.merge_pq_pending_commit(&provider)?;
+
+            MergeOutcome {
+                messages,
+                group_data,
+                pq_advanced,
             }
-            (staged_commit_messages, group_data)
         } else {
             // If we're merging a pending commit, we need to check if we have
             // committed a remove proposal by reference. If we have, we need to
             // create a notification message.
-            let (staged_commit_messages, group_data) =
+            let (messages, group_data) =
                 if let Some(staged_commit) = self.mls_group.pending_commit() {
                     let group_data = self.group_data_from_staged_commit(staged_commit)?;
                     let messages = TimestampedMessage::from_staged_commit(
@@ -113,12 +122,12 @@ impl Group {
                 };
 
             self.mls_group.merge_pending_commit(&provider)?;
-            if let Some(pq) = &mut self.pq
-                && pq.mls_group.pending_commit().is_some()
-            {
-                pq.mls_group.merge_pending_commit(&provider)?;
+            let pq_advanced = self.merge_pq_pending_commit(&provider)?;
+            MergeOutcome {
+                messages,
+                group_data,
+                pq_advanced,
             }
-            (staged_commit_messages, group_data)
         };
 
         // We now apply the diff (if present)
@@ -144,7 +153,18 @@ impl Group {
             txn.notifier().update(chat_id);
         }
 
-        Ok((event_messages, group_data))
+        Ok(outcome)
+    }
+
+    fn merge_pq_pending_commit(&mut self, provider: &AirOpenMlsProvider) -> Result<bool> {
+        if let Some(pq) = self.pq.as_mut()
+            && pq.mls_group.pending_commit().is_some()
+        {
+            pq.mls_group.merge_pending_commit(provider)?;
+            Ok(true)
+        } else {
+            Ok(false)
+        }
     }
 }
 

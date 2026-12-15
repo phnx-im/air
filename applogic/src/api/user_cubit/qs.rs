@@ -116,29 +116,35 @@ impl CubitContext {
         siblings: Option<&SiblingClientStates>,
     ) {
         let mut notifications = Vec::with_capacity(new_chats.len() + new_messages.len());
-        let user = User::from_core_user(self.core_user.clone());
+        let user = User::from_core_user(self.core_user.clone(), self.outgoing.clone());
         user.new_chat_notifications(&new_chats, &mut notifications)
             .await;
+        let local = suppression(*self.app_state.borrow(), *self.notification_policy.borrow());
         let chat_notifications = user
             .message_and_reaction_notifications(
                 &new_messages,
                 &reaction_notifications,
                 &chats_with_changed_notifications,
+                local,
                 siblings,
             )
             .await;
-        notifications.extend(chat_notifications.additions);
         user.new_connection_request_notifications(&new_connections, &mut notifications)
             .await;
-        self.show_notifications(notifications).await;
 
+        // Don't show what the same batch cancels. Messages and reactions are
+        // only notified in chats that are not stale.
         let mut stale_chats = chat_notifications.empty_chats;
         stale_chats.extend(removed_chats);
+        notifications.retain(|notification| !stale_chats.contains(&notification.chat_id));
+        notifications.extend(chat_notifications.additions);
+
         if !stale_chats.is_empty() {
             self.notification_service
                 .cancel_chat_notifications(stale_chats)
                 .await;
         }
+        self.show_notifications(notifications).await;
     }
 }
 

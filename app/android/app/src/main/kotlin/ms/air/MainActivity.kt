@@ -5,6 +5,7 @@
 package ms.air
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.ContentValues.TAG
@@ -21,6 +22,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import android.util.Base64
 import io.flutter.Log
@@ -30,6 +32,7 @@ import io.flutter.plugin.common.MethodChannel
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.Settings
+import android.webkit.MimeTypeMap
 import androidx.core.net.toUri
 import java.io.File
 import java.io.IOException
@@ -217,16 +220,26 @@ class MainActivity : FlutterFragmentActivity() {
                 "saveFile" -> {
                     val fileName = call.argument<String>("fileName")
                     val mimeType = call.argument<String>("mimeType")
-                    val data = call.argument<ByteArray>("data")
+                    val path = call.argument<String>("path")
 
-                    if (fileName != null && mimeType != null && data != null) {
-                        saveFile(fileName, mimeType, data, result)
+                    if (fileName != null && mimeType != null && path != null) {
+                        saveFile(fileName, mimeType, File(path), result)
                     } else {
                         result.error(
                             "INVALID_ARGUMENTS",
-                            "File name, MIME type, or data not provided",
+                            "File name, MIME type, or path not provided",
                             null
                         )
+                    }
+                }
+
+                "openFile" -> {
+                    val path = call.argument<String>("path")
+                    val mimeType = call.argument<String>("mimeType")
+                    if (path != null) {
+                        result.success(openFile(File(path), mimeType))
+                    } else {
+                        result.error("INVALID_ARGUMENTS", "Path not provided", null)
                     }
                 }
 
@@ -366,10 +379,29 @@ class MainActivity : FlutterFragmentActivity() {
         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
+    /** Opens [file] in its default app. False if no app can open it. */
+    private fun openFile(file: File, mimeType: String?): Boolean {
+        val uri = FileProvider.getUriForFile(this, "$packageName.attachments", file)
+        // Senders often label files generically, the extension says more.
+        val type = mimeType?.takeUnless { it.isBlank() || it == "application/octet-stream" }
+            ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase())
+            ?: mimeType
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, type)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        return try {
+            startActivity(intent)
+            true
+        } catch (e: ActivityNotFoundException) {
+            Log.w(TAG, "No app opens $type")
+            false
+        }
+    }
+
     private fun saveFile(
         fileName: String,
         mimeType: String,
-        data: ByteArray,
+        source: File,
         result: MethodChannel.Result
     ) {
         var finalUri: Uri? = null
@@ -406,7 +438,8 @@ class MainActivity : FlutterFragmentActivity() {
 
                 // Write the data
                 resolver.openOutputStream(uri).use { outputStream ->
-                    outputStream?.write(data) ?: throw IOException("Failed to get output stream.")
+                    outputStream ?: throw IOException("Failed to get output stream.")
+                    source.inputStream().use { it.copyTo(outputStream) }
                 }
 
                 // Finalize the file
@@ -435,7 +468,7 @@ class MainActivity : FlutterFragmentActivity() {
                 finalUri = Uri.fromFile(file)
 
                 // Write the data
-                file.outputStream().use { it.write(data) }
+                source.copyTo(file, overwrite = true)
 
                 // Finalize (scan the file)
                 MediaScannerConnection.scanFile(

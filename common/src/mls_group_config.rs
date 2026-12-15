@@ -95,7 +95,6 @@ pub const APQ_CIPHERSUITE: ApqCiphersuite =
 // Required capabilities
 const REQUIRED_EXTENSIONS: &[ExtensionType] = &[
     ExtensionType::Unknown(QS_CLIENT_REFERENCE_EXTENSION_TYPE),
-    ExtensionType::Unknown(GROUP_DATA_EXTENSION_TYPE),
     ExtensionType::LastResort,
     ExtensionType::AppDataDictionary,
 ];
@@ -119,7 +118,7 @@ pub const SUPPORTED_PROTOCOL_VERSIONS: &[ProtocolVersion] = &[DEFAULT_MLS_VERSIO
 pub const SUPPORTED_CIPHERSUITES: &[Ciphersuite] = &[DEFAULT_CIPHERSUITE];
 pub const SUPPORTED_EXTENSIONS: &[ExtensionType] = &[
     ExtensionType::Unknown(QS_CLIENT_REFERENCE_EXTENSION_TYPE), // Also in REQUIRED_EXTENSIONS
-    ExtensionType::Unknown(GROUP_DATA_EXTENSION_TYPE),          // Also in REQUIRED_EXTENSIONS
+    ExtensionType::Unknown(GROUP_DATA_EXTENSION_TYPE),          // Required by legacy groups
     ExtensionType::LastResort,                                  // Also in REQUIRED_EXTENSIONS
     ExtensionType::AppDataDictionary,                           // Also in REQUIRED_EXTENSIONS
 ];

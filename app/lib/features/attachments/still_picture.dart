@@ -138,17 +138,16 @@ Future<void> _cachePreview(ui.Image image, String path, int shortEdge) async {
     }
   }
 
-  var isCached = false;
-  PaintingBinding.instance.imageCache.putIfAbsent(
-    StillFileImage(path, shortEdge: shortEdge),
-    () {
-      isCached = true;
-      return OneFrameImageStreamCompleter(
-        SynchronousFuture(ImageInfo(image: scaled, debugLabel: path)),
-      );
-    },
+  // Replaces any earlier preview, since the file at a path can change
+  // between two stagings.
+  final key = StillFileImage(path, shortEdge: shortEdge);
+  final cache = PaintingBinding.instance.imageCache..evict(key);
+  cache.putIfAbsent(
+    key,
+    () => OneFrameImageStreamCompleter(
+      SynchronousFuture(ImageInfo(image: scaled, debugLabel: path)),
+    ),
   );
-  if (!isCached) scaled.dispose();
 }
 
 /// A picture file as a still that covers a square of [shortEdge] pixels.

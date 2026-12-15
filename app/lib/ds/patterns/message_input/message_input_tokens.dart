@@ -176,9 +176,8 @@ abstract final class MessageInputMediaTokens {
   /// Gap above the strip, the same as the staged quote's.
   static const double gapAbove = MessageInputQuoteTokens.gapAbove;
 
-  /// Gap between the strip and the line box of the text. Smaller than
-  /// [gapAbove] by the leading above the glyphs, so both gaps look the same.
-  static const double gapBelow = S.s4;
+  /// Gap between the strip and the field, the same as the staged quote's.
+  static const double gapBelow = MessageInputQuoteTokens.gapBelow;
 
   /// The side inset is the field's own, so the first item lines up with the
   /// text under it.

@@ -4,7 +4,6 @@
 
 import 'dart:async';
 
-import 'package:air/app.dart';
 import 'package:air/core/core.dart';
 import 'package:air/ds/patterns/modal/modal.dart';
 import 'package:air/features/navigation/navigation_cubit.dart';
@@ -96,7 +95,7 @@ void main() {
       when(() => registrationCubit.submitInvitationCode())
           .thenAnswer((_) async => null);
       when(() => registrationCubit.signUp()).thenAnswer((_) async => null);
-      scaffoldMessengerKey.currentState?.clearSnackBars();
+      clearSnackBarStandalone();
     });
 
     Widget buildSubject({bool scaffold = false}) => MultiBlocProvider(
@@ -109,7 +108,6 @@ void main() {
       child: Builder(
         builder: (context) => MaterialApp(
           debugShowCheckedModeBanner: false,
-          scaffoldMessengerKey: scaffoldMessengerKey,
           theme: testThemeData(MediaQuery.platformBrightnessOf(context)),
           localizationsDelegates: appLocalizationsDelegates,
           builder: scaffold
@@ -198,7 +196,7 @@ void main() {
           findsOneWidget,
         );
 
-        scaffoldMessengerKey.currentState?.removeCurrentSnackBar();
+        clearSnackBarStandalone();
         await tester.pumpAndSettle();
       },
     );

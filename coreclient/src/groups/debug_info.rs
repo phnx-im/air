@@ -14,6 +14,7 @@ use aircommon::{
         QS_CLIENT_REFERENCE_EXTENSION_TYPE, SUPPORTED_PROTOCOL_VERSIONS,
     },
 };
+use airprotos::client::app_data::GroupAppData;
 use airprotos::client::component::{
     AIR_COMPONENT_ID, AIR_GROUP_PROFILE_COMPONENT_ID, AirComponent, AirFeatures, GroupTombstone,
 };
@@ -115,6 +116,8 @@ pub struct RequiredDebugCapabilities {
 pub struct AppDataDebugInfo {
     pub components: Vec<String>,
     pub air_component: Option<AirComponentDebugInfo>,
+    /// Only set in the group context.
+    pub group_profile: Option<GroupDataDebugInfo>,
 }
 
 /// An [`AirComponent`] with the tombstone rendered as a string.
@@ -180,17 +183,18 @@ impl GroupDebugInfo {
             .extensions()
             .unknown(GROUP_DATA_EXTENSION_TYPE)
             .and_then(|ext| GroupData::decode(&ext.0).ok())
-            .map(|gd| GroupDataDebugInfo {
-                encrypted_title: gd.encrypted_title.map(EncryptedGroupTitleDebugInfo::from),
-                external_group_profile: gd
-                    .external_group_profile
-                    .map(ExternalGroupProfileDebugInfo::from),
-            });
+            .map(GroupDataDebugInfo::from);
         let app_data = group
             .mls_group()
             .extensions()
             .app_data_dictionary()
-            .map(|ext| AppDataDebugInfo::from_app_data_dictionary(ext.dictionary()));
+            .map(|ext| {
+                let mut app_data = AppDataDebugInfo::from_app_data_dictionary(ext.dictionary());
+                app_data.group_profile =
+                    GroupAppData::group_profile(group.mls_group().extensions())
+                        .map(|profile| GroupData::from(profile).into());
+                app_data
+            });
 
         let mut members = HashMap::new();
         for member in group.mls_group().members() {
@@ -349,6 +353,7 @@ impl AppDataDebugInfo {
         Self {
             components,
             air_component,
+            group_profile: None,
         }
     }
 }
@@ -373,6 +378,20 @@ fn format_proposal_type(t: &ProposalType) -> String {
         }
         ProposalType::Custom(n) => format!("Custom({n:#06x})"),
         _ => format!("{t:?}"),
+    }
+}
+
+impl From<GroupData> for GroupDataDebugInfo {
+    fn from(
+        GroupData {
+            encrypted_title,
+            external_group_profile,
+        }: GroupData,
+    ) -> Self {
+        Self {
+            encrypted_title: encrypted_title.map(From::from),
+            external_group_profile: external_group_profile.map(From::from),
+        }
     }
 }
 

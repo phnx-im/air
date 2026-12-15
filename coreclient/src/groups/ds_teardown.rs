@@ -141,7 +141,7 @@ mod tests {
             &user_signing_key,
             IdentityLinkWrapperKey::random()?,
             group_id.clone(),
-            NewGroupContext::LegacyChat(GroupData::empty()),
+            NewGroupContext::Chat(GroupData::empty()),
             None,
         )?;
         group.store(&mut connection).await?;

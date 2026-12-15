@@ -39,14 +39,6 @@ impl_signed_payload!(
 );
 
 impl_signed_payload!(
-    request = super::v1::IssueTokensRequest,
-    payload = super::v1::IssueTokensPayload,
-    key_type = ClientKeyType,
-    label = "IssueTokensPayload",
-    seal = private_mod::Seal,
-);
-
-impl_signed_payload!(
     request = super::v1::IssueTokenBatchRequest,
     payload = super::v1::IssueTokenBatchPayload,
     key_type = ClientKeyType,

@@ -17,11 +17,33 @@ use uuid::Uuid;
 
 use crate::{
     db::access::WriteConnection,
-    groups::{Group, openmls_provider::AirOpenMlsProvider},
+    groups::{
+        Group, GroupLegs,
+        commit::{StagedCommit, StagedGroupOperation},
+        openmls_provider::AirOpenMlsProvider,
+    },
 };
 
 impl Group {
     pub(crate) async fn stage_remove(
+        &mut self,
+        connection: impl WriteConnection,
+        signer: &UserSigningKey,
+        members: Vec<UserId>,
+    ) -> Result<StagedGroupOperation> {
+        match self.legs()? {
+            GroupLegs::T => self
+                .stage_t_remove(connection, signer, members)
+                .await
+                .map(StagedCommit::T),
+            GroupLegs::Apq => self
+                .stage_apq_remove(connection, signer, members)
+                .await
+                .map(StagedCommit::Apq),
+        }
+    }
+
+    async fn stage_t_remove(
         &mut self,
         mut connection: impl WriteConnection,
         signer: &UserSigningKey,
@@ -62,7 +84,10 @@ impl Group {
     ///
     /// The order of indices is not the same as of `members`. If one of the members is not found, an
     /// error is returned.
-    fn leaf_indices_of(&self, mut members: Vec<UserId>) -> anyhow::Result<Vec<LeafNodeIndex>> {
+    pub(crate) fn leaf_indices_of(
+        &self,
+        mut members: Vec<UserId>,
+    ) -> anyhow::Result<Vec<LeafNodeIndex>> {
         let mut indices = Vec::with_capacity(members.len());
         for member in self.mls_group.members() {
             let credential = LeafCredential::from_credential(&member.credential)?;
@@ -99,7 +124,7 @@ impl Group {
             .collect()
     }
 
-    pub(crate) async fn stage_apq_remove(
+    async fn stage_apq_remove(
         &mut self,
         mut connection: impl WriteConnection,
         signer: &UserSigningKey,

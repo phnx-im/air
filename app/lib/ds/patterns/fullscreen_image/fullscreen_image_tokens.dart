@@ -26,9 +26,7 @@ class FullscreenImageTokens {
   /// far corner, a thumb for the near one.
   final bool closeOnTrailingEdge;
 
-  /// Whether the header carries a share button opposite the close. A pointer
-  /// already has the message it opened from within reach, so only the thumb
-  /// gets one here.
+  /// Whether the header carries a share button. Phone only.
   final bool shareInHeader;
 
   /// Whether the backdrop frosts what sits behind it instead of covering it.
@@ -49,7 +47,9 @@ class FullscreenImageTokens {
 
   static const double buttonSize = ButtonIconSize.s32;
   static const double buttonIconSize = S.s16;
-  static const ButtonIconVariant buttonVariant = ButtonIconVariant.transparent;
+  static const ButtonIconVariant buttonVariant = ButtonIconVariant.elevated;
+
+  static const double headerButtonGap = S.s8;
 
   /// Inset from the viewport edge to a nav arrow. The picture is inset by less,
   /// so the arrows sit over it rather than beside it.
@@ -112,7 +112,7 @@ class FullscreenImageTokens {
 
   /// The header floats in the corner rather than spanning a strip, and the
   /// backdrop frosts instead of covering, so the window underneath stays
-  /// readable as context. Sharing stays with the message the picture came from.
+  /// readable as context.
   static const FullscreenImageTokens desktop = FullscreenImageTokens(
     headerPadding: EdgeInsets.all(S.s16),
     closeOnTrailingEdge: true,

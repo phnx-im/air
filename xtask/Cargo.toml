@@ -4,7 +4,7 @@
 
 [package]
 name = "xtask"
-version = "0.28.0"
+version = "0.29.0"
 edition = "2024"
 publish = false
 license = "AGPL-3.0-or-later"
@@ -29,3 +29,6 @@ sha2.workspace = true
 toml.workspace = true
 xshell.workspace = true
 yaml-rust2.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

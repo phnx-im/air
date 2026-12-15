@@ -45,6 +45,7 @@ use super::{
     delete_group::DeleteKind,
     group_operation::{ProcessedApqGroupOperation, ProcessedGroupOperation},
     group_state::DsGroupState,
+    grpc::sender_identity,
     resync::ResyncOutcome,
     test_utils::{
         FailingAs, StoredKeys, add_joiner_profiles, apq_assisted, assert_authenticated, assisted,
@@ -843,4 +844,34 @@ fn an_apq_resync_checks_the_self_group_credential() {
         let result = new_group().resync(&sibling, 1, invalid(&sibling, &alice));
         assert!(matches!(result, Err(ResyncClientError::InvalidMessage)));
     }
+}
+
+#[test]
+fn a_signed_self_group_leaf_names_its_user() {
+    let alice = random_user_signing_key();
+    let group = SelfGroup::new(|creator| creator.signed_by(&alice));
+
+    let (_, user_id) = sender_identity(&group.state, LeafNodeIndex::new(0)).unwrap();
+    assert_eq!(user_id.as_ref(), Some(alice.credential().user_id()));
+}
+
+#[test]
+fn an_unsigned_self_group_leaf_names_no_user() {
+    let alice = random_user_signing_key();
+    let sibling = Device::new();
+    let group = SelfGroup::with_joiners(
+        |creator| creator.signed_by(&alice),
+        vec![(&sibling, sibling.unsigned())],
+    );
+
+    let (_, user_id) = sender_identity(&group.state, LeafNodeIndex::new(1)).unwrap();
+    assert_eq!(user_id, None);
+}
+
+#[test]
+fn a_malformed_self_group_leaf_is_rejected_as_a_sender() {
+    let group = SelfGroup::new(Device::malformed);
+
+    let error = sender_identity(&group.state, LeafNodeIndex::new(0)).unwrap_err();
+    assert_eq!(error.code(), Code::InvalidArgument);
 }

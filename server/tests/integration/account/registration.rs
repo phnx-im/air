@@ -9,7 +9,7 @@ use std::{assert_matches, fs};
 
 use airapiclient::ApiClient;
 use airbackend::settings::{
-    AdmissionSettings, RegistrationPolicy, RegistrationSettings, RegistrationThreshold,
+    AdmissionSettings, RegistrationPolicy, RegistrationSettings, WindowLimit,
 };
 use aircommon::{
     identifiers::UserId,
@@ -267,7 +267,7 @@ async fn push_admission_requires_session_and_challenge() {
             challenges: vec![ChallengeKind::AdmissionSession],
             // One account per endpoint, so the last step finds the quota spent.
             admission: AdmissionSettings {
-                quotas: vec![RegistrationThreshold {
+                quotas: vec![WindowLimit {
                     limit: 1,
                     window: chrono::Duration::days(1),
                 }],
@@ -373,11 +373,11 @@ async fn push_admission_requires_session_and_challenge() {
 fn adaptive_registration(per_ip: u64, total: u64) -> RegistrationSettings {
     RegistrationSettings {
         policy: RegistrationPolicy::Adaptive,
-        perip: vec![RegistrationThreshold {
+        perip: vec![WindowLimit {
             limit: per_ip,
             window: chrono::Duration::days(1),
         }],
-        total: vec![RegistrationThreshold {
+        total: vec![WindowLimit {
             limit: total,
             window: chrono::Duration::days(1),
         }],

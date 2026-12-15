@@ -28,13 +28,15 @@ use openmls::{
     group::{GroupContext, VcDerivationEpochRetentionPolicy},
     prelude::{
         Credential, CredentialType, CredentialWithKey, Extension, Extensions, GroupId, MlsGroup,
-        MlsMessageOut, OpenMlsProvider, PURE_PLAINTEXT_WIRE_FORMAT_POLICY, UnknownExtension,
+        MlsMessageOut, OpenMlsProvider, PURE_PLAINTEXT_WIRE_FORMAT_POLICY,
+        RequiredCapabilitiesExtension, UnknownExtension,
     },
     treesync::RatchetTree,
 };
 
+#[cfg(any(test, feature = "test_utils"))]
+use crate::chats::GroupDataExt;
 use crate::{
-    chats::GroupDataExt,
     db::access::WriteConnection,
     groups::{
         Group, commit::update::client_reference_extension, openmls_provider::AirOpenMlsProvider,
@@ -82,12 +84,16 @@ impl PartialCreateGroupParams {
 
 /// Group context contents of a new group
 pub(crate) enum NewGroupContext {
-    /// Profile in the legacy group data extension
-    LegacyChat(GroupData),
     /// Profile in the group profile component
     Chat(GroupData),
+    /// Profile in the legacy group data extension
+    #[cfg(any(test, feature = "test_utils"))]
+    LegacyChat(GroupData),
     /// Self group: profile in the group profile component, SafeAAD for the VC component
     SelfGroup(GroupData),
+    /// Profile in the legacy group data extension, group context as created before v0.23
+    #[cfg(any(test, feature = "test_utils"))]
+    PreAppDataChat(GroupData),
 }
 
 impl NewGroupContext {
@@ -101,6 +107,45 @@ impl NewGroupContext {
         }
     }
 
+    fn required_capabilities(&self) -> RequiredCapabilitiesExtension {
+        match self {
+            #[cfg(any(test, feature = "test_utils"))]
+            Self::PreAppDataChat(_) => {
+                use aircommon::mls_group_config::{
+                    FRIENDSHIP_PACKAGE_PROPOSAL_TYPE, QS_CLIENT_REFERENCE_EXTENSION_TYPE,
+                };
+                use openmls::prelude::{ExtensionType, ProposalType};
+
+                RequiredCapabilitiesExtension::new(
+                    &[
+                        ExtensionType::Unknown(QS_CLIENT_REFERENCE_EXTENSION_TYPE),
+                        ExtensionType::Unknown(GROUP_DATA_EXTENSION_TYPE),
+                        ExtensionType::LastResort,
+                    ],
+                    &[
+                        ProposalType::Custom(FRIENDSHIP_PACKAGE_PROPOSAL_TYPE),
+                        ProposalType::SelfRemove,
+                    ],
+                    &[CredentialType::Basic],
+                )
+            }
+            #[cfg(any(test, feature = "test_utils"))]
+            Self::LegacyChat(_) => {
+                let required = default_group_required_extensions();
+                let mut extension_types = required.extension_types().to_vec();
+                extension_types.push(openmls::prelude::ExtensionType::Unknown(
+                    GROUP_DATA_EXTENSION_TYPE,
+                ));
+                RequiredCapabilitiesExtension::new(
+                    &extension_types,
+                    required.proposal_types(),
+                    required.credential_types(),
+                )
+            }
+            Self::Chat(_) | Self::SelfGroup(_) => default_group_required_extensions(),
+        }
+    }
+
     fn add_to_t_extensions(self, extensions: &mut Extensions<GroupContext>) -> anyhow::Result<()> {
         let mut app_data = self.app_data();
         let group_data = match self {
@@ -108,7 +153,16 @@ impl NewGroupContext {
                 app_data.profile = Some(data.into_component());
                 None
             }
+            #[cfg(any(test, feature = "test_utils"))]
             Self::LegacyChat(data) => Some(data.encode()?),
+            #[cfg(any(test, feature = "test_utils"))]
+            Self::PreAppDataChat(data) => {
+                extensions.add(Extension::Unknown(
+                    GROUP_DATA_EXTENSION_TYPE,
+                    UnknownExtension(data.encode()?),
+                ))?;
+                return Ok(());
+            }
         };
         extensions.add(app_data.to_extension()?)?;
         if let Some(group_data) = group_data {
@@ -144,7 +198,7 @@ impl Group {
         let group_state_ear_key = GroupStateEarKey::random()?;
 
         let required_capabilities =
-            Extension::RequiredCapabilities(default_group_required_extensions());
+            Extension::RequiredCapabilities(context.required_capabilities());
 
         let mut gc_extensions = Extensions::empty();
         gc_extensions.add(required_capabilities)?;
@@ -224,7 +278,7 @@ impl Group {
         let group_state_ear_key = GroupStateEarKey::random()?;
 
         let required_capabilities =
-            Extension::RequiredCapabilities(default_group_required_extensions());
+            Extension::RequiredCapabilities(context.required_capabilities());
 
         // APQ groups automatically add an app data dictionary extension (to required
         // capabilities), so we can safely add it here for all APQ groups.

@@ -2284,6 +2284,56 @@ void main() {
       },
     );
 
+    testWidgets('marks messages that arrived in the background as read on '
+        'returning to the foreground', (tester) async {
+      final messages = List.generate(3, (i) {
+        return UiChatMessage(
+          id: (700 + i).messageId(),
+          chatId: chatId,
+          timestamp: DateTime(2023, 1, 1, 0, i),
+          message: UiMessage_Content(
+            UiContentMessage(
+              sender: 2.userId(),
+              sent: true,
+              edited: false,
+              content: UiMimiContent(
+                plainBody: 'Background message $i',
+                topicId: Uint8List(0),
+                content: simpleMessage('Background message $i'),
+                attachments: [],
+              ),
+            ),
+          ),
+          status: UiMessageStatus.sent,
+          reactions: [],
+          mentions: [],
+        );
+      });
+
+      userCubit.appStateNotifier.value = AppState.desktopBackground;
+      messageListCubit.setState(messages);
+
+      await tester.pumpWidget(buildSubject());
+      await tester.pump();
+
+      verifyNever(
+        () => chatDetailsCubit.markAsRead(
+          untilMessageId: any(named: 'untilMessageId'),
+          untilTimestamp: any(named: 'untilTimestamp'),
+        ),
+      );
+
+      userCubit.appStateNotifier.value = AppState.foreground;
+      await tester.pump();
+
+      verify(
+        () => chatDetailsCubit.markAsRead(
+          untilMessageId: messages.last.id,
+          untilTimestamp: any(named: 'untilTimestamp'),
+        ),
+      ).called(1);
+    });
+
     testWidgets('renders correctly with replies of various sizes', (
       tester,
     ) async {

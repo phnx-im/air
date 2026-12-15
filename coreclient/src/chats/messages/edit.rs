@@ -13,7 +13,7 @@ use openmls::group::GroupId;
 
 use crate::{
     ChatMessage, ContentMessage, MessageId,
-    chats::{StatusRecord, messages::mentions, reactions::Reaction},
+    chats::{StatusRecord, draft::MessageDraft, messages::mentions, reactions::Reaction},
     clients::{CoreUser, attachment::MessageAttachmentRecord},
     db::access::{ReadConnection, WriteConnection, WriteDbTransaction},
     outbound_service::receipt_queue::ReceiptQueue,
@@ -168,7 +168,8 @@ impl<'a> MessageEdit<'a> {
 
 /// Removes what a deleted message leaves behind, keeping only the placeholder
 /// row: the replies pointing at it are repointed at the placeholder, and its
-/// edit history, attachments, reactions and own reply reference are dropped.
+/// edit history, attachments, reactions, own reply reference and a draft
+/// editing it are dropped.
 ///
 /// `original_mimi_id` is the ID the message had before the deletion, which is
 /// what replies and reactions still reference. `placeholder_mimi_id` is the ID
@@ -189,6 +190,7 @@ pub(crate) async fn purge_deleted_message(
     )
     .await?;
     MessageAttachmentRecord::delete_by_message_id(&mut connection, message_id).await?;
+    MessageDraft::delete_editing(&mut connection, message_id).await?;
     Ok(())
 }
 

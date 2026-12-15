@@ -217,6 +217,19 @@ update-goldens-ci pr='':
 run-app *args:
     flutter run {{args}}
 
+# Dart defines read by `lib/share_preview_main.dart`:
+#
+# - `SHARE_TEXT`: the shared text, set from `text`
+# - `SHARE_FILES`: files to share, comma separated, e.g.
+#   `--dart-define=SHARE_FILES=/tmp/a.jpg,/tmp/b.pdf`. An image extension makes
+#   a picture, anything else a file.
+# - `PHONE`: `true` renders the phone layout (full-screen sheet, phone density)
+#   on a desktop host, e.g. `--dart-define=PHONE=true`.
+[doc('Start the share extension UI as an app, sharing `text`.')]
+[working-directory: 'app']
+run-ios-share text="https://air.ms" *args:
+    flutter run -t lib/share_preview_main.dart --dart-define=SHARE_TEXT={{quote(text)}} {{args}}
+
 # Start the server.
 run-server:
     cargo run --bin airserver | bunyan
@@ -229,7 +242,7 @@ run-server:
 bump-version *args:
     cargo xtask bump-version {{args}}
 
-# Cut a release/0.X branch from main (at the given commit, default HEAD).
+# Cut a release/0.X branch at a commit of main (default origin/main) if it passes check-l10n.
 cut-release *args:
     cargo xtask cut-release {{args}}
 
@@ -237,7 +250,8 @@ cut-release *args:
 submit-release *args:
     cargo xtask submit-release {{args}}
 
-# Publish an approved release candidate on the app stores and Linux.
+# Publish an approved release candidate on the app stores, Linux and
+# Windows, and schedule the expiry of older client versions.
 publish-release *args:
     cargo xtask publish-release {{args}}
 

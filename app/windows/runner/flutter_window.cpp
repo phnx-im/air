@@ -7,6 +7,10 @@
 #include "flutter/generated_plugin_registrant.h"
 #include "window_placement.h"
 
+#ifdef AIR_DIRECT_DISTRIBUTION
+#include "updater.h"
+#endif
+
 namespace {
 
 // Minimum size of the Flutter view in logical pixels. The width stays above
@@ -53,6 +57,10 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+#ifdef AIR_DIRECT_DISTRIBUTION
+  updater_channel_ =
+      CreateUpdaterChannel(flutter_controller_->engine()->messenger());
+#endif
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -68,6 +76,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  updater_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

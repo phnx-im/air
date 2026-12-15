@@ -28,7 +28,7 @@ use airprotos::client::{
 };
 use anyhow::{Context, Result, bail, ensure};
 use apqmls::messages::ApqMlsMessageIn;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use mimi_content::{Disposition, MessageStatus, MessageStatusReport, MimiContent, NestedPart};
 use mimi_room_policy::RoleIndex;
 use openmls::{
@@ -66,6 +66,7 @@ use crate::{
     groups::{
         DecryptedProfileInfos, Group, JoinSigners, VerifiedGroup,
         client_auth_info::StorableUserCredential,
+        commit::merge::MergeOutcome,
         pending_creation::PendingGroupCreation,
         process::{ProcessMessageProcessed, ProcessMessageResult},
     },
@@ -90,6 +91,7 @@ pub struct QsMessageOutcome {
     new_chat: Option<NewChat>,
     new_connections: Vec<ChatId>,
     new_messages: Vec<ChatMessage>,
+    updated_messages: Vec<ChatMessage>,
     reaction_notifications: Vec<ReactionNotification>,
     changed_chats: Vec<ChatId>,
     removed_chats: Vec<ChatId>,
@@ -182,6 +184,7 @@ pub struct ReactionNotification {
     pub chat_id: ChatId,
     pub reactor: UserId,
     pub emoji: String,
+    pub created_at: DateTime<Utc>,
     pub original_chat_message: ChatMessage,
 }
 
@@ -202,12 +205,30 @@ impl ProcessedQsMessages {
             new_chat,
             new_connections,
             new_messages,
+            updated_messages,
             reaction_notifications,
             changed_chats,
             removed_chats,
             errors,
         }: QsMessageOutcome,
     ) {
+        for updated in updated_messages {
+            for reaction in &mut self.reaction_notifications {
+                if reaction.original_chat_message.id() == updated.id() {
+                    reaction.original_chat_message = updated.clone();
+                }
+            }
+            let Some(index) =
+                (self.new_messages.iter()).position(|message| message.id() == updated.id())
+            else {
+                continue;
+            };
+            if updated.message().is_deleted() {
+                self.new_messages.remove(index);
+            } else {
+                self.new_messages[index] = updated;
+            }
+        }
         self.new_chats.extend(new_chat);
         self.new_connections.extend(new_connections);
         self.new_messages.extend(new_messages);
@@ -364,35 +385,32 @@ impl CoreUser {
         }
 
         // If yes, merge the commit and store the updated group
-        let (mut group_messages, group_data) =
-            group.merge_pending_commit(txn, None, timestamp).await?;
+        let MergeOutcome {
+            mut messages,
+            group_data,
+            pq_advanced,
+        } = group.merge_pending_commit(txn, None, timestamp).await?;
         group
             .group_mut()
-            .store_update(&mut *txn, Some(timestamp), None)
+            .store_update(&mut *txn, Some(timestamp), pq_advanced.then_some(timestamp))
             .await?;
 
         let mut chat = Chat::load_by_group_id(&mut *txn, &group_id)
             .await?
             .context("Can't find chat for commit response")?;
 
-        let pq_updated_at = group.is_apq().then_some(timestamp);
-        group
-            .group_mut()
-            .store_update(&mut *txn, Some(timestamp), pq_updated_at)
-            .await?;
-
         self.finalize_own_commit(
             txn,
             &group,
             &mut chat,
             group_data,
-            &mut group_messages,
+            &mut messages,
             key_package_batch,
             timestamp,
         )
         .await?;
 
-        CoreUser::store_new_messages(&mut *txn, chat.id(), group_messages).await?;
+        CoreUser::store_new_messages(&mut *txn, chat.id(), messages).await?;
 
         Ok(())
     }
@@ -571,7 +589,12 @@ impl CoreUser {
             Self::chat_attributes_from_group_data(txn, &group, &sender_user_id, ds_timestamp)
                 .await?;
 
-        let chat = Chat::new_group_chat(group_id.clone(), attributes);
+        let mut chat = Chat::new_group_chat(group_id.clone(), attributes);
+        // Keeps the "added you" message unread, so the chat is not empty
+        // unless another device read it
+        chat.last_read = ds_timestamp
+            .checked_sub_signed(TimeDelta::milliseconds(1))
+            .unwrap_or(*ds_timestamp);
         let own_profile_key = UserProfileKey::load_own(&mut *txn).await?;
         // If we've been in that chat before, we delete the old chat
         // first and then create a new one. We do leave the messages
@@ -1059,13 +1082,20 @@ impl CoreUser {
                 // Our own commit was echoed back before the matching
                 // `DsCommitResponse` arrived, so we merge it here and run
                 // the same side effects the response would have.
-                let (mut group_messages, group_data) = group
+                let MergeOutcome {
+                    mut messages,
+                    group_data,
+                    pq_advanced,
+                } = group
                     .merge_pending_commit(&mut *txn, None, ds_timestamp)
                     .await?;
-                let pq_updated_at = group.is_apq().then_some(ds_timestamp);
                 group
                     .group_mut()
-                    .store_update(&mut *txn, Some(ds_timestamp), pq_updated_at)
+                    .store_update(
+                        &mut *txn,
+                        Some(ds_timestamp),
+                        pq_advanced.then_some(ds_timestamp),
+                    )
                     .await?;
                 log_processed_commit(&group, &sender);
                 self.finalize_own_commit(
@@ -1073,7 +1103,7 @@ impl CoreUser {
                     &group,
                     &mut chat,
                     group_data,
-                    &mut group_messages,
+                    &mut messages,
                     key_package_batch,
                     ds_timestamp,
                 )
@@ -1084,10 +1114,10 @@ impl CoreUser {
                     && let AadPayload::DeleteGroup =
                         AadMessage::tls_deserialize_exact_bytes(&aad)?.into_payload()
                 {
-                    group_messages.clear();
+                    messages.clear();
                 }
                 HandledMessages {
-                    new_messages: group_messages,
+                    new_messages: messages,
                     ..Default::default()
                 }
             }
@@ -1158,6 +1188,7 @@ impl CoreUser {
 
         let mut outcome =
             QsMessageOutcome::messages(messages, reaction_notifications, changed_chats);
+        outcome.updated_messages = updated_messages;
         outcome.new_connections = connection_request_effects.new_requests;
         outcome.removed_chats = connection_request_effects.stale_chats;
         Ok(outcome)
@@ -1434,20 +1465,23 @@ impl CoreUser {
         sender: &UserId,
         ds_timestamp: TimeStamp,
     ) -> anyhow::Result<(Option<ReactionNotification>, Option<ChatId>)> {
+        let chat_id = ChatId::try_from(group.group_id())?;
+
         // Retraction: `replaces` the previously sent reaction with an empty body.
         if let Some(replaced_mimi_id) = content.replaces.map(MimiId::from) {
-            let mut changed_chat = None;
-            if let Some(target_mimi_id) =
-                Reaction::delete_by_mimi_id(&mut *txn, &replaced_mimi_id).await?
-                && let Some(target) =
-                    ChatMessage::load_by_mimi_id(&mut *txn, &target_mimi_id).await?
-            {
-                txn.notifier().update(target.id());
-                if target.message().sender() == Some(self.user_id()) {
-                    changed_chat = Some(target.chat_id());
-                }
-            }
-            return Ok((None, changed_chat));
+            let Some(target_mimi_id) =
+                Reaction::delete_by_mimi_id(&mut *txn, &replaced_mimi_id, chat_id, sender).await?
+            else {
+                info!("Ignoring retraction without a matching reaction of the sender");
+                return Ok((None, None));
+            };
+            let Some(target) = ChatMessage::load_by_mimi_id(&mut *txn, &target_mimi_id).await?
+            else {
+                return Ok((None, None));
+            };
+            txn.notifier().update(target.id());
+            let target_is_own = target.message().sender() == Some(self.user_id());
+            return Ok((None, target_is_own.then_some(target.chat_id())));
         }
 
         // Add: `in_reply_to` references the reacted-to message.
@@ -1456,8 +1490,9 @@ impl CoreUser {
             return Ok((None, None));
         };
 
-        let Some(target) = ChatMessage::load_by_mimi_id(&mut *txn, &target_mimi_id).await? else {
-            warn!("Received reaction for unknown message, ignoring");
+        let target = ChatMessage::load_by_mimi_id(&mut *txn, &target_mimi_id).await?;
+        let Some(target) = target.filter(|target| target.chat_id() == chat_id) else {
+            warn!("Received reaction for a message unknown in this chat, ignoring");
             return Ok((None, None));
         };
 
@@ -1466,7 +1501,6 @@ impl CoreUser {
         };
         let emoji = String::from_utf8(body.clone()).context("Reaction emoji is not valid UTF-8")?;
 
-        let chat_id = target.chat_id();
         // Notify only when someone else reacts to a message we sent.
         let notify = sender != self.user_id() && target.message().sender() == Some(self.user_id());
 
@@ -1486,6 +1520,7 @@ impl CoreUser {
             chat_id,
             reactor: sender.clone(),
             emoji,
+            created_at: *ds_timestamp,
             original_chat_message: target,
         });
         Ok((notification, None))
@@ -1626,11 +1661,15 @@ impl CoreUser {
                 }
             }
         }
-        let (messages_from_commit, group_data) = group
+        let MergeOutcome {
+            messages,
+            group_data,
+            ..
+        } = group
             .merge_pending_commit(&mut *txn, staged_commit, ds_timestamp)
             .await?;
 
-        group_messages.extend(messages_from_commit);
+        group_messages.extend(messages);
 
         if let Some(group_data) = group_data {
             let (chat_title, group_profile_part) =
@@ -2027,7 +2066,7 @@ fn log_processed_commit(group: &VerifiedGroup, sender: &Sender) {
     info!(
         group_id = ?group.group_id(),
         epoch = group.mls_group().epoch().as_u64(),
-        pq_epoch = group.pq().map(|pq| pq.mls_group.epoch().as_u64()),
+        pq_epoch = group.pq_epoch().map(|epoch| epoch.as_u64()),
         sender_index,
         "processed commit"
     );
@@ -2037,22 +2076,10 @@ fn log_processed_commit(group: &VerifiedGroup, sender: &Sender) {
 mod tests {
     use aircommon::credentials::test_utils::random_user_signing_key;
     use aircommon::{
-        credentials::{
-            keys::{LeafSigningKeyRef, SelfGroupSigningKey},
-            test_utils::create_test_credentials,
-        },
-        crypto::{
-            RatchetDecryptionKey,
-            aead::keys::{IdentityLinkWrapperKey, PushTokenEarKey, WelcomeAttributionInfoEarKey},
-            hpke::ClientIdDecryptionKey,
-            kdf::keys::{RatchetSecret, SiblingSecret},
-            signatures::keys::{QsClientSigningKey, QsUserSigningKey},
-        },
+        credentials::keys::{LeafSigningKeyRef, SelfGroupSigningKey},
+        crypto::{aead::keys::IdentityLinkWrapperKey, kdf::keys::RatchetSecret},
         identifiers::{QsClientId, QsUserId},
-        messages::{
-            FriendshipToken,
-            client_ds::{QsQueueMessagePayload, QsQueueMessageType, QsQueueRatchet},
-        },
+        messages::client_ds::{QsQueueMessagePayload, QsQueueMessageType, QsQueueRatchet},
     };
     use openmls::{
         components::vc_derivation_info::KeyPackageUpload, prelude::tls_codec::Serialize as _,
@@ -2061,46 +2088,13 @@ mod tests {
     use uuid::Uuid;
 
     use crate::{
-        clients::{api_clients::ApiClients, create_user::QsRegisteredUserState},
+        clients::{api_clients::ApiClients, test_utils::offline_user},
         db::access::DbAccess,
         groups::{NewGroupContext, openmls_provider::AirOpenMlsProvider, self_group::SelfGroup},
-        key_stores::MemoryUserKeyStore,
-        utils::{global_lock::GlobalLock, persistence::open_db_in_memory},
+        utils::persistence::open_db_in_memory,
     };
 
     use super::*;
-
-    /// A user without a server. Enough for queue messages that need no
-    /// network access.
-    async fn offline_user(db: DbAccess) -> anyhow::Result<CoreUser> {
-        let user_id = UserId::random("example.com".parse()?);
-        let (_, signing_key) = create_test_credentials(user_id.clone());
-        let key_store = MemoryUserKeyStore {
-            signing_key,
-            qs_client_signing_key: QsClientSigningKey::generate()?,
-            qs_user_signing_key: QsUserSigningKey::generate()?,
-            qs_queue_decryption_key: RatchetDecryptionKey::generate()?,
-            qs_client_id_encryption_key: ClientIdDecryptionKey::generate()?
-                .encryption_key()
-                .clone(),
-            push_token_ear_key: PushTokenEarKey::random()?,
-            sibling_secret: SiblingSecret::random()?,
-            friendship_token: FriendshipToken::random()?,
-            wai_ear_key: WelcomeAttributionInfoEarKey::random()?,
-        };
-        let state = QsRegisteredUserState::new(
-            key_store,
-            QsUserId::random(),
-            QsClientId::random(&mut rand::rng()),
-        );
-        let lock_file = tempfile::NamedTempFile::new()?;
-        Ok(state.persist().await?.into_self_user(
-            db,
-            Uuid::new_v4(),
-            ApiClients::new(user_id.domain().clone(), None),
-            GlobalLock::from_path(lock_file.path())?,
-        ))
-    }
 
     #[tokio::test]
     async fn failed_commit_leaves_message_unprocessed() -> anyhow::Result<()> {

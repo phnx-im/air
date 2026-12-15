@@ -36,6 +36,8 @@ use crate::{
         queue::{Queues, user_clients::ClientSession},
         user_record::UserRecord,
     },
+    rate_limiter::RpcMethod,
+    settings::IdentityRateLimitsSettings,
     version::VerifiedClientVersion,
 };
 
@@ -92,11 +94,21 @@ use super::Qs;
 
 pub struct GrpcQs {
     pub(super) qs: Qs,
+    pub(super) identity_limits: IdentityRateLimitsSettings,
 }
 
 impl GrpcQs {
     pub fn new(qs: Qs) -> Self {
-        Self { qs }
+        Self {
+            qs,
+            identity_limits: IdentityRateLimitsSettings::default(),
+        }
+    }
+
+    /// Sets the limits per gRPC method and authenticated identity.
+    pub fn with_identity_limits(mut self, limits: IdentityRateLimitsSettings) -> Self {
+        self.identity_limits = limits;
+        self
     }
 
     async fn update_client_activity_and_report_metrics(
@@ -205,7 +217,9 @@ impl QueueService for GrpcQs {
             sender,
             user_record_auth_key,
             friendship_token,
-        } = self.verify_user_auth(request).await?;
+        } = self
+            .verify_user_auth(RpcMethod::UpdateUser, request)
+            .await?;
 
         let params = UpdateUserRecordParams {
             sender: sender.ok_or_missing_field("sender")?.try_into()?,
@@ -243,7 +257,9 @@ impl QueueService for GrpcQs {
         let DeleteUserPayload {
             client_metadata: _,
             sender,
-        } = self.verify_user_auth(request).await?;
+        } = self
+            .verify_user_auth(RpcMethod::DeleteUser, request)
+            .await?;
 
         let params = DeleteUserRecordParams {
             sender: sender.ok_or_missing_field("sender")?.try_into()?,
@@ -270,7 +286,9 @@ impl QueueService for GrpcQs {
             queue_encryption_key,
             encrypted_push_token,
             initial_ratched_secret,
-        } = self.verify_user_auth(request).await?;
+        } = self
+            .verify_user_auth(RpcMethod::CreateClient, request)
+            .await?;
         self.verify_client_version(client_metadata.as_ref())?;
         let params = CreateClientRecordParams {
             sender: sender.ok_or_missing_field("sender")?.try_into()?,
@@ -311,7 +329,9 @@ impl QueueService for GrpcQs {
             client_record_auth_key,
             queue_encryption_key,
             encrypted_push_token,
-        } = self.verify_client_auth(request).await?;
+        } = self
+            .verify_client_auth(RpcMethod::UpdateClient, request)
+            .await?;
         let params = UpdateClientRecordParams {
             sender: sender.ok_or_missing_field("sender")?.try_into()?,
             client_record_auth_key: client_record_auth_key
@@ -343,7 +363,9 @@ impl QueueService for GrpcQs {
         let DeleteClientPayload {
             client_metadata: _,
             sender,
-        } = self.verify_client_auth(request).await?;
+        } = self
+            .verify_client_auth(RpcMethod::DeleteClient, request)
+            .await?;
         let params = DeleteClientRecordParams {
             sender: sender.ok_or_missing_field("sender")?.try_into()?,
         };
@@ -374,7 +396,9 @@ impl QueueService for GrpcQs {
             client_metadata: _,
             client_id,
             key_packages,
-        } = self.verify_client_auth(request).await?;
+        } = self
+            .verify_client_auth(RpcMethod::PublishKeyPackages, request)
+            .await?;
         let params = PublishKeyPackagesParams {
             sender: client_id.ok_or_missing_field("client_id")?.try_into()?,
             key_packages: key_packages
@@ -416,7 +440,9 @@ impl QueueService for GrpcQs {
             generation,
             key_packages,
             apq_key_packages,
-        } = self.verify_client_auth(request).await?;
+        } = self
+            .verify_client_auth(RpcMethod::StageKeyPackages, request)
+            .await?;
 
         let client_id = client_id.ok_or_missing_field("client_id")?.try_into()?;
         self.qs
@@ -472,7 +498,9 @@ impl QueueService for GrpcQs {
             client_metadata: _,
             client_id,
             apq_key_packages,
-        } = self.verify_client_auth(request).await?;
+        } = self
+            .verify_client_auth(RpcMethod::PublishApqKeyPackages, request)
+            .await?;
         let sender = client_id.ok_or_missing_field("client_id")?.try_into()?;
         let apq_key_packages = apq_key_packages
             .into_iter()
@@ -554,7 +582,7 @@ impl QueueService for GrpcQs {
             },
             user_id,
         ) = self
-            .verify_queue_client_auth_with_user_id(init_request)
+            .verify_queue_client_auth_with_user_id(RpcMethod::Listen, init_request)
             .await?;
 
         let client_id = client_id.ok_or_missing_field("client_id")?.try_into()?;

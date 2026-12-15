@@ -68,10 +68,10 @@ Future<void> loadFonts({bool withColorEmojis = false}) async {
         fail("failed to load Apple Color Emoji on macOS");
       }
     } else {
-      // Use Noto Color Emoji anywhere else
+      // Use the font the app bundles on Linux anywhere else
       await _loadFont(
-        "NotoColorEmoji",
-        _readFont("test/fonts/NotoColorEmoji-Regular.ttf"),
+        bundledEmojiFontFamily,
+        _readFont("assets/fonts/Noto-COLRv1.ttf"),
       );
     }
   } else {

@@ -12,7 +12,7 @@ use mimi_content::{MimiContent, content_container::NestedPart};
 use tracing::warn;
 
 use crate::api::{
-    markdown::{FILE_PREVIEW, IMAGE_PREVIEW, MessageContent, PreviewPart},
+    markdown::{MessageContent, PreviewPart},
     message_content::{
         UiImageMetadata, UnresolvedAttachment, UnresolvedLinkPreview, UnresolvedMimiContent,
     },
@@ -57,16 +57,72 @@ impl UnresolvedMimiContent {
     /// Plain text preview of the message, with each mention as a part of its
     /// own. Returns `None` when the message is deleted.
     pub(crate) fn preview(&self) -> Option<Vec<PreviewPart>> {
-        if let Some(attachment) = self.attachments.first() {
-            let preview = if attachment.image_metadata.is_some() {
-                IMAGE_PREVIEW
-            } else {
-                FILE_PREVIEW
-            };
-            return Some(vec![PreviewPart::Text(preview.to_owned())]);
-        }
         let markdown = self.plain_body.as_deref().unwrap_or_default();
-        self.content.as_ref()?.preview(markdown)
+        let text = self.content.as_ref().map(|c| c.preview(markdown));
+        let Some((emoji, words)) = attachments_label(&self.attachments) else {
+            return text?;
+        };
+        let mut parts = text
+            .flatten()
+            .unwrap_or_else(|| vec![PreviewPart::Text(words)]);
+        let prefix = format!("{emoji} ");
+        match parts.first_mut() {
+            Some(PreviewPart::Text(text)) => text.insert_str(0, &prefix),
+            _ => parts.insert(0, PreviewPart::Text(prefix)),
+        }
+        Some(parts)
+    }
+}
+
+fn attachments_label(attachments: &[UnresolvedAttachment]) -> Option<(&'static str, String)> {
+    let (first, rest) = attachments.split_first()?;
+    let kind = AttachmentKind::of(first);
+    let count = attachments.len();
+    // TODO: Localization
+    if rest.iter().any(|a| AttachmentKind::of(a) != kind) {
+        return Some(("📎", format!("{count} attachments")));
+    }
+    let (emoji, one, many) = kind.names();
+    let words = if count == 1 {
+        one.to_owned()
+    } else {
+        format!("{count} {many}")
+    };
+    Some((emoji, words))
+}
+
+/// Kind of an attachment, as a message preview names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AttachmentKind {
+    Photo,
+    Gif,
+    Audio,
+    File,
+}
+
+impl AttachmentKind {
+    fn of(attachment: &UnresolvedAttachment) -> Self {
+        let media_type = MediaType::of(&attachment.content_type);
+        if media_type == *"image/gif" {
+            Self::Gif
+        } else if attachment.image_metadata.is_some() {
+            Self::Photo
+        } else if media_type.has_type("audio") {
+            Self::Audio
+        } else {
+            // TODO: for now, a video is a file, change that later when we support
+            // playing videos
+            Self::File
+        }
+    }
+
+    fn names(self) -> (&'static str, &'static str, &'static str) {
+        match self {
+            Self::Photo => ("🖼️", "Photo", "photos"),
+            Self::Gif => ("✨", "GIF", "GIFs"),
+            Self::Audio => ("🔊", "Audio file", "audio files"),
+            Self::File => ("📄", "File", "files"),
+        }
     }
 }
 
@@ -304,28 +360,18 @@ mod tests {
     }
 
     fn attachment_message(dimensions: Option<(u32, u32)>) -> MimiContent {
-        let url = AttachmentUrl::new(RemoteAttachmentId::new(Uuid::nil()), dimensions);
         MimiContent {
             nested_part: NestedPart::MultiPart {
                 disposition: Disposition::Attachment,
                 language: String::new(),
                 part_semantics: PartSemantics::ProcessAll,
-                parts: vec![NestedPart::ExternalPart {
-                    disposition: Disposition::Attachment,
-                    language: String::new(),
-                    content_type: "application/octet-stream".to_owned(),
-                    url: url.to_string(),
-                    expires: 0,
-                    size: 1,
-                    enc_alg: EncryptionAlgorithm::None,
-                    key: Vec::new(),
-                    nonce: Vec::new(),
-                    aad: Vec::new(),
-                    hash_alg: HashAlgorithm::Unspecified,
-                    content_hash: Vec::new(),
-                    description: String::new(),
-                    filename: "file".to_owned(),
-                }],
+                parts: vec![external_part(
+                    Disposition::Attachment,
+                    "application/octet-stream",
+                    0,
+                    "file",
+                    dimensions,
+                )],
             },
             ..Default::default()
         }
@@ -394,19 +440,99 @@ mod tests {
         assert_eq!(markdown_message("  ").preview_text(), None);
     }
 
+    fn attachment(content_type: &str, dimensions: Option<(u32, u32)>) -> NestedPart {
+        external_part(Disposition::Attachment, content_type, 1, "file", dimensions)
+    }
+
     #[test]
-    fn image_attachment_preview() {
+    fn single_attachment_previews() {
+        let photo = attachment("image/webp", Some((10, 20)));
+        let gif = attachment("image/gif", Some((10, 20)));
+        let audio = attachment("audio/mpeg", None);
+        let file = attachment("application/pdf", None);
+        let video = attachment("video/mp4", None);
+        for (part, expected) in [
+            (photo, "🖼️ Photo"),
+            (gif, "✨ GIF"),
+            (audio, "🔊 Audio file"),
+            (file, "📄 File"),
+            (video, "📄 File"),
+        ] {
+            assert_eq!(
+                render_container(vec![part]).preview_text().as_deref(),
+                Some(expected)
+            );
+        }
+    }
+
+    #[test]
+    fn several_attachments_of_one_kind_are_counted() {
+        let photo = attachment("image/webp", Some((10, 20)));
+        let gif = attachment("image/gif", None);
+        let audio = attachment("audio/ogg; codecs=opus", None);
+        let file = attachment("application/pdf", None);
+        let video = attachment("video/mp4", None);
+        for (parts, expected) in [
+            (vec![photo.clone(), photo], "🖼️ 2 photos"),
+            (vec![gif.clone(), gif.clone(), gif], "✨ 3 GIFs"),
+            (vec![audio.clone(), audio], "🔊 2 audio files"),
+            (vec![file.clone(), file.clone()], "📄 2 files"),
+            (vec![file, video], "📄 2 files"),
+        ] {
+            assert_eq!(
+                render_container(parts).preview_text().as_deref(),
+                Some(expected)
+            );
+        }
+    }
+
+    #[test]
+    fn mixed_attachments_preview() {
+        let content = render_container(vec![
+            attachment("image/webp", Some((10, 20))),
+            attachment("image/gif", Some((10, 20))),
+            attachment("application/pdf", None),
+        ]);
+        assert_eq!(content.preview_text().as_deref(), Some("📎 3 attachments"));
+    }
+
+    #[test]
+    fn caption_replaces_the_label_words() {
+        let slot = markdown_message("**look** at this").nested_part;
         assert_eq!(
-            attachment_message(Some((10, 20))).preview_text().as_deref(),
-            Some(IMAGE_PREVIEW)
+            caption_slot_message(slot).preview_text().as_deref(),
+            Some("📄 look at this")
         );
     }
 
     #[test]
-    fn file_attachment_preview() {
+    fn caption_mention_stays_apart() {
+        let uri = "mimi://example.com/u/00000000-0000-0000-0000-000000000001";
+        let slot = markdown_message(&format!("[@Alice]({uri}) look")).nested_part;
+        let parts = caption_slot_message(slot).preview().unwrap();
+        let [
+            PreviewPart::Text(emoji),
+            PreviewPart::Mention { hint, .. },
+            PreviewPart::Text(rest),
+        ] = &parts[..]
+        else {
+            panic!("expected text, mention, text, got {parts:?}");
+        };
         assert_eq!(
-            attachment_message(None).preview_text().as_deref(),
-            Some(FILE_PREVIEW)
+            (emoji.as_str(), hint.as_str(), rest.as_str()),
+            ("📄 ", "@Alice", " look")
+        );
+    }
+
+    #[test]
+    fn empty_caption_slot_shows_the_label() {
+        let slot = NestedPart::NullPart {
+            disposition: Disposition::Render,
+            language: String::new(),
+        };
+        assert_eq!(
+            caption_slot_message(slot).preview_text().as_deref(),
+            Some("📄 File")
         );
     }
 
@@ -467,8 +593,9 @@ mod tests {
         content_type: &str,
         id: u128,
         filename: &str,
+        dimensions: Option<(u32, u32)>,
     ) -> NestedPart {
-        let url = AttachmentUrl::new(RemoteAttachmentId::new(Uuid::from_u128(id)), None);
+        let url = AttachmentUrl::new(RemoteAttachmentId::new(Uuid::from_u128(id)), dimensions);
         NestedPart::ExternalPart {
             disposition,
             language: String::new(),
@@ -527,7 +654,7 @@ mod tests {
                 "application/vnd.air.link-preview+cbor",
                 b"\x01\x02\x03",
             ),
-            external_part(Disposition::Preview, "image/webp", 1, "preview.webp"),
+            external_part(Disposition::Preview, "image/webp", 1, "preview.webp", None),
         ]);
         assert_eq!(
             content.preview_text().as_deref(),
@@ -558,7 +685,7 @@ mod tests {
                 LinkPreviewCard::CONTENT_TYPE,
                 &card.encode().unwrap(),
             ),
-            external_part(Disposition::Preview, "image/webp", 1, "preview.webp"),
+            external_part(Disposition::Preview, "image/webp", 1, "preview.webp", None),
         ])
     }
 
@@ -627,8 +754,14 @@ mod tests {
     #[test]
     fn attachments_are_paired_with_infos_by_part_index() {
         let content = render_container(vec![
-            external_part(Disposition::Preview, "image/webp", 1, "preview.webp"),
-            external_part(Disposition::Attachment, "application/pdf", 2, "doc.pdf"),
+            external_part(Disposition::Preview, "image/webp", 1, "preview.webp", None),
+            external_part(
+                Disposition::Attachment,
+                "application/pdf",
+                2,
+                "doc.pdf",
+                None,
+            ),
         ]);
         let message_id = MessageId::new(Uuid::from_u128(0x1234));
         let indices = attachment_indices(&content);
@@ -663,8 +796,14 @@ mod tests {
     #[test]
     fn attachments_fall_back_to_the_remote_id() {
         let content = render_container(vec![
-            external_part(Disposition::Preview, "image/webp", 1, "preview.webp"),
-            external_part(Disposition::Attachment, "application/pdf", 2, "doc.pdf"),
+            external_part(Disposition::Preview, "image/webp", 1, "preview.webp", None),
+            external_part(
+                Disposition::Attachment,
+                "application/pdf",
+                2,
+                "doc.pdf",
+                None,
+            ),
         ]);
         let message_id = MessageId::new(Uuid::from_u128(0x1234));
         let stored = random_attachment_id();
@@ -689,6 +828,7 @@ mod tests {
             "application/pdf",
             2,
             "doc.pdf",
+            None,
         )]);
         let message_id = MessageId::new(Uuid::from_u128(0x1234));
         let infos = MessageAttachments::new(message_id, Vec::new());
@@ -707,7 +847,7 @@ mod tests {
         };
         assert_eq!(
             resolved.preview,
-            Some(vec![PreviewPart::Text(FILE_PREVIEW.to_owned())])
+            Some(vec![PreviewPart::Text("📄 File".to_owned())])
         );
 
         // Records not loaded

@@ -23,6 +23,7 @@ FullscreenImageItem _item({Object? heroTag}) => FullscreenImageItem(
 
 Widget _host(
   List<FullscreenImageItem> items, {
+  ValueChanged<int>? onSave,
   ValueChanged<int>? onShare,
   FullscreenImageTokens tokens = FullscreenImageTokens.phone,
 }) => MaterialApp(
@@ -32,9 +33,14 @@ Widget _host(
       tokens: tokens,
       items: items,
       onClose: () {},
+      onSave: onSave,
       onShare: onShare,
     ),
   ),
+);
+
+Rect _buttonRect(WidgetTester tester, AppIconType icon) => tester.getRect(
+  find.byWidgetPredicate((w) => w is ButtonIcon && w.icon == icon),
 );
 
 Iterable<ButtonIcon> _buttonsWith(WidgetTester tester, AppIconType icon) =>
@@ -76,23 +82,88 @@ void main() {
     expect(_buttonsWith(tester, AppIconType.x), hasLength(1));
   });
 
-  testWidgets('the desktop header floats one close button trailing', (
+  testWidgets('the desktop header floats Save then close trailing', (
     tester,
   ) async {
     sizeView(tester, desktopViewSize);
     await tester.pumpWidget(
-      _host([_item()], onShare: (_) {}, tokens: FullscreenImageTokens.desktop),
+      _host(
+        [_item()],
+        onSave: (_) {},
+        onShare: (_) {},
+        tokens: FullscreenImageTokens.desktop,
+      ),
     );
     await tester.pump();
 
-    // Sharing is left to the message the picture came from, even with a handler
-    // on hand.
     expect(_buttonsWith(tester, AppIconType.share), isEmpty);
-    // The header grows to fit the button plus its edge padding rather than
-    // squashing it into a strip height.
-    final close = tester.getRect(find.byType(ButtonIcon));
+    final save = _buttonRect(tester, AppIconType.download);
+    final close = _buttonRect(tester, AppIconType.x);
+    // The header grows to fit the buttons plus their edge padding rather than
+    // squashing them into a strip height.
     expect(close.size, const Size.square(FullscreenImageTokens.buttonSize));
-    expect(close.right, greaterThan(desktopViewSize.width / 2));
+    expect(save.left, greaterThan(desktopViewSize.width / 2));
+    expect(save.right, lessThan(close.left));
+  });
+
+  testWidgets('the phone header leads with close and trails Save, Share', (
+    tester,
+  ) async {
+    sizeView(tester, phoneViewSize);
+    await tester.pumpWidget(_host([_item()], onSave: (_) {}, onShare: (_) {}));
+    await tester.pump();
+
+    final close = _buttonRect(tester, AppIconType.x);
+    final save = _buttonRect(tester, AppIconType.download);
+    final share = _buttonRect(tester, AppIconType.share);
+    expect(close.right, lessThan(phoneViewSize.width / 2));
+    expect(save.left, greaterThan(phoneViewSize.width / 2));
+    expect(save.right, lessThan(share.left));
+  });
+
+  testWidgets('Save and Share act on the picture on show', (tester) async {
+    sizeView(tester, phoneViewSize);
+    final saved = <int>[];
+    final shared = <int>[];
+    await tester.pumpWidget(
+      _host(
+        [_item(), _item(), _item()],
+        onSave: saved.add,
+        onShare: shared.add,
+      ),
+    );
+    await tester.pump();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byWidgetPredicate(
+        (w) => w is ButtonIcon && w.icon == AppIconType.download,
+      ),
+    );
+    await tester.tap(
+      find.byWidgetPredicate(
+        (w) => w is ButtonIcon && w.icon == AppIconType.share,
+      ),
+    );
+
+    expect(saved, [1]);
+    expect(shared, [1]);
+  });
+
+  testWidgets('the chrome takes the dark palette under a light app', (
+    tester,
+  ) async {
+    sizeView(tester, phoneViewSize);
+    tester.platformDispatcher.platformBrightnessTestValue = .light;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    await tester.pumpWidget(_host([_item()], onSave: (_) {}));
+    await tester.pump();
+
+    final save = find.byWidgetPredicate(
+      (w) => w is ButtonIcon && w.icon == AppIconType.download,
+    );
+    expect(SemanticPalette.of(tester.element(save)), same(darkSemanticPalette));
   });
 
   testWidgets('the arrow keys page a gallery', (tester) async {

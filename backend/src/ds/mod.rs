@@ -24,7 +24,7 @@ use crate::{
         storage::Storage,
     },
     pseudonym::Pseudonymizer,
-    rate_limiter::provider::{ALLOWANCE_SWEEP_INTERVAL, sweep_expired_allowances},
+    rate_limiter::{self, BUCKET_SWEEP_INTERVAL, sweep_empty_buckets},
     settings::DsSettings,
     version::VersionPolicy,
 };
@@ -54,6 +54,7 @@ pub mod storage;
 #[cfg(test)]
 mod test_utils;
 mod update_user_profile_key;
+mod upload_quota;
 mod user_credentials;
 mod welcome_info;
 
@@ -107,9 +108,9 @@ impl BackendService for Ds {
                 )),
         );
         let streams_stop = stop.clone();
-        tokio::spawn(stop.run_until_cancelled_owned(sweep_expired_allowances(
+        tokio::spawn(stop.run_until_cancelled_owned(sweep_empty_buckets(
             db_pool.clone(),
-            ALLOWANCE_SWEEP_INTERVAL,
+            BUCKET_SWEEP_INTERVAL,
         )));
 
         let ds = Self {
@@ -133,6 +134,7 @@ impl BackendService for Ds {
     fn describe_metrics() {
         GroupIdReservations::describe_metrics();
         create_group_stream::describe_metrics();
+        rate_limiter::describe_metrics();
     }
 }
 

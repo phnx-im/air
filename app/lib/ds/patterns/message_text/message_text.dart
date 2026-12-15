@@ -44,7 +44,7 @@ class MessageText extends StatelessWidget {
     final message = SemanticPalette.of(context).message;
     final color = isSelf ? message.selfText : message.otherText;
     return jumbo
-        ? typeScale.emoji.jumbo.style(color: color)
+        ? emojiOnlyTextStyle(typeScale.emoji.jumbo.style(color: color))
         : typeScale.body.regular.style(color: color);
   }
 

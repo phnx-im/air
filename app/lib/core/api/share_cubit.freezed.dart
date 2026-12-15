@@ -343,6 +343,38 @@ as BigInt,
 /// @nodoc
 
 
+class UiShareSendError_UploadQuotaExceeded extends UiShareSendError {
+  const UiShareSendError_UploadQuotaExceeded(): super._();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is UiShareSendError_UploadQuotaExceeded);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+    return 'UiShareSendError.uploadQuotaExceeded()';
+}
+
+
+}
+
+
+
+
+/// @nodoc
+
+
 class UiShareSendError_TooManyAttachments extends UiShareSendError {
   const UiShareSendError_TooManyAttachments({required this.max}): super._();
   

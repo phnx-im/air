@@ -3,6 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:air/core/core.dart';
+import 'package:air/ds/components/button/button.dart';
+import 'package:air/ds/components/button_icon/button_icon.dart';
 import 'package:air/ds/foundations/foundations.dart';
 import 'package:air/features/developer/developer_settings_section.dart';
 import 'package:air/features/developer/developer_unlock.dart';
@@ -26,6 +28,8 @@ import 'package:air/features/you/you_fields.dart';
 import 'package:air/l10n/language_options.dart';
 import 'package:air/l10n/language_picker_menu.dart';
 import 'package:air/l10n/l10n.dart';
+import 'package:air/platform/background_connection.dart';
+import 'package:air/platform/updater.dart';
 import 'package:air/util/scaffold_messenger.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -169,27 +173,7 @@ class _UsernamesSection extends StatelessWidget {
         ...usernames.expand(
           (username) => [
             const SizedBox(height: S.s12),
-            FieldContainer(
-              child: Row(
-                children: [
-                  Text(username.plaintext),
-                  const Spacer(),
-                  InkWell(
-                    onTap: () {
-                      showDialog(
-                        context: context,
-                        builder: (context) =>
-                            RemoveUsernameDialog(username: username),
-                      );
-                    },
-                    child: AppIcon.trash(
-                      size: S.s24,
-                      color: palette.function.danger,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            _UsernameRow(username: username),
           ],
         ),
 
@@ -214,6 +198,61 @@ class _UsernamesSection extends StatelessWidget {
           FieldLabel(loc.userSettingsScreen_userNamesDescription),
         ],
       ],
+    );
+  }
+}
+
+/// A username with buttons to copy its contact link and to remove it.
+class _UsernameRow extends StatelessWidget {
+  const _UsernameRow({required this.username});
+
+  final UiUsername username;
+
+  @override
+  Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context);
+    final palette = SemanticPalette.of(context);
+    final buttonSize = ButtonSize.current;
+    // The remove button matches the height of Copy link, which makes the two
+    // read as one row of actions.
+    final buttonHeight = ButtonTokens.of(buttonSize).height;
+
+    return FieldContainer(
+      height: buttonHeight + 2 * S.s8,
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(username.plaintext, maxLines: 1, overflow: .ellipsis),
+          ),
+          const SizedBox(width: S.s8),
+          Button(
+            size: buttonSize,
+            type: .secondary,
+            label: loc.userSettingsScreen_copyUsernameLink,
+            onPressed: _copyLink,
+          ),
+          const SizedBox(width: S.s8),
+          ButtonIcon(
+            variant: .solid,
+            size: buttonHeight,
+            fill: palette.fill.secondary,
+            icon: .trash,
+            iconColor: palette.function.danger,
+            onPressed: () => showDialog(
+              context: context,
+              builder: (context) => RemoveUsernameDialog(username: username),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _copyLink() {
+    Clipboard.setData(ClipboardData(text: contactLink(username: username)));
+    showSnackBarStandalone(
+      (loc) => loc.settingsScreen_copiedToClipboard,
+      tone: .success,
     );
   }
 }
@@ -359,6 +398,8 @@ class PreferencesSection extends StatelessWidget {
 
         if (DeviceType.isPhone) const _SendOnEnterSetting(),
 
+        if (backgroundConnectionSupported) const _BackgroundConnectionSetting(),
+
         const _LimitAnimatedImagesLoopsSetting(),
       ],
     );
@@ -460,6 +501,31 @@ class _LanguageSettings extends StatelessWidget {
   }
 }
 
+/// Local to the device, Android stores it so that the connection also starts
+/// after a reboot.
+class _BackgroundConnectionSetting extends HookWidget {
+  const _BackgroundConnectionSetting();
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = useState(backgroundConnectionEnabled);
+    final loc = AppLocalizations.of(context);
+
+    return Column(
+      crossAxisAlignment: .start,
+      spacing: S.s12,
+      children: [
+        SwitchField(
+          label: loc.userSettingsScreen_backgroundConnection,
+          value: enabled,
+          onSubmit: setBackgroundConnectionEnabled,
+        ),
+        FieldLabel(loc.userSettingsScreen_backgroundConnectionDescription),
+      ],
+    );
+  }
+}
+
 class _SendOnEnterSetting extends HookWidget {
   const _SendOnEnterSetting();
 
@@ -546,6 +612,7 @@ class HelpSection extends HookWidget {
 
     final loc = AppLocalizations.of(context);
     final onVersionTap = useDeveloperUnlock();
+    final hasUpdater = useFuture(useMemoized(updaterAvailable)).data ?? false;
 
     return Column(
       crossAxisAlignment: .start,
@@ -585,6 +652,21 @@ class HelpSection extends HookWidget {
             ],
           ),
         ),
+
+        if (hasUpdater) ...[
+          const SizedBox(height: S.s12),
+          FieldContainer(
+            onTap: checkForUpdates,
+            child: Row(
+              children: [
+                Text(
+                  loc.helpScreen_checkForUpdates,
+                  style: typeScale.body.regular.style(),
+                ),
+              ],
+            ),
+          ),
+        ],
 
         const SizedBox(height: S.s12),
         FieldContainer(

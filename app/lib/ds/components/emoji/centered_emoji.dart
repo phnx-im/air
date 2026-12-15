@@ -5,6 +5,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:air/ds/foundations/emoji_font.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/scheduler.dart';
 
@@ -45,9 +46,10 @@ class CenteredEmoji extends StatefulWidget {
 
   /// Resolves the effective style the same way [Text] does: a bare
   /// [TextPainter] would fall back to the engine default font family, not
-  /// the theme's.
+  /// the theme's. The glyph is always an emoji, so it also puts the bundled
+  /// emoji font first.
   static TextStyle _resolve(BuildContext context, TextStyle style) =>
-      DefaultTextStyle.of(context).style.merge(style);
+      emojiOnlyTextStyle(DefaultTextStyle.of(context).style.merge(style));
 
   static double _scaledSize(TextStyle style, TextScaler scaler) =>
       scaler.scale(style.fontSize ?? kDefaultFontSize);

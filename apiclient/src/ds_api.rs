@@ -31,6 +31,7 @@ use airprotos::{
     common::v1::{
         AttachmentTooLargeDetail, DeviceLimitReachedDetail,
         QualifiedGroupId as QualifiedGroupIdProto, StatusDetails, StatusDetailsCode,
+        UploadQuotaExceededDetail,
         status_details::{self, Detail},
     },
     convert::{RefInto, TryRefInto},
@@ -133,6 +134,20 @@ impl DsRequestError {
             }
         } else {
             None
+        }
+    }
+
+    pub fn get_upload_quota_exceeded(&self) -> Option<UploadQuotaExceededDetail> {
+        let Self::Tonic(status) = self else {
+            return None;
+        };
+        if status.code() != Code::ResourceExhausted {
+            return None;
+        }
+        let details = StatusDetails::from_status(status)?;
+        match details.detail? {
+            Detail::UploadQuotaExceeded(detail) => Some(detail),
+            _ => None,
         }
     }
 

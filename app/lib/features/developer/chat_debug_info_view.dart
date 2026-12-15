@@ -279,6 +279,11 @@ class _GroupDebugInfoBody extends StatelessWidget {
                 const DeveloperInfoRow(label: 'Self Group', value: 'yes'),
               if (appData.airComponent?.tombstone case final tombstone?)
                 DeveloperInfoRow(label: 'Tombstone', value: tombstone),
+              if (appData.groupProfile case final profile?) ...[
+                const _RowGroupHeader('Group Profile'),
+                ..._groupDataRows(profile),
+              ] else
+                const DeveloperInfoRow(label: 'Group Profile', value: '—'),
             ],
           ),
         if (info.requiredCapabilities case final caps?)
@@ -399,48 +404,43 @@ class _GroupDataCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DeveloperCard(
-      caption: 'Group Data',
-      children: [
-        if (data.encryptedTitle case final title?) ...[
-          const _RowGroupHeader('Encrypted Title'),
-          DeveloperInfoRow(
-            label: 'Ciphertext',
-            value: title.ciphertext,
-            monospace: true,
-          ),
-          DeveloperInfoRow(label: 'Nonce', value: title.nonce, monospace: true),
-          DeveloperInfoRow(label: 'AAD', value: title.aad, monospace: true),
-        ] else
-          const DeveloperInfoRow(label: 'Encrypted Title', value: '—'),
-
-        if (data.externalGroupProfile case final profile?) ...[
-          const _RowGroupHeader('External Group Profile'),
-          DeveloperInfoRow(
-            label: 'Object ID',
-            value: profile.objectId,
-            monospace: true,
-          ),
-          DeveloperInfoRow(label: 'Size', value: profile.size.toString()),
-          DeveloperInfoRow(label: 'Enc Alg', value: profile.encAlg ?? '—'),
-          DeveloperInfoRow(
-            label: 'Nonce',
-            value: profile.nonce,
-            monospace: true,
-          ),
-          DeveloperInfoRow(label: 'AAD', value: profile.aad, monospace: true),
-          DeveloperInfoRow(label: 'Hash Alg', value: profile.hashAlg),
-          DeveloperInfoRow(
-            label: 'Content Hash',
-            value: profile.contentHash,
-            monospace: true,
-          ),
-        ] else
-          const DeveloperInfoRow(label: 'External Group Profile', value: '—'),
-      ],
-    );
+    return DeveloperCard(caption: 'Group Data', children: _groupDataRows(data));
   }
 }
+
+List<Widget> _groupDataRows(GroupDataDebugInfo data) => [
+  if (data.encryptedTitle case final title?) ...[
+    const _RowGroupHeader('Encrypted Title'),
+    DeveloperInfoRow(
+      label: 'Ciphertext',
+      value: title.ciphertext,
+      monospace: true,
+    ),
+    DeveloperInfoRow(label: 'Nonce', value: title.nonce, monospace: true),
+    DeveloperInfoRow(label: 'AAD', value: title.aad, monospace: true),
+  ] else
+    const DeveloperInfoRow(label: 'Encrypted Title', value: '—'),
+
+  if (data.externalGroupProfile case final profile?) ...[
+    const _RowGroupHeader('External Group Profile'),
+    DeveloperInfoRow(
+      label: 'Object ID',
+      value: profile.objectId,
+      monospace: true,
+    ),
+    DeveloperInfoRow(label: 'Size', value: profile.size.toString()),
+    DeveloperInfoRow(label: 'Enc Alg', value: profile.encAlg ?? '—'),
+    DeveloperInfoRow(label: 'Nonce', value: profile.nonce, monospace: true),
+    DeveloperInfoRow(label: 'AAD', value: profile.aad, monospace: true),
+    DeveloperInfoRow(label: 'Hash Alg', value: profile.hashAlg),
+    DeveloperInfoRow(
+      label: 'Content Hash',
+      value: profile.contentHash,
+      monospace: true,
+    ),
+  ] else
+    const DeveloperInfoRow(label: 'External Group Profile', value: '—'),
+];
 
 class _MemberCard extends StatelessWidget {
   const _MemberCard({

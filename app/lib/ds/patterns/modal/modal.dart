@@ -448,15 +448,22 @@ class _ModalPaneState extends State<ModalPane> {
   }) {
     final viewInsets = MediaQuery.viewInsetsOf(context);
     final viewPadding = MediaQuery.viewPaddingOf(context);
+    // A card ends above the viewport's bottom edge, and the keyboard covers
+    // that margin first.
+    final keyboard = fullBleed
+        ? math.max(viewInsets.bottom, viewPadding.bottom)
+        : math.max(
+            0.0,
+            viewInsets.bottom -
+                ModalShellTokens.of(context).containerPadding.bottom,
+          );
 
     return Padding(
       padding: EdgeInsets.only(
         left: ModalShellTokens.contentPaddingLeft,
         right: ModalShellTokens.contentPaddingRight,
         top: S.s8,
-        bottom:
-            (fullBleed ? S.s16 : S.s24) +
-            math.max(viewInsets.bottom, fullBleed ? viewPadding.bottom : 0.0),
+        bottom: (fullBleed ? S.s16 : S.s24) + keyboard,
       ),
       child: footer,
     );

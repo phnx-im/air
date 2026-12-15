@@ -4,7 +4,7 @@
 
 [package]
 name = "airbackend"
-version = "0.28.0"
+version = "0.29.0"
 authors = ["Phoenix R&D <hello@phnx.im>"]
 edition = "2024"
 include = ["./migrations/**"]
@@ -44,7 +44,7 @@ thiserror.workspace = true
 tls_codec.workspace = true
 tokio.workspace = true
 tokio-stream.workspace = true
-tokio-util.workspace = true
+tokio-util = { workspace = true, features = ["rt"] }
 tonic.workspace = true
 tracing.workspace = true
 uuid = { workspace = true, features = ["v4", "serde"] }

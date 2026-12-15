@@ -23,11 +23,10 @@ use crate::{
     auth_service::{
         AuthService,
         privacy_pass::{
-            AuthServiceBatchedKeyStoreProvider, AuthServiceNonceStore, TokenAllowance,
-            TokenIssuanceKey,
+            AuthServiceBatchedKeyStoreProvider, AuthServiceNonceStore, TokenIssuanceKey,
         },
     },
-    errors::auth_service::{IssueTokenBatchError, IssueTokensError, RedeemTokenError},
+    errors::auth_service::{IssueTokenBatchError, RedeemTokenError},
 };
 
 /// How far off the server clock a claimed allowance epoch may be. A client
@@ -59,78 +58,11 @@ pub(crate) enum TokenBatchIssuance {
 }
 
 impl AuthService {
-    pub(crate) async fn as_issue_tokens(
-        &self,
-        user_id: &UserId,
-        operation_type: OperationType,
-        token_request: AmortizedBatchTokenRequest<Ristretto255>,
-        now: DateTime<Utc>,
-    ) -> Result<AmortizedBatchTokenResponse<Ristretto255>, IssueTokensError> {
-        if OperationType::Unspecified == operation_type {
-            return Err(IssueTokensError::BadRequest("unknown operation type"));
-        }
-
-        let tokens_requested = token_request.nr() as u16;
-        if tokens_requested == 0 {
-            return Err(IssueTokensError::BadRequest("zero tokens requested"));
-        }
-
-        // Make sure the record immediately exists for any further request (preventing a first-issuance race)
-        TokenAllowance::ensure_exists(self.db_pool(), user_id, operation_type, now).await?;
-
-        // Start a transaction
-        let mut txn = self.db_pool.begin().await?;
-
-        // Lock the row to prevent concurrent over-issuance.
-        let mut token_allowance =
-            TokenAllowance::load_for_update(&mut txn, user_id, operation_type).await?;
-
-        if !token_allowance.is_valid_at(now) {
-            token_allowance.remaining = operation_type.max_tokens_allowance();
-            token_allowance.valid_until = operation_type.valid_until_starting_at(now);
-        }
-
-        if token_allowance.remaining < tokens_requested {
-            let (retry_after_secs, tokens_available) = if token_allowance.remaining > 0 {
-                (0, token_allowance.remaining)
-            } else {
-                let secs = token_allowance
-                    .valid_until
-                    .signed_duration_since(now)
-                    .num_seconds()
-                    .max(0) as u64;
-                (secs, operation_type.max_tokens_allowance())
-            };
-            return Err(IssueTokensError::TooManyTokensRequested {
-                retry_after_secs,
-                tokens_available,
-            });
-        }
-
-        let pp_server = Server::<Ristretto255>::new();
-        let token_response = {
-            let conn_mutex = Mutex::new(&mut *txn);
-            let key_store = AuthServiceBatchedKeyStoreProvider::new(&conn_mutex, operation_type);
-            pp_server
-                .issue_token_response(&key_store, token_request)
-                .await?
-        };
-
-        // Reduce the token allowance by the number of tokens issued.
-        token_allowance.remaining = token_allowance.remaining.saturating_sub(tokens_requested);
-        token_allowance.update(&mut *txn, user_id).await?;
-
-        txn.commit().await?;
-
-        Ok(token_response)
-    }
-
     /// Issues one token batch per (user, operation type, allowance epoch, key),
     /// answering any repeat of the same request for free.
     ///
     /// The request bytes are taken raw so that the hash the idempotency row is
-    /// keyed on is over exactly what the client sent. No allowance counter is
-    /// read or written on this path.
+    /// keyed on is over exactly what the client sent.
     pub(crate) async fn as_issue_token_batch(
         &self,
         user_id: &UserId,
@@ -250,9 +182,9 @@ impl AuthService {
         &self,
         token_request: AmortizedBatchTokenRequest<Ristretto255>,
         operation_type: OperationType,
-    ) -> Result<AmortizedBatchTokenResponse<Ristretto255>, IssueTokensError> {
+    ) -> Result<AmortizedBatchTokenResponse<Ristretto255>, IssueTokenBatchError> {
         if token_request.nr() != 1 {
-            return Err(IssueTokensError::BadRequest(
+            return Err(IssueTokenBatchError::BadRequest(
                 "single token endpoint requires exactly one token",
             ));
         }
@@ -275,13 +207,15 @@ impl AuthService {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::collections::HashMap;
 
     use airprotos::auth_service::v1::OperationType;
     use chrono::{TimeDelta, TimeZone, Utc};
     use privacypass::{
-        amortized_tokens::{AmortizedBatchTokenRequest, AmortizedToken, TokenState},
+        amortized_tokens::{
+            AmortizedBatchTokenRequest, AmortizedBatchTokenResponse, AmortizedToken, TokenState,
+        },
         auth::authenticate::TokenChallenge,
         common::private::PrivateCipherSuite,
         private_tokens::Ristretto255,
@@ -293,9 +227,8 @@ mod tests {
     use crate::{
         auth_service::{
             AuthService, client_record::persistence::tests::store_random_client_record,
-            privacy_pass::TokenAllowance,
         },
-        errors::auth_service::{IssueTokenBatchError, IssueTokensError, RedeemTokenError},
+        errors::auth_service::{IssueTokenBatchError, RedeemTokenError},
     };
 
     use crate::air_service::BackendService;
@@ -355,34 +288,50 @@ mod tests {
         Ok(())
     }
 
-    /// Issues a single token for `operation_type` under the given public key.
-    async fn issue_one_token(
+    /// Issues the full `operation_type` batch to a fresh user under the current
+    /// key.
+    ///
+    /// Returns the response with the state that finalizes it into tokens.
+    async fn issue_batch(
         service: &AuthService,
         pool: &PgPool,
         operation_type: OperationType,
-        public_key: PublicKey<Ristretto255>,
-    ) -> anyhow::Result<privacypass::amortized_tokens::AmortizedToken<Ristretto255>> {
+    ) -> anyhow::Result<(
+        AmortizedBatchTokenResponse<Ristretto255>,
+        TokenState<Ristretto255>,
+    )> {
         let user_record = store_random_user_record(pool).await?;
         let _client_record =
             store_random_client_record(pool, user_record.user_id().clone()).await?;
 
-        let challenge = build_challenge();
-        let (token_request, token_state) =
-            AmortizedBatchTokenRequest::<Ristretto255>::new(public_key, &challenge, 1)?;
-        let token_response = service
-            .as_issue_tokens(
+        let public_key = current_public_key(pool, operation_type).await?;
+        let (request_bytes, token_state) = batch_request(public_key, operation_type)?;
+        let now = Utc::now();
+        let issuance = service
+            .as_issue_token_batch(
                 user_record.user_id(),
                 operation_type,
-                token_request,
-                Utc::now(),
+                operation_type.allowance_epoch_at(now),
+                &request_bytes,
+                now,
             )
             .await?;
-        let token = token_response
-            .issue_tokens(&token_state)?
-            .into_iter()
-            .next()
-            .expect("one token was requested");
-        Ok(token)
+        let TokenBatchIssuance::Issued(token_response) = issuance else {
+            panic!("expected Issued, got {issuance:?}");
+        };
+        Ok((token_response, token_state))
+    }
+
+    /// Issues a single `operation_type` token to a fresh user under the current
+    /// key.
+    pub(crate) async fn issue_one_token(
+        service: &AuthService,
+        pool: &PgPool,
+        operation_type: OperationType,
+    ) -> anyhow::Result<AmortizedToken<Ristretto255>> {
+        let (token_response, token_state) = issue_batch(service, pool, operation_type).await?;
+        let mut tokens = token_response.issue_tokens(&token_state)?;
+        Ok(tokens.remove(0))
     }
 
     fn build_challenge() -> TokenChallenge {
@@ -441,56 +390,21 @@ mod tests {
         )
     }
 
-    /// Issue a batch of tokens, redeem each one, and verify the allowance is decremented.
+    /// Issue a batch of tokens and redeem each one.
     #[sqlx::test]
     async fn issue_and_redeem_tokens(pool: PgPool) -> anyhow::Result<()> {
-        let (service, public_keys) = setup_with_keypair(&pool).await?;
-        let public_key = *public_keys.get(&OperationType::AddUsername).unwrap();
+        let (service, _) = setup_with_keypair(&pool).await?;
+        let operation_type = OperationType::AddUsername;
 
-        // Register a user + client record so we have a token allowance.
-        let user_record = store_random_user_record(&pool).await?;
-        let _client_record =
-            store_random_client_record(&pool, user_record.user_id().clone()).await?;
-
-        let challenge = build_challenge();
-        let nr = 5u16;
-
-        // Client: create a token request.
-        let (token_request, token_state) =
-            AmortizedBatchTokenRequest::<Ristretto255>::new(public_key, &challenge, nr)?;
-
-        // Server: issue tokens.
-        let token_response = service
-            .as_issue_tokens(
-                user_record.user_id(),
-                OperationType::AddUsername,
-                token_request,
-                Utc::now(),
-            )
-            .await?;
-
-        // Client: finalize tokens.
+        let (token_response, token_state) = issue_batch(&service, &pool, operation_type).await?;
         let tokens = token_response.issue_tokens(&token_state)?;
-        assert_eq!(tokens.len(), nr as usize);
+        assert_eq!(tokens.len(), operation_type.max_tokens_allowance() as usize);
 
-        // Server: redeem each token.
-        for token in &tokens {
+        for token in tokens {
             service
-                .as_redeem_token(
-                    pool.acquire().await?.as_mut(),
-                    token.clone(),
-                    OperationType::AddUsername,
-                )
+                .as_redeem_token(pool.acquire().await?.as_mut(), token, operation_type)
                 .await?;
         }
-
-        // Server: token allowance was decremented.
-        let loaded: TokenAllowance =
-            TokenAllowance::load(&pool, user_record.user_id(), OperationType::AddUsername)
-                .await?
-                .expect("client record missing");
-        // Epoch reset gives 10 tokens; 10 - 5 = 5 remaining.
-        assert_eq!(loaded.remaining, 10 - nr);
 
         Ok(())
     }
@@ -498,28 +412,8 @@ mod tests {
     /// Redeeming the same token twice is rejected (double-spend protection).
     #[sqlx::test]
     async fn double_spend_rejected(pool: PgPool) -> anyhow::Result<()> {
-        let (service, public_keys) = setup_with_keypair(&pool).await?;
-        let public_key = *public_keys.get(&OperationType::GetInviteCode).unwrap();
-
-        let user_record = store_random_user_record(&pool).await?;
-        let _client_record =
-            store_random_client_record(&pool, user_record.user_id().clone()).await?;
-
-        let challenge = build_challenge();
-        let (token_request, token_state) =
-            AmortizedBatchTokenRequest::<Ristretto255>::new(public_key, &challenge, 1)?;
-
-        let token_response = service
-            .as_issue_tokens(
-                user_record.user_id(),
-                OperationType::GetInviteCode,
-                token_request,
-                Utc::now(),
-            )
-            .await?;
-
-        let tokens = token_response.issue_tokens(&token_state)?;
-        let token = tokens.into_iter().next().unwrap();
+        let (service, _) = setup_with_keypair(&pool).await?;
+        let token = issue_one_token(&service, &pool, OperationType::GetInviteCode).await?;
 
         // First redemption succeeds.
         service
@@ -543,239 +437,7 @@ mod tests {
         Ok(())
     }
 
-    /// Requesting more tokens than the per-epoch allowance is rejected.
-    #[sqlx::test]
-    async fn issue_tokens_exceeds_allowance(pool: PgPool) -> anyhow::Result<()> {
-        let (service, public_keys) = setup_with_keypair(&pool).await?;
-        let public_key = *public_keys.get(&OperationType::AddUsername).unwrap();
-
-        let user_record = store_random_user_record(&pool).await?;
-        let _client_record =
-            store_random_client_record(&pool, user_record.user_id().clone()).await?;
-
-        let challenge = build_challenge();
-        // Request more tokens than the per-epoch allowance of 10.
-        let (token_request, _token_state) = AmortizedBatchTokenRequest::<Ristretto255>::new(
-            public_key,
-            &challenge,
-            OperationType::GetInviteCode.max_tokens_allowance() + 1,
-        )?;
-
-        let err = service
-            .as_issue_tokens(
-                user_record.user_id(),
-                OperationType::GetInviteCode,
-                token_request,
-                Utc::now(),
-            )
-            .await;
-        assert!(err.is_err());
-
-        Ok(())
-    }
-
-    /// When the quota is fully exhausted the error carries a non-zero retry_after_secs and the full
-    /// allowance as tokens_available.
-    #[sqlx::test]
-    async fn quota_exhausted_returns_retry_after(pool: PgPool) -> anyhow::Result<()> {
-        let (service, public_keys) = setup_with_keypair(&pool).await?;
-        let public_key = *public_keys.get(&OperationType::GetInviteCode).unwrap();
-
-        let user_record = store_random_user_record(&pool).await?;
-        let _client_record =
-            store_random_client_record(&pool, user_record.user_id().clone()).await?;
-
-        let max = OperationType::GetInviteCode.max_tokens_allowance();
-        let challenge = build_challenge();
-
-        // Exhaust the full allowance.
-        let (token_request, _) =
-            AmortizedBatchTokenRequest::<Ristretto255>::new(public_key, &challenge, max)?;
-        service
-            .as_issue_tokens(
-                user_record.user_id(),
-                OperationType::GetInviteCode,
-                token_request,
-                Utc::now(),
-            )
-            .await?;
-
-        // Now request even one more token.
-        let (token_request, _) =
-            AmortizedBatchTokenRequest::<Ristretto255>::new(public_key, &challenge, 1)?;
-        let err = service
-            .as_issue_tokens(
-                user_record.user_id(),
-                OperationType::GetInviteCode,
-                token_request,
-                Utc::now(),
-            )
-            .await
-            .unwrap_err();
-
-        let IssueTokensError::TooManyTokensRequested {
-            retry_after_secs,
-            tokens_available,
-        } = err
-        else {
-            panic!("expected TooManyTokensRequested, got {err:?}");
-        };
-        assert!(retry_after_secs > 0, "should have a non-zero retry delay");
-        assert_eq!(
-            tokens_available, max,
-            "should advertise the full allowance after reset"
-        );
-
-        Ok(())
-    }
-
-    /// When some tokens remain but fewer than requested, the error signals they are available
-    /// immediately with retry_after_secs == 0.
-    #[sqlx::test]
-    async fn quota_partial_returns_remaining_tokens_now(pool: PgPool) -> anyhow::Result<()> {
-        let (service, public_keys) = setup_with_keypair(&pool).await?;
-        let public_key = *public_keys.get(&OperationType::GetInviteCode).unwrap();
-
-        let user_record = store_random_user_record(&pool).await?;
-        let _client_record =
-            store_random_client_record(&pool, user_record.user_id().clone()).await?;
-
-        let challenge = build_challenge();
-
-        // Fresh user has 1 token remaining (the full GetInviteCode allowance). Requesting 2 exceeds
-        // it, triggering the partial-quota path.
-        let (token_request, _) =
-            AmortizedBatchTokenRequest::<Ristretto255>::new(public_key, &challenge, 2)?;
-        let err = service
-            .as_issue_tokens(
-                user_record.user_id(),
-                OperationType::GetInviteCode,
-                token_request,
-                Utc::now(),
-            )
-            .await
-            .unwrap_err();
-
-        let IssueTokensError::TooManyTokensRequested {
-            retry_after_secs,
-            tokens_available,
-        } = err
-        else {
-            panic!("expected TooManyTokensRequested, got {err:?}");
-        };
-        assert_eq!(
-            retry_after_secs, 0,
-            "token is available now, no wait needed"
-        );
-        assert_eq!(
-            tokens_available, 1,
-            "one token remains in the current epoch"
-        );
-
-        Ok(())
-    }
-
-    /// Once the allowance window ends the counter starts over, and until then
-    /// the error tells the client how long is left of it.
-    #[sqlx::test]
-    async fn issue_tokens_resets_allowance_after_rollover(pool: PgPool) -> anyhow::Result<()> {
-        let (service, public_keys) = setup_with_keypair(&pool).await?;
-        let operation_type = OperationType::GetInviteCode;
-        let public_key = *public_keys.get(&operation_type).unwrap();
-
-        let user_record = store_random_user_record(&pool).await?;
-        let _client_record =
-            store_random_client_record(&pool, user_record.user_id().clone()).await?;
-
-        let challenge = build_challenge();
-        let request = || {
-            AmortizedBatchTokenRequest::<Ristretto255>::new(public_key, &challenge, 1)
-                .map(|(request, _)| request)
-        };
-
-        // Draws the single token of the window starting here.
-        let opened_at = Utc.with_ymd_and_hms(2026, 8, 4, 12, 0, 0).unwrap();
-        service
-            .as_issue_tokens(user_record.user_id(), operation_type, request()?, opened_at)
-            .await?;
-
-        // An hour before the window ends there is nothing left to draw.
-        let err = service
-            .as_issue_tokens(
-                user_record.user_id(),
-                operation_type,
-                request()?,
-                opened_at + TimeDelta::hours(23),
-            )
-            .await
-            .unwrap_err();
-        let IssueTokensError::TooManyTokensRequested {
-            retry_after_secs, ..
-        } = err
-        else {
-            panic!("expected TooManyTokensRequested, got {err:?}");
-        };
-        assert_eq!(retry_after_secs, TimeDelta::hours(1).num_seconds() as u64);
-
-        // Past the end of the window the allowance is back.
-        let rolled_over_at = opened_at + TimeDelta::days(1) + TimeDelta::seconds(1);
-        service
-            .as_issue_tokens(
-                user_record.user_id(),
-                operation_type,
-                request()?,
-                rolled_over_at,
-            )
-            .await?;
-
-        let allowance = TokenAllowance::load(&pool, user_record.user_id(), operation_type)
-            .await?
-            .expect("allowance record missing");
-        assert_eq!(
-            allowance.remaining, 0,
-            "the token of the new window was drawn"
-        );
-        assert_eq!(
-            allowance.valid_until,
-            rolled_over_at + TimeDelta::days(1),
-            "the window now runs from the request that reset it"
-        );
-
-        Ok(())
-    }
-
-    #[sqlx::test]
-    async fn add_username_enforces_allowance(pool: PgPool) -> anyhow::Result<()> {
-        let (service, public_keys) = setup_with_keypair(&pool).await?;
-        let public_key = *public_keys.get(&OperationType::AddUsername).unwrap();
-
-        let user_record = store_random_user_record(&pool).await?;
-        let _client_record =
-            store_random_client_record(&pool, user_record.user_id().clone()).await?;
-
-        let challenge = build_challenge();
-        let requested = OperationType::AddUsername.max_tokens_allowance() + 1;
-        let (token_request, _token_state) =
-            AmortizedBatchTokenRequest::<Ristretto255>::new(public_key, &challenge, requested)?;
-
-        let err = service
-            .as_issue_tokens(
-                user_record.user_id(),
-                OperationType::AddUsername,
-                token_request,
-                Utc::now(),
-            )
-            .await
-            .unwrap_err();
-        assert!(matches!(
-            err,
-            IssueTokensError::TooManyTokensRequested { .. }
-        ));
-
-        Ok(())
-    }
-
-    /// `as_issue_single_token` issues exactly one token without checking allowance.
+    /// `as_issue_single_token` issues exactly one token.
     #[sqlx::test]
     async fn issue_single_token_for_delete(pool: PgPool) -> anyhow::Result<()> {
         let (service, public_keys) = setup_with_keypair(&pool).await?;
@@ -785,8 +447,6 @@ mod tests {
         let (token_request, token_state) =
             AmortizedBatchTokenRequest::<Ristretto255>::new(public_key, &challenge, 1)?;
 
-        // issue_single_token does NOT check user allowance — it's for handle
-        // delete refunds.
         let token_response = service
             .as_issue_single_token(token_request, OperationType::GetInviteCode)
             .await?;
@@ -825,42 +485,19 @@ mod tests {
         Ok(())
     }
 
-    /// End-to-end: issue a token, serialize/deserialize through TLS codec
-    /// (as gRPC would), then redeem.
+    /// End-to-end: issue a token batch, serialize/deserialize the response and
+    /// a token through TLS codec (as gRPC would), then redeem.
     #[sqlx::test]
     async fn token_roundtrip_through_tls_codec(pool: PgPool) -> anyhow::Result<()> {
-        use privacypass::amortized_tokens::AmortizedToken;
+        let (service, _) = setup_with_keypair(&pool).await?;
+        let operation_type = OperationType::AddUsername;
 
-        let (service, public_keys) = setup_with_keypair(&pool).await?;
-        let public_key = *public_keys.get(&OperationType::AddUsername).unwrap();
-
-        let user_record = store_random_user_record(&pool).await?;
-        let _client_record =
-            store_random_client_record(&pool, user_record.user_id().clone()).await?;
-
-        let challenge = build_challenge();
-        let (token_request, token_state) =
-            AmortizedBatchTokenRequest::<Ristretto255>::new(public_key, &challenge, 1)?;
-
-        // Serialize token request as the gRPC handler would.
-        let request_bytes = token_request.tls_serialize_detached()?;
-        let deserialized_request =
-            AmortizedBatchTokenRequest::<Ristretto255>::tls_deserialize_exact(&request_bytes)?;
-
-        let token_response = service
-            .as_issue_tokens(
-                user_record.user_id(),
-                OperationType::AddUsername,
-                deserialized_request,
-                Utc::now(),
-            )
-            .await?;
+        let (token_response, token_state) = issue_batch(&service, &pool, operation_type).await?;
 
         // Serialize token response.
         let response_bytes = token_response.tls_serialize_detached()?;
-        let deserialized_response = privacypass::amortized_tokens::AmortizedBatchTokenResponse::<
-            Ristretto255,
-        >::tls_deserialize_exact(&response_bytes)?;
+        let deserialized_response =
+            AmortizedBatchTokenResponse::<Ristretto255>::tls_deserialize_exact(&response_bytes)?;
 
         let tokens = deserialized_response.issue_tokens(&token_state)?;
         let token = tokens.into_iter().next().unwrap();
@@ -874,7 +511,7 @@ mod tests {
             .as_redeem_token(
                 pool.acquire().await?.as_mut(),
                 deserialized_token,
-                OperationType::AddUsername,
+                operation_type,
             )
             .await?;
 
@@ -912,10 +549,8 @@ mod tests {
     async fn token_of_outgoing_key_redeems_during_overlap(pool: PgPool) -> anyhow::Result<()> {
         use crate::auth_service::privacy_pass::rotate_keys_if_needed;
 
-        let (service, public_keys) = setup_with_keypair(&pool).await?;
-        let public_key = *public_keys.get(&OperationType::AddUsername).unwrap();
-        let token =
-            issue_one_token(&service, &pool, OperationType::AddUsername, public_key).await?;
+        let (service, _) = setup_with_keypair(&pool).await?;
+        let token = issue_one_token(&service, &pool, OperationType::AddUsername).await?;
 
         // Past the rotation period, inside the overlap window.
         age_keys(&pool, OperationType::AddUsername, 91).await?;
@@ -939,10 +574,8 @@ mod tests {
     async fn token_of_removed_key_is_rejected(pool: PgPool) -> anyhow::Result<()> {
         use crate::auth_service::privacy_pass::rotate_keys_if_needed;
 
-        let (service, public_keys) = setup_with_keypair(&pool).await?;
-        let public_key = *public_keys.get(&OperationType::AddUsername).unwrap();
-        let token =
-            issue_one_token(&service, &pool, OperationType::AddUsername, public_key).await?;
+        let (service, _) = setup_with_keypair(&pool).await?;
+        let token = issue_one_token(&service, &pool, OperationType::AddUsername).await?;
 
         // Past the rotation period plus the overlap window.
         age_keys(&pool, OperationType::AddUsername, 98).await?;
@@ -1052,8 +685,8 @@ mod tests {
         Ok(())
     }
 
-    /// Replaying the same batch request is free: one issuance row, identical
-    /// tokens, and the allowance counter is never touched.
+    /// Replaying the same batch request is free: one issuance row and identical
+    /// tokens.
     #[sqlx::test]
     async fn issue_token_batch_replay_is_idempotent(pool: PgPool) -> anyhow::Result<()> {
         let (service, _) = setup_with_keypair(&pool).await?;
@@ -1103,12 +736,6 @@ mod tests {
         assert_eq!(first_tokens, second_tokens);
 
         assert_eq!(count_issuance_rows(&pool).await?, 1);
-        assert!(
-            TokenAllowance::load(&pool, user_record.user_id(), operation_type)
-                .await?
-                .is_none(),
-            "the batch path must not touch the allowance counter"
-        );
 
         Ok(())
     }
@@ -1462,85 +1089,36 @@ mod tests {
         Ok(())
     }
 
-    /// The legacy counter path is unaffected by an issuance row for the same
-    /// user, which is the accepted double budget while both endpoints are live.
-    #[sqlx::test]
-    async fn legacy_issue_tokens_decrements_counter_independently(
-        pool: PgPool,
-    ) -> anyhow::Result<()> {
-        let (service, _) = setup_with_keypair(&pool).await?;
-        let operation_type = OperationType::GetInviteCode;
-        let public_key = current_public_key(&pool, operation_type).await?;
-
-        let user_record = store_random_user_record(&pool).await?;
-        let _client_record =
-            store_random_client_record(&pool, user_record.user_id().clone()).await?;
-
-        let now = Utc::now();
-        let epoch = operation_type.allowance_epoch_at(now);
-        let (batch_bytes, _) = batch_request(public_key, operation_type)?;
-        service
-            .as_issue_token_batch(
-                user_record.user_id(),
-                operation_type,
-                epoch,
-                &batch_bytes,
-                now,
-            )
-            .await?;
-        assert_eq!(count_issuance_rows(&pool).await?, 1);
-
-        let challenge = build_challenge();
-        let (token_request, _) =
-            AmortizedBatchTokenRequest::<Ristretto255>::new(public_key, &challenge, 1)?;
-        service
-            .as_issue_tokens(
-                user_record.user_id(),
-                operation_type,
-                token_request,
-                Utc::now(),
-            )
-            .await?;
-
-        let allowance = TokenAllowance::load(&pool, user_record.user_id(), operation_type)
-            .await?
-            .expect("allowance record missing");
-        assert_eq!(
-            allowance.remaining, 0,
-            "the full allowance was drawn on the legacy path"
-        );
-
-        Ok(())
-    }
-
     /// A key of another operation type must not yield tokens
     #[sqlx::test]
     async fn public_key_operation_type_mismatch(pool: PgPool) -> anyhow::Result<()> {
         let (service, public_keys) = setup_with_keypair(&pool).await?;
         let public_key = *public_keys.get(&OperationType::AddUsername).unwrap();
+        let operation_type = OperationType::GetInviteCode;
 
         let user_record = store_random_user_record(&pool).await?;
         let _client_record =
             store_random_client_record(&pool, user_record.user_id().clone()).await?;
 
-        let challenge = build_challenge();
-        let (token_request, token_state) =
-            AmortizedBatchTokenRequest::<Ristretto255>::new(public_key, &challenge, 1)?;
-
-        let token_response = service
-            .as_issue_tokens(
+        let (request_bytes, token_state) = batch_request(public_key, operation_type)?;
+        let now = Utc::now();
+        let issuance = service
+            .as_issue_token_batch(
                 user_record.user_id(),
-                OperationType::GetInviteCode,
-                token_request,
-                Utc::now(),
+                operation_type,
+                operation_type.allowance_epoch_at(now),
+                &request_bytes,
+                now,
             )
             .await;
 
-        match token_response {
-            Err(IssueTokensError::PrivacyPassError(_)) => {}
+        match issuance {
+            Err(IssueTokenBatchError::BadRequest("unknown token key id")) => {}
             // There was a key collision, but then the proof on the client must fail.
-            Ok(response) => assert!(response.issue_tokens(&token_state).is_err()),
-            Err(error) => panic!("expected an error: {error:?}"),
+            Ok(TokenBatchIssuance::Issued(response)) => {
+                assert!(response.issue_tokens(&token_state).is_err());
+            }
+            other => panic!("expected an error: {other:?}"),
         }
 
         Ok(())

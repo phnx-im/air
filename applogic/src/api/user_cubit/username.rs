@@ -230,7 +230,10 @@ impl BackgroundStreamContext<UsernameQueueMessage> for UsernameContext {
             .await
         {
             Ok(Some(stored)) => {
-                let user = User::from_core_user(self.cubit_context.core_user.clone());
+                let user = User::from_core_user(
+                    self.cubit_context.core_user.clone(),
+                    self.cubit_context.outgoing.clone(),
+                );
                 let mut notifications = Vec::with_capacity(1);
                 user.new_connection_request_notifications(&[stored.chat_id], &mut notifications)
                     .await;

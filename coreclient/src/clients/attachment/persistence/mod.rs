@@ -19,7 +19,7 @@ pub(crate) use attachment::{
 pub(crate) use reference::{AttachmentRole, MessageAttachmentRecord, UnqueuedAttachmentMessage};
 pub(crate) use remote::RemoteAttachmentRecord;
 pub(crate) use transfer::{
-    AttachmentTransferRecord, TransferDirection, TransferFailure, TransferState,
+    AttachmentTransferRecord, TransferDirection, TransferFailure, TransferState, UploadSourceRecord,
 };
 
 /// A new attachment referenced by one message part, with its initial status.

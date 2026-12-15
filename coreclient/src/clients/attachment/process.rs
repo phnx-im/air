@@ -62,6 +62,14 @@ impl<'a> AttachmentPart<'a> {
         Ok(parts)
     }
 
+    /// Whether the part is processed, a part without a hash is not.
+    pub(crate) fn is_processed(&self) -> bool {
+        match self.part {
+            NestedPart::ExternalPart { content_hash, .. } => !content_hash.is_empty(),
+            _ => true,
+        }
+    }
+
     /// Parsed url of an external part
     pub(crate) fn url(&self) -> Option<AttachmentUrl> {
         match self.part {

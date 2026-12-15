@@ -5,6 +5,7 @@
 import 'dart:io';
 
 import 'package:air/ds/foundations/breakpoint.dart';
+import 'package:air/ds/foundations/emoji_font.dart';
 import 'package:air/ds/material/theme_data.dart';
 import 'package:air/ds/patterns/modal/modal.dart';
 import 'package:air/ds/patterns/modal/modal_tokens.dart';
@@ -32,7 +33,9 @@ ThemeData testThemeData(Brightness brightness, {bool withColorEmojis = false}) {
   return theme.copyWith(
     textTheme: theme.textTheme.apply(
       fontFamilyFallback: withColorEmojis
-          ? (Platform.isMacOS ? ['Apple Color Emoji'] : ['NotoColorEmoji'])
+          ? (Platform.isMacOS
+                ? ['Apple Color Emoji']
+                : [bundledEmojiFontFamily])
           : ['NotoEmoji'],
     ),
   );

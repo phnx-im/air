@@ -412,7 +412,7 @@ impl<Payload> VerifiedConnectionPackagesWithGroupId<Payload> {
                 identity_link_wrapper_key,
                 group_id,
                 pq_group_id,
-                NewGroupContext::LegacyChat(GroupData::empty()),
+                NewGroupContext::Chat(GroupData::empty()),
                 vc_group_id,
                 None,
             )?
@@ -422,7 +422,7 @@ impl<Payload> VerifiedConnectionPackagesWithGroupId<Payload> {
                 signing_key,
                 identity_link_wrapper_key,
                 group_id,
-                NewGroupContext::LegacyChat(GroupData::empty()),
+                NewGroupContext::Chat(GroupData::empty()),
                 vc_group_id,
             )?
         };

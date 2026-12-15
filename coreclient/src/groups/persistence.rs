@@ -12,7 +12,6 @@ use aircommon::{
     identifiers::UserId,
     time::TimeStamp,
 };
-use airprotos::client::group::GroupData;
 use anyhow::{Result, anyhow};
 use mimi_room_policy::{RoomState, VerifiedRoomState};
 use openmls::group::{GroupId, MlsGroup, MlsGroupState};
@@ -24,10 +23,9 @@ use tracing::{error, warn};
 
 use crate::{
     ChatId,
-    chats::messages::TimestampedMessage,
     clients::own_client_info::OwnClientInfo,
     db::access::{ReadConnection, WriteConnection, WriteDbTransaction},
-    groups::PqGroup,
+    groups::{PqGroup, commit::merge::MergeOutcome},
     utils::persistence::{GroupIdRefWrapper, GroupIdWrapper},
 };
 
@@ -181,7 +179,7 @@ impl VerifiedGroup {
         txn: &mut WriteDbTransaction<'_>,
         staged_commit_option: impl Into<Option<StagedCommit>>,
         ds_timestamp: TimeStamp,
-    ) -> Result<(Vec<TimestampedMessage>, Option<GroupData>)> {
+    ) -> Result<MergeOutcome> {
         let witness = LocalGroupStorage(self.0.group_id().clone());
         self.0
             .merge_pending_commit(txn, &witness, staged_commit_option, ds_timestamp)

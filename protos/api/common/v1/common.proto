@@ -84,20 +84,26 @@ message Version {
 
 // Additional details attached to a GRPC status
 message StatusDetails {
+  reserved 5;
+  reserved "token_quota_exceeded";
+
   StatusDetailsCode code = 1;
   oneof detail {
     VersionUnsupportedDetail version_unsupported = 2;
     AttachmentTooLargeDetail attachment_too_large = 3;
     WrongEpochDetail wrong_epoch = 4;
-    TokenQuotaExceededDetail token_quota_exceeded = 5;
     GenerationCollisionDetail generation_collision = 6;
     DeviceLimitReachedDetail device_limit_reached = 7;
     UncommittedSelfRemoveDetail uncommitted_self_remove = 8;
     GroupClosedDetail group_closed = 9;
+    UploadQuotaExceededDetail upload_quota_exceeded = 10;
   }
 }
 
 enum StatusDetailsCode {
+  reserved 5;
+  reserved "STATUS_DETAILS_CODE_TOKEN_QUOTA_EXCEEDED";
+
   STATUS_DETAILS_CODE_UNSPECIFIED = 0;
   STATUS_DETAILS_CODE_VERSION_UNSUPPORTED = 1;
   STATUS_DETAILS_CODE_ATTACHMENT_TOO_LARGE = 2;
@@ -105,8 +111,6 @@ enum StatusDetailsCode {
   STATUS_DETAILS_CODE_WRONG_EPOCH = 3;
   // Token key ID not recognized
   STATUS_DETAILS_CODE_UNKNOWN_TOKEN_KEY_ID = 4;
-  // Token quota exceeded; retry after the indicated number of seconds
-  STATUS_DETAILS_CODE_TOKEN_QUOTA_EXCEEDED = 5;
   // Another previous message was already sent in this generation
   STATUS_DETAILS_CODE_GENERATION_COLLISION = 6;
   // The device limit for this user has been reached
@@ -115,6 +119,8 @@ enum StatusDetailsCode {
   STATUS_DETAILS_CODE_UNCOMMITTED_SELF_REMOVE = 8;
   // The group context carries a tombstone, so the group takes no more messages
   STATUS_DETAILS_CODE_GROUP_CLOSED = 9;
+  // The user's upload quota has no room for the upload
+  STATUS_DETAILS_CODE_UPLOAD_QUOTA_EXCEEDED = 10;
 }
 
 message VersionUnsupportedDetail {
@@ -127,9 +133,10 @@ message AttachmentTooLargeDetail {
   uint64 actual_size_bytes = 2;
 }
 
-message TokenQuotaExceededDetail {
-  uint64 retry_after_secs = 1;
-  uint32 tokens_available = 2;
+message UploadQuotaExceededDetail {
+  // Seconds until the upload fits the quota, absent if it never fits
+  optional uint64 retry_after_secs = 1;
+  uint64 limit_bytes = 2;
 }
 
 message WrongEpochDetail {}

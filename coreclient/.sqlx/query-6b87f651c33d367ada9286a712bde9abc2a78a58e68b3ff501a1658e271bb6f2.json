@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM reaction\n            WHERE reaction_mimi_id = ?\n                AND chat_id = ?\n                AND sender_user_uuid = ?\n                AND sender_user_domain = ?\n            RETURNING target_mimi_id AS \"target_mimi_id: MimiId\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "target_mimi_id: MimiId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "reaction",
+            "name": "target_mimi_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "6b87f651c33d367ada9286a712bde9abc2a78a58e68b3ff501a1658e271bb6f2"
+}

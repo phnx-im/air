@@ -25,14 +25,36 @@ use tracing::warn;
 
 use crate::{
     db::access::WriteConnection,
-    groups::{Group, openmls_provider::AirOpenMlsProvider},
+    groups::{Group, GroupLegs, commit::StagedCommit, openmls_provider::AirOpenMlsProvider},
 };
 
+pub(crate) type StagedDelete = StagedCommit<DeleteGroupParamsOut, ApqCommitMessageBundle>;
+
 impl Group {
-    /// Stages the commit that deletes the group. The commit removes every other
-    /// member. If `tombstone` is Some, the commit also sets it in the Air
-    /// component of the group's context.
+    /// Stages the commit that deletes the group.
+    ///
+    /// The commit removes every other member. If `tombstone` is Some, the commit also sets it in
+    /// the Air component of the group's context. The tombstone goes into the T group context only.
     pub(crate) async fn stage_delete(
+        &mut self,
+        connection: impl WriteConnection,
+        signer: &(impl Signer + ApqSigner),
+        tombstone: Option<GroupTombstone>,
+    ) -> anyhow::Result<StagedDelete> {
+        match self.legs()? {
+            GroupLegs::T => self
+                .stage_t_delete(connection, signer, tombstone)
+                .await
+                .map(StagedDelete::T),
+
+            GroupLegs::Apq => self
+                .stage_apq_delete(connection, signer, tombstone)
+                .await
+                .map(StagedDelete::Apq),
+        }
+    }
+
+    async fn stage_t_delete(
         &mut self,
         mut connection: impl WriteConnection,
         signer: &impl Signer,
@@ -79,9 +101,9 @@ impl Group {
         Ok(params)
     }
 
-    /// The APQ counterpart of [`Self::stage_delete`]. The tombstone goes into
+    /// The APQ counterpart of [`Self::stage_t_delete`]. The tombstone goes into
     /// the T group context only.
-    pub(crate) async fn stage_apq_delete(
+    async fn stage_apq_delete(
         &mut self,
         mut connection: impl WriteConnection,
         signer: &impl ApqSigner,

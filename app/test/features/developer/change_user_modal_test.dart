@@ -2,7 +2,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'package:air/app.dart';
 import 'package:air/l10n/l10n.dart';
 import 'package:air/util/scaffold_messenger.dart';
 import 'package:material_ui/material_ui.dart';
@@ -77,7 +76,7 @@ void main() {
             final id = invocation.positionalArguments.single as UuidValue;
             storedRecords.removeWhere((record) => record.clientRecordId == id);
           });
-      scaffoldMessengerKey.currentState?.clearSnackBars();
+      clearSnackBarStandalone();
     });
 
     Widget buildSubject({bool scaffold = false}) => MultiBlocProvider(
@@ -90,7 +89,6 @@ void main() {
         builder: (context) {
           return MaterialApp(
             debugShowCheckedModeBanner: false,
-            scaffoldMessengerKey: scaffoldMessengerKey,
             theme: testThemeData(MediaQuery.platformBrightnessOf(context)),
             localizationsDelegates: appLocalizationsDelegates,
             builder: scaffold

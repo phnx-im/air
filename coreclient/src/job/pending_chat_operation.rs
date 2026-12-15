@@ -2,10 +2,12 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::fmt;
+
 use aircommon::{
     credentials::{
         RoomPolicyIdentity, UserCredential,
-        keys::{LeafSigningKeyRef, SelfGroupSigningKey, UserSigningKey},
+        keys::{SelfGroupSigningKey, UserSigningKey},
     },
     crypto::{aead::keys::WelcomeAttributionInfoEarKey, indexed_aead::keys::UserProfileKey},
     identifiers::{QsReference, QualifiedGroupId, UserId},
@@ -21,7 +23,7 @@ use airprotos::client::{
     group::GroupData,
     self_group::{LinkedDevice, SelfGroupMessage, SettingsUpdate, TokenSeed},
 };
-use anyhow::{Context as _, anyhow, bail};
+use anyhow::{Context as _, bail};
 use apqmls::{commit_builder::ApqCommitMessageBundle, messages::ApqKeyPackage};
 use chrono::{DateTime, Duration, Utc};
 use mimi_room_policy::RoleIndex;
@@ -47,8 +49,11 @@ use crate::{
     contacts::{ContactAddInfos, ContactKeyPackage},
     db::access::{WriteConnection, WriteDbTransaction},
     groups::{
-        Group, PreparedInvitee, VerifiedGroup, client_auth_info::StorableUserCredential,
-        handle_group_closed_on_ds, handle_group_not_found_on_ds, self_group::SelfGroup,
+        Group, GroupLegs, PreparedInvitee, VerifiedGroup,
+        client_auth_info::StorableUserCredential,
+        commit::{StagedCommit, merge::MergeOutcome},
+        handle_group_closed_on_ds, handle_group_not_found_on_ds,
+        self_group::SelfGroup,
     },
     job::{
         Job, JobContext, JobContextReadConnection, JobError,
@@ -132,8 +137,8 @@ pub(crate) enum OperationType {
     },
 }
 
-impl std::fmt::Display for OperationType {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl fmt::Display for OperationType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let label = match self {
             OperationType::Leave(_) => "leave",
             OperationType::Delete(_) => "delete",
@@ -799,8 +804,12 @@ impl PendingChatOperation {
                     Vec::new()
                 };
 
-                let group_messages = if is_commit {
-                    let (mut group_messages, group_data) = self
+                let (group_messages, pq_advanced) = if is_commit {
+                    let MergeOutcome {
+                        mut messages,
+                        group_data,
+                        pq_advanced,
+                    } = self
                         .group
                         .merge_pending_commit(&mut *txn, None, ds_timestamp)
                         .await?;
@@ -817,12 +826,12 @@ impl PendingChatOperation {
                             &own_user_id,
                             attributes,
                             ds_timestamp,
-                            &mut group_messages,
+                            &mut messages,
                         )
                         .await?;
                     }
 
-                    group_messages
+                    (messages, pq_advanced)
                 } else if is_leave && !matches!(chat.status(), ChatStatus::Inactive(_)) {
                     // Post-process leave operation. No need to repeat this if
                     // it has already happened once (indicated by chat being
@@ -834,15 +843,16 @@ impl PendingChatOperation {
                         RoleIndex::Outsider,
                     )?;
 
-                    vec![TimestampedMessage::system_message(
+                    let messages = vec![TimestampedMessage::system_message(
                         SystemMessage::Remove(Some(own_user_id.clone()), own_user_id),
                         ds_timestamp,
-                    )]
+                    )];
+                    (messages, false)
                 } else {
                     // A leave operation that has already been attempted once so
                     // post-processing has already happened and there is nothing
                     // more to do.
-                    vec![]
+                    (Vec::new(), false)
                 };
                 // We drop the group messages if this is a delete operation for
                 // an unconfirmed connection group.
@@ -864,7 +874,7 @@ impl PendingChatOperation {
                 let leave_done = is_leave && !retry_leave && !leave_rejected;
                 if !leave_done {
                     let t_self_update_at = Some(ds_timestamp);
-                    let pq_self_update_at = self.group.is_apq().then_some(ds_timestamp);
+                    let pq_self_update_at = pq_advanced.then_some(ds_timestamp);
                     self.group
                         .group_mut()
                         .store_update(&mut *txn, t_self_update_at, pq_self_update_at)
@@ -920,18 +930,13 @@ impl PendingChatOperation {
             group.verify_role_change(own_id, target, RoleIndex::Outsider)?;
         }
 
-        let operation_type = if group.is_apq() {
-            let params = group
-                .group_mut()
-                .stage_apq_remove(&mut *txn, signer, target_users)
-                .await?;
-            OperationType::apq_other(params)
-        } else {
-            let params = group
-                .group_mut()
-                .stage_remove(&mut *txn, signer, target_users)
-                .await?;
-            OperationType::other(params)
+        let operation_type = match group
+            .group_mut()
+            .stage_remove(&mut *txn, signer, target_users)
+            .await?
+        {
+            StagedCommit::T(commit) => OperationType::other(commit),
+            StagedCommit::Apq(commit) => OperationType::apq_other(commit),
         };
 
         let job = Self::new(group, operation_type);
@@ -994,11 +999,22 @@ impl PendingChatOperation {
             .with_context(|| format!("Can't find group with chat id {chat_id}"))?;
         let signer = OwnClientInfo::signer_for_group(&mut *txn, group.group_id(), signer).await?;
         let signer = signer.as_ref();
-        let params = group
+        let operation_type = match group
             .group_mut()
-            .apq_update(txn, signer, None, derivation_epoch, own_client_reference)
-            .await?;
-        let job = Self::new(group, OperationType::apq_other(params));
+            .update(
+                txn,
+                signer,
+                None,
+                derivation_epoch,
+                own_client_reference,
+                GroupLegs::Apq,
+            )
+            .await?
+        {
+            StagedCommit::T(params) => OperationType::other(params),
+            StagedCommit::Apq(params) => OperationType::apq_other(params),
+        };
+        let job = Self::new(group, operation_type);
         job.store(txn).await?;
         Ok(job)
     }
@@ -1108,18 +1124,18 @@ impl PendingChatOperation {
     ) -> anyhow::Result<Self> {
         let client_id = device.client_id;
         let own_info = OwnClientInfo::load(&mut *txn).await?;
-        let self_group_id = own_info.self_group_id.context("no self group")?;
         let self_group_signer = own_info
             .self_group_signing_key
             .context("self-group signer was not initialized")?;
 
-        let mut group = Group::load_clean_verified(&mut *txn, &self_group_id)
+        let mut self_group = SelfGroup::load(&mut *txn)
             .await?
             .context("self group not found")?;
+        self_group.group().ensure_clean()?;
 
         // Room policy is keyed on the client id, so reject a credential whose id
         // is already a member of the self group before staging the add.
-        group.validate_self_group_add(
+        self_group.group().validate_self_group_add(
             key_package.t_key_package().leaf_node(),
             signer.credential(),
         )?;
@@ -1130,7 +1146,7 @@ impl PendingChatOperation {
         // resulting snapshot.
         merge_device_entry_locally(&mut *txn, device).await?;
         let update = SettingsUpdate::collect(&mut *txn).await?;
-        let settings_proposal = group
+        let settings_proposal = self_group
             .group_mut()
             .self_group_settings_proposal(txn, &update)
             .await?;
@@ -1148,20 +1164,18 @@ impl PendingChatOperation {
         // Sign the commit with the per-device self-group key, but sign the WAI
         // with the shared client key so the joiner can verify it against our
         // user credential.
-        let params = group
-            .group_mut()
-            .stage_apq_invite(
+        let params = self_group
+            .stage_add_clients(
                 &mut *txn,
-                LeafSigningKeyRef::SelfGroup(&self_group_signer),
+                &self_group_signer,
                 signer,
                 vec![invitee],
                 Some(settings_proposal),
             )
-            .await?
-            .map_err(|validation| anyhow!("self-group invite leaf validation: {validation:?}"))?;
+            .await?;
 
         let job = Self::new(
-            group,
+            self_group.into_verified_group(),
             OperationType::SelfGroupAdd {
                 params: Box::new(params),
                 client_id: Some(client_id),
@@ -1187,31 +1201,22 @@ impl PendingChatOperation {
         let signer = OwnClientInfo::signer_for_group(&mut *txn, group.group_id(), signer).await?;
         let signer = signer.as_ref();
 
-        // If there is a pending proposal, we have to do a full APQ update.
-        let operation_type = if group.is_apq() && group.group().has_pending_proposals() {
-            let params = group
-                .group_mut()
-                .apq_update(
-                    &mut *txn,
-                    signer,
-                    new_group_data,
-                    derivation_epoch,
-                    own_client_reference,
-                )
-                .await?;
-            OperationType::apq_other_with_picture(params, new_chat_picture)
-        } else {
-            let params = group
-                .group_mut()
-                .update(
-                    &mut *txn,
-                    signer,
-                    new_group_data,
-                    derivation_epoch,
-                    own_client_reference,
-                )
-                .await?;
-            OperationType::other_with_picture(params, new_chat_picture)
+        let operation_type = match group
+            .group_mut()
+            .update(
+                txn,
+                signer,
+                new_group_data,
+                derivation_epoch,
+                own_client_reference,
+                GroupLegs::T,
+            )
+            .await?
+        {
+            StagedCommit::T(params) => OperationType::other_with_picture(params, new_chat_picture),
+            StagedCommit::Apq(params) => {
+                OperationType::apq_other_with_picture(params, new_chat_picture)
+            }
         };
 
         let job = Self::new(group, operation_type);
@@ -1240,21 +1245,17 @@ impl PendingChatOperation {
         let signer = OwnClientInfo::signer_for_group(&mut *txn, group_id, signer).await?;
         let signer = signer.as_ref();
 
-        let operation_type = if group.is_apq() {
-            let bundle = group
-                .group_mut()
-                .stage_apq_delete(&mut *txn, &signer, tombstone)
-                .await?;
-            OperationType::ApqDelete {
-                commit: Box::new(bundle),
-            }
-        } else {
-            let message = group
-                .group_mut()
-                .stage_delete(&mut *txn, &signer, tombstone)
-                .await?;
-            OperationType::Delete(Box::new(message))
+        let operation_type = match group
+            .group_mut()
+            .stage_delete(&mut *txn, &signer, tombstone)
+            .await?
+        {
+            StagedCommit::T(params) => OperationType::Delete(Box::new(params)),
+            StagedCommit::Apq(params) => OperationType::ApqDelete {
+                commit: Box::new(params),
+            },
         };
+
         let job = Self::new(group, operation_type);
         job.store(txn).await?;
         Ok(job)
@@ -1301,6 +1302,7 @@ impl PendingChatOperation {
         // entry so the staging API doesn't need parallel vectors. Candidates
         // whose key package is not compatible with the group are left out of
         // the commit and reported back.
+        let is_apq = group.group().legs().map_err(anyhow::Error::from)?.is_apq();
         let mut invitees = Vec::with_capacity(buildups.len());
         let mut users_not_added = Vec::new();
         for InviteeBuildup {
@@ -1310,7 +1312,7 @@ impl PendingChatOperation {
         {
             let wai_key = contact.wai_ear_key().clone();
             let add_info = contact
-                .fetch_add_infos(&mut connection, api_clients, group.is_apq())
+                .fetch_add_infos(&mut connection, api_clients, is_apq)
                 .await?;
             if let Err(incompatibility) = group
                 .group()
@@ -1346,35 +1348,17 @@ impl PendingChatOperation {
                 }
 
                 // Adds new member and stages commit
-                let operation_type = if !group.is_apq() {
-                    let params = group
-                        .group_mut()
-                        .stage_invite(&mut *txn, signer, invitees)
-                        .await?
-                        // Check if we got a leaf node validation error which is domain specific and should
-                        // be propagated to the user.
-                        .map_err(|validation| {
-                            JobError::domain(ChatOperationError::from(validation))
-                        })?;
-                    OperationType::other(params)
-                } else {
-                    let params = group
-                        .group_mut()
-                        .stage_apq_invite(
-                            &mut *txn,
-                            LeafSigningKeyRef::User(signer),
-                            signer,
-                            invitees,
-                            None,
-                        )
-                        .await?
-                        // Check if we got a leaf node validation error which is domain specific and should
-                        // be propagated to the user.
-                        .map_err(|validation| {
-                            JobError::domain(ChatOperationError::from(validation))
-                        })?;
-                    OperationType::apq_other(params)
-                };
+                let operation_type = group
+                    .group_mut()
+                    .stage_invite(&mut *txn, signer, invitees)
+                    .await?
+                    .map(|op| match op {
+                        StagedCommit::T(params) => OperationType::other(params),
+                        StagedCommit::Apq(params) => OperationType::apq_other(params),
+                    })
+                    // Check if we got a leaf node validation error which is domain specific and should
+                    // be propagated to the user.
+                    .map_err(|validation| JobError::domain(ChatOperationError::from(validation)))?;
 
                 // Create PendingChatOperation job
                 let pending_chat_operation = PendingChatOperation::new(group, operation_type);
@@ -2653,7 +2637,7 @@ pub(crate) mod tests {
             &signing_key,
             identity_link_wrapper_key,
             group_id.clone(),
-            NewGroupContext::LegacyChat(GroupData::empty()),
+            NewGroupContext::Chat(GroupData::empty()),
             None,
         )?;
         group.store(&mut connection).await?;
@@ -2697,14 +2681,17 @@ pub(crate) mod tests {
     pub(crate) async fn setup_group_with_pending_delete() -> anyhow::Result<(DbAccess, GroupId)> {
         let (pool, mut group, _chat_id, signing_key) = setup_group_and_chat().await?;
         let group_id = group.group_id().clone();
-        let params = group
+        let StagedCommit::T(params) = group
             .group_mut()
             .stage_delete(
                 pool.write().await?,
                 &signing_key,
                 Some(GroupTombstone::deleted(TimeStamp::now())),
             )
-            .await?;
+            .await?
+        else {
+            bail!("Non T commit");
+        };
         PendingChatOperation::new(group, OperationType::Delete(Box::new(params)))
             .store(pool.write().await?)
             .await?;
@@ -2918,7 +2905,7 @@ pub(crate) mod tests {
             connection.with_transaction(async |txn| -> anyhow::Result<()> {
                 group
                     .group_mut()
-                    .stage_apq_delete(
+                    .stage_delete(
                         &mut *txn,
                         &signing_key,
                         Some(GroupTombstone::deleted(deleted_at())),
@@ -2940,9 +2927,8 @@ pub(crate) mod tests {
         );
         let pq_staged = group
             .group()
-            .pq()
+            .pq_mls_group()
             .expect("PQ leg")
-            .mls_group
             .pending_commit()
             .expect("PQ delete commit staged");
         assert_eq!(tombstone_in(pq_staged.group_context().extensions()), None);
@@ -2965,7 +2951,7 @@ pub(crate) mod tests {
                         Some(GroupTombstone::deleted(deleted_at())),
                     )
                     .await?;
-                let (messages, _group_data) = group
+                let MergeOutcome { messages, .. } = group
                     .merge_pending_commit(&mut *txn, None, TimeStamp::now())
                     .await?;
                 CoreUser::store_new_messages(&mut *txn, chat_id, messages).await
@@ -2997,14 +2983,17 @@ pub(crate) mod tests {
 
         Box::pin(
             connection.with_transaction(async |txn| -> anyhow::Result<()> {
-                let params = group
+                let StagedCommit::T(params) = group
                     .group_mut()
                     .stage_delete(
                         &mut *txn,
                         &signing_key,
                         Some(GroupTombstone::deleted(TimeStamp::now())),
                     )
-                    .await?;
+                    .await?
+                else {
+                    bail!("Non T commit");
+                };
                 PendingChatOperation::new(group, OperationType::Delete(Box::new(params)))
                     .store(&mut *txn)
                     .await?;

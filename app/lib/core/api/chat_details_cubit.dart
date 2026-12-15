@@ -96,6 +96,11 @@ abstract class ChatDetailsCubitBase implements RustOpaqueInterface {
     withMembers: withMembers,
   );
 
+  /// Fresh path in the store for content to stage as a temp file.
+  ///
+  /// The caller writes the file there. No file exists yet.
+  String newStagedPath({required String ext});
+
   Future<void> replyToMessage({required MessageId messageId});
 
   Future<void> requestResync();
@@ -104,9 +109,8 @@ abstract class ChatDetailsCubitBase implements RustOpaqueInterface {
 
   Future<void> resetDraftReply();
 
-  Future<UploadAttachmentError?> retryUploadAttachment({
-    required AttachmentId attachmentId,
-  });
+  /// Retries the failed uploads of a held message and queues it again.
+  Future<void> retryMessage({required MessageId messageId});
 
   /// Sends a message to the chat, with the staged attachments.
   ///
@@ -127,6 +131,9 @@ abstract class ChatDetailsCubitBase implements RustOpaqueInterface {
     required MessageId messageId,
     required String emoji,
   });
+
+  /// Sends a held message without the attachments that failed to upload.
+  Future<void> sendWithoutFailedAttachments({required MessageId messageId});
 
   /// Sets the chat picture.
   ///
@@ -207,11 +214,17 @@ class AirComponentDebugInfo {
 class AppDataDebugInfo {
   final List<String> components;
   final AirComponentDebugInfo? airComponent;
+  final GroupDataDebugInfo? groupProfile;
 
-  const AppDataDebugInfo({required this.components, this.airComponent});
+  const AppDataDebugInfo({
+    required this.components,
+    this.airComponent,
+    this.groupProfile,
+  });
 
   @override
-  int get hashCode => components.hashCode ^ airComponent.hashCode;
+  int get hashCode =>
+      components.hashCode ^ airComponent.hashCode ^ groupProfile.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -219,7 +232,8 @@ class AppDataDebugInfo {
       other is AppDataDebugInfo &&
           runtimeType == other.runtimeType &&
           components == other.components &&
-          airComponent == other.airComponent;
+          airComponent == other.airComponent &&
+          groupProfile == other.groupProfile;
 }
 
 /// The state of a single chat
@@ -627,4 +641,8 @@ sealed class UploadAttachmentError with _$UploadAttachmentError {
     required BigInt maxSizeBytes,
     required BigInt actualSizeBytes,
   }) = UploadAttachmentError_TooLarge;
+
+  /// The user's upload quota has no room for the attachment.
+  const factory UploadAttachmentError.quotaExceeded() =
+      UploadAttachmentError_QuotaExceeded;
 }

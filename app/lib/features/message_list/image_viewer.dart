@@ -3,10 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async' show unawaited;
-import 'dart:io';
 
 import 'package:air/core/core.dart';
-import 'package:air/ds/foundations/foundations.dart';
 import 'package:air/ds/patterns/fullscreen_image/fullscreen_image.dart';
 import 'package:air/ds/patterns/fullscreen_image/fullscreen_image_tokens.dart';
 import 'package:air/features/attachments/attachment_actions.dart';
@@ -95,7 +93,7 @@ class ImageViewer extends HookWidget {
       [images],
     );
     return Scaffold(
-      backgroundColor: darkSemanticPalette.function.neutral.black,
+      backgroundColor: FullscreenImage.backdropColor,
       body: FullscreenImage(
         tokens: FullscreenImageTokens.current,
         initialIndex: initialIndex,
@@ -117,7 +115,10 @@ class ImageViewer extends HookWidget {
             ),
         ],
         onClose: () => Navigator.pop(context),
-        onShare: (index) => _share(context, pictures[index]),
+        onSave: (index) =>
+            unawaited(saveAttachments(context, [pictures[index]])),
+        onShare: (index) =>
+            unawaited(shareAttachments(context, [pictures[index]])),
         // Full-size decodes are tens of MB each, so only the pages next to
         // the one on show keep theirs.
         onPageChanged: (index) {
@@ -127,15 +128,5 @@ class ImageViewer extends HookWidget {
         },
       ),
     );
-  }
-
-  /// The same split the message menu makes: iOS has no file store to save to,
-  /// so it shares the picture on instead.
-  void _share(BuildContext context, UiAttachment picture) {
-    if (Platform.isIOS) {
-      unawaited(shareAttachments(context, [picture]));
-      return;
-    }
-    unawaited(saveAttachment(context, picture));
   }
 }

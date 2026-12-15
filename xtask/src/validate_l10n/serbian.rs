@@ -65,6 +65,7 @@ const LATIN_WORDS: &[&str] = &[
     "Air",
     "App",
     "Store",
+    "Finder",
     "Google",
     "Play",
     "Microsoft",

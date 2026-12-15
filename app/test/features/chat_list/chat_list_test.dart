@@ -2,7 +2,9 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:air/features/chat/chats_repository.dart';
+import 'package:air/ds/patterns/list_header/list_header.dart';
 import 'package:air/features/chat_list/chat_list_view.dart';
+import 'package:air/features/chat_list/invite_sheet.dart';
 import 'package:air/core/core.dart';
 import 'package:air/l10n/l10n.dart';
 import 'package:air/features/navigation/navigation_cubit.dart';
@@ -113,6 +115,19 @@ void main() {
         find.byType(MaterialApp),
         matchesGoldenFile('goldens/chat_list_empty.png'),
       );
+    });
+
+    testWidgets('the compose menu offers to invite someone to Air', (
+      tester,
+    ) async {
+      await tester.pumpWidget(buildSubject(chats: chats));
+
+      await tester.tap(find.byType(ListHeaderAction));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Invite to Air'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(InviteView), findsOneWidget);
     });
 
     testWidgets('renders correctly', (tester) async {

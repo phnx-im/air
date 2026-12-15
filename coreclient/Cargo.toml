@@ -4,7 +4,7 @@
 
 [package]
 name = "aircoreclient"
-version = "0.28.0"
+version = "0.29.0"
 authors = ["Phoenix R&D GmbH <hello@phnx.im>"]
 edition = "2024"
 publish = false
@@ -22,6 +22,7 @@ apqmls.workspace = true
 blurhash.workspace = true
 chrono.workspace = true
 derive_more.workspace = true
+displaydoc.workspace = true
 encoding_rs.workspace = true
 enumset.workspace = true
 hex.workspace = true

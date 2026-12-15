@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE attachment_transfer SET source_path = ?1 WHERE attachment_id = ?2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "18976713a19cbde64ef1ff752cfcfe61e754e5a46793f0010dcaf7214136320b"
+}

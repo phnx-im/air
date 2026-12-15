@@ -1,3 +1,4 @@
 CFBundleDisplayName = "Air";
 NSCameraUsageDescription = "Az Air a kamerát arra használja, hogy fényképeket készítsen a csevegéseihez, és beolvassa a QR-kódot, amikor Ön társít egy eszközt.";
 NSPhotoLibraryUsageDescription = "Az Air a fotókönyvtárát arra használja, hogy fényképeket küldjön a csevegésekben, és beállítsa a profilképeket és a csoportképeket.";
+NSPhotoLibraryAddUsageDescription = "Az Air a csevegésekből származó fényképeket és videókat a fotókönyvtárába menti.";

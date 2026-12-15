@@ -178,10 +178,16 @@ class ShareViewController: UIViewController {
         let allProviders =
             (extensionContext?.inputItems as? [NSExtensionItem])?
             .flatMap { $0.attachments ?? [] } ?? []
-        // Extract at most one item more than the share accepts, so the
-        // too-many-attachments error still triggers without doing
-        // unbounded work.
-        let providers = Array(allProviders.prefix(maxAttachments + 1))
+        // Apps add preview images and titles to a shared link, so it goes alone
+        let providers =
+            if let webURL = allProviders.first(where: isWebURL) {
+                [webURL]
+            } else {
+                // Extract at most one item more than the share accepts, so the
+                // too-many-attachments error still triggers without doing
+                // unbounded work.
+                Array(allProviders.prefix(maxAttachments + 1))
+            }
 
         // Conversation preselected via a donated INSendMessageIntent
         let shareTargetIdentifier =
@@ -209,12 +215,24 @@ class ShareViewController: UIViewController {
         }
     }
 
+    // Same order as `extractProvider`: an image, movie or file wins over a URL
+    private func isWebURL(_ provider: NSItemProvider) -> Bool {
+        let fileTypes: [UTType] = [.image, .movie, .fileURL]
+        return provider.hasItemConformingToTypeIdentifier(UTType.url.identifier)
+            && !fileTypes.contains {
+                provider.hasItemConformingToTypeIdentifier($0.identifier)
+            }
+    }
+
     private func extractProvider(
         _ provider: NSItemProvider,
         at index: Int,
         into state: ExtractionState,
         group: DispatchGroup
     ) {
+        logger.debug(
+            "Shared item \(index) offers \(provider.registeredTypeIdentifiers, privacy: .public)"
+        )
         // Order matters. Images and movies also conform to more generic
         // types.
         let fileTypes: [UTType] = [.image, .movie]
@@ -307,8 +325,16 @@ class ShareViewController: UIViewController {
             }
             // The URL is only valid within this completion handler, so
             // copy the file into storage owned by the extension.
-            let name = self.fileName(for: provider, loadedFrom: url)
-            if type.conforms(to: .image),
+            // Sniff the content, the declared type may carry no MIME type
+            let imageType =
+                type.conforms(to: .movie) ? nil : Self.imageType(of: url)
+            var name = self.fileName(for: provider, loadedFrom: url)
+            if (name as NSString).pathExtension.isEmpty,
+                let ext = imageType?.preferredFilenameExtension
+            {
+                name += ".\(ext)"
+            }
+            if imageType != nil,
                 let target = self.reencodedImageCopy(url, named: name)
             {
                 state.addAttachment(
@@ -321,13 +347,46 @@ class ShareViewController: UIViewController {
                 return
             }
             let mimeType =
-                type.preferredMIMEType
+                imageType?.preferredMIMEType
+                ?? type.preferredMIMEType
                 ?? UTType(
                     filenameExtension: url.pathExtension
                 )?.preferredMIMEType
             state.addAttachment(
                 path: target.path, mimeType: mimeType, at: index)
         }
+    }
+
+    private static func imageType(of url: URL) -> UTType? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+            let identifier = CGImageSourceGetType(source) as String?,
+            let type = UTType(identifier),
+            type.conforms(to: .image)
+        else {
+            return nil
+        }
+        return type
+    }
+
+    // New protected directory in the share cache, removed after the share
+    private func makeCacheDir() -> URL? {
+        guard let shareCacheURL = shareCacheDirectory() else {
+            return nil
+        }
+        let targetDir = shareCacheURL.appendingPathComponent(
+            UUID().uuidString, isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(
+                at: targetDir, withIntermediateDirectories: true)
+        } catch {
+            logger.error(
+                "Failed to create share cache directory: \(error.localizedDescription)"
+            )
+            return nil
+        }
+        rememberCacheDir(targetDir)
+        AppGroup.applyProtection(targetDir)
+        return targetDir
     }
 
     // The name the copy is stored under, which is the name the share UI shows
@@ -400,25 +459,11 @@ class ShareViewController: UIViewController {
             return nil
         }
 
-        guard let shareCacheURL = shareCacheDirectory() else {
+        guard let targetDir = makeCacheDir() else {
             return nil
         }
-        let targetDir = shareCacheURL.appendingPathComponent(
-            UUID().uuidString, isDirectory: true)
         let target = targetDir.appendingPathComponent(
             (name as NSString).deletingPathExtension + ".jpg")
-        do {
-            try FileManager.default.createDirectory(
-                at: targetDir, withIntermediateDirectories: true)
-        } catch {
-            logger.error(
-                "Failed to create image cache directory: \(error.localizedDescription)"
-            )
-            return nil
-        }
-        rememberCacheDir(targetDir)
-        AppGroup.applyProtection(targetDir)
-
         guard
             let destination = CGImageDestinationCreateWithURL(
                 target as CFURL, UTType.jpeg.identifier as CFString, 1, nil)
@@ -441,9 +486,6 @@ class ShareViewController: UIViewController {
     // Copies the extracted file into the App Group caches, protected like
     // the databases directory.
     private func copyToShareCache(_ url: URL, named name: String) -> URL? {
-        guard let shareCacheURL = shareCacheDirectory() else {
-            return nil
-        }
         if let size = try? FileManager.default
             .attributesOfItem(atPath: url.path)[.size] as? UInt64,
             size > maxAttachmentCopyBytes
@@ -451,14 +493,11 @@ class ShareViewController: UIViewController {
             logger.error("Shared file exceeds the copy limit, dropping it")
             return nil
         }
-        let targetDir = shareCacheURL.appendingPathComponent(
-            UUID().uuidString, isDirectory: true)
+        guard let targetDir = makeCacheDir() else {
+            return nil
+        }
         let target = targetDir.appendingPathComponent(name)
         do {
-            try FileManager.default.createDirectory(
-                at: targetDir, withIntermediateDirectories: true)
-            rememberCacheDir(targetDir)
-            AppGroup.applyProtection(targetDir)
             try FileManager.default.copyItem(at: url, to: target)
             return target
         } catch {

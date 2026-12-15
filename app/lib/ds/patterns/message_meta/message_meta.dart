@@ -27,6 +27,8 @@ class MessageMeta extends StatelessWidget {
     this.statusLabel,
     this.editedLabel,
     this.contentOffset,
+    this.actionLabel,
+    this.onAction,
   });
 
   /// Formatted, localized time of the message, or null where the stamp reports
@@ -50,6 +52,14 @@ class MessageMeta extends StatelessWidget {
   /// marker off.
   final String? editedLabel;
 
+  /// Label of an action closing the line, drawn as a link. Null leaves the
+  /// action off, and so does a null [onAction].
+  final String? actionLabel;
+
+  /// Called with the label's bounds in global coordinates when the action is
+  /// tapped.
+  final ValueChanged<Rect>? onAction;
+
   /// Inset on the bubble's side. Defaults to
   /// [MessageMetaTokens.contentOffset].
   final double? contentOffset;
@@ -65,6 +75,8 @@ class MessageMeta extends StatelessWidget {
     final time = timestamp;
     final delivery = status;
     final edited = editedLabel;
+    final action = actionLabel;
+    final onAction = this.onAction;
 
     // The delivery state closes the line, so the reader finds how far a send
     // got in the same place whether or not the message was edited.
@@ -81,6 +93,12 @@ class MessageMeta extends StatelessWidget {
           status: delivery,
           label: statusLabel,
           labelStyle: labelStyle,
+        ),
+      if (action != null && onAction != null)
+        _ActionStamp(
+          label: action,
+          labelStyle: labelStyle.copyWith(color: palette.function.link),
+          onTap: onAction,
         ),
     ];
     if (parts.isEmpty) return const SizedBox.shrink();
@@ -163,6 +181,52 @@ class _EditedStamp extends StatelessWidget {
         const SizedBox(width: MessageMetaTokens.gap),
         Text(label, style: labelStyle),
       ],
+    );
+  }
+}
+
+/// The action link closing the stamp, underlined while the pointer is on it.
+class _ActionStamp extends StatefulWidget {
+  const _ActionStamp({
+    required this.label,
+    required this.labelStyle,
+    required this.onTap,
+  });
+
+  final String label;
+  final TextStyle labelStyle;
+  final ValueChanged<Rect> onTap;
+
+  @override
+  State<_ActionStamp> createState() => _ActionStampState();
+}
+
+class _ActionStampState extends State<_ActionStamp> {
+  bool _hovered = false;
+
+  void _tap() {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    widget.onTap(box.localToGlobal(Offset.zero) & box.size);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _tap,
+        child: Text(
+          widget.label,
+          style: widget.labelStyle.copyWith(
+            decoration: _hovered ? TextDecoration.underline : null,
+            decorationColor: widget.labelStyle.color,
+          ),
+        ),
+      ),
     );
   }
 }

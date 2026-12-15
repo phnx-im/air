@@ -4,7 +4,7 @@
 
 [package]
 name = "airserver"
-version = "0.28.0"
+version = "0.29.0"
 edition = "2024"
 publish = false
 description = "Server that makes the logic implemented in the backend available to clients via a REST API"
@@ -49,7 +49,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 tls_codec.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal"] }
-tokio-util.workspace = true
+tokio-util = { workspace = true, features = ["rt"] }
 tonic.workspace = true
 tonic-health.workspace = true
 tower.workspace = true
