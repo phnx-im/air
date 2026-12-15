@@ -368,6 +368,7 @@
   "linkConfirmation_cancel": "Отказ",
   "messageContextMenu_reply": "Отговор",
   "messageContextMenu_copy": "Копиране",
+  "messageContextMenu_copyLink": "Копиране на връзката",
   "messageContextMenu_edit": "Редактиране",
   "messageContextMenu_delete": "Изтриване",
   "messageContextMenu_save": "Запазване",

@@ -369,6 +369,7 @@
   "linkConfirmation_cancel": "取消",
   "messageContextMenu_reply": "回复",
   "messageContextMenu_copy": "复制",
+  "messageContextMenu_copyLink": "复制链接",
   "messageContextMenu_edit": "编辑",
   "messageContextMenu_delete": "删除",
   "messageContextMenu_save": "保存",

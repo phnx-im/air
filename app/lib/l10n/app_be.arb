@@ -368,6 +368,7 @@
   "linkConfirmation_cancel": "Скасаваць",
   "messageContextMenu_reply": "Адказаць",
   "messageContextMenu_copy": "Капіраваць",
+  "messageContextMenu_copyLink": "Капіраваць спасылку",
   "messageContextMenu_edit": "Рэдагаваць",
   "messageContextMenu_delete": "Выдаліць",
   "messageContextMenu_save": "Захаваць",

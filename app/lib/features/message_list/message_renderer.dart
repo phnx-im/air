@@ -582,20 +582,11 @@ class _InlineSpanBuilder {
 
   InlineSpan build(RangedInlineElement inline, {Uri? destUrl}) {
     return switch (inline.element) {
-      InlineElement_Text(:final field0) => TextSpan(
-        text: field0,
-        recognizer: destUrl != null ? _linkTap(destUrl, field0) : null,
-        mouseCursor: destUrl != null
-            ? SystemMouseCursors.click
-            : SystemMouseCursors.text,
-      ),
-      InlineElement_Code(:final field0) => TextSpan(
-        text: field0,
+      InlineElement_Text(:final field0) => _leaf(field0, destUrl: destUrl),
+      InlineElement_Code(:final field0) => _leaf(
+        field0,
         style: typeScale.body.s.style().withSystemMonospace(),
-        recognizer: destUrl != null ? _linkTap(destUrl, field0) : null,
-        mouseCursor: destUrl != null
-            ? SystemMouseCursors.click
-            : SystemMouseCursors.text,
+        destUrl: destUrl,
       ),
       InlineElement_Link(destUrl: final dest, :final children) => _link(
         dest,
@@ -685,6 +676,17 @@ class _InlineSpanBuilder {
     );
   }
 
+  TextSpan _leaf(String text, {TextStyle? style, Uri? destUrl}) =>
+      destUrl == null
+      ? TextSpan(text: text, style: style, mouseCursor: SystemMouseCursors.text)
+      : _LinkSpan(
+          uri: destUrl,
+          text: text,
+          style: style,
+          recognizer: _linkTap(destUrl, text),
+          mouseCursor: SystemMouseCursors.click,
+        );
+
   TapGestureRecognizer _linkTap(Uri uri, [String? text]) {
     final r = TapGestureRecognizer()..onTap = () => onLinkTap(uri, text);
     recognizers.add(r);
@@ -698,6 +700,43 @@ class _InlineSpanBuilder {
     // If the link doesn't have a scheme, try parsing it as https.
     return Uri.tryParse('https://$dest');
   }
+}
+
+/// Text inside a link, carrying its target for [linkAt].
+class _LinkSpan extends TextSpan {
+  const _LinkSpan({
+    required this.uri,
+    super.text,
+    super.style,
+    super.recognizer,
+    super.mouseCursor,
+  });
+
+  final Uri uri;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _LinkSpan && other.uri == uri && super == other;
+
+  @override
+  int get hashCode => Object.hash(super.hashCode, uri);
+}
+
+/// The target of the link rendered at [globalPosition] in [context]'s view, if
+/// any.
+Uri? linkAt(BuildContext context, Offset globalPosition) {
+  final result = HitTestResult();
+  WidgetsBinding.instance.hitTestInView(
+    result,
+    globalPosition,
+    View.of(context).viewId,
+  );
+  for (final entry in result.path) {
+    if (entry.target case _LinkSpan(:final uri)) {
+      return uri;
+    }
+  }
+  return null;
 }
 
 class _InlineText extends HookWidget {

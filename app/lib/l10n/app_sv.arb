@@ -381,6 +381,7 @@
   "linkConfirmation_cancel": "Avbryt",
   "messageContextMenu_reply": "Svara",
   "messageContextMenu_copy": "Kopiera",
+  "messageContextMenu_copyLink": "Kopiera länk",
   "messageContextMenu_edit": "Redigera",
   "messageContextMenu_delete": "Radera",
   "messageContextMenu_save": "Spara",

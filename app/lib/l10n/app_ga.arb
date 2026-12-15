@@ -368,6 +368,7 @@
   "linkConfirmation_cancel": "Cealaigh",
   "messageContextMenu_reply": "Freagair",
   "messageContextMenu_copy": "Cóipeáil",
+  "messageContextMenu_copyLink": "Cóipeáil an nasc",
   "messageContextMenu_edit": "Cuir in eagar",
   "messageContextMenu_delete": "Scrios",
   "messageContextMenu_save": "Sábháil",

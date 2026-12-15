@@ -369,6 +369,7 @@
   "linkConfirmation_cancel": "Avbryt",
   "messageContextMenu_reply": "Svar",
   "messageContextMenu_copy": "Kopier",
+  "messageContextMenu_copyLink": "Kopier lenke",
   "messageContextMenu_edit": "Rediger",
   "messageContextMenu_delete": "Slett",
   "messageContextMenu_save": "Lagre",

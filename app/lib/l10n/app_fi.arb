@@ -369,6 +369,7 @@
   "linkConfirmation_cancel": "Peruuta",
   "messageContextMenu_reply": "Vastaa",
   "messageContextMenu_copy": "Kopioi",
+  "messageContextMenu_copyLink": "Kopioi linkki",
   "messageContextMenu_edit": "Muokkaa",
   "messageContextMenu_delete": "Poista",
   "messageContextMenu_save": "Tallenna",

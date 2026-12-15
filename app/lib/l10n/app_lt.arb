@@ -369,6 +369,7 @@
   "linkConfirmation_cancel": "Atšaukti",
   "messageContextMenu_reply": "Atsakyti",
   "messageContextMenu_copy": "Kopijuoti",
+  "messageContextMenu_copyLink": "Kopijuoti nuorodą",
   "messageContextMenu_edit": "Redaguoti",
   "messageContextMenu_delete": "Ištrinti",
   "messageContextMenu_save": "Išsaugoti",

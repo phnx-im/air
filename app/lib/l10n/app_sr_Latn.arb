@@ -368,6 +368,7 @@
   "linkConfirmation_cancel": "Otkaži",
   "messageContextMenu_reply": "Odgovori",
   "messageContextMenu_copy": "Kopiraj",
+  "messageContextMenu_copyLink": "Kopiraj vezu",
   "messageContextMenu_edit": "Izmeni",
   "messageContextMenu_delete": "Izbriši",
   "messageContextMenu_save": "Sačuvaj",

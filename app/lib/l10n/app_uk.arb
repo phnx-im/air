@@ -369,6 +369,7 @@
   "linkConfirmation_cancel": "Скасувати",
   "messageContextMenu_reply": "Відповісти",
   "messageContextMenu_copy": "Копіювати",
+  "messageContextMenu_copyLink": "Копіювати посилання",
   "messageContextMenu_edit": "Редагувати",
   "messageContextMenu_delete": "Видалити",
   "messageContextMenu_save": "Зберегти",

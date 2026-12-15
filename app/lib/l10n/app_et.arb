@@ -369,6 +369,7 @@
   "linkConfirmation_cancel": "Tühista",
   "messageContextMenu_reply": "Vasta",
   "messageContextMenu_copy": "Kopeeri",
+  "messageContextMenu_copyLink": "Kopeeri link",
   "messageContextMenu_edit": "Muuda",
   "messageContextMenu_delete": "Kustuta",
   "messageContextMenu_save": "Salvesta",

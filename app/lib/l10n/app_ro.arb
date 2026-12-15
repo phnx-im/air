@@ -368,6 +368,7 @@
   "linkConfirmation_cancel": "Anulați",
   "messageContextMenu_reply": "Răspundeți",
   "messageContextMenu_copy": "Copiați",
+  "messageContextMenu_copyLink": "Copiați linkul",
   "messageContextMenu_edit": "Editați",
   "messageContextMenu_delete": "Ștergeți",
   "messageContextMenu_save": "Salvați",

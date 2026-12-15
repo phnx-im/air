@@ -368,6 +368,7 @@
   "linkConfirmation_cancel": "Ləğv et",
   "messageContextMenu_reply": "Cavabla",
   "messageContextMenu_copy": "Kopyala",
+  "messageContextMenu_copyLink": "Linki kopyala",
   "messageContextMenu_edit": "Redaktə et",
   "messageContextMenu_delete": "Sil",
   "messageContextMenu_save": "Yadda saxla",

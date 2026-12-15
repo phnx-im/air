@@ -624,6 +624,7 @@ class _MessageShell extends StatelessWidget {
             context,
             details,
             _actions(context, details.globalPosition),
+            link: linkAt(context, details.globalPosition),
           ),
           enableSelection: isDesktopPlatform,
           detached: false,
@@ -638,8 +639,9 @@ class _MessageShell extends StatelessWidget {
   void _openContextMenu(
     BuildContext context,
     TapDownDetails details,
-    List<MessageAction> actions,
-  ) {
+    List<MessageAction> actions, {
+    required Uri? link,
+  }) {
     final position = details.globalPosition;
     commands.cursorPosition.value = position;
     unawaited(
@@ -652,6 +654,7 @@ class _MessageShell extends StatelessWidget {
           context,
           commands: commands,
           actions: actions,
+          link: link,
           isReplyable: isReplyable,
           leadsWithSave: _canSaveMessage,
         ),
@@ -1097,10 +1100,13 @@ bool _canSave(UiMimiContent content, {required bool isDeleted}) =>
 
 /// The desktop context menu: [actions] with React added after Save, if the
 /// menu [leadsWithSave], else at the top.
+///
+/// Copy link heads the menu when it opened on a [link].
 List<MenuItem> _contextMenuItems(
   BuildContext context, {
   required _MessageCommands commands,
   required List<MessageAction> actions,
+  required Uri? link,
   required bool isReplyable,
   required bool leadsWithSave,
 }) {
@@ -1112,7 +1118,17 @@ List<MenuItem> _contextMenuItems(
           onSelected: commands.openReactionMenu,
         )
       : null;
-  final items = <MenuItem>[];
+  final items = <MenuItem>[
+    if (link != null) ...[
+      MenuItem(
+        label: loc.messageContextMenu_copyLink,
+        leading: const AppIcon.link2(size: _menuIconSize),
+        onPressed: () =>
+            Clipboard.setData(ClipboardData(text: link.toString())),
+      ),
+      const MenuItem.separator(),
+    ],
+  ];
   for (final action in [
     if (leadsWithSave) ...actions.take(1),
     ?react,
