@@ -2,13 +2,13 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::{iter::Peekable, sync::LazyLock};
+use std::{collections::VecDeque, iter::Peekable, ops::Range, ptr, sync::LazyLock};
 
 use aircommon::identifiers::UserId;
 use aircoreclient::MARKDOWN_OPTIONS;
 use flutter_rust_bridge::frb;
-use pulldown_cmark::{Event, Parser, Tag, TagEnd};
-use regex::Regex;
+use linkify::{LinkFinder, LinkKind};
+use pulldown_cmark::{CowStr, Event, LinkType, Parser, Tag, TagEnd};
 
 use super::types::UiUserId;
 
@@ -16,10 +16,10 @@ const MAX_DEPTH: usize = 50;
 
 const IMAGE_PREVIEW: &str = "🖼️";
 
-pub(crate) static URL_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r#"(?i)(?:mailto:|https?://)[^\p{Cc}\p{Cf}\s<>""{}\^⟨⟩`\\]*[^\p{Cc}\p{Cf}\s<>""{}\^⟨⟩`\\\.,;:!\?\)\]]"#
-    ).unwrap()
+static LINK_FINDER: LazyLock<LinkFinder> = LazyLock::new(|| {
+    let mut finder = LinkFinder::new();
+    finder.kinds(&[LinkKind::Url]);
+    finder
 });
 
 #[derive(thiserror::Error, Debug, PartialEq, Eq)]
@@ -167,13 +167,12 @@ impl MessageContent {
     fn try_parse_markdown(string: &str) -> ParseResult<Self> {
         let parsed = Parser::new_ext(string, MARKDOWN_OPTIONS).into_offset_iter();
         let mut result = Vec::new();
-        let mut iter = parsed
-            .map(|(event, range)| RangedEvent {
-                start: u32::try_from(range.start).unwrap_or(u32::MAX),
-                end: u32::try_from(range.end).unwrap_or(u32::MAX),
-                event,
-            })
-            .peekable();
+        let iter = parsed.map(|(event, range)| RangedEvent {
+            start: u32::try_from(range.start).unwrap_or(u32::MAX),
+            end: u32::try_from(range.end).unwrap_or(u32::MAX),
+            event,
+        });
+        let mut iter = Autolinks::new(string, iter).peekable();
 
         while iter.peek().is_some() {
             result.push(parse_block_element(&mut iter, string, 1)?);
@@ -417,7 +416,7 @@ where
     }
 
     let peek = iter.peek().ok_or(Error::ExpectedMoreEvents)?;
-    let block = match peek.clone().event {
+    let block = match &peek.event {
         Event::Start(Tag::Paragraph) => {
             let start = iter.next().ok_or(Error::ExpectedMoreEvents)?;
             let value = BlockElement::Paragraph(parse_inline_elements(iter, depth + 1)?);
@@ -434,6 +433,7 @@ where
             }
         }
         Event::Start(Tag::Heading { level, .. }) => {
+            let level = *level;
             let start = iter.next().ok_or(Error::ExpectedMoreEvents)?;
             let inline = parse_inline_elements(iter, depth + 1)?;
             let end = iter.next().ok_or(Error::ExpectedMoreEvents)?;
@@ -464,6 +464,7 @@ where
             }
         }
         Event::Start(Tag::List(number)) => {
+            let number = *number;
             let start = iter.next().ok_or(Error::ExpectedMoreEvents)?;
             let value = match number {
                 Some(s) => BlockElement::OrderedList(s, parse_list_items(iter, source, depth + 1)?),
@@ -519,20 +520,21 @@ where
             let start = iter.next().ok_or(Error::ExpectedMoreEvents)?;
             let mut value = Vec::new();
 
-            while let Event::Text(str) = iter.peek().ok_or(Error::ExpectedMoreEvents)?.clone().event
+            while let Some(RangedEvent {
+                start,
+                end,
+                event: Event::Text(text),
+            }) = iter.next_if(|event| matches!(event.event, Event::Text(_)))
             {
-                let event = iter.next().ok_or(Error::ExpectedMoreEvents)?;
-
-                // We need this code, otherwise there is an empty line at the end of code blocks
-                let mut str = str.into_string();
-                if str.ends_with('\n') {
-                    str.truncate(str.len() - 1);
+                // Drop the trailing newline, otherwise code blocks end with an empty line
+                let mut value_line = text.into_string();
+                if value_line.ends_with('\n') {
+                    value_line.pop();
                 }
-
                 value.push(RangedCodeBlock {
-                    start: event.start,
-                    end: event.end,
-                    value: str.to_string(),
+                    start,
+                    end,
+                    value: value_line,
                 });
             }
 
@@ -587,16 +589,8 @@ where
 
         Event::Start(Tag::HtmlBlock) => {
             let start = iter.next().ok_or(Error::ExpectedMoreEvents)?;
-            let mut value = Vec::new();
+            let value = parse_inline_elements(iter, depth + 1)?;
 
-            while let Event::Html(str) | Event::Text(str) =
-                iter.peek().ok_or(Error::ExpectedMoreEvents)?.clone().event
-            {
-                let event = iter.next().ok_or(Error::ExpectedMoreEvents)?;
-                collect_links(event.start, event.end, &str, &mut value);
-            }
-
-            // A code block cannot contain any other data
             let end = iter.next().ok_or(Error::ExpectedMoreEvents)?;
 
             if end.event != Event::End(TagEnd::HtmlBlock) {
@@ -656,7 +650,7 @@ where
     let mut result = Vec::new();
     loop {
         let peek = iter.peek().ok_or(Error::ExpectedMoreEvents)?;
-        match peek.clone().event {
+        match &peek.event {
             Event::Start(Tag::Emphasis) => {
                 let start = iter.next().ok_or(Error::ExpectedMoreEvents)?;
                 let value = InlineElement::Italic(parse_inline_elements(iter, depth + 1)?);
@@ -704,8 +698,15 @@ where
                 });
             }
 
-            Event::Start(Tag::Link { dest_url, .. }) => {
-                let start = iter.next().ok_or(Error::ExpectedMoreEvents)?;
+            Event::Start(Tag::Link { .. }) => {
+                let RangedEvent {
+                    start,
+                    event: Event::Start(Tag::Link { dest_url, .. }),
+                    ..
+                } = iter.next().ok_or(Error::ExpectedMoreEvents)?
+                else {
+                    return Err(Error::ExpectedSpecificTag);
+                };
                 let children = parse_inline_elements(iter, depth + 1)?;
                 let value = match UserId::parse_uri(&dest_url) {
                     Some(user_id) => InlineElement::UserMention {
@@ -713,100 +714,84 @@ where
                         hint: inline_text(&children),
                     },
                     None => InlineElement::Link {
-                        dest_url: dest_url.to_string(),
+                        dest_url: dest_url.into_string(),
                         children,
                     },
                 };
-                let end = iter.next().ok_or(Error::ExpectedMoreEvents)?;
 
-                if end.event != Event::End(TagEnd::Link) {
+                let RangedEvent {
+                    end,
+                    event: Event::End(TagEnd::Link),
+                    ..
+                } = iter.next().ok_or(Error::ExpectedMoreEvents)?
+                else {
                     return Err(Error::ExpectedSpecificTag);
-                }
+                };
 
                 result.push(RangedInlineElement {
-                    start: start.start,
-                    end: end.end,
+                    start,
+                    end,
                     element: value,
                 });
             }
 
-            Event::Start(Tag::Image { dest_url, .. }) => {
-                let start = iter.next().ok_or(Error::ExpectedMoreEvents)?;
-                let value = InlineElement::Image(dest_url.to_string());
+            Event::Start(Tag::Image { .. }) => {
+                let RangedEvent {
+                    start,
+                    event: Event::Start(Tag::Image { dest_url, .. }),
+                    ..
+                } = iter.next().ok_or(Error::ExpectedMoreEvents)?
+                else {
+                    return Err(Error::ExpectedSpecificTag);
+                };
 
+                let value = InlineElement::Image(dest_url.into_string());
                 let _description = parse_inline_elements(iter, depth + 1)?;
 
-                let end = iter.next().ok_or(Error::ExpectedMoreEvents)?;
-
-                if end.event != Event::End(TagEnd::Image) {
+                let RangedEvent {
+                    end,
+                    event: Event::End(TagEnd::Image),
+                    ..
+                } = iter.next().ok_or(Error::ExpectedMoreEvents)?
+                else {
                     return Err(Error::ExpectedSpecificTag);
-                }
+                };
 
                 result.push(RangedInlineElement {
-                    start: start.start,
-                    end: end.end,
+                    start,
+                    end,
                     element: value,
                 });
             }
 
-            Event::Text(str) => {
-                // Consume the current Text event
-                let text_event = iter.next().ok_or(Error::ExpectedMoreEvents)?;
-                let start = text_event.start;
-                let mut end = text_event.end;
-                let mut full_text = str.to_string();
-
-                // Continue consuming consecutive Text events
-                while let Some(next_event) = iter.peek()
-                    && let Event::Text(next_str) = &next_event.event
-                {
-                    full_text.push_str(next_str);
-                    end = next_event.end;
-                    iter.next(); // consume the next event
-                }
-
-                collect_links(start, end, &full_text, &mut result);
-            }
-
-            Event::Code(str) => {
-                let value = iter.next().ok_or(Error::ExpectedMoreEvents)?;
+            // Single events
+            Event::Text(_)
+            | Event::Code(_)
+            | Event::InlineHtml(_)
+            | Event::SoftBreak
+            | Event::HardBreak
+            | Event::TaskListMarker(_) => {
+                let RangedEvent { start, end, event } =
+                    iter.next().ok_or(Error::ExpectedMoreEvents)?;
+                let element = match event {
+                    // Inline HTML is shown as text
+                    Event::Text(text) | Event::InlineHtml(text) => {
+                        InlineElement::Text(text.into_string())
+                    }
+                    Event::Code(code) => InlineElement::Code(code.into_string()),
+                    Event::SoftBreak | Event::HardBreak => InlineElement::Text("\n".to_owned()),
+                    Event::TaskListMarker(checked) => InlineElement::TaskListMarker(checked),
+                    _ => return Err(Error::ExpectedSpecificTag),
+                };
                 result.push(RangedInlineElement {
-                    start: value.start,
-                    end: value.end,
-                    element: InlineElement::Code(str.to_string()),
-                });
-            }
-
-            Event::SoftBreak | Event::HardBreak => {
-                let value = iter.next().ok_or(Error::ExpectedMoreEvents)?;
-                result.push(RangedInlineElement {
-                    start: value.start,
-                    end: value.end,
-                    element: InlineElement::Text("\n".to_owned()),
-                });
-            }
-
-            Event::TaskListMarker(bool) => {
-                let value = iter.next().ok_or(Error::ExpectedMoreEvents)?;
-                result.push(RangedInlineElement {
-                    start: value.start,
-                    end: value.end,
-                    element: InlineElement::TaskListMarker(bool),
+                    start,
+                    end,
+                    element,
                 });
             }
 
             // This is the end of the container
             Event::End(_) => return Ok(result),
-
-            // Inline HTML should just show as text
-            Event::InlineHtml(str) => {
-                let value = iter.next().ok_or(Error::ExpectedMoreEvents)?;
-                result.push(RangedInlineElement {
-                    start: value.start,
-                    end: value.end,
-                    element: InlineElement::Text(str.to_string()),
-                });
-            }
 
             // If a block element starts, this inline element has ended
             Event::Start(Tag::Paragraph)
@@ -995,49 +980,186 @@ where
     }
 }
 
-/// Collects links and surrounding text from a string into `elements`.
+/// Turns bare URLs in text events into link events.
 ///
-/// If there are no links, a single element with the entire string is added.
-fn collect_links(start: u32, end: u32, str: &str, elements: &mut Vec<RangedInlineElement>) {
-    let mut last_end = 0;
+/// Merges consecutive text events first, since the parser splits text at
+/// potential delimiters like `_`. Lines of HTML blocks become text. Text in
+/// code blocks is passed through, text in links and images is not linkified.
+struct Autolinks<'a, I: Iterator<Item = RangedEvent<'a>>> {
+    source: &'a str,
+    inner: Peekable<I>,
+    pending: VecDeque<RangedEvent<'a>>,
+    in_code_block: bool,
+    in_html_block: bool,
+    link_depth: usize,
+}
 
-    for mat in URL_RE.find_iter(str) {
-        // Unmatched part before this match
-        if mat.start() > last_end {
-            let text = str[last_end..mat.start()].to_string();
-            elements.push(RangedInlineElement {
-                start: start + last_end as u32,
-                end: start + mat.start() as u32,
-                element: InlineElement::Text(text),
-            });
+impl<'a, I: Iterator<Item = RangedEvent<'a>>> Autolinks<'a, I> {
+    fn new(source: &'a str, inner: I) -> Self {
+        Self {
+            source,
+            inner: inner.peekable(),
+            pending: VecDeque::new(),
+            in_code_block: false,
+            in_html_block: false,
+            link_depth: 0,
         }
-
-        // Matched link
-        let text = mat.as_str().to_string();
-        elements.push(RangedInlineElement {
-            start: start + mat.start() as u32,
-            end: start + mat.end() as u32,
-            element: InlineElement::Link {
-                dest_url: text.to_string(),
-                children: vec![RangedInlineElement {
-                    start: start + mat.start() as u32,
-                    end: start + mat.end() as u32,
-                    element: InlineElement::Text(text),
-                }],
-            },
-        });
-
-        last_end = mat.end();
     }
 
-    // Trailing unmatched part
-    if last_end < str.len() {
-        let text = str[last_end..].to_string();
-        elements.push(RangedInlineElement {
-            start: start + last_end as u32,
-            end,
-            element: InlineElement::Text(text),
-        });
+    fn text(&mut self, start: u32, mut end: u32, mut text: CowStr<'a>) -> RangedEvent<'a> {
+        let in_html_block = self.in_html_block;
+        let is_text = |next: &RangedEvent| match next.event {
+            Event::Text(_) => true,
+            Event::Html(_) => in_html_block,
+            _ => false,
+        };
+        while let Some(next) = self.inner.next_if(is_text) {
+            if let Event::Text(next_text) | Event::Html(next_text) = next.event {
+                text = match self.join_in_source(
+                    &text,
+                    start as usize..end as usize,
+                    &next_text,
+                    next.start as usize..next.end as usize,
+                ) {
+                    Some(joined) => CowStr::Borrowed(joined),
+                    None => {
+                        let mut merged = text.into_string();
+                        merged.push_str(&next_text);
+                        merged.into()
+                    }
+                };
+            }
+            end = next.end;
+        }
+
+        if self.link_depth == 0 {
+            self.split_links(start, end, text)
+        } else {
+            RangedEvent {
+                start,
+                end,
+                event: Event::Text(text),
+            }
+        }
+    }
+
+    /// Queues text and link events of `text` and returns the first of them.
+    fn split_links(&mut self, start: u32, end: u32, text: CowStr<'a>) -> RangedEvent<'a> {
+        let event = |range: Range<usize>, event| RangedEvent {
+            start: start + range.start as u32,
+            end: start + range.end as u32,
+            event,
+        };
+
+        let links = LINK_FINDER
+            .links(&text)
+            .filter(|link| is_http_url(link.as_str()));
+
+        let mut last_end = 0;
+        for link in links {
+            if link.start() > last_end {
+                let before = slice(&text, last_end..link.start());
+                self.pending
+                    .push_back(event(last_end..link.start(), Event::Text(before)));
+            }
+            let range = link.start()..link.end();
+            let url = slice(&text, range.clone());
+            self.pending.extend([
+                event(
+                    range.clone(),
+                    Event::Start(Tag::Link {
+                        link_type: LinkType::Autolink,
+                        dest_url: url.clone(),
+                        title: "".into(),
+                        id: "".into(),
+                    }),
+                ),
+                event(range.clone(), Event::Text(url)),
+                event(range, Event::End(TagEnd::Link)),
+            ]);
+            last_end = link.end();
+        }
+
+        if last_end == 0 {
+            return RangedEvent {
+                start,
+                end,
+                event: Event::Text(text),
+            };
+        }
+        if last_end < text.len() {
+            let after = slice(&text, last_end..text.len());
+            self.pending.push_back(RangedEvent {
+                start: start + last_end as u32,
+                end,
+                event: Event::Text(after),
+            });
+        }
+        self.pending.pop_front().expect("at least one link")
+    }
+
+    /// Joins the strings a and b if they are adjacent slices of the source.
+    fn join_in_source(
+        &self,
+        a: &CowStr<'a>,
+        a_range: Range<usize>,
+        b: &CowStr<'a>,
+        b_range: Range<usize>,
+    ) -> Option<&'a str> {
+        let (CowStr::Borrowed(a), CowStr::Borrowed(b)) = (a, b) else {
+            return None;
+        };
+        // Checks if range is inside source and text is the same slice as source.
+        let is_source =
+            |text: &str, range| self.source.get(range).is_some_and(|s| ptr::eq(text, s));
+        (a_range.end == b_range.start
+            && is_source(a, a_range.clone())
+            && is_source(b, b_range.clone()))
+        .then(|| &self.source[a_range.start..b_range.end])
+    }
+}
+
+fn is_http_url(url: &str) -> bool {
+    url.split_once("://").is_some_and(|(scheme, _)| {
+        scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")
+    })
+}
+
+impl<'a, I: Iterator<Item = RangedEvent<'a>>> Iterator for Autolinks<'a, I> {
+    type Item = RangedEvent<'a>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if let Some(event) = self.pending.pop_front() {
+            return Some(event);
+        }
+
+        let event = self.inner.next()?;
+        match event.event {
+            Event::Text(text) if !self.in_code_block => {
+                return Some(self.text(event.start, event.end, text));
+            }
+            Event::Html(text) if self.in_html_block => {
+                return Some(self.text(event.start, event.end, text));
+            }
+            Event::Start(Tag::CodeBlock(_)) => self.in_code_block = true,
+            Event::End(TagEnd::CodeBlock) => self.in_code_block = false,
+            Event::Start(Tag::HtmlBlock) => self.in_html_block = true,
+            Event::End(TagEnd::HtmlBlock) => self.in_html_block = false,
+            Event::Start(Tag::Link { .. } | Tag::Image { .. }) => self.link_depth += 1,
+            Event::End(TagEnd::Link | TagEnd::Image) => {
+                self.link_depth = self.link_depth.saturating_sub(1)
+            }
+            _ => {}
+        }
+        Some(event)
+    }
+}
+
+/// Slices `text` without copying if it is borrowed from the input.
+fn slice<'a>(text: &CowStr<'a>, range: Range<usize>) -> CowStr<'a> {
+    match text {
+        CowStr::Borrowed(text) => CowStr::Borrowed(&text[range]),
+        text => text[range].to_owned().into(),
     }
 }
 
@@ -1142,10 +1264,16 @@ But it ends after the paragraph"#,
         MessageContent::try_parse_markdown("|>\n|-\n<Y>").unwrap();
     }
 
-    fn parse_links(str_: &str) -> Vec<RangedInlineElement> {
-        let mut elements = Vec::new();
-        collect_links(0, str_.len() as u32, str_, &mut elements);
-        elements
+    fn parse_links(input: &str) -> Vec<RangedInlineElement> {
+        let content = MessageContent::try_parse_markdown(input).unwrap();
+        match content.elements.as_slice() {
+            [] => Vec::new(),
+            [paragraph] => match &paragraph.element {
+                BlockElement::Paragraph(inline_elements) => inline_elements.clone(),
+                other => panic!("Expected a Paragraph block element, got {other:?}"),
+            },
+            other => panic!("Expected at most one block element, got {other:?}"),
+        }
     }
 
     #[track_caller]
@@ -1226,8 +1354,9 @@ But it ends after the paragraph"#,
     #[test]
     fn collect_links_adjacent() {
         let elems = parse_links("https://a.comhttps://b.com");
-        assert_eq!(elems.len(), 1);
-        is_link(&elems[0], "https://a.comhttps://b.com", (0, 26));
+        assert_eq!(elems.len(), 2);
+        is_link(&elems[0], "https://a.comhttps", (0, 18));
+        is_text(&elems[1], "://b.com", (18, 26));
     }
 
     #[test]
@@ -1264,6 +1393,50 @@ But it ends after the paragraph"#,
         is_text(&elems[2], ", and this one: ", (36, 52));
         is_link(&elems[3], "http://example.org", (52, 70));
         is_text(&elems[4], "!", (70, 71));
+    }
+
+    #[test]
+    fn collect_links_balanced_closing_paren() {
+        let elems = parse_links("See https://en.wikipedia.org/wiki/Foo_(bar) now");
+        assert_eq!(elems.len(), 3);
+        is_text(&elems[0], "See ", (0, 4));
+        is_link(
+            &elems[1],
+            "https://en.wikipedia.org/wiki/Foo_(bar)",
+            (4, 43),
+        );
+        is_text(&elems[2], " now", (43, 47));
+    }
+
+    #[test]
+    fn collect_links_not_inside_link_text() {
+        let elems = parse_links("[see https://a.com](https://b.com)");
+        assert_eq!(elems.len(), 1);
+        match &elems[0].element {
+            InlineElement::Link { dest_url, children } => {
+                assert_eq!(dest_url, "https://b.com");
+                assert_eq!(children.len(), 1);
+                is_text(&children[0], "see https://a.com", (1, 18));
+            }
+            other => panic!("Expected Link, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn collect_links_in_html_block() {
+        let elems = parse_links("<div> https://a.com");
+        assert_eq!(elems.len(), 2);
+        is_text(&elems[0], "<div> ", (0, 6));
+        is_link(&elems[1], "https://a.com", (6, 19));
+    }
+
+    #[test]
+    fn collect_links_unbalanced_closing_paren() {
+        let elems = parse_links("(see https://example.com)");
+        assert_eq!(elems.len(), 3);
+        is_text(&elems[0], "(see ", (0, 5));
+        is_link(&elems[1], "https://example.com", (5, 24));
+        is_text(&elems[2], ")", (24, 25));
     }
 
     #[test]

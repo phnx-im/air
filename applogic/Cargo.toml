@@ -40,6 +40,7 @@ futures-util.workspace = true
 hex.workspace = true
 image.workspace = true
 indexmap.workspace = true
+linkify.workspace = true
 memmap2.workspace = true
 mimi-room-policy.workspace = true
 mimi_content.workspace = true
