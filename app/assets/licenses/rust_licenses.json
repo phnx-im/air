@@ -903,6 +903,11 @@
           "repository": "https://github.com/rust-lang-nursery/lazy-static.rs"
         },
         {
+          "name": "linkify",
+          "version": "0.12.0",
+          "repository": "https://github.com/robinst/linkify"
+        },
+        {
           "name": "linux-raw-sys",
           "version": "0.12.1",
           "repository": "https://github.com/sunfishcode/linux-raw-sys"
@@ -1585,11 +1590,6 @@
         {
           "name": "getrandom",
           "version": "0.2.17",
-          "repository": "https://github.com/rust-random/getrandom"
-        },
-        {
-          "name": "getrandom",
-          "version": "0.3.4",
           "repository": "https://github.com/rust-random/getrandom"
         },
         {
