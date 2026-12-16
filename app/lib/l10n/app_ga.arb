@@ -457,6 +457,7 @@
   "deleteChatDialog_delete": "Scrios",
   "deleteGroupDialog_title": "Scrios an grúpa?",
   "deleteGroupDialog_content": "Má scriosann tú an grúpa, ní bheidh aon duine in ann teachtaireachtaí a sheoladh ná a fháil sa ghrúpa “{groupName}”. Scriosfar an grúpa agus stair na dteachtaireachtaí ón liosta comhráite.",
+  "deleteGroupDialog_contentInactive": "Scriosfar an grúpa agus stair na dteachtaireachtaí ón liosta comhráite.",
   "deleteGroupDialog_delete": "Scrios",
   "deleteGroupDialog_error": "Theip ar scriosadh an ghrúpa. Triail arís.",
   "byteUnit_B": "B",

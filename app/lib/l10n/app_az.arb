@@ -457,6 +457,7 @@
   "deleteChatDialog_delete": "Sil",
   "deleteGroupDialog_title": "Qrup silinsin?",
   "deleteGroupDialog_content": "Qrupu silsəniz, heç kim \"{groupName}\" qrupunda mesaj göndərə və ya ala bilməyəcək. Qrup və onun mesaj tarixçəsi söhbət siyahınızdan silinəcək.",
+  "deleteGroupDialog_contentInactive": "Qrup və onun mesaj tarixçəsi söhbət siyahınızdan silinəcək.",
   "deleteGroupDialog_delete": "Sil",
   "deleteGroupDialog_error": "Qrupu silmək mümkün olmadı. Yenidən cəhd edin.",
   "byteUnit_B": "B",

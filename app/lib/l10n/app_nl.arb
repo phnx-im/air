@@ -457,6 +457,7 @@
   "deleteChatDialog_delete": "Verwijderen",
   "deleteGroupDialog_title": "Groep verwijderen?",
   "deleteGroupDialog_content": "Als je de groep verwijdert, kan niemand meer berichten verzenden of ontvangen in de groep ‘{groupName}’. De groep en de berichtgeschiedenis worden uit je chatlijst verwijderd.",
+  "deleteGroupDialog_contentInactive": "De groep en de berichtgeschiedenis worden uit je chatlijst verwijderd.",
   "deleteGroupDialog_delete": "Verwijderen",
   "deleteGroupDialog_error": "Kan de groep niet verwijderen. Probeer het opnieuw.",
   "byteUnit_B": "B",

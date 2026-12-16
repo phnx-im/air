@@ -472,6 +472,7 @@
   "deleteChatDialog_delete": "Excluir",
   "deleteGroupDialog_title": "Excluir o grupo?",
   "deleteGroupDialog_content": "Se você excluir o grupo, ninguém vai poder enviar nem receber mensagens no grupo “{groupName}”. O grupo e o histórico de mensagens vão ser excluídos da sua lista de chats.",
+  "deleteGroupDialog_contentInactive": "O grupo e o histórico de mensagens vão ser excluídos da sua lista de chats.",
   "deleteGroupDialog_delete": "Excluir",
   "deleteGroupDialog_error": "Não foi possível excluir o grupo. Tente de novo.",
   "byteUnit_B": "B",

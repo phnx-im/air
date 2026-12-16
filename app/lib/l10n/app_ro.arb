@@ -457,6 +457,7 @@
   "deleteChatDialog_delete": "Ștergeți",
   "deleteGroupDialog_title": "Ștergeți grupul?",
   "deleteGroupDialog_content": "Dacă ștergeți grupul, nimeni nu va mai putea trimite sau primi mesaje în grupul „{groupName}”. Grupul și istoricul mesajelor vor fi șterse din lista de conversații.",
+  "deleteGroupDialog_contentInactive": "Grupul și istoricul mesajelor vor fi șterse din lista de conversații.",
   "deleteGroupDialog_delete": "Ștergeți",
   "deleteGroupDialog_error": "Ștergerea grupului nu a reușit. Încercați din nou.",
   "byteUnit_B": "B",

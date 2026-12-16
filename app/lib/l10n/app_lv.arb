@@ -457,6 +457,7 @@
   "deleteChatDialog_delete": "Dzēst",
   "deleteGroupDialog_title": "Vai dzēst grupu?",
   "deleteGroupDialog_content": "Ja izdzēsīsiet grupu, neviens vairs nevarēs ne sūtīt, ne saņemt ziņojumus grupā “{groupName}”. Grupa un tās ziņojumu vēsture tiks izdzēstas no jūsu sarunu saraksta.",
+  "deleteGroupDialog_contentInactive": "Grupa un tās ziņojumu vēsture tiks izdzēstas no jūsu sarunu saraksta.",
   "deleteGroupDialog_delete": "Dzēst",
   "deleteGroupDialog_error": "Neizdevās izdzēst grupu. Mēģiniet vēlreiz.",
   "byteUnit_B": "B",

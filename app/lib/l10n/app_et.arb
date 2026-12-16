@@ -457,6 +457,7 @@
   "deleteChatDialog_delete": "Kustuta",
   "deleteGroupDialog_title": "Kas kustutada grupp?",
   "deleteGroupDialog_content": "Kui kustutad grupi, ei saa keegi enam grupis „{groupName}“ sõnumeid saata ega vastu võtta. Grupp ja selle sõnumite ajalugu kustutatakse su vestluste loendist.",
+  "deleteGroupDialog_contentInactive": "Grupp ja selle sõnumite ajalugu kustutatakse su vestluste loendist.",
   "deleteGroupDialog_delete": "Kustuta",
   "deleteGroupDialog_error": "Grupi kustutamine ebaõnnestus. Proovi uuesti.",
   "byteUnit_B": "B",

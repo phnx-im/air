@@ -457,6 +457,7 @@
   "deleteChatDialog_delete": "Удалить",
   "deleteGroupDialog_title": "Удалить группу?",
   "deleteGroupDialog_content": "Если вы удалите группу, никто не сможет отправлять или получать сообщения в группе «{groupName}». Группа и история сообщений будут удалены из вашего списка чатов.",
+  "deleteGroupDialog_contentInactive": "Группа и история сообщений будут удалены из вашего списка чатов.",
   "deleteGroupDialog_delete": "Удалить",
   "deleteGroupDialog_error": "Не удалось удалить группу. Попробуйте ещё раз.",
   "byteUnit_B": "Б",

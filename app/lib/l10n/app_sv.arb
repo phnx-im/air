@@ -472,6 +472,7 @@
   "deleteChatDialog_delete": "Radera",
   "deleteGroupDialog_title": "Radera grupp?",
   "deleteGroupDialog_content": "Om du raderar gruppen kan ingen skicka eller ta emot meddelanden i gruppen \"{groupName}\". Gruppen och dess meddelandehistorik raderas från din chattlista.",
+  "deleteGroupDialog_contentInactive": "Gruppen och dess meddelandehistorik raderas från din chattlista.",
   "deleteGroupDialog_delete": "Radera",
   "deleteGroupDialog_error": "Kunde inte radera gruppen. Försök igen.",
   "byteUnit_B": "B",

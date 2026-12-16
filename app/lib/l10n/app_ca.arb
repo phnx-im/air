@@ -457,6 +457,7 @@
   "deleteChatDialog_delete": "Suprimeix",
   "deleteGroupDialog_title": "Voleu suprimir el grup?",
   "deleteGroupDialog_content": "Si suprimiu el grup, ningú no podrà enviar ni rebre missatges al grup «{groupName}». El grup i el seu historial de missatges se suprimiran de la llista de xats.",
+  "deleteGroupDialog_contentInactive": "El grup i el seu historial de missatges se suprimiran de la llista de xats.",
   "deleteGroupDialog_delete": "Suprimeix",
   "deleteGroupDialog_error": "No s'ha pogut suprimir el grup. Torneu-ho a provar.",
   "byteUnit_B": "B",

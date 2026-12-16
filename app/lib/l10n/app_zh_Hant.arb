@@ -457,6 +457,7 @@
   "deleteChatDialog_delete": "刪除",
   "deleteGroupDialog_title": "刪除群組？",
   "deleteGroupDialog_content": "刪除群組後，任何人都無法在群組「{groupName}」中傳送或接收訊息。這個群組及其訊息記錄將從你的聊天列表中刪除。",
+  "deleteGroupDialog_contentInactive": "這個群組及其訊息記錄將從你的聊天列表中刪除。",
   "deleteGroupDialog_delete": "刪除",
   "deleteGroupDialog_error": "刪除群組失敗。請再試一次。",
   "byteUnit_B": "B",

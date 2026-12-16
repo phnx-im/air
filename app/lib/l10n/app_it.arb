@@ -457,6 +457,7 @@
   "deleteChatDialog_delete": "Elimina",
   "deleteGroupDialog_title": "Vuoi eliminare il gruppo?",
   "deleteGroupDialog_content": "Se elimini il gruppo, nessuno potrà più inviare o ricevere messaggi nel gruppo “{groupName}”. Il gruppo e la sua cronologia dei messaggi verranno eliminati dall'elenco delle chat.",
+  "deleteGroupDialog_contentInactive": "Il gruppo e la sua cronologia dei messaggi verranno eliminati dall'elenco delle chat.",
   "deleteGroupDialog_delete": "Elimina",
   "deleteGroupDialog_error": "Impossibile eliminare il gruppo. Riprova.",
   "byteUnit_B": "B",

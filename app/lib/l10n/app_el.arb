@@ -457,6 +457,7 @@
   "deleteChatDialog_delete": "Διαγραφή",
   "deleteGroupDialog_title": "Διαγραφή ομάδας;",
   "deleteGroupDialog_content": "Αν διαγράψετε την ομάδα, κανείς δεν θα μπορεί να στέλνει ή να λαμβάνει μηνύματα στην ομάδα «{groupName}». Η ομάδα και το ιστορικό μηνυμάτων της θα διαγραφούν από τη λίστα συνομιλιών σας.",
+  "deleteGroupDialog_contentInactive": "Η ομάδα και το ιστορικό μηνυμάτων της θα διαγραφούν από τη λίστα συνομιλιών σας.",
   "deleteGroupDialog_delete": "Διαγραφή",
   "deleteGroupDialog_error": "Η διαγραφή της ομάδας απέτυχε. Δοκιμάστε ξανά.",
   "byteUnit_B": "B",

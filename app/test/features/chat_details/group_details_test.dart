@@ -216,20 +216,7 @@ void main() {
     testWidgets('offers only deleting once the chat is inactive', (
       tester,
     ) async {
-      final group = chats[2];
-      final inactive = UiChatDetails(
-        id: group.id,
-        status: const UiChatStatus.inactive(UiInactiveChat(pastMembers: [])),
-        chatType: group.chatType,
-        lastUsed: group.lastUsed,
-        unreadMessages: group.unreadMessages,
-        isApq: group.isApq,
-        isSelfChat: group.isSelfChat,
-        pendingCommitFailed: group.pendingCommitFailed,
-        resyncFailed: group.resyncFailed,
-        unreadMentions: 0,
-      );
-      await tester.pumpWidget(buildSubject(chat: inactive));
+      await tester.pumpWidget(buildSubject(chat: _inactive(chats[2])));
 
       expect(find.byType(MuteButton), findsNothing);
       expect(find.text('Add people'), findsNothing);
@@ -259,6 +246,24 @@ void main() {
         expect(find.textContaining('in the group “Group”'), findsOneWidget);
       });
 
+      testWidgets('confirmation for an inactive group only mentions the list', (
+        tester,
+      ) async {
+        await tester.pumpWidget(buildSubject(chat: _inactive(chats[2])));
+        await tester.ensureVisible(find.text('Delete group'));
+        await tester.tap(find.text('Delete group'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Delete group?'), findsOneWidget);
+        expect(
+          find.text(
+            'The group and its message history will be deleted from your '
+            'chats list.',
+          ),
+          findsOneWidget,
+        );
+      });
+
       testWidgets('deletes the chat and closes it once confirmed', (
         tester,
       ) async {
@@ -284,3 +289,16 @@ void main() {
     });
   });
 }
+
+UiChatDetails _inactive(UiChatDetails group) => UiChatDetails(
+  id: group.id,
+  status: const UiChatStatus.inactive(UiInactiveChat(pastMembers: [])),
+  chatType: group.chatType,
+  lastUsed: group.lastUsed,
+  unreadMessages: group.unreadMessages,
+  isApq: group.isApq,
+  isSelfChat: group.isSelfChat,
+  pendingCommitFailed: group.pendingCommitFailed,
+  resyncFailed: group.resyncFailed,
+  unreadMentions: 0,
+);

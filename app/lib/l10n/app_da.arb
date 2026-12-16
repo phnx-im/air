@@ -457,6 +457,7 @@
   "deleteChatDialog_delete": "Slet",
   "deleteGroupDialog_title": "Vil du slette gruppen?",
   "deleteGroupDialog_content": "Hvis du sletter gruppen, kan ingen sende eller modtage beskeder i gruppen »{groupName}«. Gruppen og dens beskedhistorik bliver slettet fra din chatliste.",
+  "deleteGroupDialog_contentInactive": "Gruppen og dens beskedhistorik bliver slettet fra din chatliste.",
   "deleteGroupDialog_delete": "Slet",
   "deleteGroupDialog_error": "Gruppen kunne ikke slettes. Prøv igen.",
   "byteUnit_B": "B",

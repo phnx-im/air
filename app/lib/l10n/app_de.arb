@@ -474,6 +474,7 @@
   "deleteChatDialog_delete": "Löschen",
   "deleteGroupDialog_title": "Gruppe löschen?",
   "deleteGroupDialog_content": "Wenn du die Gruppe löschst, kann niemand mehr Nachrichten in der Gruppe „{groupName}“ senden oder empfangen. Die Gruppe und ihr Nachrichtenverlauf werden aus deiner Chatliste gelöscht.",
+  "deleteGroupDialog_contentInactive": "Die Gruppe und ihr Nachrichtenverlauf werden aus deiner Chatliste gelöscht.",
   "deleteGroupDialog_delete": "Löschen",
   "deleteGroupDialog_error": "Gruppe konnte nicht gelöscht werden. Versuche es erneut.",
   "byteUnit_B": "B",

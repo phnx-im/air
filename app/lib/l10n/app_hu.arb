@@ -457,6 +457,7 @@
   "deleteChatDialog_delete": "Törlés",
   "deleteGroupDialog_title": "Törli a csoportot?",
   "deleteGroupDialog_content": "Ha törli a csoportot, a(z) „{groupName}” csoportban senki sem tud majd üzeneteket küldeni vagy fogadni. A csoport és az üzenetelőzményei törlődnek a csevegéslistájáról.",
+  "deleteGroupDialog_contentInactive": "A csoport és az üzenetelőzményei törlődnek a csevegéslistájáról.",
   "deleteGroupDialog_delete": "Törlés",
   "deleteGroupDialog_error": "Nem sikerült törölni a csoportot. Próbálja újra.",
   "byteUnit_B": "B",

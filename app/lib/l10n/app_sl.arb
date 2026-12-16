@@ -457,6 +457,7 @@
   "deleteChatDialog_delete": "Izbriši",
   "deleteGroupDialog_title": "Želite izbrisati skupino?",
   "deleteGroupDialog_content": "Če izbrišete skupino, nihče ne bo mogel pošiljati ali prejemati sporočil v skupini »{groupName}«. Skupina in njena zgodovina sporočil bosta izbrisani s seznama klepetov.",
+  "deleteGroupDialog_contentInactive": "Skupina in njena zgodovina sporočil bosta izbrisani s seznama klepetov.",
   "deleteGroupDialog_delete": "Izbriši",
   "deleteGroupDialog_error": "Skupine ni bilo mogoče izbrisati. Poskusite znova.",
   "byteUnit_B": "B",

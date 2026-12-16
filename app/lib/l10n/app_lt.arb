@@ -457,6 +457,7 @@
   "deleteChatDialog_delete": "Ištrinti",
   "deleteGroupDialog_title": "Ištrinti grupę?",
   "deleteGroupDialog_content": "Jei ištrinsite grupę, niekas nebegalės siųsti ir gauti žinučių grupėje „{groupName}“. Grupė ir jos žinučių istorija bus ištrintos iš jūsų pokalbių sąrašo.",
+  "deleteGroupDialog_contentInactive": "Grupė ir jos žinučių istorija bus ištrintos iš jūsų pokalbių sąrašo.",
   "deleteGroupDialog_delete": "Ištrinti",
   "deleteGroupDialog_error": "Nepavyko ištrinti grupės. Bandykite dar kartą.",
   "byteUnit_B": "B",

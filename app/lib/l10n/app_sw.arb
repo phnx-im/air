@@ -457,6 +457,7 @@
   "deleteChatDialog_delete": "Futa",
   "deleteGroupDialog_title": "Ungependa kufuta kikundi?",
   "deleteGroupDialog_content": "Ukifuta kikundi, hakuna mtu atakayeweza kutuma wala kupokea jumbe kwenye kikundi “{groupName}”. Kikundi na historia yake ya jumbe vitafutwa kwenye orodha yako ya magumzo.",
+  "deleteGroupDialog_contentInactive": "Kikundi na historia yake ya jumbe vitafutwa kwenye orodha yako ya magumzo.",
   "deleteGroupDialog_delete": "Futa",
   "deleteGroupDialog_error": "Imeshindwa kufuta kikundi. Jaribu tena.",
   "byteUnit_B": "B",

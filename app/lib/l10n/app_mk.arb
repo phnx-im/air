@@ -457,6 +457,7 @@
   "deleteChatDialog_delete": "Избриши",
   "deleteGroupDialog_title": "Да се избрише групата?",
   "deleteGroupDialog_content": "Ако ја избришете групата, никој нема да може да испраќа ни да прима пораки во групата „{groupName}“. Групата и историјата на пораките ќе бидат избришани од списокот со разговори.",
+  "deleteGroupDialog_contentInactive": "Групата и историјата на пораките ќе бидат избришани од списокот со разговори.",
   "deleteGroupDialog_delete": "Избриши",
   "deleteGroupDialog_error": "Не успеа да се избрише групата. Обидете се повторно.",
   "byteUnit_B": "B",

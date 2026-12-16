@@ -349,7 +349,10 @@ class _GroupActions extends StatelessWidget {
     final confirmed = await showAdaptiveConfirm(
       context: context,
       title: loc.deleteGroupDialog_title,
-      description: loc.deleteGroupDialog_content(chat.title(loc)),
+      // An inactive group goes on for its members, only our copy is erased.
+      description: chat.isInactive
+          ? loc.deleteGroupDialog_contentInactive
+          : loc.deleteGroupDialog_content(chat.title(loc)),
       primaryActionText: loc.deleteGroupDialog_delete,
       primaryTone: ButtonTone.danger,
     );

@@ -457,6 +457,7 @@
   "deleteChatDialog_delete": "Odstrániť",
   "deleteGroupDialog_title": "Chcete odstrániť skupinu?",
   "deleteGroupDialog_content": "Ak skupinu odstránite, nikto nebude môcť posielať ani prijímať správy v skupine „{groupName}“. Skupina aj jej história správ sa odstránia z vášho zoznamu konverzácií.",
+  "deleteGroupDialog_contentInactive": "Skupina aj jej história správ sa odstránia z vášho zoznamu konverzácií.",
   "deleteGroupDialog_delete": "Odstrániť",
   "deleteGroupDialog_error": "Nepodarilo sa odstrániť skupinu. Skúste to znova.",
   "byteUnit_B": "B",

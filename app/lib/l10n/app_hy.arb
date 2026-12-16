@@ -457,6 +457,7 @@
   "deleteChatDialog_delete": "Ջնջել",
   "deleteGroupDialog_title": "Ջնջե՞լ խումբը։",
   "deleteGroupDialog_content": "Եթե ջնջեք խումբը, ոչ ոք այլևս չի կարողանա հաղորդագրություններ ուղարկել կամ ստանալ «{groupName}» խմբում։ Խումբը և դրա հաղորդագրությունների պատմությունը կջնջվեն ձեր զրույցների ցանկից։",
+  "deleteGroupDialog_contentInactive": "Խումբը և դրա հաղորդագրությունների պատմությունը կջնջվեն ձեր զրույցների ցանկից։",
   "deleteGroupDialog_delete": "Ջնջել",
   "deleteGroupDialog_error": "Չհաջողվեց ջնջել խումբը։ Կրկին փորձեք։",
   "byteUnit_B": "Բ",

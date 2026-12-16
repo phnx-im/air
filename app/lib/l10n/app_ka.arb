@@ -457,6 +457,7 @@
   "deleteChatDialog_delete": "წაშლა",
   "deleteGroupDialog_title": "გსურთ ჯგუფის წაშლა?",
   "deleteGroupDialog_content": "თუ ჯგუფს წაშლით, „{groupName}“ ჯგუფში ვეღარავინ შეძლებს შეტყობინებების გაგზავნას ან მიღებას. ჯგუფი და მისი შეტყობინებების ისტორია ჩატების სიიდან წაიშლება.",
+  "deleteGroupDialog_contentInactive": "ჯგუფი და მისი შეტყობინებების ისტორია ჩატების სიიდან წაიშლება.",
   "deleteGroupDialog_delete": "წაშლა",
   "deleteGroupDialog_error": "ჯგუფის წაშლა ვერ მოხერხდა. სცადეთ ხელახლა.",
   "byteUnit_B": "ბაიტი",

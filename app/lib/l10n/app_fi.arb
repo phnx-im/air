@@ -457,6 +457,7 @@
   "deleteChatDialog_delete": "Poista",
   "deleteGroupDialog_title": "Poistetaanko ryhmä?",
   "deleteGroupDialog_content": "Jos poistat ryhmän, kukaan ei voi enää lähettää eikä vastaanottaa viestejä ryhmässä ”{groupName}”. Ryhmä ja sen viestihistoria poistetaan keskusteluluettelostasi.",
+  "deleteGroupDialog_contentInactive": "Ryhmä ja sen viestihistoria poistetaan keskusteluluettelostasi.",
   "deleteGroupDialog_delete": "Poista",
   "deleteGroupDialog_error": "Ryhmän poistaminen epäonnistui. Yritä uudelleen.",
   "byteUnit_B": "t",

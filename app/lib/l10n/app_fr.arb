@@ -473,6 +473,7 @@
   "deleteChatDialog_delete": "Supprimer",
   "deleteGroupDialog_title": "Supprimer le groupe ?",
   "deleteGroupDialog_content": "Si vous supprimez le groupe, plus personne ne pourra envoyer ni recevoir de messages dans le groupe « {groupName} ». Le groupe et son historique seront supprimés de votre liste de discussions.",
+  "deleteGroupDialog_contentInactive": "Le groupe et son historique seront supprimés de votre liste de discussions.",
   "deleteGroupDialog_delete": "Supprimer",
   "deleteGroupDialog_error": "Impossible de supprimer le groupe. Veuillez réessayer.",
   "byteUnit_B": "o",

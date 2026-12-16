@@ -457,6 +457,7 @@
   "deleteChatDialog_delete": "Smazat",
   "deleteGroupDialog_title": "Smazat skupinu?",
   "deleteGroupDialog_content": "Pokud skupinu smažete, nikdo nebude moci odesílat ani přijímat zprávy ve skupině „{groupName}“. Skupina a její historie zpráv budou smazány z vašeho seznamu chatů.",
+  "deleteGroupDialog_contentInactive": "Skupina a její historie zpráv budou smazány z vašeho seznamu chatů.",
   "deleteGroupDialog_delete": "Smazat",
   "deleteGroupDialog_error": "Skupinu se nepodařilo smazat. Zkuste to znovu.",
   "byteUnit_B": "B",

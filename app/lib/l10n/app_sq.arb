@@ -457,6 +457,7 @@
   "deleteChatDialog_delete": "Fshi",
   "deleteGroupDialog_title": "Të fshihet grupi?",
   "deleteGroupDialog_content": "Nëse e fshini grupin, askush nuk do të mund të dërgojë ose të marrë mesazhe në grupin “{groupName}”. Grupi dhe historiku i tij i mesazheve do të fshihen nga lista e bisedave.",
+  "deleteGroupDialog_contentInactive": "Grupi dhe historiku i tij i mesazheve do të fshihen nga lista e bisedave.",
   "deleteGroupDialog_delete": "Fshi",
   "deleteGroupDialog_error": "Grupi nuk u fshi. Provoni sërish.",
   "byteUnit_B": "B",

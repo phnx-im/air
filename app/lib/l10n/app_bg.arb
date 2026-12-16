@@ -457,6 +457,7 @@
   "deleteChatDialog_delete": "Изтриване",
   "deleteGroupDialog_title": "Да се изтрие ли групата?",
   "deleteGroupDialog_content": "Ако изтриете групата, никой няма да може да изпраща или получава съобщения в групата „{groupName}“. Групата и историята на съобщенията ѝ ще бъдат изтрити от списъка ви с чатове.",
+  "deleteGroupDialog_contentInactive": "Групата и историята на съобщенията ѝ ще бъдат изтрити от списъка ви с чатове.",
   "deleteGroupDialog_delete": "Изтриване",
   "deleteGroupDialog_error": "Изтриването на групата не бе успешно. Опитайте отново.",
   "byteUnit_B": "B",

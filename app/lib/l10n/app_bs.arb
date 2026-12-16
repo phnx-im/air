@@ -457,6 +457,7 @@
   "deleteChatDialog_delete": "Izbriši",
   "deleteGroupDialog_title": "Želite li izbrisati grupu?",
   "deleteGroupDialog_content": "Ako izbrišete grupu, niko neće moći slati ni primati poruke u grupi „{groupName}“. Grupa i historija njenih poruka bit će izbrisane s liste razgovora.",
+  "deleteGroupDialog_contentInactive": "Grupa i historija njenih poruka bit će izbrisane s liste razgovora.",
   "deleteGroupDialog_delete": "Izbriši",
   "deleteGroupDialog_error": "Brisanje grupe nije uspjelo. Pokušajte ponovo.",
   "byteUnit_B": "B",
