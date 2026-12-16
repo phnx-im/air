@@ -373,6 +373,8 @@
   "attachment_moreCount": "{count, plural, other {+{count} eile}}",
   "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Curtha in eagar",
+  "textMessage_showMore": "Taispeáin níos mó",
+  "textMessage_showLess": "Taispeáin níos lú",
   "textMessage_hiddenPlaceholder": "Úsáideoir bactha, tapáil chun an teachtaireacht a nochtadh",
   "textMessage_hiddenPlaceholder_desktop": "Úsáideoir bactha, cliceáil chun an teachtaireacht a nochtadh",
   "textMessage_deleted": "Teachtaireacht scriosta",

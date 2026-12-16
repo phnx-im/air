@@ -373,6 +373,8 @@
   "attachment_moreCount": "{count, plural, other {კიდევ {count}}}",
   "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "რედაქტირებულია",
+  "textMessage_showMore": "მეტის ჩვენება",
+  "textMessage_showLess": "ნაკლების ჩვენება",
   "textMessage_hiddenPlaceholder": "დაბლოკილი მომხმარებელი, შეეხეთ შეტყობინების სანახავად",
   "textMessage_hiddenPlaceholder_desktop": "დაბლოკილი მომხმარებელი, დააწკაპუნეთ შეტყობინების სანახავად",
   "textMessage_deleted": "წაშლილი შეტყობინება",

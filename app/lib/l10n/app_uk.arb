@@ -374,6 +374,8 @@
   "attachment_moreCount": "{count, plural, other {ще {count}}}",
   "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Змінено",
+  "textMessage_showMore": "Показати більше",
+  "textMessage_showLess": "Показати менше",
   "textMessage_hiddenPlaceholder": "Заблокований користувач, натисніть, щоб показати повідомлення",
   "textMessage_hiddenPlaceholder_desktop": "Заблокований користувач, натисніть, щоб показати повідомлення",
   "textMessage_deleted": "Видалене повідомлення",

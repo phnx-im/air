@@ -374,6 +374,8 @@
   "attachment_moreCount": "{count, plural, other {+{count} daha}}",
   "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Düzenlendi",
+  "textMessage_showMore": "Daha fazla göster",
+  "textMessage_showLess": "Daha az göster",
   "textMessage_hiddenPlaceholder": "Engellenen kullanıcı, mesajı görmek için dokunun",
   "textMessage_hiddenPlaceholder_desktop": "Engellenen kullanıcı, mesajı görmek için tıklayın",
   "textMessage_deleted": "Silinmiş mesaj",

@@ -374,6 +374,8 @@
   "attachment_moreCount": "{count, plural, other {+{count} daugiau}}",
   "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Redaguota",
+  "textMessage_showMore": "Rodyti daugiau",
+  "textMessage_showLess": "Rodyti mažiau",
   "textMessage_hiddenPlaceholder": "Užblokuotas naudotojas, palieskite, kad pamatytumėte žinutę",
   "textMessage_hiddenPlaceholder_desktop": "Užblokuotas naudotojas, spustelėkite, kad pamatytumėte žinutę",
   "textMessage_deleted": "Ištrinta žinutė",

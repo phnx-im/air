@@ -1235,7 +1235,7 @@ class _MessageContent extends StatelessWidget {
         variant: MessageBubbleVariant.naked,
         child: _capped(
           MessageBubbleTokens.padding,
-          _selectable(_text(blocks, jumbo: true)),
+          _selectable(_text(context, blocks, jumbo: true)),
         ),
       );
     }
@@ -1250,7 +1250,9 @@ class _MessageContent extends StatelessWidget {
           isSender: isSender,
           maxWidth: maxWidth,
           quote: inReplyTo == null ? null : _reply(context, inReplyTo),
-          caption: hasText ? _selectable(_text(blocks, jumbo: false)) : null,
+          caption: hasText
+              ? _selectable(_text(context, blocks, jumbo: false))
+              : null,
         ),
       );
     }
@@ -1317,7 +1319,8 @@ class _MessageContent extends StatelessWidget {
                   height: LinkPreviewTokens.dividerWidth,
                   child: ColoredBox(color: LinkPreview.dividerColorOf(context)),
                 ),
-              if (hasText) inset(_selectable(_text(blocks, jumbo: false))),
+              if (hasText)
+                inset(_selectable(_text(context, blocks, jumbo: false))),
             ],
           ),
         ),
@@ -1347,8 +1350,20 @@ class _MessageContent extends StatelessWidget {
     child: bubble,
   );
 
-  Widget _text(List<Widget> blocks, {required bool jumbo}) =>
-      MessageText(isSelf: isSender, blocks: blocks, jumbo: jumbo);
+  Widget _text(
+    BuildContext context,
+    List<Widget> blocks, {
+    required bool jumbo,
+  }) => MessageText(
+    isSelf: isSender,
+    blocks: blocks,
+    jumbo: jumbo,
+    collapsedHeight: _collapsedHeight(context),
+  );
+
+  // Ignores keyboard and composer so the cut holds while typing.
+  double _collapsedHeight(BuildContext context) =>
+      (MediaQuery.sizeOf(context).height - Chrome.barHeight) / 2;
 
   Widget _placeholder(BuildContext context, String text) =>
       SelectionContainer.disabled(

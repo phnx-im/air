@@ -374,6 +374,8 @@
   "attachment_moreCount": "{count, plural, one {+{count} altra} other {+{count} altre}}",
   "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Modificato",
+  "textMessage_showMore": "Mostra di più",
+  "textMessage_showLess": "Mostra meno",
   "textMessage_hiddenPlaceholder": "Utente bloccato, tocca per mostrare il messaggio",
   "textMessage_hiddenPlaceholder_desktop": "Utente bloccato, fai clic per mostrare il messaggio",
   "textMessage_deleted": "Messaggio eliminato",

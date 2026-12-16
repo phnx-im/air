@@ -374,6 +374,8 @@
   "attachment_moreCount": "{count, plural, other {+{count} więcej}}",
   "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Edytowano",
+  "textMessage_showMore": "Pokaż więcej",
+  "textMessage_showLess": "Pokaż mniej",
   "textMessage_hiddenPlaceholder": "Zablokowany użytkownik – dotknij, aby wyświetlić wiadomość",
   "textMessage_hiddenPlaceholder_desktop": "Zablokowany użytkownik – kliknij, aby wyświetlić wiadomość",
   "textMessage_deleted": "Usunięta wiadomość",

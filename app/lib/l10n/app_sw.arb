@@ -373,6 +373,8 @@
   "attachment_moreCount": "{count, plural, other {+{count} zaidi}}",
   "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Umehaririwa",
+  "textMessage_showMore": "Onyesha zaidi",
+  "textMessage_showLess": "Onyesha kidogo",
   "textMessage_hiddenPlaceholder": "Mtumiaji aliyezuiwa, gusa ili uone ujumbe",
   "textMessage_hiddenPlaceholder_desktop": "Mtumiaji aliyezuiwa, bofya ili uone ujumbe",
   "textMessage_deleted": "Ujumbe uliofutwa",

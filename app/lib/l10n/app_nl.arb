@@ -374,6 +374,8 @@
   "attachment_moreCount": "{count, plural, other {+{count} meer}}",
   "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Bewerkt",
+  "textMessage_showMore": "Meer tonen",
+  "textMessage_showLess": "Minder tonen",
   "textMessage_hiddenPlaceholder": "Geblokkeerde gebruiker, tik om het bericht te tonen",
   "textMessage_hiddenPlaceholder_desktop": "Geblokkeerde gebruiker, klik om het bericht te tonen",
   "textMessage_deleted": "Verwijderd bericht",

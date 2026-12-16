@@ -374,6 +374,8 @@
   "attachment_moreCount": "{count, plural, other {+{count} veel}}",
   "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Muudetud",
+  "textMessage_showMore": "Näita rohkem",
+  "textMessage_showLess": "Näita vähem",
   "textMessage_hiddenPlaceholder": "Blokeeritud kasutaja, puuduta sõnumi nägemiseks",
   "textMessage_hiddenPlaceholder_desktop": "Blokeeritud kasutaja, klõpsa sõnumi nägemiseks",
   "textMessage_deleted": "Kustutatud sõnum",

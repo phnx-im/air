@@ -374,6 +374,8 @@
   "attachment_moreCount": "{count, plural, other {+{count} mere}}",
   "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Redigeret",
+  "textMessage_showMore": "Vis mere",
+  "textMessage_showLess": "Vis mindre",
   "textMessage_hiddenPlaceholder": "Blokeret bruger, tryk for at vise beskeden",
   "textMessage_hiddenPlaceholder_desktop": "Blokeret bruger, klik for at vise beskeden",
   "textMessage_deleted": "Slettet besked",

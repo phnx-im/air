@@ -374,6 +374,8 @@
   "attachment_moreCount": "{count, plural, other {+{count} več}}",
   "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Urejeno",
+  "textMessage_showMore": "Pokaži več",
+  "textMessage_showLess": "Pokaži manj",
   "textMessage_hiddenPlaceholder": "Blokiran uporabnik, dotaknite se za prikaz sporočila",
   "textMessage_hiddenPlaceholder_desktop": "Blokiran uporabnik, kliknite za prikaz sporočila",
   "textMessage_deleted": "Izbrisano sporočilo",

@@ -675,6 +675,65 @@ final codeBlockMessages = [
   ),
 ];
 
+// Opening of The Idiot, Dostoyevsky (Project Gutenberg #2638).
+const _idiotIncoming =
+    'Towards the end of November, during a thaw, at nine o’clock one morning, '
+    'a train on the Warsaw and Petersburg railway was approaching the latter '
+    'city at full speed. The morning was so damp and misty that it was only '
+    'with great difficulty that the day succeeded in breaking; and it was '
+    'impossible to distinguish anything more than a few yards away from the '
+    'carriage windows.\n\n'
+    'Some of the passengers by this particular train were returning from '
+    'abroad; but the third-class carriages were the best filled, chiefly with '
+    'insignificant persons of various occupations and degrees, picked up at '
+    'the different stations nearer town. All of them seemed weary, and most of '
+    'them had sleepy eyes and a shivering expression, while their complexions '
+    'generally appeared to have taken on the colour of the fog outside.';
+
+const _idiotOutgoing =
+    'When day dawned, two passengers in one of the third-class carriages found '
+    'themselves opposite each other. Both were young fellows, both were rather '
+    'poorly dressed, both had remarkable faces, and both were evidently '
+    'anxious to start a conversation. If they had but known why, at this '
+    'particular moment, they were both remarkable persons, they would '
+    'undoubtedly have wondered at the strange chance which had set them down '
+    'opposite to one another in a third-class carriage of the Warsaw Railway '
+    'Company.\n\n'
+    'One of them was a young fellow of about twenty-seven, not tall, with '
+    'black curling hair, and small, grey, fiery eyes. His nose was broad and '
+    'flat, and he had high cheek bones; his thin lips were constantly '
+    'compressed into an impudent, ironical—it might almost be called a '
+    'malicious—smile; but his forehead was high and well formed, and atoned '
+    'for a good deal of the ugliness of the lower part of his face. A special '
+    'feature of this physiognomy was its death-like pallor, which gave to the '
+    'whole man an indescribably emaciated appearance in spite of his hard '
+    'look, and at the same time a sort of passionate and suffering expression '
+    'which did not harmonize with his impudent, sarcastic smile and keen, '
+    'self-satisfied bearing.';
+
+final longMessages = [
+  for (final (id, sender, text) in [
+    (30, 2, _idiotIncoming),
+    (31, 1, _idiotOutgoing),
+  ])
+    UiChatMessage(
+      id: id.messageId(),
+      chatId: chatId,
+      timestamp: DateTime.parse('2023-01-01T00:$id:00.000Z'),
+      message: UiMessage_Content(
+        UiContentMessage(
+          sender: sender.userId(),
+          sent: true,
+          edited: false,
+          content: textContent(text),
+        ),
+      ),
+      status: UiMessageStatus.sent,
+      reactions: [],
+      mentions: [],
+    ),
+];
+
 final jumboEmojiMessages = [
   // Jumbo: single emoji from other user
   UiChatMessage(
@@ -1914,6 +1973,23 @@ void main() {
       await expectLater(
         find.byType(MaterialApp),
         matchesGoldenFile('goldens/message_list_jumbo_emoji.png'),
+      );
+    });
+
+    testWidgets('collapses long messages behind show more', (tester) async {
+      tester.view.physicalSize = const Size(1080, 1800);
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+      });
+
+      messageListCubit.setState(longMessages);
+
+      await tester.pumpWidget(buildSubject());
+
+      expect(find.text('Show more'), findsNWidgets(2));
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/message_list_long_collapsed.png'),
       );
     });
 

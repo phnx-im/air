@@ -373,6 +373,8 @@
   "attachment_moreCount": "{count, plural, other {+{count} în plus}}",
   "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Editat",
+  "textMessage_showMore": "Afișați mai mult",
+  "textMessage_showLess": "Afișați mai puțin",
   "textMessage_hiddenPlaceholder": "Utilizator blocat, atingeți pentru a afișa mesajul",
   "textMessage_hiddenPlaceholder_desktop": "Utilizator blocat, faceți clic pentru a afișa mesajul",
   "textMessage_deleted": "Mesaj șters",

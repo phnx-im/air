@@ -373,6 +373,8 @@
   "attachment_moreCount": "{count, plural, other {яшчэ {count}}}",
   "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Адрэдагавана",
+  "textMessage_showMore": "Паказаць больш",
+  "textMessage_showLess": "Паказаць менш",
   "textMessage_hiddenPlaceholder": "Заблакіраваны карыстальнік, націсніце, каб паказаць паведамленне",
   "textMessage_hiddenPlaceholder_desktop": "Заблакіраваны карыстальнік, націсніце, каб паказаць паведамленне",
   "textMessage_deleted": "Выдаленае паведамленне",

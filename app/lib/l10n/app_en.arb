@@ -2004,6 +2004,14 @@
   "@textMessage_edited": {
     "description": "Marker next to a message that was changed after sending. Use the glossary term for edited."
   },
+  "textMessage_showMore": "Show more",
+  "@textMessage_showMore": {
+    "description": "Link under a long message that has been shortened. Tapping it shows the whole message in place."
+  },
+  "textMessage_showLess": "Show less",
+  "@textMessage_showLess": {
+    "description": "Link under a long message the user expanded. Tapping it shortens the message again."
+  },
   "textMessage_hiddenPlaceholder": "Blocked user, tap to reveal message",
   "@textMessage_hiddenPlaceholder": {
     "description": "Stands in for a message from a blocked user, telling the user they can tap to reveal it."

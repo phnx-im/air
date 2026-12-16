@@ -373,6 +373,8 @@
   "attachment_moreCount": "{count, plural, other {уште {count}}}",
   "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Изменето",
+  "textMessage_showMore": "Прикажи повеќе",
+  "textMessage_showLess": "Прикажи помалку",
   "textMessage_hiddenPlaceholder": "Блокиран корисник, допрете за да ја прикажете пораката",
   "textMessage_hiddenPlaceholder_desktop": "Блокиран корисник, кликнете за да ја прикажете пораката",
   "textMessage_deleted": "Избришана порака",
