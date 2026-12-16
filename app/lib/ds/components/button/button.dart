@@ -124,8 +124,7 @@ class Button extends StatelessWidget {
     final fill = switch ((type, tone)) {
       (.primary, .danger) => palette.function.danger,
       (.primary, .normal) => palette.accentBrand.primary,
-      (.secondary, .danger) => palette.fill.tertiary,
-      (.secondary, .normal) => palette.fill.secondary,
+      (.secondary, _) => palette.fill.secondary,
     };
 
     final label = switch ((type, tone)) {
