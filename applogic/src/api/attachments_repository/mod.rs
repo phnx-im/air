@@ -224,7 +224,7 @@ impl AttachmentsRepository {
                 if !self
                     .ensure_attachment_content(attachment_id, retry_download_if_failed)
                     .await?
-                    .on_device()?
+                    .is_on_device()?
                 {
                     return Ok(None);
                 }
@@ -241,7 +241,7 @@ impl AttachmentsRepository {
         if !self
             .ensure_attachment_content(attachment_id, retry_download_if_failed)
             .await?
-            .on_device()?
+            .is_on_device()?
         {
             return Ok(None);
         }
@@ -386,7 +386,7 @@ enum ContentState {
 
 impl ContentState {
     /// Whether the content is on the device, failing for a failed download.
-    fn on_device(self) -> anyhow::Result<bool> {
+    fn is_on_device(self) -> anyhow::Result<bool> {
         match self {
             Self::OnDevice => Ok(true),
             Self::Gone => Ok(false),
