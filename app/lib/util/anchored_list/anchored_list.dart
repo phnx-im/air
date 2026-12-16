@@ -62,7 +62,7 @@ class AnchoredList<T> extends StatefulWidget {
     this.loadingBuilder,
     this.physics,
     this.topPadding = 0.0,
-    this.bottomPadding = 0.0,
+    this.bottomPadding,
     this.oldestVisibleTopThreshold,
     super.key,
   });
@@ -95,7 +95,8 @@ class AnchoredList<T> extends StatefulWidget {
   final WidgetBuilder? loadingBuilder;
   final ScrollPhysics? physics;
   final double topPadding;
-  final double bottomPadding;
+
+  final ValueListenable<double>? bottomPadding;
 
   /// Viewport-y threshold used *only* when computing
   /// [AnchoredListController.oldestVisibleId]. An item counts as below the
@@ -168,6 +169,7 @@ class _AnchoredListState<T> extends State<AnchoredList<T>> {
     _attachController(widget.controller);
     _rebuildIdToIndex();
     widget.data.addListener(_onDataChanged);
+    widget.bottomPadding?.addListener(_scheduleViewportStateRefresh);
     _scheduleViewportStateRefresh();
   }
 
@@ -183,6 +185,10 @@ class _AnchoredListState<T> extends State<AnchoredList<T>> {
     if (oldWidget.controller != widget.controller) {
       _detachController();
       _attachController(widget.controller);
+    }
+    if (oldWidget.bottomPadding != widget.bottomPadding) {
+      oldWidget.bottomPadding?.removeListener(_scheduleViewportStateRefresh);
+      widget.bottomPadding?.addListener(_scheduleViewportStateRefresh);
     }
     if (!widget.canLoadOlder) {
       _loadingOlder = false;
@@ -201,6 +207,7 @@ class _AnchoredListState<T> extends State<AnchoredList<T>> {
   @override
   void dispose() {
     widget.data.removeListener(_onDataChanged);
+    widget.bottomPadding?.removeListener(_scheduleViewportStateRefresh);
     _detachController();
     _scrollController.dispose();
     super.dispose();
@@ -531,7 +538,7 @@ class _AnchoredListState<T> extends State<AnchoredList<T>> {
     final top = _itemTopInViewportBox(itemBox, id);
     if (top == null) return false;
     final bottom = top + _estimatedHeight(id);
-    final usableBottom = viewportBox.size.height - widget.bottomPadding;
+    final usableBottom = viewportBox.size.height - _bottomPadding;
     return top >= widget.topPadding && bottom <= usableBottom;
   }
 
@@ -810,7 +817,7 @@ class _AnchoredListState<T> extends State<AnchoredList<T>> {
     // We should not mark messages as read when they are in the bottom inset.
     final viewportBox = _viewportBox;
     final usableBottom = viewportBox != null
-        ? viewportBox.size.height - widget.bottomPadding
+        ? viewportBox.size.height - _bottomPadding
         : double.infinity;
     Object? newestVisible;
     if (usableBottom > topInset) {
@@ -1130,12 +1137,25 @@ class _AnchoredListState<T> extends State<AnchoredList<T>> {
     );
     final topPadding = widget.topPadding;
     final bottomPadding = widget.bottomPadding;
-    if (topPadding == 0.0 && bottomPadding == 0.0) return sliverList;
-    return SliverPadding(
-      padding: EdgeInsets.only(top: topPadding, bottom: bottomPadding),
-      sliver: sliverList,
+    if (bottomPadding == null) {
+      if (topPadding == 0.0) return sliverList;
+      return SliverPadding(
+        padding: EdgeInsets.only(top: topPadding),
+        sliver: sliverList,
+      );
+    }
+    // Passed through, so a padding change doesn't rebuild the rows.
+    return ValueListenableBuilder<double>(
+      valueListenable: bottomPadding,
+      builder: (context, bottom, child) => SliverPadding(
+        padding: EdgeInsets.only(top: topPadding, bottom: bottom),
+        sliver: child,
+      ),
+      child: sliverList,
     );
   }
+
+  double get _bottomPadding => widget.bottomPadding?.value ?? 0.0;
 
   Widget _buildItem(BuildContext context, int index) {
     final item = widget.data[index];

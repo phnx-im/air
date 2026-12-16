@@ -21,6 +21,7 @@ import 'package:air/features/chat/share_target_publisher.dart';
 import 'package:air/core/lib.dart' show U8Array32;
 import 'package:air/l10n/l10n.dart';
 import 'package:air/features/message_list/message_list_cubit.dart';
+import 'package:air/features/message_list/message_list_view.dart';
 import 'package:air/features/navigation/navigation_cubit.dart';
 import 'package:air/features/user/user_cubit.dart';
 import 'package:air/features/user/user_settings_cubit.dart';
@@ -585,6 +586,43 @@ void main() {
         expect(buttonWith(AppIconType.chevronDown), findsOneWidget);
         expect(dot, findsNothing);
       });
+    });
+
+    testWidgets('keeps the message list when a draft is stored', (
+      tester,
+    ) async {
+      final details = StreamController<ChatDetailsState>();
+      addTearDown(details.close);
+      whenListen(
+        chatDetailsCubit,
+        details.stream,
+        initialState: ChatDetailsState(chat: _chat, members: members),
+      );
+      messageListCubit.setState(messages);
+
+      await tester.pumpWidget(buildSubject());
+      await tester.pumpAndSettle();
+      final list = tester.widget(find.byType(MessageListView));
+
+      details.add(
+        ChatDetailsState(
+          chat: _chatWithDraft(
+            UiMessageDraft(
+              message: 'Typing',
+              previewText: 'Typing',
+              updatedAt: DateTime.parse('2023-01-01T00:00:00.000Z'),
+              isCommitted: false,
+            ),
+          ),
+          members: List.of(members),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        identical(tester.widget(find.byType(MessageListView)), list),
+        isTrue,
+      );
     });
 
     group('sent request', () {

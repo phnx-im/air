@@ -963,9 +963,11 @@ class _MessageComposerState extends State<MessageComposer>
     }
     _inputTextCache = currentText;
 
-    setState(() {
-      _inputIsEmpty = currentText.trim().isEmpty;
-    });
+    // Only the send button depends on it.
+    final isEmpty = currentText.trim().isEmpty;
+    if (isEmpty != _inputIsEmpty) {
+      setState(() => _inputIsEmpty = isEmpty);
+    }
     _storeDraftDebouncer.run(() {
       _chatDetailsCubit.storeDraft(
         draftMessage: currentText,

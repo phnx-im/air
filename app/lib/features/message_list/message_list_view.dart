@@ -410,7 +410,7 @@ class _MessageListViewState extends State<MessageListView> with FrameSafeState {
     final bgColor = MessageListView.backgroundColor(context);
     final newestOwnIndex = _newestOwnIndex(state);
 
-    Widget buildAnchoredList({double bottomPadding = 0.0}) {
+    Widget buildAnchoredList({ValueListenable<double>? bottomPadding}) {
       // Metrics notifications cover the initial layout and content growth,
       // where no scroll activity fires: the fade has to already be settled
       // when a chat opens at the bottom of its history.
@@ -453,14 +453,21 @@ class _MessageListViewState extends State<MessageListView> with FrameSafeState {
       );
 
       if (state.isEmptyChat) {
+        Widget emptyChat(double bottom) => Positioned.fill(
+          top: topInset,
+          bottom: bottom,
+          child: const Center(child: _EmptyChat()),
+        );
         list = Stack(
           children: [
             list,
-            Positioned.fill(
-              top: topInset,
-              bottom: bottomPadding,
-              child: const Center(child: _EmptyChat()),
-            ),
+            if (bottomPadding == null)
+              emptyChat(0)
+            else
+              ValueListenableBuilder<double>(
+                valueListenable: bottomPadding,
+                builder: (context, bottom, _) => emptyChat(bottom),
+              ),
           ],
         );
       }
@@ -548,14 +555,21 @@ class _MessageListViewState extends State<MessageListView> with FrameSafeState {
       hold: widget.scrollToBottomController?.sending,
       builder: (context, composerHeight) {
         final bottomInset = max(mediaPadding.bottom, S.s12);
-        final listBottomPadding = composerHeight + bottomInset + _bottomGap;
+        final listBottomPadding = _OffsetListenable(
+          composerHeight,
+          bottomInset + _bottomGap,
+        );
 
-        return AppScrollbar(
+        return ValueListenableBuilder<double>(
+          valueListenable: listBottomPadding,
           // Keep the track clear of the safe area at the top and of the
           // composer and its fade zone at the bottom, so it spans the content
           // the user can actually see.
-          trackTop: mediaPadding.top,
-          trackBottom: listBottomPadding,
+          builder: (context, bottom, child) => AppScrollbar(
+            trackTop: mediaPadding.top,
+            trackBottom: bottom,
+            child: child!,
+          ),
           child: Stack(
             clipBehavior: .none,
             children: [
@@ -751,6 +765,22 @@ bool _isSameLocalDay(DateTime a, DateTime b) {
 }
 
 const double _bottomGap = S.s16;
+
+class _OffsetListenable implements ValueListenable<double> {
+  _OffsetListenable(this.source, this.offset);
+
+  final ValueListenable<double> source;
+  final double offset;
+
+  @override
+  double get value => source.value + offset;
+
+  @override
+  void addListener(VoidCallback listener) => source.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) => source.removeListener(listener);
+}
 
 /// Downward drag distance to dismiss the keyboard.
 const double _keyboardDismissDragThreshold = S.s64;
