@@ -85,7 +85,8 @@ enum Commands {
     /// release candidates.
     #[command(name = "publish-appcast")]
     PublishAppcast(publish_appcast::PublishArgs),
-    /// Copy a Windows release candidate to the stable appcast.
+    /// Copy a Windows release candidate to the stable appcast and update the
+    /// fixed installer names.
     #[command(name = "promote-appcast")]
     PromoteAppcast(publish_appcast::PromoteArgs),
     /// Generate the Flatpak manifest and the sources for an offline build.

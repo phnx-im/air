@@ -630,7 +630,6 @@ class _TextCard extends StatelessWidget {
                 showSnackBarStandalone(
                   (_) => 'Copied $caption',
                   tone: .success,
-                  duration: const Duration(seconds: 2),
                 );
               },
             ),
