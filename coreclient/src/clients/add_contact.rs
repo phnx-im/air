@@ -67,6 +67,12 @@ pub enum AddUsernameContactError {
 }
 
 impl CoreUser {
+    /// Whether a contact request to `username` is pending.
+    pub async fn has_pending_username_request(&self, username: &Username) -> anyhow::Result<bool> {
+        let contact = UsernameContact::load(self.db().read().await?, username).await?;
+        Ok(contact.is_some())
+    }
+
     /// Create a connection with a new user via their username.
     ///
     /// Returns the [`ChatId`] of the newly created connection chat, or `None` if the username does
@@ -82,11 +88,7 @@ impl CoreUser {
         let client = self.api_client()?;
 
         // Phase 0: Perform sanity checks
-        // Check if a connection request is already pending
-        if UsernameContact::load(self.db().read().await?, &username)
-            .await?
-            .is_some()
-        {
+        if self.has_pending_username_request(&username).await? {
             return Ok(Err(AddUsernameContactError::DuplicateRequest));
         }
         // Check if the target username is one of our own usernames

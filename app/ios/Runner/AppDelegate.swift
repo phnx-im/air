@@ -307,6 +307,9 @@ private let kProtectedBlockedCategory = "protected-blocked"
         } else if call.method == "openNotificationSettings" {
             openNotificationSettings()
             result(nil)
+        } else if call.method == "openAppSettings" {
+            openAppSettings()
+            result(nil)
         } else if call.method == "donateShareTarget" {
             donateShareTarget(call: call, result: result)
         } else if call.method == "saveToPhotos" {
@@ -467,13 +470,17 @@ private let kProtectedBlockedCategory = "protected-blocked"
     }
 
     private func openNotificationSettings() {
-        let urlString: String
-        if #available(iOS 16.0, *) {
-            urlString = UIApplication.openNotificationSettingsURLString
-        } else {
-            urlString = UIApplication.openSettingsURLString
+        guard #available(iOS 16.0, *) else {
+            openAppSettings()
+            return
         }
-        if let url = URL(string: urlString) {
+        if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+            UIApplication.shared.open(url)
+        }
+    }
+
+    private func openAppSettings() {
+        if let url = URL(string: UIApplication.openSettingsURLString) {
             UIApplication.shared.open(url)
         }
     }

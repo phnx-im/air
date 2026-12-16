@@ -150,6 +150,10 @@ class UserCubit implements StateStreamableSource<UiUser> {
   Future<UsernameHash?> checkUsernameExists({required UiUsername username}) =>
       _impl.checkUsernameExists(username: username);
 
+  /// Whether a contact request to [username] is pending.
+  Future<bool> hasPendingContactRequest({required UiUsername username}) =>
+      _impl.hasPendingContactRequest(username: username);
+
   Future<intArray12> safetyCodes(UiUserId userId) =>
       _impl.safetyCodes(otherUserId: userId);
 

@@ -14,11 +14,16 @@ import 'package:flutter/widgets.dart';
 class DialogTokens {
   const DialogTokens({
     required this.titleBodyGap,
+    required this.headerBodyGap,
     required this.bodyActionsGap,
   });
 
   /// Gap between the title and the body.
   final double titleBodyGap;
+
+  /// Gap between a header row and the body. The header row has its own height
+  /// and needs less room than a bare title.
+  final double headerBodyGap;
 
   /// Gap between the body and the actions.
   final double bodyActionsGap;
@@ -42,6 +47,7 @@ class DialogTokens {
 
   static const DialogTokens phone = DialogTokens(
     titleBodyGap: S.s16,
+    headerBodyGap: S.s16,
     bodyActionsGap: S.s24,
   );
 
@@ -50,6 +56,7 @@ class DialogTokens {
   /// take the extra room instead.
   static const DialogTokens desktop = DialogTokens(
     titleBodyGap: S.s24,
+    headerBodyGap: S.s0,
     bodyActionsGap: S.s16,
   );
 

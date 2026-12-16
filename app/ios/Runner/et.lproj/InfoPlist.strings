@@ -1,4 +1,4 @@
 CFBundleDisplayName = "Air";
-NSCameraUsageDescription = "Air kasutab kaamerat, et teha su vestluste jaoks pilte ja skannida seadme linkimisel QR-koodi.";
+NSCameraUsageDescription = "Air kasutab kaamerat, et teha su vestluste jaoks pilte ja skannida kontaktide lisamisel ja seadmete linkimisel QR-koode.";
 NSPhotoLibraryUsageDescription = "Air kasutab su fototeeki, et saata vestlustes pilte ja määrata profiili- ja grupipilte.";
 NSPhotoLibraryAddUsageDescription = "Air salvestab vestlustest fotod ja videod su fototeeki.";

@@ -135,24 +135,14 @@ class AppRouterDelegate extends RouterDelegate<EmptyConfig> {
   /// Back button handler
   @override
   Future<bool> popRoute() {
-    // Pop the last route if it is pageless. See `isPageless`.
-    var poppedPagelessRoute = false;
-    var triedToPop = false;
-    _navigatorKey.currentState?.popUntil((route) {
-      if (triedToPop) {
-        return true; // stop popping
-      }
-      triedToPop = true;
-      poppedPagelessRoute = isPageless(route);
-      return !poppedPagelessRoute; // pop if is pageless
-    });
-
-    return poppedPagelessRoute
-        ? SynchronousFuture(true)
-        : SynchronousFuture(
-            _navigatorKey.currentContext?.read<NavigationCubit>().pop() ??
-                false,
-          );
+    final navigator = _navigatorKey.currentState;
+    final poppedPagelessRoute = navigator == null
+        ? null
+        : popPagelessRoute(navigator);
+    return poppedPagelessRoute ??
+        SynchronousFuture(
+          _navigatorKey.currentContext?.read<NavigationCubit>().pop() ?? false,
+        );
   }
 
   /// Pop all pageless routes from the navigator.
@@ -307,3 +297,21 @@ class NoAnimationMaterialPageRoute<T> extends MaterialPageRoute<T> {
 /// Such a route is added by [`Navigator.push`] and does not correspond to a state in the
 /// `NavigationState` inside `NavigationCubit`.
 bool isPageless(Route<dynamic> route) => route.settings is! Page;
+
+/// Hands the back button to the route on top of [navigator] when it is
+/// pageless, and returns null when a page is on top.
+///
+/// The route gets `maybePop` rather than `pop`. A `PopScope` in it then takes
+/// the back button for itself, as a dialog with steps does to step back.
+@visibleForTesting
+Future<bool>? popPagelessRoute(NavigatorState navigator) {
+  Route<dynamic>? top;
+  // A predicate that holds right away pops nothing and only shows the top.
+  navigator.popUntil((route) {
+    top = route;
+    return true;
+  });
+  final route = top;
+  if (route == null || !isPageless(route)) return null;
+  return navigator.maybePop();
+}

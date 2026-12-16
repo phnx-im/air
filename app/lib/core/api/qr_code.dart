@@ -10,7 +10,15 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `decode_image`, `decode_qr_code`, `packed_luma`
+// These functions are ignored because they are not marked as `pub`: `accepted`, `decode_qr_code`, `packed_luma`, `scan_image`, `scan_qr_code`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `QrScan`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `eq`, `fmt`
+
+/// Encodes `text` as a QR code.
+///
+/// Fails if `text` is too long for a QR code.
+QrCodeModules encodeQrCode({required String text}) =>
+    RustLib.instance.api.crateApiQrCodeEncodeQrCode(text: text);
 
 /// One camera frame, luma plane only.
 ///
@@ -42,4 +50,26 @@ class LumaFrame {
           height == other.height &&
           bytesPerRow == other.bytesPerRow &&
           bytes == other.bytes;
+}
+
+/// The modules of a QR code, row by row, without a quiet zone.
+class QrCodeModules {
+  /// Modules per row, which is also the number of rows.
+  final int width;
+
+  /// Whether each module is dark, `width * width` of them.
+  final List<bool> dark;
+
+  const QrCodeModules({required this.width, required this.dark});
+
+  @override
+  int get hashCode => width.hashCode ^ dark.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is QrCodeModules &&
+          runtimeType == other.runtimeType &&
+          width == other.width &&
+          dark == other.dark;
 }

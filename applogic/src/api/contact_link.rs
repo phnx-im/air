@@ -2,13 +2,17 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Contact links, `https://air.ms/u/#<username>`
+//! Contact links, `https://air.ms/u/#<username>`, and QR codes that hold them
 
 use aircommon::identifiers::Username;
+use anyhow::Result;
 use flutter_rust_bridge::frb;
 use url::Url;
 
-use crate::api::types::UiUsername;
+use crate::api::{
+    qr_code::{LumaFrame, QrScan, scan_qr_code},
+    types::UiUsername,
+};
 
 const CONTACT_LINK_HOST: &str = "air.ms";
 const CONTACT_LINK_PATH: &str = "/u/";
@@ -37,12 +41,35 @@ pub fn parse_contact_link(url: String) -> Option<UiUsername> {
     Some(username.into())
 }
 
+/// A QR code that the contact scanner read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ScannedContactCode {
+    /// A contact link to this username.
+    Link(UiUsername),
+    /// A code without a contact link.
+    Other,
+}
+
+/// Decodes the QR codes in a camera frame for the contact scanner.
+///
+/// Returns `None` if the frame holds no readable QR code. Fails if the
+/// dimensions of the frame do not match its buffer.
+pub fn decode_contact_qr_code(frame: LumaFrame) -> Result<Option<ScannedContactCode>> {
+    let scan = scan_qr_code(&frame, |text| parse_contact_link(text.to_owned()))?;
+    Ok(match scan {
+        QrScan::Accepted(username) => Some(ScannedContactCode::Link(username)),
+        QrScan::Rejected => Some(ScannedContactCode::Other),
+        QrScan::Empty => None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use quickcheck::{Arbitrary, Gen};
     use quickcheck_macros::quickcheck;
 
     use super::*;
+    use crate::api::qr_code::tests::{blank_frame, render_code};
 
     fn username(plaintext: &str) -> UiUsername {
         UiUsername {
@@ -96,6 +123,36 @@ mod tests {
         for (name, url) in cases {
             assert_eq!(parse(url), None, "{name}");
         }
+    }
+
+    #[test]
+    fn scans_contact_link_code() {
+        let frame = render_code("https://air.ms/u/#alice");
+        assert_eq!(
+            decode_contact_qr_code(frame).unwrap(),
+            Some(ScannedContactCode::Link(username("alice")))
+        );
+    }
+
+    #[test]
+    fn scans_other_code() {
+        let cases = [
+            ("text", "hello world"),
+            ("other link", "https://example.com/u/#alice"),
+            ("invalid username", "https://air.ms/u/#Alice"),
+        ];
+        for (name, content) in cases {
+            assert_eq!(
+                decode_contact_qr_code(render_code(content)).unwrap(),
+                Some(ScannedContactCode::Other),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn scans_nothing_without_code() {
+        assert_eq!(decode_contact_qr_code(blank_frame()).unwrap(), None);
     }
 
     /// A username that passes `Username::new`.

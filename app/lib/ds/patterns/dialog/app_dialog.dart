@@ -15,6 +15,7 @@ class AppDialog extends StatelessWidget {
     super.key,
     this.backgroundColor,
     this.maxWidth,
+    this.header,
     required this.child,
   });
 
@@ -24,9 +25,18 @@ class AppDialog extends StatelessWidget {
   /// Widens the card past [DialogTokens.maxWidth] for content that needs it.
   final double? maxWidth;
 
+  /// A row across the top edge of the card, such as a `DialogHeader` for a
+  /// dialog with steps.
+  ///
+  /// [child] then keeps the side and bottom insets only, and scrolls below the
+  /// header when the card is taller than the room left, as on a short phone
+  /// with the keyboard up.
+  final Widget? header;
+
   @override
   Widget build(BuildContext context) {
     final palette = SemanticPalette.of(context);
+    final header = this.header;
 
     return Dialog(
       backgroundColor: backgroundColor ?? palette.backgroundElevated.primary,
@@ -38,7 +48,43 @@ class AppDialog extends StatelessWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(DialogTokens.radius),
       ),
-      child: Padding(padding: DialogTokens.contentPadding, child: child),
+      // The header paints a square fill that would cover the rounded corners.
+      clipBehavior: header == null ? .none : .antiAlias,
+      child: header == null
+          ? Padding(padding: DialogTokens.contentPadding, child: child)
+          : _WithHeader(header: header, child: child),
+    );
+  }
+}
+
+class _WithHeader extends StatelessWidget {
+  const _WithHeader({required this.header, required this.child});
+
+  final Widget header;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    const padding = DialogTokens.contentPadding;
+    return Padding(
+      padding: EdgeInsets.only(bottom: padding.bottom),
+      child: Column(
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
+        children: [
+          header,
+          SizedBox(height: DialogTokens.current.headerBodyGap),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.only(
+                left: padding.left,
+                right: padding.right,
+              ),
+              child: child,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

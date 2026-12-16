@@ -242,6 +242,7 @@ void main() {
       required ScannerCameraOpener openCamera,
       required QrFrameDecoder<String> decode,
       required LinkSessionStarter startLinkSession,
+      Future<void> Function()? openSettings,
     }) async {
       sizeView(tester, _testSize);
       await tester.pumpWidget(
@@ -252,6 +253,7 @@ void main() {
             startLinkSession: startLinkSession,
             openCamera: openCamera,
             decodeLinkingQr: decode,
+            openSettings: openSettings ?? () async {},
           ),
         ),
       );
@@ -283,13 +285,29 @@ void main() {
       expect(camera.disposed, isTrue);
     });
 
-    testWidgets('offers the numeric code when the camera is denied', (
+    testWidgets('offers the settings when the camera is denied', (
       tester,
     ) async {
+      var settingsOpened = 0;
       await pumpModal(
         tester,
         openCamera: () async =>
             throw CameraException('CameraAccessDenied', 'denied'),
+        decode: (_, _) async => null,
+        startLinkSession: (_, _) => throw StateError('not linking'),
+        openSettings: () async => settingsOpened += 1,
+      );
+
+      await tester.tap(find.text('Open settings'));
+      await tester.pump();
+
+      expect(settingsOpened, 1);
+    });
+
+    testWidgets('offers the numeric code without a camera', (tester) async {
+      await pumpModal(
+        tester,
+        openCamera: () async => null,
         decode: (_, _) async => null,
         startLinkSession: (_, _) => throw StateError('not linking'),
       );

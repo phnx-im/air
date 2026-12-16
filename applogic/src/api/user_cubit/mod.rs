@@ -675,6 +675,15 @@ impl UserCubitBase {
         self.context.core_user.check_username_exists(username).await
     }
 
+    /// Whether a contact request to `username` is pending.
+    pub async fn has_pending_contact_request(&self, username: UiUsername) -> anyhow::Result<bool> {
+        let username = Username::new(username.plaintext)?;
+        self.context
+            .core_user
+            .has_pending_username_request(&username)
+            .await
+    }
+
     /// Returns the pair of safety codes of the logged-in user and the given user.
     ///
     /// The order of the codes is stable and is determined by their lexicographical order.

@@ -120,6 +120,9 @@ abstract class UserCubitBase implements RustOpaqueInterface {
   /// Used for development purposes.
   Future<void> devEraseChat(ChatId chatId);
 
+  /// Whether a contact request to `username` is pending.
+  Future<bool> hasPendingContactRequest({required UiUsername username});
+
   bool get isClosed;
 
   Future<void> leaveChat(ChatId chatId);

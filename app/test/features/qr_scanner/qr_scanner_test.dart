@@ -15,9 +15,9 @@ import 'package:logging/logging.dart';
 import '../../helpers.dart';
 import 'fake_scanner_camera.dart';
 
-const _permissionDenied =
-    'To scan the QR code, allow Air to use the camera in the system settings.';
 const _cameraUnavailable = 'The camera is not available.';
+const _cameraAccessNeeded = 'Air needs access to your camera to scan QR codes.';
+const _openSettings = 'Open settings';
 const _payload = 'air://example.com/payload';
 const _manualEntry = 'Type it in';
 
@@ -36,27 +36,36 @@ void main() {
   group('QrScannerView', () {
     late List<String> scanned;
     late int manualEntryTaps;
+    late int settingsOpened;
 
     setUp(() {
       scanned = [];
       manualEntryTaps = 0;
+      settingsOpened = 0;
     });
 
     Future<void> pumpScanner(
       WidgetTester tester, {
       required ScannerCameraOpener openCamera,
       QrFrameDecoder<String>? decode,
+      QrScanHandler<String>? onScanned,
     }) async {
       await _pumpApp(
         tester,
         const Size(400, 400),
         Material(
-          child: QrScannerView(
+          child: QrScannerView<String>(
             openCamera: openCamera,
             decode: decode ?? (_, _) async => null,
-            onScanned: scanned.add,
+            onScanned:
+                onScanned ??
+                (payload) {
+                  scanned.add(payload);
+                  return true;
+                },
             manualEntryLabel: _manualEntry,
             onManualEntry: () => manualEntryTaps += 1,
+            onOpenSettings: () => settingsOpened += 1,
           ),
         ),
       );
@@ -76,7 +85,7 @@ void main() {
       );
 
       expect(placeholderIcon, findsOneWidget);
-      expect(find.text(_permissionDenied), findsNothing);
+      expect(find.text(_cameraAccessNeeded), findsNothing);
       expect(find.text(_cameraUnavailable), findsNothing);
     });
 
@@ -115,6 +124,63 @@ void main() {
       await tester.pump();
       expect(decodes, 2);
       expect(scanned, [_payload]);
+    });
+
+    testWidgets('keeps scanning until a payload is accepted', (tester) async {
+      final camera = FakeScannerCamera();
+      await pumpScanner(
+        tester,
+        openCamera: () async => camera,
+        decode: (_, _) async => _payload,
+        onScanned: (payload) {
+          scanned.add(payload);
+          return scanned.length == 2;
+        },
+      );
+
+      camera.sendFrame();
+      await tester.pump();
+      expect(scanned, [_payload]);
+      expect(camera.disposed, isFalse);
+
+      camera.sendFrame();
+      await tester.pump();
+      expect(scanned, [_payload, _payload]);
+      expect(camera.disposed, isTrue);
+    });
+
+    testWidgets('drops frames while a payload is handled', (tester) async {
+      final camera = FakeScannerCamera();
+      final handled = <Completer<bool>>[];
+      var decodes = 0;
+      await pumpScanner(
+        tester,
+        openCamera: () async => camera,
+        decode: (_, _) async {
+          decodes += 1;
+          return _payload;
+        },
+        onScanned: (_) {
+          final pending = Completer<bool>();
+          handled.add(pending);
+          return pending.future;
+        },
+      );
+
+      camera.sendFrame();
+      await tester.pump();
+      camera.sendFrame();
+      camera.sendFrame();
+      await tester.pump();
+      expect(decodes, 1);
+      expect(handled, hasLength(1));
+
+      handled.single.complete(false);
+      await tester.pump();
+      camera.sendFrame();
+      await tester.pump();
+      expect(decodes, 2);
+      expect(handled, hasLength(2));
     });
 
     testWidgets('drops frames while a decode runs', (tester) async {
@@ -177,20 +243,42 @@ void main() {
       expect(scanned, [_payload]);
     });
 
-    testWidgets('shows a message when the permission is denied', (
-      tester,
-    ) async {
+    testWidgets('logs a failed handler and keeps scanning', (tester) async {
+      final camera = FakeScannerCamera();
+      final records = <LogRecord>[];
+      final subscription = Logger.root.onRecord.listen(records.add);
+      addTearDown(subscription.cancel);
+      var calls = 0;
       await pumpScanner(
         tester,
-        openCamera: () async =>
-            throw CameraException('CameraAccessDenied', 'denied'),
+        openCamera: () async => camera,
+        decode: (_, _) async => _payload,
+        onScanned: (payload) async {
+          calls += 1;
+          if (calls == 1) throw StateError('lookup failed');
+          scanned.add(payload);
+          return true;
+        },
       );
 
-      expect(find.text(_permissionDenied), findsOneWidget);
-      expect(placeholderIcon, findsNothing);
+      camera.sendFrame();
+      await tester.pump();
+      expect(scanned, isEmpty);
+      expect(camera.disposed, isFalse);
+      expect(
+        records.where(
+          (record) =>
+              record.level == Level.WARNING &&
+              record.error is StateError &&
+              record.message == 'failed to handle a scanned payload',
+        ),
+        hasLength(1),
+      );
 
-      await tester.tap(find.text(_manualEntry));
-      expect(manualEntryTaps, 1);
+      camera.sendFrame();
+      await tester.pump();
+      expect(scanned, [_payload]);
+      expect(camera.disposed, isTrue);
     });
 
     testWidgets('shows a message when the device has no camera', (
@@ -199,7 +287,10 @@ void main() {
       await pumpScanner(tester, openCamera: () async => null);
 
       expect(find.text(_cameraUnavailable), findsOneWidget);
-      expect(find.text(_manualEntry), findsOneWidget);
+      expect(find.text(_openSettings), findsNothing);
+
+      await tester.tap(find.text(_manualEntry));
+      expect(manualEntryTaps, 1);
     });
 
     testWidgets('shows a message when the camera fails to open', (
@@ -288,7 +379,39 @@ void main() {
       await tester.pump();
 
       expect(opens, 1);
-      expect(find.text(_permissionDenied), findsOneWidget);
+      expect(find.text(_cameraAccessNeeded), findsOneWidget);
+    });
+
+    testWidgets('offers the settings when the permission is denied', (
+      tester,
+    ) async {
+      final cameras = <FakeScannerCamera>[];
+      await pumpScanner(
+        tester,
+        openCamera: () async {
+          if (settingsOpened == 0) {
+            throw CameraException('CameraAccessDenied', 'denied');
+          }
+          final camera = FakeScannerCamera();
+          cameras.add(camera);
+          return camera;
+        },
+      );
+
+      expect(find.text(_cameraAccessNeeded), findsOneWidget);
+      expect(find.text(_manualEntry), findsNothing);
+      expect(placeholderIcon, findsNothing);
+
+      await tester.tap(find.text(_openSettings));
+      expect(settingsOpened, 1);
+
+      tester.binding.handleAppLifecycleStateChanged(.inactive);
+      tester.binding.handleAppLifecycleStateChanged(.resumed);
+      await tester.pumpAndSettle();
+
+      expect(cameras, hasLength(1));
+      expect(cameras.single.streaming, isTrue);
+      expect(find.text(_cameraAccessNeeded), findsNothing);
     });
 
     testWidgets('releases a camera that opens after the scanner is gone', (
