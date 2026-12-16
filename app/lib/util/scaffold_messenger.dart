@@ -150,6 +150,7 @@ class _SnackbarHostState extends State<_SnackbarHost>
     _timer?.cancel();
     setState(() => _shown = request);
     if (request == null) {
+      _hovered = false;
       _controller.value = 0;
       return;
     }

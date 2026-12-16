@@ -289,6 +289,33 @@ void main() {
       expect(find.text(label), findsNothing);
     });
 
+    testWidgets('closing a hovered pill still lets the next one hide', (
+      tester,
+    ) async {
+      await tester.pumpWidget(buildHost());
+      showSnackBarStandalone((_) => 'Error', tone: .danger);
+      await tester.pumpAndSettle();
+
+      final mouse = await tester.createGesture(kind: .mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      final close = find.bySemanticsLabel('Dismiss');
+      await mouse.moveTo(tester.getCenter(close));
+      await tester.pump();
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      expect(find.text('Error'), findsNothing);
+
+      await mouse.moveTo(Offset.zero);
+      await tester.pump();
+
+      showLabel();
+      await tester.pumpAndSettle();
+      await tester.pump(SnackbarTokens.duration);
+      await tester.pumpAndSettle();
+      expect(find.text(label), findsNothing);
+    });
+
     testWidgets('lets taps through beside and below the pill', (tester) async {
       sizeView(tester, phoneViewSize);
       var taps = 0;
