@@ -425,7 +425,6 @@ void _showSaveResult(_SaveResult result) {
           ? loc.attachmentSave_showInFinder
           : loc.attachmentSave_showInFolder,
       onTap: () => unawaited(showInFileManager(savedPaths)),
-      dismissible: true,
     );
   }
 }

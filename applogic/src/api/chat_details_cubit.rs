@@ -1486,6 +1486,7 @@ pub struct _RequiredDebugCapabilities {
 pub struct _AppDataDebugInfo {
     pub components: Vec<String>,
     pub air_component: Option<AirComponentDebugInfo>,
+    pub group_profile: Option<GroupDataDebugInfo>,
 }
 
 #[frb(mirror(AirComponentDebugInfo))]

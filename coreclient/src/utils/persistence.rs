@@ -5,19 +5,19 @@
 use std::{
     collections::HashMap,
     fmt::Display,
-    fs,
-    future::ready,
-    io,
+    fs, io,
     path::{Path, PathBuf},
+    pin::Pin,
 };
 
 use anyhow::bail;
 use openmls::group::GroupId;
 use sqlx::{
-    Connection, Database, Encode, Sqlite, SqlitePool, Type,
+    Connection, Database, Encode, Sqlite, SqliteConnection, SqlitePool, Type,
     encode::IsNull,
     error::BoxDynError,
     migrate::{Migrate, MigrateError},
+    pool::PoolConnectionMetadata,
     sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions},
 };
 use strum::VariantArray;
@@ -213,16 +213,7 @@ async fn write_pool(opts: SqliteConnectOptions) -> sqlx::Result<SqlitePool> {
         .max_lifetime(None)
         .min_connections(1)
         .max_connections(1)
-        .after_release(|conn, _meta| {
-            // Discard connections that are left in an open transaction.
-            //
-            // This can happen when a future holding a transaction is cancelled, causing the sqlx
-            // worker to crash internally (it tries to send an error back via a rendezvous channel but
-            // the receiver is gone). Discarding such connections prevents permanently-stuck
-            // `transaction_depth > 0` errors on subsequent use.
-            let return_to_pool = !conn.is_in_transaction();
-            Box::pin(ready(Ok(return_to_pool)))
-        })
+        .after_release(release_if_not_in_transaction)
         .connect_with(write_opts)
         .await
 }
@@ -232,18 +223,33 @@ async fn read_pool(opts: SqliteConnectOptions) -> sqlx::Result<SqlitePool> {
     SqlitePoolOptions::new()
         .idle_timeout(None)
         .max_lifetime(None)
-        .after_release(|conn, _meta| {
-            // Discard connections that are left in an open transaction.
-            //
-            // This can happen when a future holding a transaction is cancelled, causing the sqlx
-            // worker to crash internally (it tries to send an error back via a rendezvous channel but
-            // the receiver is gone). Discarding such connections prevents permanently-stuck
-            // `transaction_depth > 0` errors on subsequent use.
-            let return_to_pool = !conn.is_in_transaction();
-            Box::pin(ready(Ok(return_to_pool)))
-        })
+        .after_release(release_if_not_in_transaction)
         .connect_with(read_opts)
         .await
+}
+
+/// Returns whether a released connection can go back to the pool.
+///
+/// A dropped transaction only queues its rollback. Wait for it to run, then discard the connection
+/// if it is still in a transaction or its worker crashed.
+///
+/// This can happen when a future holding a transaction is cancelled, causing the sqlx
+/// worker to crash internally (it tries to send an error back via a rendezvous channel but
+/// the receiver is gone). Discarding such connections prevents permanently-stuck
+/// `transaction_depth > 0` errors on subsequent use.
+fn release_if_not_in_transaction(
+    conn: &mut SqliteConnection,
+    _meta: PoolConnectionMetadata,
+) -> Pin<Box<dyn Future<Output = sqlx::Result<bool>> + Send + '_>> {
+    Box::pin(async move {
+        if conn.is_in_transaction() {
+            // The connection still might be executing its rollback on drop.
+            if conn.ping().await.is_err() {
+                return Ok(false); // worker crashed
+            }
+        }
+        Ok(!conn.is_in_transaction())
+    })
 }
 
 /// Delete both the air.db and all client dbs from this device.

@@ -10707,6 +10707,8 @@ const _: fn() = || {
         let _: Vec<String> = AppDataDebugInfo.components;
         let _: Option<crate::api::chat_details_cubit::AirComponentDebugInfo> =
             AppDataDebugInfo.air_component;
+        let _: Option<crate::api::chat_details_cubit::GroupDataDebugInfo> =
+            AppDataDebugInfo.group_profile;
     }
     {
         let AttachmentId = None::<crate::api::message_content::AttachmentId>.unwrap();
@@ -11875,9 +11877,12 @@ impl SseDecode for crate::api::chat_details_cubit::AppDataDebugInfo {
             <Option<crate::api::chat_details_cubit::AirComponentDebugInfo>>::sse_decode(
                 deserializer,
             );
+        let mut var_groupProfile =
+            <Option<crate::api::chat_details_cubit::GroupDataDebugInfo>>::sse_decode(deserializer);
         return crate::api::chat_details_cubit::AppDataDebugInfo {
             components: var_components,
             air_component: var_airComponent,
+            group_profile: var_groupProfile,
         };
     }
 }
@@ -16248,6 +16253,7 @@ impl flutter_rust_bridge::IntoDart
         [
             self.0.components.into_into_dart().into_dart(),
             self.0.air_component.into_into_dart().into_dart(),
+            self.0.group_profile.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -19962,6 +19968,10 @@ impl SseEncode for crate::api::chat_details_cubit::AppDataDebugInfo {
         <Vec<String>>::sse_encode(self.components, serializer);
         <Option<crate::api::chat_details_cubit::AirComponentDebugInfo>>::sse_encode(
             self.air_component,
+            serializer,
+        );
+        <Option<crate::api::chat_details_cubit::GroupDataDebugInfo>>::sse_encode(
+            self.group_profile,
             serializer,
         );
     }

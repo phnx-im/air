@@ -223,6 +223,99 @@ void main() {
       expect(find.text(label), findsNothing);
     });
 
+    testWidgets('hides a confirmation after its duration', (tester) async {
+      await tester.pumpWidget(buildHost());
+      showLabel();
+      await tester.pumpAndSettle();
+
+      await tester.pump(SnackbarTokens.duration - const Duration(seconds: 1));
+      expect(find.text(label), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.text(label), findsNothing);
+    });
+
+    testWidgets('keeps an error up until closed', (tester) async {
+      await tester.pumpWidget(buildHost());
+      showSnackBarStandalone((_) => label, tone: .danger);
+      await tester.pumpAndSettle();
+
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pumpAndSettle();
+      expect(find.text(label), findsOneWidget);
+
+      await tester.tap(find.bySemanticsLabel('Dismiss'));
+      await tester.pumpAndSettle();
+      expect(find.text(label), findsNothing);
+    });
+
+    testWidgets('keeps a snackbar with a link up', (tester) async {
+      await tester.pumpWidget(buildHost());
+      showSnackBarStandalone(
+        (_) => label,
+        tone: .success,
+        detail: (_) => 'Show in folder',
+        onTap: () {},
+      );
+      await tester.pumpAndSettle();
+
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pumpAndSettle();
+      expect(find.text(label), findsOneWidget);
+
+      await dismiss(tester);
+    });
+
+    testWidgets('pauses the timer while hovered', (tester) async {
+      await tester.pumpWidget(buildHost());
+      showLabel();
+      await tester.pumpAndSettle();
+
+      final mouse = await tester.createGesture(kind: .mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(find.byType(Snackbar)));
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pumpAndSettle();
+      expect(find.text(label), findsOneWidget);
+
+      // Leaving starts a fresh timer.
+      await mouse.moveTo(Offset.zero);
+      await tester.pump(SnackbarTokens.duration - const Duration(seconds: 1));
+      expect(find.text(label), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.text(label), findsNothing);
+    });
+
+    testWidgets('closing a hovered pill still lets the next one hide', (
+      tester,
+    ) async {
+      await tester.pumpWidget(buildHost());
+      showSnackBarStandalone((_) => 'Error', tone: .danger);
+      await tester.pumpAndSettle();
+
+      final mouse = await tester.createGesture(kind: .mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      final close = find.bySemanticsLabel('Dismiss');
+      await mouse.moveTo(tester.getCenter(close));
+      await tester.pump();
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      expect(find.text('Error'), findsNothing);
+
+      await mouse.moveTo(Offset.zero);
+      await tester.pump();
+
+      showLabel();
+      await tester.pumpAndSettle();
+      await tester.pump(SnackbarTokens.duration);
+      await tester.pumpAndSettle();
+      expect(find.text(label), findsNothing);
+    });
+
     testWidgets('lets taps through beside and below the pill', (tester) async {
       sizeView(tester, phoneViewSize);
       var taps = 0;

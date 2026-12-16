@@ -322,9 +322,9 @@ impl CoreUser {
                 None => return Err(SelfGroupNotJoinedYet.into()),
             }
         } else {
-            match self.create_self_group().await? {
+            match Box::pin(self.create_self_group()).await? {
                 Some(group) => SelfGroup { group },
-                None => SelfGroup::load(self.db().read().await?)
+                None => Box::pin(SelfGroup::load(self.db().read().await?))
                     .await?
                     .context("self group created by another process is missing")?,
             }
