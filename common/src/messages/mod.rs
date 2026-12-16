@@ -6,8 +6,12 @@ use mls_assist::{
     openmls::prelude::OpenMlsRand, openmls_rust_crypto::OpenMlsRustCrypto,
     openmls_traits::OpenMlsProvider,
 };
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
+use subtle::ConstantTimeEq;
 use tls_codec::{TlsDeserializeBytes, TlsSerialize, TlsSize};
+use zeroize::{Zeroize, ZeroizeOnDrop};
 
 use crate::crypto::{
     aead::{AeadCiphertext, Ciphertext},
@@ -26,16 +30,17 @@ pub mod connection_package_v1;
 pub mod push_token;
 pub mod welcome_attribution_info;
 
+/// Secret that a user's contacts present to the QS to fetch the user's key
+/// packages.
 #[derive(
     Serialize,
     Deserialize,
     TlsSerialize,
     TlsDeserializeBytes,
     TlsSize,
-    PartialEq,
-    Eq,
     Clone,
-    Debug,
+    Zeroize,
+    ZeroizeOnDrop,
     sqlx::Type,
 )]
 #[sqlx(transparent)]
@@ -48,8 +53,8 @@ impl FriendshipToken {
         Self(token)
     }
 
-    pub fn into_bytes(self) -> Vec<u8> {
-        self.0
+    pub fn into_bytes(mut self) -> Vec<u8> {
+        std::mem::take(&mut self.0)
     }
 
     pub fn random() -> Result<Self, RandomnessError> {
@@ -63,6 +68,20 @@ impl FriendshipToken {
 
     pub fn token(&self) -> &[u8] {
         self.0.as_ref()
+    }
+}
+
+impl PartialEq for FriendshipToken {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.as_slice().ct_eq(other.0.as_slice()).into()
+    }
+}
+
+impl Eq for FriendshipToken {}
+
+impl fmt::Debug for FriendshipToken {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("FriendshipToken(<redacted>)")
     }
 }
 
@@ -122,6 +141,12 @@ mod test {
         let bytes = PersistenceCodec::to_vec(&message).unwrap();
         let diag = cbor_diag::parse_bytes(&bytes[1..]).unwrap().to_hex();
         insta::assert_snapshot!(diag);
+    }
+
+    #[test]
+    fn friendship_token_debug_is_redacted() {
+        let token = FriendshipToken::from_bytes(vec![7; FRIENDSHIP_TOKEN_SIZE]);
+        assert_eq!(format!("{token:?}"), "FriendshipToken(<redacted>)");
     }
 
     #[test]
