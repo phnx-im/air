@@ -686,16 +686,15 @@ const _idiotIncoming =
     'Some of the passengers by this particular train were returning from '
     'abroad; but the third-class carriages were the best filled, chiefly with '
     'insignificant persons of various occupations and degrees, picked up at '
-    'the different stations nearer town. All of them seemed weary, and most of '
-    'them had sleepy eyes and a shivering expression, while their complexions '
-    'generally appeared to have taken on the colour of the fog outside.';
-
-const _idiotOutgoing =
-    'When day dawned, two passengers in one of the third-class carriages found '
-    'themselves opposite each other. Both were young fellows, both were rather '
-    'poorly dressed, both had remarkable faces, and both were evidently '
-    'anxious to start a conversation. If they had but known why, at this '
-    'particular moment, they were both remarkable persons, they would '
+    'the different stations nearer town. All of them seemed weary, and most '
+    'of them had sleepy eyes and a shivering expression, while their '
+    'complexions generally appeared to have taken on the colour of the fog '
+    'outside.\n\n'
+    'When day dawned, two passengers in one of the third-class carriages '
+    'found themselves opposite each other. Both were young fellows, both were '
+    'rather poorly dressed, both had remarkable faces, and both were '
+    'evidently anxious to start a conversation. If they had but known why, at '
+    'this particular moment, they were both remarkable persons, they would '
     'undoubtedly have wondered at the strange chance which had set them down '
     'opposite to one another in a third-class carriage of the Warsaw Railway '
     'Company.\n\n'
@@ -705,11 +704,52 @@ const _idiotOutgoing =
     'compressed into an impudent, ironical—it might almost be called a '
     'malicious—smile; but his forehead was high and well formed, and atoned '
     'for a good deal of the ugliness of the lower part of his face. A special '
-    'feature of this physiognomy was its death-like pallor, which gave to the '
-    'whole man an indescribably emaciated appearance in spite of his hard '
-    'look, and at the same time a sort of passionate and suffering expression '
-    'which did not harmonize with his impudent, sarcastic smile and keen, '
-    'self-satisfied bearing.';
+    'feature of this physiognomy was its death-like pallor, which gave to '
+    'the whole man an indescribably emaciated appearance in spite of his hard '
+    'look, and at the same time a sort of passionate and suffering '
+    'expression which did not harmonize with his impudent, sarcastic smile '
+    'and keen, self-satisfied bearing. He wore a large fur—or rather '
+    'astrachan—overcoat, which had kept him warm all night, while his '
+    'neighbour had been obliged to bear the full severity of a Russian '
+    'November night entirely unprepared. His wide sleeveless mantle with a '
+    'large cape to it—the sort of cloak one sees upon travellers during the '
+    'winter months in Switzerland or North Italy—was by no means adapted to '
+    'the long cold journey through Russia, from Eydkuhnen to St. Petersburg.';
+
+const _idiotOutgoing =
+    'The wearer of this cloak was a young fellow, also of about twenty-six or '
+    'twenty-seven years of age, slightly above the middle height, very fair, '
+    'with a thin, pointed and very light coloured beard; his eyes were large '
+    'and blue, and had an intent look about them, yet that heavy expression '
+    'which some people affirm to be a peculiarity as well as evidence, of an '
+    'epileptic subject. His face was decidedly a pleasant one for all that; '
+    'refined, but quite colourless, except for the circumstance that at this '
+    'moment it was blue with cold. He held a bundle made up of an old faded '
+    'silk handkerchief that apparently contained all his travelling wardrobe, '
+    'and wore thick shoes and gaiters, his whole appearance being very '
+    'un-Russian.\n\n'
+    'His black-haired neighbour inspected these peculiarities, having nothing '
+    'better to do, and at length remarked, with that rude enjoyment of the '
+    'discomforts of others which the common classes so often show:\n\n'
+    '“Cold?”\n\n'
+    '“Very,” said his neighbour, readily, “and this is a thaw, too. Fancy if '
+    'it had been a hard frost! I never thought it would be so cold in the old '
+    'country. I’ve grown quite out of the way of it.”\n\n'
+    '“What, been abroad, I suppose?”\n\n'
+    '“Yes, straight from Switzerland.”\n\n'
+    '“Wheugh! my goodness!” The black-haired young fellow whistled, and then '
+    'laughed.\n\n'
+    'The conversation proceeded. The readiness of the fair-haired young man '
+    'in the cloak to answer all his opposite neighbour’s questions was '
+    'surprising. He seemed to have no suspicion of any impertinence or '
+    'inappropriateness in the fact of such questions being put to him. '
+    'Replying to them, he made known to the inquirer that he certainly had '
+    'been long absent from Russia, more than four years; that he had been '
+    'sent abroad for his health; that he had suffered from some strange '
+    'nervous malady—a kind of epilepsy, with convulsive spasms. His '
+    'interlocutor burst out laughing several times at his answers; and more '
+    'than ever, when to the question, “whether he had been cured?” the '
+    'patient replied:';
 
 final longMessages = [
   for (final (id, sender, text) in [
@@ -1986,12 +2026,31 @@ void main() {
 
       await tester.pumpWidget(buildSubject());
 
-      expect(find.text('Show more'), findsNWidgets(2));
+      expect(find.text('Show more').hitTestable(), findsNWidgets(2));
       await expectLater(
         find.byType(MaterialApp),
-        matchesGoldenFile('goldens/message_list_long_collapsed.png'),
+        matchesGoldenFile('goldens/message_list_long_collapsed_mobile.png'),
       );
     });
+
+    testWidgets('collapses long messages behind show more on desktop', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(2400, 1800);
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+      });
+
+      messageListCubit.setState(longMessages);
+
+      await tester.pumpWidget(buildSubject());
+
+      expect(find.text('Show more').hitTestable(), findsNWidgets(2));
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/message_list_long_collapsed_desktop.png'),
+      );
+    }, variant: desktopPlatform);
 
     testWidgets('renders a code block next to prose', (tester) async {
       tester.view.physicalSize = const Size(1080, 1500);

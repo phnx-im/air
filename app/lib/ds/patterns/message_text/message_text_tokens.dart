@@ -21,7 +21,7 @@ abstract final class MessageTextTokens {
   static const double blockGap = S.s8;
 
   /// Body lines a message shows before it collapses behind "Show more".
-  static const int collapsedLines = 16;
+  static const double collapsedLines = 16.5;
 
   /// A quoted passage: the rule down its leading edge, and the gap between
   /// that rule and the text. The quote carries no fill of its own, so the rule
