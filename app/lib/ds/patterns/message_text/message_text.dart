@@ -5,6 +5,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:air/ds/components/panel/panel_surface.dart';
 import 'package:air/ds/foundations/foundations.dart';
 import 'package:air/ds/patterns/message_text/message_text_tokens.dart';
 import 'package:air/l10n/l10n.dart';
@@ -83,6 +84,7 @@ class MessageText extends HookWidget {
       body = _Collapsible(
         maxHeight: collapsedHeight!,
         collapsed: !expanded.value,
+        fadeColor: PanelSurface.colorOf(context),
         body: body,
         toggle: _Toggle(
           label: expanded.value
@@ -136,12 +138,16 @@ class _Collapsible
   const _Collapsible({
     required this.maxHeight,
     required this.collapsed,
+    required this.fadeColor,
     required this.body,
     required this.toggle,
   });
 
   final double maxHeight;
   final bool collapsed;
+
+  /// The surface under the body, which its last line fades into.
+  final Color fadeColor;
   final Widget body;
   final Widget toggle;
 
@@ -156,7 +162,7 @@ class _Collapsible
 
   @override
   _RenderCollapsible createRenderObject(BuildContext context) =>
-      _RenderCollapsible(maxHeight, collapsed);
+      _RenderCollapsible(maxHeight, collapsed, fadeColor);
 
   @override
   void updateRenderObject(
@@ -165,13 +171,14 @@ class _Collapsible
   ) {
     renderObject
       ..maxHeight = maxHeight
-      ..collapsed = collapsed;
+      ..collapsed = collapsed
+      ..fadeColor = fadeColor;
   }
 }
 
 class _RenderCollapsible extends RenderBox
     with SlottedContainerRenderObjectMixin<_Slot, RenderBox> {
-  _RenderCollapsible(this._maxHeight, this._collapsed);
+  _RenderCollapsible(this._maxHeight, this._collapsed, this._fadeColor);
 
   double _maxHeight;
   set maxHeight(double value) {
@@ -187,11 +194,17 @@ class _RenderCollapsible extends RenderBox
     markNeedsLayout();
   }
 
+  Color _fadeColor;
+  set fadeColor(Color value) {
+    if (value == _fadeColor) return;
+    _fadeColor = value;
+    markNeedsPaint();
+  }
+
   /// Null when the body fits.
   double? _cut;
 
   final _clipLayer = LayerHandle<ClipRectLayer>();
-  final _maskLayer = LayerHandle<ShaderMaskLayer>();
 
   RenderBox get _body => childForSlot(_Slot.body)!;
   RenderBox get _toggle => childForSlot(_Slot.toggle)!;
@@ -209,9 +222,6 @@ class _RenderCollapsible extends RenderBox
       child.parentData = BoxParentData();
     }
   }
-
-  @override
-  bool get alwaysNeedsCompositing => _cutting;
 
   @override
   void visitChildrenForSemantics(RenderObjectVisitor visitor) {
@@ -233,7 +243,6 @@ class _RenderCollapsible extends RenderBox
 
   @override
   void performLayout() {
-    final wasCutting = _cutting;
     _body.layout(
       constraints.copyWith(minHeight: 0, maxHeight: double.infinity),
       parentUsesSize: true,
@@ -259,8 +268,6 @@ class _RenderCollapsible extends RenderBox
               toggleTop + _toggle.size.height,
             ),
     );
-
-    if (_cutting != wasCutting) markNeedsCompositingBitsUpdate();
   }
 
   /// The highest cut at or above [limit] that crosses no line of text.
@@ -305,34 +312,33 @@ class _RenderCollapsible extends RenderBox
   void paint(PaintingContext context, Offset offset) {
     if (!_cutting) {
       _clipLayer.layer = null;
-      _maskLayer.layer = null;
       context.paintChild(_body, offset);
     } else {
-      final shown = Size(size.width, _cut!);
+      final shown = offset & Size(size.width, _cut!);
       _clipLayer.layer = context.pushClipRect(
         needsCompositing,
         offset,
-        Offset.zero & shown,
-        (context, offset) {
-          final fade = math.min(
-            typeScale.body.regular.lineHeightPx,
-            shown.height,
-          );
-          final mask = _maskLayer.layer ??= ShaderMaskLayer();
-          mask
-            ..shader =
-                const LinearGradient(
-                  begin: .topCenter,
-                  end: .bottomCenter,
-                  colors: [Color(0xFFFFFFFF), Color(0x00FFFFFF)],
-                ).createShader(
-                  Rect.fromLTWH(0, shown.height - fade, shown.width, fade),
-                )
-            ..maskRect = offset & shown
-            ..blendMode = .dstIn;
-          context.pushLayer(mask, (c, o) => c.paintChild(_body, o), offset);
-        },
+        Offset.zero & shown.size,
+        (context, offset) => context.paintChild(_body, offset),
         oldLayer: _clipLayer.layer,
+      );
+      final fade = Rect.fromLTRB(
+        shown.left,
+        math.max(shown.top, shown.bottom - typeScale.body.regular.lineHeightPx),
+        shown.right,
+        shown.bottom,
+      );
+      context.canvas.drawRect(
+        fade,
+        Paint()
+          ..shader = LinearGradient(
+            begin: .topCenter,
+            end: .bottomCenter,
+            colors: [
+              _fadeColor.withValues(alpha: Alpha.a0),
+              _fadeColor,
+            ],
+          ).createShader(fade),
       );
     }
     if (_cut != null) {
@@ -359,7 +365,6 @@ class _RenderCollapsible extends RenderBox
   @override
   void dispose() {
     _clipLayer.layer = null;
-    _maskLayer.layer = null;
     super.dispose();
   }
 }
