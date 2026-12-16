@@ -20,7 +20,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 /// [TabBarTokens.tabGap] laps the tabs over each other, and the active tab is
 /// drawn frontmost, so tapping the one behind slides the front pill onto it.
 class AppTabBar extends StatelessWidget {
-  const AppTabBar({super.key});
+  const AppTabBar({super.key, this.onReselect});
+
+  /// Called when the active tab is tapped again.
+  final ValueChanged<HomeTab>? onReselect;
 
   @override
   Widget build(BuildContext context) {
@@ -64,7 +67,12 @@ class AppTabBar extends StatelessWidget {
       top: 0,
       bottom: 0,
       width: TabBarTokens.tabWidth,
-      child: _TabBarItem(tab: tab, active: active, tokens: navTokens),
+      child: _TabBarItem(
+        tab: tab,
+        active: active,
+        tokens: navTokens,
+        onReselect: onReselect,
+      ),
     );
 
     return SafeArea(
@@ -140,11 +148,13 @@ class _TabBarItem extends StatelessWidget {
     required this.tab,
     required this.active,
     required this.tokens,
+    required this.onReselect,
   });
 
   final HomeTab tab;
   final bool active;
   final NavItemTokens tokens;
+  final ValueChanged<HomeTab>? onReselect;
 
   @override
   Widget build(BuildContext context) {
@@ -157,7 +167,10 @@ class _TabBarItem extends StatelessWidget {
       // No pressed state, the feedback is the pill sliding to the tapped tab.
       press: false,
       label: _label(context, tab),
-      onTap: () => context.read<NavigationCubit>().switchTab(tab),
+      onTap: () {
+        context.read<NavigationCubit>().switchTab(tab);
+        if (active) onReselect?.call(tab);
+      },
       glyph: SizedBox(
         width: TabBarTokens.avatarSize,
         height: TabBarTokens.avatarSize,

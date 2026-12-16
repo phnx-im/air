@@ -8,6 +8,7 @@ import 'package:air/ds/components/scaffold/app_scaffold.dart';
 import 'package:air/ds/components/scroll/faded_scroll_frame.dart';
 import 'package:air/ds/foundations/foundations.dart';
 import 'package:air/features/navigation/navigation_state.dart';
+import 'package:air/features/navigation/scroll_to_top.dart';
 import 'package:air/features/navigation/tab_bar_tokens.dart';
 import 'package:air/features/user/avatar.dart';
 import 'package:air/features/user/user_cubit.dart';
@@ -20,16 +21,22 @@ import 'package:air/features/you/you_sections.dart';
 import 'package:air/l10n/l10n.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 
 /// The profile tab on a phone: who you are, above the sections you can open.
 ///
 /// Each row drills into its own screen ([YouSectionScreen]); the two-pane
 /// layout shows the same sections side by side instead, see `YouMenuPane`.
-class YouScreen extends StatelessWidget {
-  const YouScreen({super.key});
+class YouScreen extends HookWidget {
+  const YouScreen({super.key, this.scrollToTop});
+
+  /// Scrolls the screen to the top whenever it notifies.
+  final Listenable? scrollToTop;
 
   @override
   Widget build(BuildContext context) {
+    final scrollController = useScrollController();
+    useScrollToTop(scrollToTop, scrollController);
     final loc = AppLocalizations.of(context);
     final palette = SemanticPalette.of(context);
     final bgColor = palette.backgroundBase.primary;
@@ -55,6 +62,7 @@ class YouScreen extends StatelessWidget {
           topOpacity: YouFadeTokens.topOpacity,
           bottomOpacity: YouFadeTokens.bottomOpacity,
           builder: (topPadding, bottomPadding) => SingleChildScrollView(
+            controller: scrollController,
             padding: EdgeInsets.only(
               top: topPadding,
               bottom: bottomPadding,
