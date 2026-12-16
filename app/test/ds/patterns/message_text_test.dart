@@ -227,6 +227,53 @@ void main() {
       expect(tapped, isTrue);
     });
 
+    Widget buildIntrinsic(int lineCount) => MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: testLightTheme,
+      localizationsDelegates: appLocalizationsDelegates,
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: Align(
+            alignment: .topLeft,
+            child: IntrinsicWidth(
+              child: MessageText(
+                isSelf: false,
+                blocks: [
+                  Text(
+                    lines(lineCount, 'x').replaceAll(RegExp(r' \d+'), ''),
+                    key: const Key('body'),
+                  ),
+                ],
+                collapsedHeight: 200,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    testWidgets('fits the toggle on one line inside an intrinsic width', (
+      tester,
+    ) async {
+      final lineHeight = await measureLineHeight(tester);
+      await tester.pumpWidget(buildIntrinsic(40));
+
+      expect(
+        tester.getSize(find.text('Show more')).height,
+        lessThan(2 * lineHeight),
+      );
+    });
+
+    testWidgets('keeps a narrow body that fits narrow', (tester) async {
+      await tester.pumpWidget(buildIntrinsic(3));
+
+      expect(toggle('Show more'), findsNothing);
+      expect(
+        tester.getSize(find.byType(MessageText)).width,
+        tester.getSize(find.byKey(const Key('body'))).width,
+      );
+    });
+
     testWidgets('lets no tap through to the hidden part', (tester) async {
       var tapped = false;
       await tester.pumpWidget(

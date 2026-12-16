@@ -238,8 +238,24 @@ class _RenderCollapsible extends RenderBox
   }
 
   @override
+  double computeMinIntrinsicWidth(double height) =>
+      _withToggle(_body.getMinIntrinsicWidth(height), height);
+
+  @override
   double computeMaxIntrinsicWidth(double height) =>
-      _body.getMaxIntrinsicWidth(height);
+      _withToggle(_body.getMaxIntrinsicWidth(height), height);
+
+  /// Widens [width] to fit the toggle if the body collapses at it.
+  ///
+  /// The toggle is checked first, so only a body narrower than it pays for
+  /// measuring its height.
+  double _withToggle(double width, double height) {
+    final toggle = _toggle.getMaxIntrinsicWidth(height);
+    if (width >= toggle || _body.getMaxIntrinsicHeight(width) <= _maxHeight) {
+      return width;
+    }
+    return toggle;
+  }
 
   @override
   Size computeDryLayout(covariant BoxConstraints constraints) =>
