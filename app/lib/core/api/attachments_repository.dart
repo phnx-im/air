@@ -32,8 +32,9 @@ abstract class AttachmentsRepository implements RustOpaqueInterface {
 
   /// Returns whether the attachment is animated.
   ///
-  /// The data is loaded from the attachment metadata. If attachment is not yet available, it is
-  /// downloaded.
+  /// The data is loaded from the attachment metadata. If attachment is not
+  /// yet available, it is downloaded. `None` while the data is not on the
+  /// device, also after a failed download, which the status stream reports.
   Future<bool?> isAttachmentAnimated({
     required AttachmentId attachmentId,
     required bool retryDownloadIfFailed,
