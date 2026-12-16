@@ -16,6 +16,10 @@ void useScrollToTop(Listenable? trigger, ScrollController controller) {
     if (trigger == null) return null;
     void scrollToTop() {
       if (!controller.hasClients) return;
+      // Jump near the top so long lists don't animate through every item.
+      final position = controller.position;
+      final near = position.viewportDimension * 2;
+      if (position.pixels > near) controller.jumpTo(near);
       controller.animateTo(
         0,
         duration: Effect.duration(MotionPreset.regular),
