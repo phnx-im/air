@@ -73,8 +73,6 @@ abstract final class SnackbarTokens {
   /// height.
   static const double slideOffset = 0.4;
 
+  /// How long a pill without a close button stays up.
   static const Duration duration = Duration(seconds: 4);
-
-  /// How long a pill with a close button stays up.
-  static const Duration stickyDuration = Duration(seconds: 8);
 }

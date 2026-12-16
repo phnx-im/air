@@ -183,13 +183,15 @@ class _PeopleSection extends HookWidget {
           label: loc.groupDetails_memberCount(memberIds.length),
           labelStyle: typeScale.body.regular.style(weight: Weight.emphasized),
           separator: false,
-          trailing: Row(
+          trailingBuilder: (hovered) => Row(
             mainAxisSize: .min,
             children: [
               Text(
                 loc.groupDetails_seeAll,
                 style: typeScale.body.regular.style(
-                  color: palette.text.secondary,
+                  color: hovered
+                      ? palette.text.primary
+                      : palette.text.secondary,
                   tight: true,
                 ),
               ),
@@ -201,6 +203,7 @@ class _PeopleSection extends HookWidget {
                 fill: palette.fill.tertiary,
                 iconColor: palette.text.secondary,
                 onPressed: openGroupMembers,
+                hovered: hovered,
               ),
             ],
           ),
