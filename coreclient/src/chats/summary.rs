@@ -160,3 +160,107 @@ impl CoreUser {
             .await
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use crate::clients::store::ClientRecord;
+
+    use super::*;
+
+    /// Chunk size of the chat list's first load.
+    const CHUNK: usize = 32;
+
+    /// Times each stage of [`CoreUser::chat_summaries`] against the database
+    /// copy in `AIR_BENCH_DB`, the directory with `air.db` and the client
+    /// database.
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "needs a database copy in AIR_BENCH_DB"]
+    async fn bench_chat_summary_stages() {
+        let db_path = std::env::var("AIR_BENCH_DB").expect("AIR_BENCH_DB is not set");
+        let records = ClientRecord::load_all_from_air_db(&db_path).await.unwrap();
+        let record = records
+            .iter()
+            .max_by_key(|record| (record.is_default, record.created_at))
+            .expect("no client record");
+        let core_user = CoreUser::load(&db_path, record.client_record_id)
+            .await
+            .unwrap();
+        let runs: usize = std::env::var("AIR_BENCH_RUNS")
+            .map(|runs| runs.parse().unwrap())
+            .unwrap_or(100);
+
+        let all = core_user.ordered_chat_ids().await.unwrap();
+        let chat_ids = &all[..all.len().min(CHUNK)];
+        let own_user = core_user.user_id();
+
+        let mut stages: Vec<(&str, Vec<Duration>)> = Vec::new();
+        for _ in 0..runs {
+            let start = Instant::now();
+            core_user.chat_summaries(chat_ids, true).await.unwrap();
+            let total = start.elapsed();
+
+            let times = core_user
+                .db()
+                .with_read_transaction(async |txn| -> anyhow::Result<_> {
+                    let mut times = Vec::new();
+                    let mut stage = Instant::now();
+                    let mut lap = |name: &'static str| {
+                        times.push((name, stage.elapsed()));
+                        stage = Instant::now();
+                    };
+
+                    let chats = Chat::load_many(&mut *txn, chat_ids).await?;
+                    let ids: Vec<ChatId> = chats.iter().map(|chat| chat.id()).collect();
+                    lap("Chat::load_many");
+                    Chat::unread_counts_many(&mut *txn, &ids, own_user).await?;
+                    lap("Chat::unread_counts_many");
+                    Chat::group_flags_many(&mut *txn, &ids).await?;
+                    lap("Chat::group_flags_many");
+                    let last_messages = ChatMessage::last_message_previews(&mut *txn, &ids).await?;
+                    lap("ChatMessage::last_message_previews");
+                    let targets: Vec<(MimiId, bool)> = last_messages
+                        .values()
+                        .filter_map(|message| {
+                            let mimi_id = message.message().mimi_id()?;
+                            Some((*mimi_id, message.message().sender() == Some(own_user)))
+                        })
+                        .collect();
+                    Reaction::last_by_targets_for_user(&mut *txn, &targets, own_user).await?;
+                    lap("Reaction::last_by_targets_for_user");
+                    MessageDraft::load_many(&mut *txn, &ids).await?;
+                    lap("MessageDraft::load_many");
+                    Group::load_participants_many(&mut *txn, &ids).await?;
+                    lap("Group::load_participants_many");
+                    IndexedUserProfile::load_for_chats(&mut *txn, &ids).await?;
+                    lap("IndexedUserProfile::load_for_chats");
+                    for chat in &chats {
+                        open_request_expires_at(&mut *txn, chat).await?;
+                    }
+                    lap("open_request_expires_at (per chat)");
+                    times.push(("chat_summaries (total, own txn)", total));
+                    Ok(times)
+                })
+                .await
+                .unwrap();
+
+            if stages.is_empty() {
+                stages = times.iter().map(|(name, _)| (*name, Vec::new())).collect();
+            }
+            for ((_, samples), (_, time)) in stages.iter_mut().zip(times) {
+                samples.push(time);
+            }
+        }
+
+        eprintln!("{} chats, {runs} runs (first run included)", chat_ids.len());
+        for (name, mut samples) in stages {
+            samples.sort_unstable();
+            eprintln!(
+                "{name:<38} min {:>10.1?}  median {:>10.1?}",
+                samples[0],
+                samples[samples.len() / 2]
+            );
+        }
+    }
+}
