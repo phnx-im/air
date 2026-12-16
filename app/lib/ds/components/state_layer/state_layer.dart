@@ -46,6 +46,7 @@ class StateLayer extends StatefulWidget {
     this.onLongPress,
     this.enabled = true,
     this.hover,
+    this.hovered,
     this.selected = false,
     this.press = true,
     this.pressScale,
@@ -76,6 +77,9 @@ class StateLayer extends StatefulWidget {
   /// deviate.
   final bool? hover;
 
+  /// Hover state tracked by the host.
+  final bool? hovered;
+
   /// Whether this is the selected surface. It already has its own fill, so we
   /// skip the hover wash here or it'd double up. Press still fires.
   final bool selected;
@@ -94,6 +98,9 @@ class StateLayer extends StatefulWidget {
   /// and on what terms. The lift only applies while hovered, so it is inert
   /// on touch and a call site can name its terms unconditionally.
   final HoverLift hoverLift;
+
+  /// Whether hovering is enabled by default or overridden.
+  static bool hovers(bool? hover) => hover ?? !DeviceType.isPhone;
 
   @override
   State<StateLayer> createState() => _StateLayerState();
@@ -117,12 +124,16 @@ class _StateLayerState extends State<StateLayer> {
     final radius = BorderRadius.circular(widget.borderRadius);
 
     // The platform default: a pointer hovers, touch dips on press.
-    final hover = widget.hover ?? !DeviceType.isPhone;
+    final hover = StateLayer.hovers(widget.hover);
     final pressScale = widget.pressScale ?? DeviceType.isPhone;
 
     // Only hover when the surface accepts it and isn't selected, otherwise a
     // just-selected item under the pointer would keep a stale wash.
-    final hovered = widget.enabled && hover && !widget.selected && _hovered;
+    final hovered =
+        widget.enabled &&
+        hover &&
+        !widget.selected &&
+        (widget.hovered ?? _hovered);
     final pressed = widget.enabled && widget.press && _pressed;
 
     // Blend the (maybe translucent) surface onto the page base before reading
@@ -164,8 +175,11 @@ class _StateLayerState extends State<StateLayer> {
     return FocusableActionDetector(
       enabled: interactive,
       mouseCursor: interactive ? SystemMouseCursors.click : MouseCursor.defer,
-      onShowHoverHighlight: (value) =>
-          setState(() => _hovered = hover && value),
+      onShowHoverHighlight: (value) {
+        if (_hovered != (hover && value)) {
+          setState(() => _hovered = hover && value);
+        }
+      },
       onShowFocusHighlight: (value) => setState(() => _focused = value),
       child: GestureDetector(
         // Opaque when interactive so the whole footprint is tappable, not just

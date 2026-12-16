@@ -6,6 +6,7 @@ import 'package:air/ds/components/list_row/list_row_tokens.dart';
 import 'package:air/ds/components/state_layer/state_layer.dart';
 import 'package:air/ds/foundations/foundations.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 
 /// One row of a list: an optional leading slot, a label with an optional
 /// sublabel, and an optional trailing slot.
@@ -22,6 +23,7 @@ class ListRow extends StatelessWidget {
     this.leading,
     this.sublabel,
     this.trailing,
+    this.trailingBuilder,
     this.fill,
     this.radius,
     this.separator = true,
@@ -30,7 +32,10 @@ class ListRow extends StatelessWidget {
     this.onTap,
     this.enabled = true,
     this.hover,
-  });
+  }) : assert(
+         trailing == null || trailingBuilder == null,
+         'Pass trailing or trailingBuilder, not both',
+       );
 
   final ListRowTokens tokens;
   final String label;
@@ -38,6 +43,9 @@ class ListRow extends StatelessWidget {
   final Widget? leading;
   final String? sublabel;
   final Widget? trailing;
+
+  /// Trailing slot that reports hovering.
+  final Widget Function(bool hovered)? trailingBuilder;
 
   /// Tile fill. Set it for the tile look, leave it null for the separator look.
   final Color? fill;
@@ -86,6 +94,17 @@ class ListRow extends StatelessWidget {
       null => null,
     };
 
+    // Touch has no hover, except phones with a mouse (:
+    final trailingHover =
+        trailingBuilder != null &&
+        enabled &&
+        onTap != null &&
+        StateLayer.hovers(hover);
+
+    final trailingSlot = trailingHover
+        ? _TrailingHover(builder: trailingBuilder!)
+        : trailingBuilder?.call(false) ?? trailing;
+
     final content = Container(
       constraints: BoxConstraints(minHeight: tokens.height),
       padding: ListRowTokens.padding,
@@ -126,9 +145,9 @@ class ListRow extends StatelessWidget {
               ],
             ),
           ),
-          if (trailing != null) ...[
+          if (trailingSlot != null) ...[
             const SizedBox(width: ListRowTokens.trailingGap),
-            trailing!,
+            trailingSlot,
           ],
         ],
       ),
@@ -147,11 +166,27 @@ class ListRow extends StatelessWidget {
       surface: fill ?? palette.backgroundBase.primary,
       enabled: enabled,
       onTap: onTap,
-      hover: hover,
+      hover: trailingHover ? false : hover,
       background: decoration == null
           ? null
           : DecoratedBox(decoration: decoration),
       child: content,
+    );
+  }
+}
+
+class _TrailingHover extends HookWidget {
+  const _TrailingHover({required this.builder});
+
+  final Widget Function(bool hovered) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final hovered = useState(false);
+    return MouseRegion(
+      onEnter: (_) => hovered.value = true,
+      onExit: (_) => hovered.value = false,
+      child: ExcludeFocus(child: IgnorePointer(child: builder(hovered.value))),
     );
   }
 }
