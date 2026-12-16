@@ -9,7 +9,7 @@ use std::{future::Future, ops::AsyncFnOnce};
 use sqlx::{
     Connection, Sqlite, SqliteConnection, SqlitePool, SqliteTransaction, pool::PoolConnection,
 };
-use tracing::debug;
+use tracing::{debug, warn};
 
 use super::notification::{DbNotificationsSender, DbNotifier};
 
@@ -183,7 +183,13 @@ impl DbAccess {
     {
         let mut read = self.read().await?;
         let mut txn = read.begin().await?;
-        f(&mut txn).await // No need to commit a read transaction
+        let res = f(&mut txn).await;
+        // Wait for the end of the transaction, otherwise the pool discards the connection as still
+        // in transaction.
+        if let Err(error) = txn.txn.rollback().await {
+            warn!(%error, "Failed to end read transaction");
+        }
+        res
     }
 
     /// Executes a function within a write transaction.
@@ -386,7 +392,16 @@ where
     };
 
     // if we fail in the closure, we avoid propagating notifications
-    let value = f(&mut txn).await.inspect_err(|_| txn.notifier.clear())?;
-    txn.commit().await?;
-    Ok(value)
+    let res = f(&mut txn).await.inspect_err(|_| txn.notifier.clear());
+    // Wait for the end of the transaction, otherwise the pool discards the connection as still
+    // in transaction.
+
+    if res.is_err() {
+        if let Err(error) = txn.txn.rollback().await {
+            warn!(%error, "Failed to end read transaction");
+        }
+    } else {
+        txn.commit().await?;
+    }
+    res
 }
