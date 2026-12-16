@@ -132,6 +132,14 @@ class _Toggle extends StatelessWidget {
 
 enum _Slot { body, toggle }
 
+typedef _Paragraph = ({
+  RenderParagraph paragraph,
+  int length,
+  Matrix4 transform,
+  double top,
+  double bottom,
+});
+
 /// Cuts [body] at the last whole line above [maxHeight], [toggle] below.
 class _Collapsible
     extends SlottedMultiChildRenderObjectWidget<_Slot, RenderBox> {
@@ -271,41 +279,89 @@ class _RenderCollapsible extends RenderBox
   }
 
   /// The highest cut at or above [limit] that crosses no line of text.
+  ///
+  /// Only text above [limit] is visited, and only the lines at the cut are
+  /// measured. Extents come from carets, since a descendant's size is off
+  /// limits.
   static double _cutAbove(RenderBox body, double limit) {
-    final lines = <Rect>[];
-    void visit(RenderObject child) {
-      if (child is! RenderParagraph) return child.visitChildren(visit);
-      final length = child.text.toPlainText(includeSemanticsLabels: false);
-      final transform = child.getTransformTo(body);
-      for (final box in child.getBoxesForSelection(
-        TextSelection(baseOffset: 0, extentOffset: length.length),
-        boxHeightStyle: ui.BoxHeightStyle.max,
-      )) {
-        lines.add(MatrixUtils.transformRect(transform, box.toRect()));
+    final paragraphs = <_Paragraph>[];
+    void visit(RenderObject parent, RenderObject child, Matrix4 transform) {
+      final m = transform.clone();
+      parent.applyPaintTransform(child, m);
+      final top = MatrixUtils.transformPoint(m, Offset.zero).dy;
+      if (top >= limit) return;
+      if (child is! RenderParagraph) {
+        return child.visitChildren((c) => visit(child, c, m));
       }
+      final length = child.text
+          .toPlainText(includeSemanticsLabels: false)
+          .length;
+      if (length == 0) return;
+      final end = TextPosition(offset: length);
+      final bottom =
+          child.getOffsetForCaret(end, .zero).dy +
+          child.getFullHeightForCaret(end);
+      paragraphs.add((
+        paragraph: child,
+        length: length,
+        transform: m,
+        top: top,
+        bottom: top + bottom,
+      ));
     }
 
-    body.visitChildren(visit);
+    body.visitChildren((c) => visit(body, c, Matrix4.identity()));
 
     // Moving up can cross a line beside the one moved for, in a table row.
     var cut = limit;
     for (var moved = true; moved;) {
       moved = false;
-      for (final line in lines) {
-        if (line.top < cut - 0.5 && line.bottom > cut + 0.5) {
+      for (final p in paragraphs) {
+        if (p.top >= cut || p.bottom <= cut) continue;
+        final line = _lineAt(p, cut);
+        if (line != null && line.top < cut - 0.5 && line.bottom > cut + 0.5) {
           cut = line.top;
           moved = true;
         }
       }
     }
-    // Up to the last line, so the fade never lands on a gap between blocks.
+
+    // Up to the last line with text, so the fade never lands on a gap.
+    final above = paragraphs.where((p) => p.top < cut).toList()
+      ..sort((a, b) => b.bottom.compareTo(a.bottom));
     var bottom = 0.0;
-    for (final line in lines) {
-      if (line.width > 0 && line.bottom <= cut + 0.5) {
-        bottom = math.max(bottom, line.bottom);
+    for (final p in above) {
+      var y = math.min(p.bottom, cut);
+      if (y <= bottom) break;
+      while (y > p.top + 0.5) {
+        final line = _lineAt(p, y - 0.5);
+        if (line == null) {
+          y -= 1;
+        } else if (line.width > 0) {
+          bottom = math.max(bottom, line.bottom);
+          break;
+        } else {
+          y = line.top;
+        }
       }
     }
     return bottom > 0 ? bottom : limit;
+  }
+
+  /// The line of [p] at [y], in body coordinates.
+  static Rect? _lineAt(_Paragraph p, double y) {
+    final paragraph = p.paragraph;
+    final origin = MatrixUtils.transformPoint(p.transform, Offset.zero);
+    final offset = paragraph
+        .getPositionForOffset(Offset(0, y - origin.dy))
+        .offset;
+    final start = math.min(offset, p.length - 1);
+    final boxes = paragraph.getBoxesForSelection(
+      TextSelection(baseOffset: start, extentOffset: start + 1),
+      boxHeightStyle: ui.BoxHeightStyle.max,
+    );
+    if (boxes.isEmpty) return null;
+    return boxes.first.toRect().shift(origin);
   }
 
   @override
