@@ -52,6 +52,15 @@ Future<Uint8List> renderQrShareImage(
 }) async {
   final base = DefaultTextStyle.of(context).style;
   final direction = Directionality.of(context);
+  // We lay out the text only once the mark has loaded, since a failed load
+  // would skip the disposal of the text painters.
+  final mark = await vg.loadPicture(
+    SvgAssetLoader(
+      _markAsset,
+      theme: SvgTheme(currentColor: QrShareImageTokens.markColor),
+    ),
+    null,
+  );
   final labelText = _layoutText(
     label,
     base.merge(typeScale.body.l.style(color: QrShareImageTokens.labelColor)),
@@ -62,13 +71,6 @@ Future<Uint8List> renderQrShareImage(
     caption,
     base.merge(typeScale.body.s.style(color: QrShareImageTokens.captionColor)),
     direction,
-  );
-  final mark = await vg.loadPicture(
-    SvgAssetLoader(
-      _markAsset,
-      theme: SvgTheme(currentColor: QrShareImageTokens.markColor),
-    ),
-    null,
   );
   try {
     return await _encode(

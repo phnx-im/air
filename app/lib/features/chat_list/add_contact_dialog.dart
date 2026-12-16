@@ -17,7 +17,6 @@ import 'package:air/features/chat_list/contact_options.dart';
 import 'package:air/features/qr_scanner/qr_scanner.dart';
 import 'package:air/features/user/user_cubit.dart';
 import 'package:air/l10n/l10n.dart';
-import 'package:air/platform/app_settings.dart';
 import 'package:air/util/scaffold_messenger.dart';
 import 'package:air/util/username_input_formatter.dart';
 import 'package:flutter/widgets.dart';
@@ -32,6 +31,9 @@ Future<ScannedContactCode?> _decodeContactQrCode(
 ) => decodeContactQrCode(frame: frame);
 
 enum _Step { options, username, scan }
+
+/// What the username form waits for.
+enum _Pending { lookup, request }
 
 /// How long a failed lookup of a scanned code stands before we try again. The
 /// camera sees the code many times a second, and a retry per frame would
@@ -50,7 +52,6 @@ class AddContactDialog extends StatefulWidget {
     this.username,
     this.openCamera = openScannerCamera,
     this.decodeQrCode = _decodeContactQrCode,
-    this.openSettings = openAppSettings,
   });
 
   /// A username from an opened contact link.
@@ -58,9 +59,6 @@ class AddContactDialog extends StatefulWidget {
 
   final ScannerCameraOpener openCamera;
   final QrFrameDecoder<ScannedContactCode> decodeQrCode;
-
-  /// Opens the system settings, where the user can allow the camera.
-  final Future<void> Function() openSettings;
 
   @override
   State<AddContactDialog> createState() => _AddContactDialogState();
@@ -76,9 +74,18 @@ class _AddContactDialogState extends State<AddContactDialog> {
 
   /// The hash of the username in the field, once the lookup found it.
   UsernameHash? _hash;
-  late bool _inputValid = widget.username != null;
-  bool _submitting = false;
+  _Pending? _pending;
+
+  /// Identifies the submit that [_pending] waits for. Only that submit clears
+  /// [_pending], not an older lookup that still runs.
+  int _pendingId = 0;
+
   String? _error;
+
+  /// Whether the username form focuses its field when it opens. Only a user
+  /// who chose to type gets the keyboard. A username from a link or a scanned
+  /// code needs no typing.
+  bool _autofocus = false;
 
   @override
   void initState() {
@@ -99,38 +106,59 @@ class _AddContactDialogState extends State<AddContactDialog> {
 
   void _goTo(_Step step) => setState(() => _step = step);
 
+  void _typeUsername() => setState(() {
+    _autofocus = true;
+    _step = .username;
+  });
+
+  /// Steps back to the options, unless a request is on its way.
+  ///
+  /// A request that goes through closes the dialog. It must not close the form
+  /// of another contact that the user went on to. A lookup needs no such
+  /// guard, since its result is dropped once the field holds another username.
+  void _back() {
+    if (_pending != .request) _goTo(.options);
+  }
+
+  /// Steps back on the system back like the header's back button. On the
+  /// options it leaves the system back to the router, which closes the dialog.
+  ///
+  /// A `PopScope` would also catch Escape and a tap outside. Those close the
+  /// dialog from any step, as they do for every other dialog.
+  Future<bool> _onSystemBack() async {
+    if (_step == .options) return false;
+    _back();
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
     final palette = SemanticPalette.of(context);
-    // The system back and Escape step back like the header's back button, and
-    // close the dialog only from the options.
-    return PopScope(
-      canPop: _step == .options,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _goTo(.options);
-      },
+    return BackButtonListener(
+      onBackButtonPressed: _onSystemBack,
       child: AppDialog(
         header: DialogHeader(
           tokens: DialogHeaderTokens.of(context),
           title: _step == .scan
               ? loc.newConnectionDialog_scanQrCode
               : loc.newConnectionDialog_newConnectionTitle,
-          onLeading: _step == .options ? null : () => _goTo(.options),
+          onLeading: _step == .options ? null : _back,
           onTrailing: () => Navigator.of(context).pop(),
           fill: palette.backgroundElevated.primary,
         ),
         child: switch (_step) {
           .options => ContactOptionsView(
-            onAddByUsername: () => _goTo(.username),
+            onAddByUsername: _typeUsername,
             onScanQrCode: isQrScannerSupported ? () => _goTo(.scan) : null,
           ),
           .username => _UsernameForm(
             controller: _controller,
             focusNode: _focusNode,
+            autofocus: _autofocus,
             hasHash: _hash != null,
-            inputValid: _inputValid,
-            submitting: _submitting,
+            inputValid: _isValidUsername(_controller.text),
+            submitting: _pending != null,
             error: _error,
             onChanged: _onUsernameChanged,
             onSubmit: () => unawaited(_submit()),
@@ -139,8 +167,7 @@ class _AddContactDialogState extends State<AddContactDialog> {
             openCamera: widget.openCamera,
             decode: widget.decodeQrCode,
             onAccepted: _openUsernameForm,
-            onAddByUsername: () => _goTo(.username),
-            onOpenSettings: () => unawaited(widget.openSettings()),
+            onAddByUsername: _typeUsername,
           ),
         },
       ),
@@ -152,7 +179,6 @@ class _AddContactDialogState extends State<AddContactDialog> {
   void _onUsernameChanged(String value) => setState(() {
     _error = null;
     _hash = null;
-    _inputValid = _isValidUsername(value);
   });
 
   bool _isValidUsername(String value) {
@@ -162,6 +188,7 @@ class _AddContactDialogState extends State<AddContactDialog> {
   }
 
   Future<void> _submit() async {
+    if (_pending != null) return;
     final normalized = UsernameInputFormatter.normalize(_controller.text);
     if (normalized.isEmpty) {
       setState(
@@ -173,7 +200,8 @@ class _AddContactDialogState extends State<AddContactDialog> {
     }
     final username = UiUsername(plaintext: normalized);
     final hash = _hash;
-    setState(() => _submitting = true);
+    final id = ++_pendingId;
+    setState(() => _pending = hash == null ? .lookup : .request);
     try {
       if (hash == null) {
         await _checkUsername(username);
@@ -181,7 +209,7 @@ class _AddContactDialogState extends State<AddContactDialog> {
         await _sendRequest(username, hash);
       }
     } finally {
-      if (mounted) setState(() => _submitting = false);
+      if (mounted && id == _pendingId) setState(() => _pending = null);
     }
   }
 
@@ -208,6 +236,7 @@ class _AddContactDialogState extends State<AddContactDialog> {
       });
     } catch (e, stackTrace) {
       _log.severe("Failed to check username: $e", e, stackTrace);
+      if (!mounted || !_fieldHolds(username)) return;
       showSnackBarStandalone(
         (loc) => loc.newConnectionDialog_error(username.plaintext),
         tone: .danger,
@@ -254,12 +283,16 @@ class _AddContactDialogState extends State<AddContactDialog> {
 
   /// Shows [username] in the username form, already looked up, the same as
   /// a typed username after "Check".
+  ///
+  /// A lookup that still runs is for the username the field held before. The
+  /// form does not wait for it.
   void _openUsernameForm(UiUsername username, UsernameHash hash) =>
       setState(() {
         _controller.text = username.plaintext;
         _hash = hash;
-        _inputValid = true;
         _error = null;
+        _pending = null;
+        _autofocus = false;
         _step = .username;
       });
 }
@@ -292,6 +325,7 @@ class _UsernameForm extends StatelessWidget {
   const _UsernameForm({
     required this.controller,
     required this.focusNode,
+    required this.autofocus,
     required this.hasHash,
     required this.inputValid,
     required this.submitting,
@@ -302,6 +336,7 @@ class _UsernameForm extends StatelessWidget {
 
   final TextEditingController controller;
   final FocusNode focusNode;
+  final bool autofocus;
   final bool hasHash;
   final bool inputValid;
   final bool submitting;
@@ -320,7 +355,7 @@ class _UsernameForm extends StatelessWidget {
           tokens: AppTextInputTokens.current,
           label: loc.newConnectionDialog_inputLabel,
           autocorrect: false,
-          autofocus: !hasHash,
+          autofocus: autofocus,
           controller: controller,
           focusNode: focusNode,
           inputFormatters: const [UsernameInputFormatter()],
@@ -408,14 +443,12 @@ class _ScanStep extends StatefulWidget {
     required this.decode,
     required this.onAccepted,
     required this.onAddByUsername,
-    required this.onOpenSettings,
   });
 
   final ScannerCameraOpener openCamera;
   final QrFrameDecoder<ScannedContactCode> decode;
   final void Function(UiUsername username, UsernameHash hash) onAccepted;
   final VoidCallback onAddByUsername;
-  final VoidCallback onOpenSettings;
 
   @override
   State<_ScanStep> createState() => _ScanStepState();
@@ -526,22 +559,12 @@ class _ScanStepState extends State<_ScanStep> {
         Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: _maxSize),
-            child: AspectRatio(
-              aspectRatio: 1,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(CornerRadius.px16),
-                child: ColoredBox(
-                  color: palette.backgroundBase.secondary,
-                  child: QrScannerView(
-                    openCamera: widget.openCamera,
-                    decode: widget.decode,
-                    onScanned: _onScanned,
-                    manualEntryLabel: loc.newConnectionDialog_addByUsername,
-                    onManualEntry: widget.onAddByUsername,
-                    onOpenSettings: widget.onOpenSettings,
-                  ),
-                ),
-              ),
+            child: QrScannerView(
+              openCamera: widget.openCamera,
+              decode: widget.decode,
+              onScanned: _onScanned,
+              manualEntryLabel: loc.newConnectionDialog_addByUsername,
+              onManualEntry: widget.onAddByUsername,
             ),
           ),
         ),

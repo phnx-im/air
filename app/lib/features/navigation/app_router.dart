@@ -302,7 +302,7 @@ bool isPageless(Route<dynamic> route) => route.settings is! Page;
 /// pageless, and returns null when a page is on top.
 ///
 /// The route gets `maybePop` rather than `pop`. A `PopScope` in it then takes
-/// the back button for itself, as a dialog with steps does to step back.
+/// the back button for itself, as a modal page stack does to go up a level.
 @visibleForTesting
 Future<bool>? popPagelessRoute(NavigatorState navigator) {
   Route<dynamic>? top;

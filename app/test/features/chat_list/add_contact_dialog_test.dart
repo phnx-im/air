@@ -31,8 +31,6 @@ import '../qr_scanner/fake_scanner_camera.dart';
 
 class _MockRustLibApi extends Mock implements RustLibApi {}
 
-class _MockChatsRepository extends Mock implements ChatsRepository {}
-
 class _FakeUsernameHash extends Fake implements UsernameHash {}
 
 const _alice = UiUsername(plaintext: 'alice');
@@ -100,7 +98,7 @@ void main() {
   final loc = lookupAppLocalizations(const Locale('en'));
 
   late MockUserCubit userCubit;
-  late _MockChatsRepository chatsRepository;
+  late MockChatsRepository chatsRepository;
   late _MockRustLibApi api;
 
   setUpAll(() {
@@ -110,7 +108,7 @@ void main() {
 
   setUp(() {
     userCubit = MockUserCubit();
-    chatsRepository = _MockChatsRepository();
+    chatsRepository = MockChatsRepository();
     when(() => userCubit.state)
         .thenReturn(MockUiUser(id: 1, usernames: const [_ellie, _firefly]));
     when(
@@ -140,11 +138,29 @@ void main() {
     UiUsername? username,
     ScannerCameraOpener? openCamera,
     QrFrameDecoder<ScannedContactCode>? decode,
-    Future<void> Function()? openSettings,
     Size size = phoneViewSize,
     bool settle = true,
   }) async {
     sizeView(tester, size);
+    final routerConfig = homeRouterConfig(
+      Scaffold(
+        body: Builder(
+          builder: (context) => Center(
+            child: TextButton(
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => AddContactDialog(
+                  username: username,
+                  openCamera: openCamera ?? () async => FakeScannerCamera(),
+                  decodeQrCode: decode ?? (_, _) async => null,
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
     await tester.pumpWidget(
       MultiProvider(
         providers: [
@@ -152,30 +168,12 @@ void main() {
           Provider<ChatsRepository>.value(value: chatsRepository),
         ],
         child: Builder(
-          builder: (context) => MaterialApp(
+          builder: (context) => MaterialApp.router(
             debugShowCheckedModeBanner: false,
             theme: testThemeData(MediaQuery.platformBrightnessOf(context)),
             localizationsDelegates: appLocalizationsDelegates,
             builder: (context, child) => RootScaffold(child: child!),
-            home: Scaffold(
-              body: Builder(
-                builder: (context) => Center(
-                  child: TextButton(
-                    onPressed: () => showDialog<void>(
-                      context: context,
-                      builder: (_) => AddContactDialog(
-                        username: username,
-                        openCamera:
-                            openCamera ?? () async => FakeScannerCamera(),
-                        decodeQrCode: decode ?? (_, _) async => null,
-                        openSettings: openSettings ?? () async {},
-                      ),
-                    ),
-                    child: const Text('open'),
-                  ),
-                ),
-              ),
-            ),
+            routerConfig: routerConfig,
           ),
         ),
       ),
@@ -204,6 +202,18 @@ void main() {
   final backButton = find.byWidgetPredicate(
     (widget) => widget is AppIcon && widget.type == AppIconType.arrowLeft,
   );
+  final closeButton = find.byWidgetPredicate(
+    (widget) => widget is AppIcon && widget.type == AppIconType.x,
+  );
+
+  bool fieldFocused(WidgetTester tester) =>
+      tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus;
+
+  Future<AddUsernameContactError?> requestToAlice() =>
+      chatsRepository.createContactChat(
+        username: _alice,
+        hash: any(named: 'hash'),
+      );
 
   group('AddContactDialog options', () {
     testWidgets('renders correctly', (tester) async {
@@ -371,11 +381,7 @@ void main() {
     testWidgets('closes with the close button', (tester) async {
       await openDialog(tester);
 
-      await tester.tap(
-        find.byWidgetPredicate(
-          (widget) => widget is AppIcon && widget.type == AppIconType.x,
-        ),
-      );
+      await tester.tap(closeButton);
       await tester.pumpAndSettle();
 
       expect(find.byType(AddContactDialog), findsNothing);
@@ -390,6 +396,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(EditableText), findsOneWidget);
+      expect(fieldFocused(tester), isTrue);
       expect(find.text(loc.newConnectionDialog_confirm1), findsOneWidget);
 
       await tester.tap(backButton);
@@ -404,12 +411,7 @@ void main() {
     ) async {
       when(() => userCubit.checkUsernameExists(username: _alice))
           .thenAnswer((_) async => _FakeUsernameHash());
-      when(
-        () => chatsRepository.createContactChat(
-          username: _alice,
-          hash: any(named: 'hash'),
-        ),
-      ).thenAnswer((_) async => null);
+      when(requestToAlice).thenAnswer((_) async => null);
       await openDialog(tester);
       await tester.tap(find.text(loc.newConnectionDialog_addByUsername));
       await tester.pumpAndSettle();
@@ -421,12 +423,7 @@ void main() {
       await tester.tap(find.text(loc.newConnectionDialog_confirm2));
       await tester.pumpAndSettle();
 
-      verify(
-        () => chatsRepository.createContactChat(
-          username: _alice,
-          hash: any(named: 'hash'),
-        ),
-      ).called(1);
+      verify(requestToAlice).called(1);
       expect(find.byType(AddContactDialog), findsNothing);
     });
 
@@ -473,6 +470,45 @@ void main() {
         findsOneWidget,
       );
       expect(find.text(loc.newConnectionDialog_confirm2), findsOneWidget);
+    });
+
+    testWidgets('leaves the keyboard down for a linked username', (
+      tester,
+    ) async {
+      final lookup = Completer<UsernameHash?>();
+      when(() => userCubit.checkUsernameExists(username: _alice))
+          .thenAnswer((_) => lookup.future);
+
+      await openDialog(tester, username: _alice, settle: false);
+
+      expect(fieldFocused(tester), isFalse);
+      expect(tester.testTextInput.isVisible, isFalse);
+    });
+
+    testWidgets('tells when the lookup fails', (tester) async {
+      when(() => userCubit.checkUsernameExists(username: _alice))
+          .thenThrow(StateError('offline'));
+
+      await openDialog(tester, username: _alice);
+
+      expect(find.text(loc.newConnectionDialog_error('alice')), findsOneWidget);
+    });
+
+    testWidgets('drops a failed lookup once the dialog is closed', (
+      tester,
+    ) async {
+      final lookup = Completer<UsernameHash?>();
+      when(() => userCubit.checkUsernameExists(username: _alice))
+          .thenAnswer((_) => lookup.future);
+      await openDialog(tester, username: _alice, settle: false);
+
+      await tester.tapAt(const Offset(4, 4));
+      await tester.pumpAndSettle();
+      lookup.completeError(StateError('offline'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AddContactDialog), findsNothing);
+      expect(find.text(loc.newConnectionDialog_error('alice')), findsNothing);
     });
 
     testWidgets('shows that the linked username was not found', (tester) async {
@@ -535,7 +571,7 @@ void main() {
       expect(find.text(loc.newConnectionDialog_scanInstruction), findsNothing);
     });
 
-    testWidgets('goes back to the options on Escape', (tester) async {
+    testWidgets('closes from the username form on Escape', (tester) async {
       await openDialog(tester, size: desktopViewSize);
       await tester.tap(find.text(loc.newConnectionDialog_addByUsername));
       await tester.pumpAndSettle();
@@ -543,10 +579,63 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
 
-      expect(find.byType(AddContactDialog), findsOneWidget);
-      expect(find.byType(EditableText), findsNothing);
-      expect(find.text(loc.newConnectionDialog_addByUsername), findsOneWidget);
+      expect(find.byType(AddContactDialog), findsNothing);
     }, variant: desktopPlatform);
+
+    testWidgets('closes a linked username with one tap outside', (
+      tester,
+    ) async {
+      when(() => userCubit.checkUsernameExists(username: _alice))
+          .thenAnswer((_) async => _FakeUsernameHash());
+      await openDialog(tester, username: _alice);
+
+      await tester.tapAt(const Offset(4, 4));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AddContactDialog), findsNothing);
+    });
+
+    testWidgets('stays on the form while the request is on its way', (
+      tester,
+    ) async {
+      final request = Completer<AddUsernameContactError?>();
+      when(() => userCubit.checkUsernameExists(username: _alice))
+          .thenAnswer((_) async => _FakeUsernameHash());
+      when(requestToAlice).thenAnswer((_) => request.future);
+      await openDialog(tester, username: _alice);
+      await tester.tap(find.text(loc.newConnectionDialog_confirm2));
+      await tester.pump();
+
+      await tester.tap(backButton);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+
+      expect(find.byType(EditableText), findsOneWidget);
+      expect(find.text(loc.newConnectionDialog_scanQrCode), findsNothing);
+
+      request.complete(null);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AddContactDialog), findsNothing);
+    });
+
+    testWidgets('sends one request for a repeated Enter', (tester) async {
+      final request = Completer<AddUsernameContactError?>();
+      when(() => userCubit.checkUsernameExists(username: _alice))
+          .thenAnswer((_) async => _FakeUsernameHash());
+      when(requestToAlice).thenAnswer((_) => request.future);
+      await openDialog(tester, username: _alice);
+      await tester.showKeyboard(find.byType(EditableText));
+
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      request.complete(null);
+      await tester.pumpAndSettle();
+
+      verify(requestToAlice).called(1);
+    });
 
     testWidgets('closes from the username form with the close button', (
       tester,
@@ -555,11 +644,7 @@ void main() {
       await tester.tap(find.text(loc.newConnectionDialog_addByUsername));
       await tester.pumpAndSettle();
 
-      await tester.tap(
-        find.byWidgetPredicate(
-          (widget) => widget is AppIcon && widget.type == AppIconType.x,
-        ),
-      );
+      await tester.tap(closeButton);
       await tester.pumpAndSettle();
 
       expect(find.byType(AddContactDialog), findsNothing);
@@ -579,14 +664,12 @@ void main() {
     /// per frame, and nothing once they run out.
     Future<void> openScanner(
       WidgetTester tester, {
-      Future<void> Function()? openSettings,
       ScannerCameraOpener? openCamera,
     }) async {
       await openDialog(
         tester,
         openCamera: openCamera ?? () async => camera,
         decode: (_, _) async => codes.isEmpty ? null : codes.removeAt(0),
-        openSettings: openSettings,
       );
       await tester.tap(find.text(loc.newConnectionDialog_scanQrCode));
       await tester.pumpAndSettle();
@@ -624,11 +707,34 @@ void main() {
       expect(camera.disposed, isTrue);
       final field = tester.widget<EditableText>(find.byType(EditableText));
       expect(field.controller.text, 'alice');
+      expect(fieldFocused(tester), isFalse);
       expect(
         find.text(loc.newConnectionDialog_handleExists('alice')),
         findsOneWidget,
       );
       expect(find.text(loc.newConnectionDialog_confirm2), findsOneWidget);
+    });
+
+    testWidgets('leaves the keyboard down for a code scanned after typing', (
+      tester,
+    ) async {
+      when(() => userCubit.checkUsernameExists(username: _alice))
+          .thenAnswer((_) async => _FakeUsernameHash());
+      await openDialog(
+        tester,
+        openCamera: () async => camera,
+        decode: (_, _) async => codes.isEmpty ? null : codes.removeAt(0),
+      );
+      await tester.tap(find.text(loc.newConnectionDialog_addByUsername));
+      await tester.pumpAndSettle();
+      await tester.tap(backButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(loc.newConnectionDialog_scanQrCode));
+      await tester.pumpAndSettle();
+
+      await scan(tester, const .link(_alice));
+
+      expect(fieldFocused(tester), isFalse);
     });
 
     testWidgets('sends to a scanned code despite an older lookup', (
@@ -673,6 +779,84 @@ void main() {
           hash: martaHash,
         ),
       ).called(1);
+    });
+
+    /// Opens the dialog on [_alice], whose lookup waits for [linkLookup],
+    /// goes back and scans [_marta]'s code.
+    Future<void> scanOverLinkLookup(
+      WidgetTester tester,
+      Completer<UsernameHash?> linkLookup,
+    ) async {
+      when(() => userCubit.checkUsernameExists(username: _alice))
+          .thenAnswer((_) => linkLookup.future);
+      when(() => userCubit.checkUsernameExists(username: _marta))
+          .thenAnswer((_) async => _FakeUsernameHash());
+      await openDialog(
+        tester,
+        username: _alice,
+        openCamera: () async => camera,
+        decode: (_, _) async => codes.isEmpty ? null : codes.removeAt(0),
+        settle: false,
+      );
+      await tester.tap(backButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(loc.newConnectionDialog_scanQrCode));
+      await tester.pumpAndSettle();
+      codes.add(const .link(_marta));
+      camera.sendFrame();
+      // The spinner of a lookup that blocks the form never settles.
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    testWidgets('sends to a scanned code while an older lookup runs', (
+      tester,
+    ) async {
+      final linkLookup = Completer<UsernameHash?>();
+      final request = Completer<AddUsernameContactError?>();
+      when(
+        () => chatsRepository.createContactChat(
+          username: _marta,
+          hash: any(named: 'hash'),
+        ),
+      ).thenAnswer((_) => request.future);
+      await scanOverLinkLookup(tester, linkLookup);
+
+      await tester.tap(find.text(loc.newConnectionDialog_confirm2));
+      await tester.pump();
+
+      verify(
+        () => chatsRepository.createContactChat(
+          username: _marta,
+          hash: any(named: 'hash'),
+        ),
+      ).called(1);
+
+      linkLookup.complete(_FakeUsernameHash());
+      await tester.pump();
+      await tester.tap(backButton);
+      await tester.pump();
+
+      expect(find.byType(EditableText), findsOneWidget);
+
+      request.complete(null);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AddContactDialog), findsNothing);
+    });
+
+    testWidgets('drops the failure of an older lookup', (tester) async {
+      final linkLookup = Completer<UsernameHash?>();
+      await scanOverLinkLookup(tester, linkLookup);
+
+      linkLookup.completeError(StateError('offline'));
+      await tester.pumpAndSettle();
+
+      expect(find.text(loc.newConnectionDialog_error('alice')), findsNothing);
+      expect(
+        find.text(loc.newConnectionDialog_handleExists('marta')),
+        findsOneWidget,
+      );
     });
 
     testWidgets('rejects a code that is not an Air code', (tester) async {
@@ -840,18 +1024,29 @@ void main() {
     testWidgets('offers the settings when the camera is denied', (
       tester,
     ) async {
-      var settingsOpened = 0;
       await openScanner(
         tester,
         openCamera: () async =>
             throw CameraException('CameraAccessDenied', 'denied'),
-        openSettings: () async => settingsOpened += 1,
       );
 
       expect(find.text(loc.qrScanner_cameraAccessNeeded), findsOneWidget);
-      await tester.tap(find.text(loc.qrScanner_openSettings));
+      expect(find.text(loc.qrScanner_openSettings), findsOneWidget);
+    });
 
-      expect(settingsOpened, 1);
+    testWidgets('offers the username form when the camera is denied', (
+      tester,
+    ) async {
+      await openScanner(
+        tester,
+        openCamera: () async =>
+            throw CameraException('CameraAccessDenied', 'denied'),
+      );
+
+      await tester.tap(find.text(loc.newConnectionDialog_addByUsername));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(EditableText), findsOneWidget);
     });
 
     testWidgets('offers the username form without a camera', (tester) async {
@@ -861,6 +1056,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(EditableText), findsOneWidget);
+      expect(fieldFocused(tester), isTrue);
     });
   });
 }

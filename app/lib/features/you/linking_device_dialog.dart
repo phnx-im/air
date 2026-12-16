@@ -2,8 +2,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'dart:async';
-
 import 'package:air/ds/components/button/button.dart';
 import 'package:air/ds/components/button_icon/button_icon.dart';
 import 'package:air/ds/components/button_icon/button_icon_tokens.dart';
@@ -16,7 +14,6 @@ import 'package:air/core/core.dart';
 import 'package:air/l10n/app_localizations.dart';
 import 'package:air/features/qr_scanner/qr_scanner.dart';
 import 'package:air/features/user/user_cubit.dart';
-import 'package:air/platform/app_settings.dart';
 import 'package:air/util/formatting.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -59,7 +56,6 @@ class LinkDeviceModal extends HookWidget {
     this.startLinkSession = _startLinkSession,
     this.openCamera = openScannerCamera,
     this.decodeLinkingQr = _decodeLinkingQr,
-    this.openSettings = openAppSettings,
   });
 
   /// Starts the linking session for the [_LinkPage.linking] page.
@@ -70,9 +66,6 @@ class LinkDeviceModal extends HookWidget {
 
   /// Decodes the camera frames on the [_LinkPage.scanQrCode] page.
   final QrFrameDecoder<String> decodeLinkingQr;
-
-  /// Opens the system settings, where the user can allow the camera.
-  final Future<void> Function() openSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -101,7 +94,6 @@ class LinkDeviceModal extends HookWidget {
             page.value = _LinkPage.linking;
           },
           onEnterNumericCode: () => page.value = _LinkPage.numericCode,
-          onOpenSettings: () => unawaited(openSettings()),
         ),
         _LinkPage.numericCode => _NumericCodePage(
           onBack: backToChooser,
@@ -223,7 +215,6 @@ class _ScanQrCodePage extends StatelessWidget {
     required this.decodeLinkingQr,
     required this.onCodeScanned,
     required this.onEnterNumericCode,
-    required this.onOpenSettings,
   });
 
   final VoidCallback onBack;
@@ -231,11 +222,9 @@ class _ScanQrCodePage extends StatelessWidget {
   final QrFrameDecoder<String> decodeLinkingQr;
   final ValueChanged<String> onCodeScanned;
   final VoidCallback onEnterNumericCode;
-  final VoidCallback onOpenSettings;
 
   @override
   Widget build(BuildContext context) {
-    final palette = SemanticPalette.of(context);
     final loc = AppLocalizations.of(context);
 
     return Column(
@@ -247,26 +236,15 @@ class _ScanQrCodePage extends StatelessWidget {
           onBack: onBack,
         ),
         const SizedBox(height: S.s24),
-        AspectRatio(
-          aspectRatio: 1,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(CornerRadius.px16),
-            child: ColoredBox(
-              color: palette.backgroundBase.secondary,
-              child: QrScannerView(
-                openCamera: openCamera,
-                decode: decodeLinkingQr,
-                onScanned: (code) {
-                  onCodeScanned(code);
-                  return true;
-                },
-                manualEntryLabel:
-                    loc.linkedDevicesScreen_linkDialog_enterNumericCode,
-                onManualEntry: onEnterNumericCode,
-                onOpenSettings: onOpenSettings,
-              ),
-            ),
-          ),
+        QrScannerView(
+          openCamera: openCamera,
+          decode: decodeLinkingQr,
+          onScanned: (code) {
+            onCodeScanned(code);
+            return true;
+          },
+          manualEntryLabel: loc.linkedDevicesScreen_linkDialog_enterNumericCode,
+          onManualEntry: onEnterNumericCode,
         ),
       ],
     );

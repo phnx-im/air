@@ -14,6 +14,7 @@ use rxing::{
     MultiFormatReader, Reader, common::HybridBinarizer, multi::MultipleBarcodeReader,
     qrcode::cpp_port::QrReader,
 };
+use tracing::warn;
 
 /// The modules of a QR code, row by row, without a quiet zone.
 pub struct QrCodeModules {
@@ -108,12 +109,25 @@ pub(crate) fn scan_qr_code<T: Send>(
             .unwrap_or_else(|panic| panic::resume_unwind(panic));
         (scan, inverted_scan)
     });
-    match (scan?, inverted_scan?) {
-        (QrScan::Accepted(payload), _) | (_, QrScan::Accepted(payload)) => {
+    combine_scans(scan, inverted_scan)
+}
+
+/// Combines the scans of the two polarisations of a frame.
+///
+/// An accepted code wins, then a rejected one. A failed scan counts only when
+/// the other scan found no code either, since one polarisation may fail on a
+/// frame that the other reads.
+fn combine_scans<T>(
+    scan: Result<QrScan<T>>,
+    inverted_scan: Result<QrScan<T>>,
+) -> Result<QrScan<T>> {
+    match (scan, inverted_scan) {
+        (Ok(QrScan::Accepted(payload)), _) | (_, Ok(QrScan::Accepted(payload))) => {
             Ok(QrScan::Accepted(payload))
         }
-        (QrScan::Rejected, _) | (_, QrScan::Rejected) => Ok(QrScan::Rejected),
-        (QrScan::Empty, QrScan::Empty) => Ok(QrScan::Empty),
+        (Ok(QrScan::Rejected), _) | (_, Ok(QrScan::Rejected)) => Ok(QrScan::Rejected),
+        (Err(error), _) | (_, Err(error)) => Err(error),
+        (Ok(QrScan::Empty), Ok(QrScan::Empty)) => Ok(QrScan::Empty),
     }
 }
 
@@ -148,7 +162,14 @@ fn scan_image<T>(
     // The reader stops at the first code it decodes, which may be another code
     // in view. We read all codes only as a fallback, since that is slower and
     // misses more of the hard frames.
-    let results = QrReader.decode_multiple_with_hints(image, &hints)?;
+    let results = match QrReader.decode_multiple_with_hints(image, &hints) {
+        Ok(results) => results,
+        Err(error) => {
+            // The frame still shows the code the parser rejected.
+            warn!(%error, "failed to read all QR codes in a frame");
+            return Ok(QrScan::Rejected);
+        }
+    };
     let payload = results.iter().find_map(|result| parse(result.getText()));
     Ok(payload.map_or(QrScan::Rejected, QrScan::Accepted))
 }
@@ -377,19 +398,48 @@ pub(crate) mod tests {
         }
     }
 
+    fn failed_scan() -> Result<QrScan<u8>> {
+        Err(anyhow::anyhow!("failed to decode"))
+    }
+
     #[test]
-    fn accepted_code_wins_over_rejected_code() {
-        let other = Scene {
-            center: (160.0, 240.0),
-            ..Scene::centered(4.0, LIGHT)
-        };
-        let mut frame = render("hello world", &other);
-        let scene = Scene {
-            center: (480.0, 240.0),
-            ..Scene::centered(4.0, DARK)
-        };
-        draw(&mut frame, PAYLOAD, &scene);
-        assert_eq!(scan(&frame), QrScan::Accepted(PAYLOAD.to_owned()));
+    fn found_code_wins_over_failed_scan() {
+        let accepted = || Ok(QrScan::Accepted(1));
+        let rejected = || Ok(QrScan::Rejected);
+        let cases = [
+            ("accepted", accepted(), failed_scan(), QrScan::Accepted(1)),
+            (
+                "inverted accepted",
+                failed_scan(),
+                accepted(),
+                QrScan::Accepted(1),
+            ),
+            ("rejected", rejected(), failed_scan(), QrScan::Rejected),
+            (
+                "inverted rejected",
+                failed_scan(),
+                rejected(),
+                QrScan::Rejected,
+            ),
+            (
+                "accepted over rejected",
+                rejected(),
+                accepted(),
+                QrScan::Accepted(1),
+            ),
+        ];
+        for (name, scan, inverted_scan, expected) in cases {
+            let combined = combine_scans(scan, inverted_scan).unwrap();
+            assert_eq!(combined, expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn failed_scan_wins_over_empty_scan() {
+        let empty = || Ok(QrScan::Empty);
+        assert!(combine_scans(failed_scan(), empty()).is_err());
+        assert!(combine_scans(empty(), failed_scan()).is_err());
+        assert_eq!(combine_scans(empty(), empty()).unwrap(), QrScan::Empty);
     }
 
     #[test]

@@ -65,7 +65,7 @@ void main() {
                 },
             manualEntryLabel: _manualEntry,
             onManualEntry: () => manualEntryTaps += 1,
-            onOpenSettings: () => settingsOpened += 1,
+            openSettings: () async => settingsOpened += 1,
           ),
         ),
       );
@@ -382,6 +382,21 @@ void main() {
       expect(find.text(_cameraAccessNeeded), findsOneWidget);
     });
 
+    testWidgets('offers manual entry when the permission is denied', (
+      tester,
+    ) async {
+      await pumpScanner(
+        tester,
+        openCamera: () async =>
+            throw CameraException('CameraAccessDenied', 'denied'),
+      );
+
+      await tester.tap(find.text(_manualEntry));
+
+      expect(manualEntryTaps, 1);
+      expect(settingsOpened, 0);
+    });
+
     testWidgets('offers the settings when the permission is denied', (
       tester,
     ) async {
@@ -399,7 +414,6 @@ void main() {
       );
 
       expect(find.text(_cameraAccessNeeded), findsOneWidget);
-      expect(find.text(_manualEntry), findsNothing);
       expect(placeholderIcon, findsNothing);
 
       await tester.tap(find.text(_openSettings));
