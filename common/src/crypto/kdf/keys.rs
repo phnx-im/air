@@ -9,6 +9,7 @@
 
 use crate::crypto::{
     RawKey,
+    hpke::{HpkeKeyType, HpkeSuite},
     indexed_aead::keys::{Key, RandomlyGeneratable},
 };
 
@@ -32,6 +33,10 @@ impl KdfDerivable<RatchetSecret, Vec<u8>, KDF_KEY_SIZE> for RatchetSecret {
 pub struct ConnectionKeyType;
 
 impl RawKey for ConnectionKeyType {}
+
+impl HpkeKeyType for ConnectionKeyType {
+    const SUITE: HpkeSuite = HpkeSuite::X25519;
+}
 
 /// Exporter secret for a self-group, scoped to a single group, epoch and
 /// component.

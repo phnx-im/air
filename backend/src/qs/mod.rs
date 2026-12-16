@@ -89,6 +89,11 @@ mod client_reconciliation;
 mod client_record;
 pub mod ds_api;
 pub mod errors;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "used by key package storage in the next commit")
+)]
+mod friendship_token_keys;
 pub mod grpc;
 mod key_package;
 pub mod network_provider;

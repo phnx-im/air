@@ -222,6 +222,7 @@ dependencies = [
  "hex",
  "hkdf",
  "hmac",
+ "hpke-rs",
  "insta",
  "mimi-room-policy",
  "mimi_content",

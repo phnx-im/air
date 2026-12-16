@@ -9,6 +9,9 @@ pub enum KeyGenerationError {
     /// Error generating signature keypair
     #[error("Error generating signature keypair")]
     KeypairGeneration,
+    /// Error deriving an HPKE key pair from a seed
+    #[error("Error deriving an HPKE key pair from a seed")]
+    HpkeKeyPairDerivation,
 }
 
 #[derive(Debug, Error)]
