@@ -20,6 +20,7 @@ import 'package:air/ds/patterns/message_meta/message_meta.dart';
 import 'package:air/ds/patterns/message_row/message_row.dart';
 import 'package:air/ds/patterns/message_row/message_row_tokens.dart';
 import 'package:air/ds/patterns/message_text/message_text.dart';
+import 'package:air/ds/patterns/message_text/message_text_tokens.dart';
 import 'package:air/ds/patterns/popup_menu/popup_menu.dart';
 import 'package:air/ds/patterns/reply_block/reply_block.dart';
 import 'package:air/features/attachments/attachment_actions.dart';
@@ -1361,9 +1362,14 @@ class _MessageContent extends StatelessWidget {
     collapsedHeight: _collapsedHeight(context),
   );
 
-  // Ignores keyboard and composer so the cut holds while typing.
-  double _collapsedHeight(BuildContext context) =>
-      (MediaQuery.sizeOf(context).height - Chrome.barHeight) / 2;
+  double _collapsedHeight(BuildContext context) {
+    final body = typeScale.body.regular;
+    final fontSize = MediaQuery.textScalerOf(context).scale(body.fontSize);
+    return MessageTextTokens.collapsedLines *
+        fontSize *
+        body.lineHeightPx /
+        body.fontSize;
+  }
 
   Widget _placeholder(BuildContext context, String text) =>
       SelectionContainer.disabled(
