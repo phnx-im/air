@@ -2,6 +2,9 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
+import 'package:bloc_test/bloc_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -151,6 +154,39 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(position.pixels, 0);
+    });
+
+    testWidgets('a quick tab round trip leaves the lists scrollable', (
+      tester,
+    ) async {
+      const chatsState = NavigationState.home();
+      const profileState = NavigationState.home(
+        home: HomeNavigationState(activeTab: HomeTab.profile),
+      );
+      final states = StreamController<NavigationState>();
+      whenListen(navigationCubit, states.stream, initialState: chatsState);
+
+      await tester.pumpWidget(
+        buildSubject(
+          chats: List.generate(30, (index) => chats[index % chats.length]),
+          home: const HomeScreen(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      states.add(profileState);
+      await tester.pump(const Duration(milliseconds: 50));
+      states.add(chatsState);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.byType(ChatListView), findsNWidgets(2));
+
+      await tester.drag(
+        find.byType(ChatListView).last,
+        const Offset(0, -200),
+        warnIfMissed: false,
+      );
+      await tester.pumpAndSettle();
+      await states.close();
     });
 
     testWidgets('desktop layout empty', (tester) async {

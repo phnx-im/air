@@ -40,21 +40,13 @@ class _HomeScreenMobileLayout extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    final chatsScrollController = useScrollController();
-    final profileScrollController = useScrollController();
+    final chatsScrollToTop = useValueNotifier(0);
+    final profileScrollToTop = useValueNotifier(0);
 
-    void scrollToTop(HomeTab tab) {
-      final controller = switch (tab) {
-        HomeTab.chats => chatsScrollController,
-        HomeTab.profile => profileScrollController,
-      };
-      if (!controller.hasClients) return;
-      controller.animateTo(
-        0,
-        duration: Effect.duration(MotionPreset.regular),
-        curve: Effect.easeOutQuart,
-      );
-    }
+    void scrollToTop(HomeTab tab) => switch (tab) {
+      HomeTab.chats => chatsScrollToTop.value++,
+      HomeTab.profile => profileScrollToTop.value++,
+    };
 
     final activeTab = context.select(
       (NavigationCubit cubit) => switch (cubit.state) {
@@ -75,11 +67,11 @@ class _HomeScreenMobileLayout extends HookWidget {
               HomeTab.chats => ChatListView(
                 key: const ValueKey(HomeTab.chats),
                 scaffold: true,
-                scrollController: chatsScrollController,
+                scrollToTop: chatsScrollToTop,
               ),
               HomeTab.profile => YouScreen(
                 key: const ValueKey(HomeTab.profile),
-                scrollController: profileScrollController,
+                scrollToTop: profileScrollToTop,
               ),
             },
           ),
