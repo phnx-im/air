@@ -89,13 +89,10 @@ mod client_reconciliation;
 mod client_record;
 pub mod ds_api;
 pub mod errors;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "used by key package storage in the next commit")
-)]
 mod friendship_token_keys;
 pub mod grpc;
-mod key_package;
+pub(crate) mod key_package;
+mod key_package_backfill;
 pub mod network_provider;
 pub mod qs_api;
 mod queue;
@@ -127,28 +124,13 @@ impl BackendService for Qs {
         max_devices: u32,
         stop: CancellationToken,
     ) -> Result<Self, ServiceCreationError> {
-        // Check if the requisite key material exists and if it doesn't, generate it.
-
-        let decryption_key_exists = StorableClientIdDecryptionKey::load(&db_pool)
-            .await?
-            .is_some();
-        if !decryption_key_exists {
-            StorableClientIdDecryptionKey::generate_and_store(&db_pool)
-                .await
-                .map_err(|e| ServiceCreationError::InitializationFailed(Box::new(e)))?;
-        }
-
-        let queues = Queues::new(db_pool.clone(), stop.clone()).await?;
-
-        Ok(Self {
-            domain,
-            db_pool,
-            queues,
-            version_policy,
-            max_devices: MaxDevices::new(max_devices),
-            pseudonymizer: Pseudonymizer::random(),
-            stop,
-        })
+        let qs = Self::build(db_pool, domain, version_policy, max_devices, stop).await?;
+        tokio::spawn(
+            qs.stop
+                .clone()
+                .run_until_cancelled_owned(key_package_backfill::sweep(qs.db_pool.clone())),
+        );
+        Ok(qs)
     }
 
     fn describe_metrics() {
@@ -173,6 +155,38 @@ impl BackendService for Qs {
 }
 
 impl Qs {
+    /// Builds the QS without starting the key package sweep.
+    async fn build(
+        db_pool: PgPool,
+        domain: Fqdn,
+        version_policy: VersionPolicy,
+        max_devices: u32,
+        stop: CancellationToken,
+    ) -> Result<Self, ServiceCreationError> {
+        // Check if the requisite key material exists and if it doesn't, generate it.
+
+        let decryption_key_exists = StorableClientIdDecryptionKey::load(&db_pool)
+            .await?
+            .is_some();
+        if !decryption_key_exists {
+            StorableClientIdDecryptionKey::generate_and_store(&db_pool)
+                .await
+                .map_err(|e| ServiceCreationError::InitializationFailed(Box::new(e)))?;
+        }
+
+        let queues = Queues::new(db_pool.clone(), stop.clone()).await?;
+
+        Ok(Self {
+            domain,
+            db_pool,
+            queues,
+            version_policy,
+            max_devices: MaxDevices::new(max_devices),
+            pseudonymizer: Pseudonymizer::random(),
+            stop,
+        })
+    }
+
     #[cfg(feature = "test_utils")]
     pub fn max_devices_handle(&self) -> MaxDevices {
         self.max_devices.clone()

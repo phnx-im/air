@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use aircommon::{
-    codec::PersistenceCodec,
     identifiers::QsClientId,
     messages::{
         FriendshipToken,
@@ -28,8 +27,10 @@ use crate::{
         QsEncryptionKeyError, QsKeyPackageError, QsPublishKeyPackagesError, QsStageKeyPackagesError,
     },
     qs::{
-        Qs, client_id_decryption_key::StorableClientIdDecryptionKey,
-        key_package::StorableKeyPackage, staged_key_package::StagedKeyPackages,
+        Qs,
+        client_id_decryption_key::StorableClientIdDecryptionKey,
+        key_package::StorableKeyPackage,
+        staged_key_package::{StagedKeyPackage, StagedKeyPackages},
         user_record::UserRecord,
     },
 };
@@ -69,15 +70,15 @@ impl Qs {
         }
 
         let mut txn = self.db_pool.begin().await?;
-        let user_id = UserRecord::lock_active_owner_for_write(&mut *txn, &sender)
+        let owner = UserRecord::lock_active_owner_for_write(txn.as_mut(), &sender)
             .await?
             .ok_or(QsPublishKeyPackagesError::UnknownUser)?;
         if let Some(last_resort_key_package) = last_resort_key_package {
             last_resort_key_package
-                .replace_last_resort(&mut txn, &user_id)
+                .replace_last_resort(&mut txn, &owner)
                 .await?;
         }
-        KeyPackage::replace_multiple(&mut txn, &user_id, &verified_key_packages).await?;
+        KeyPackage::replace_multiple(&mut txn, &owner, &verified_key_packages).await?;
         txn.commit().await?;
 
         Ok(())
@@ -97,10 +98,7 @@ impl Qs {
                 .validate(OpenMlsRustCrypto::default().crypto())
                 .map_err(|_| QsPublishKeyPackagesError::InvalidKeyPackage)?;
 
-            let is_last_resort = verified_key_package.t_key_package().last_resort()
-                && verified_key_package.pq_key_package().last_resort();
-
-            if is_last_resort {
+            if verified_key_package.is_last_resort() {
                 if last_resort_key_package.is_some() {
                     return Err(QsPublishKeyPackagesError::MultipleLastResortKeyPackages);
                 }
@@ -112,15 +110,15 @@ impl Qs {
 
         let mut txn = self.db_pool.begin().await?;
 
-        let user_id = UserRecord::lock_active_owner_for_write(&mut *txn, &sender)
+        let owner = UserRecord::lock_active_owner_for_write(txn.as_mut(), &sender)
             .await?
             .ok_or(QsPublishKeyPackagesError::UnknownUser)?;
         if let Some(last_resort_key_package) = last_resort_key_package {
             last_resort_key_package
-                .replace_last_resort(&mut txn, &user_id)
+                .replace_last_resort(&mut txn, &owner)
                 .await?;
         }
-        ApqKeyPackage::replace_multiple(&mut txn, &user_id, &verified_key_packages).await?;
+        ApqKeyPackage::replace_multiple(&mut txn, &owner, &verified_key_packages).await?;
         txn.commit().await?;
 
         Ok(())
@@ -140,37 +138,26 @@ impl Qs {
         let crypto = OpenMlsRustCrypto::default();
         let protocol_version = ProtocolVersion::default();
 
-        // Note: There is an asymmetry how packages are stored in the database. The T key packages
-        // are stored as serialized blob via the persistence codec, apq key packages on the other
-        // hand are stored as concatenated TLS bytes: T TLS || PQ TLS.
-
-        // Validated T key packages with their storage bytes
-        let key_packages: Vec<(KeyPackage, Vec<u8>)> = key_packages_proto
+        let key_packages: Vec<KeyPackage> = key_packages_proto
             .into_iter()
             .map(|proto| {
                 let key_package_in: KeyPackageIn = (&proto)
                     .try_into()
                     .map_err(|_| QsStageKeyPackagesError::InvalidKeyPackageTls)?;
-                let key_package: KeyPackage = key_package_in
+                key_package_in
                     .validate(crypto.crypto(), protocol_version)
-                    .map_err(|_| QsStageKeyPackagesError::InvalidKeyPackage)?;
-                let encoded = PersistenceCodec::to_vec(&key_package)?;
-                Ok((key_package, encoded))
+                    .map_err(|_| QsStageKeyPackagesError::InvalidKeyPackage)
             })
             .collect::<Result<_, QsStageKeyPackagesError>>()?;
-        // Validated APQ key packages with their TLS bytes
-        let apq_key_packages: Vec<(ApqKeyPackage, Vec<u8>)> = apq_key_packages_proto
+        let apq_key_packages: Vec<ApqKeyPackage> = apq_key_packages_proto
             .into_iter()
             .map(|proto| {
                 let key_package_in: ApqKeyPackageIn = (&proto)
                     .try_into()
                     .map_err(|_| QsStageKeyPackagesError::InvalidKeyPackageTls)?;
-                let key_package: ApqKeyPackage = key_package_in
+                key_package_in
                     .validate(crypto.crypto())
-                    .map_err(|_| QsStageKeyPackagesError::InvalidKeyPackage)?;
-                let mut tls = proto.t_key_package_tls;
-                tls.extend_from_slice(&proto.pq_key_package_tls);
-                Ok((key_package, tls))
+                    .map_err(|_| QsStageKeyPackagesError::InvalidKeyPackage)
             })
             .collect::<Result<_, QsStageKeyPackagesError>>()?;
 
@@ -179,15 +166,21 @@ impl Qs {
         }
 
         let mut txn = self.db_pool.begin().await?;
-        let user_id = UserRecord::lock_active_owner_for_write(txn.as_mut(), &client_id)
+        let owner = UserRecord::lock_active_owner_for_write(txn.as_mut(), &client_id)
             .await?
             .ok_or(QsStageKeyPackagesError::UnknownClient)?;
 
         let batch = StagedKeyPackages {
-            user_id,
+            user_id: owner.user_id,
             batch_id,
-            key_packages,
-            apq_key_packages,
+            key_packages: key_packages
+                .iter()
+                .map(|key_package| StagedKeyPackage::new(&owner, key_package))
+                .collect::<Result<_, _>>()?,
+            apq_key_packages: apq_key_packages
+                .iter()
+                .map(|key_package| StagedKeyPackage::new(&owner, key_package))
+                .collect::<Result<_, _>>()?,
         };
 
         batch.stage(&mut txn).await?;
@@ -259,35 +252,72 @@ impl Qs {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
+    use aircommon::{
+        codec::PersistenceCodec, crypto::signatures::keys::QsUserVerifyingKey,
+        messages::client_qs::UpdateUserRecordParams,
+    };
     use mls_assist::openmls::{components::vc_derivation_info::EpochId, prelude::LeafNodeIndex};
-    use sqlx::PgPool;
-    use tls_codec::Serialize;
+    use sqlx::{AssertSqlSafe, PgPool};
+    use tls_codec::{DeserializeBytes, Serialize};
 
     use crate::qs::{
         client_api::tests::qs,
         client_record::persistence::tests::store_random_client_record,
+        key_package::KeyPackageOwner,
         staged_key_package::{
             MAX_STAGED_BATCHES_PER_USER, StageKeyPackageError,
             tests::{build_apq_key_package, build_key_package},
         },
-        user_record::persistence::tests::{run_during_soft_delete, store_random_user_record},
+        user_record::persistence::tests::{
+            count_rows, run_during_soft_delete, store_random_user_record,
+            store_random_user_record_with_token,
+        },
     };
     use crate::util::wait_for_lock_waiter;
 
     use super::*;
 
-    fn apq_key_package_in(key_package: ApqKeyPackage) -> ApqKeyPackageIn {
+    pub(crate) fn apq_key_package_in(key_package: ApqKeyPackage) -> ApqKeyPackageIn {
         ApqKeyPackageIn::new(
             key_package.t_key_package().clone().into(),
             key_package.pq_key_package().clone().into(),
         )
     }
 
-    fn key_package_proto(key_package: &KeyPackage) -> queue_service::v1::KeyPackage {
+    pub(crate) fn key_package_proto(key_package: &KeyPackage) -> queue_service::v1::KeyPackage {
         queue_service::v1::KeyPackage {
             tls: key_package.tls_serialize_detached().unwrap(),
         }
+    }
+
+    pub(crate) fn apq_key_package_proto(
+        key_package: &ApqKeyPackage,
+    ) -> queue_service::v1::ApqKeyPackage {
+        key_package.clone().try_into().unwrap()
+    }
+
+    fn apq_tls(key_package: &ApqKeyPackage) -> anyhow::Result<[Vec<u8>; 2]> {
+        Ok([
+            key_package.t_key_package().tls_serialize_detached()?,
+            key_package.pq_key_package().tls_serialize_detached()?,
+        ])
+    }
+
+    async fn fetch_key_package(qs: &Qs, token: &FriendshipToken) -> anyhow::Result<Vec<u8>> {
+        let response = qs
+            .qs_key_package(KeyPackageParams {
+                sender: token.clone(),
+            })
+            .await?;
+        Ok(response.key_package.tls_serialize_detached()?)
+    }
+
+    async fn fetch_apq_key_package(
+        qs: &Qs,
+        token: &FriendshipToken,
+    ) -> anyhow::Result<[Vec<u8>; 2]> {
+        apq_tls(&qs.qs_apq_key_package(token.clone()).await?)
     }
 
     fn batch_id(generation: u32) -> KeyPackageBatchId {
@@ -321,12 +351,13 @@ mod tests {
         // the write lock.
         let mut txn = pool.begin().await?;
         UserRecord::lock_active_owner(txn.as_mut(), &client.client_id).await?;
-        let key_package = build_key_package(false);
-        let encoded = PersistenceCodec::to_vec(&key_package)?;
         StagedKeyPackages {
             user_id: user.user_id,
             batch_id: batch_id(cap - 1),
-            key_packages: vec![(key_package, encoded)],
+            key_packages: vec![StagedKeyPackage {
+                sealed: KeyPackageOwner::from(&user).seal(&build_key_package(false))?,
+                is_last_resort: false,
+            }],
             apq_key_packages: vec![],
         }
         .stage(&mut txn)
@@ -363,6 +394,276 @@ mod tests {
         .await?;
         assert_eq!(batches, i64::from(cap));
         Ok(())
+    }
+
+    #[sqlx::test]
+    async fn published_key_packages_are_fetched(pool: PgPool) -> anyhow::Result<()> {
+        let qs = qs(&pool).await?;
+        let (user, token) = store_random_user_record_with_token(&pool).await?;
+        let client = store_random_client_record(&pool, user.user_id).await?;
+
+        let key_package = build_key_package(false);
+        let last_resort = build_key_package(true);
+        qs.qs_publish_key_packages(PublishKeyPackagesParams {
+            sender: client.client_id,
+            key_packages: vec![key_package.clone().into(), last_resort.clone().into()],
+        })
+        .await?;
+        let apq_key_package = build_apq_key_package(false);
+        let apq_last_resort = build_apq_key_package(true);
+        qs.qs_publish_apq_key_packages(
+            client.client_id,
+            vec![
+                apq_key_package_in(apq_key_package.clone()),
+                apq_key_package_in(apq_last_resort.clone()),
+            ],
+        )
+        .await?;
+
+        // The non-last-resort key package is served once, then the last
+        // resort one each time.
+        assert_eq!(
+            fetch_key_package(&qs, &token).await?,
+            key_package.tls_serialize_detached()?
+        );
+        for _ in 0..2 {
+            assert_eq!(
+                fetch_key_package(&qs, &token).await?,
+                last_resort.tls_serialize_detached()?
+            );
+        }
+        assert_eq!(
+            fetch_apq_key_package(&qs, &token).await?,
+            apq_tls(&apq_key_package)?
+        );
+        for _ in 0..2 {
+            assert_eq!(
+                fetch_apq_key_package(&qs, &token).await?,
+                apq_tls(&apq_last_resort)?
+            );
+        }
+        Ok(())
+    }
+
+    #[sqlx::test]
+    async fn staged_key_packages_are_fetched_after_promotion(pool: PgPool) -> anyhow::Result<()> {
+        let qs = qs(&pool).await?;
+        let (user, token) = store_random_user_record_with_token(&pool).await?;
+        let client = store_random_client_record(&pool, user.user_id).await?;
+
+        let key_package = build_key_package(false);
+        let apq_key_package = build_apq_key_package(true);
+        for _ in 0..2 {
+            qs.qs_stage_key_packages(
+                client.client_id,
+                batch_id(1),
+                vec![key_package_proto(&key_package)],
+                vec![apq_key_package_proto(&apq_key_package)],
+            )
+            .await?;
+        }
+
+        let result = qs
+            .qs_stage_key_packages(
+                client.client_id,
+                batch_id(1),
+                vec![key_package_proto(&build_key_package(false))],
+                vec![apq_key_package_proto(&apq_key_package)],
+            )
+            .await;
+        assert!(
+            matches!(
+                result,
+                Err(QsStageKeyPackagesError::Stage(
+                    StageKeyPackageError::KeyPackageMismatch
+                ))
+            ),
+            "{result:?}"
+        );
+
+        let mut txn = pool.begin().await?;
+        StagedKeyPackages::promote(&mut txn, &user.user_id, &batch_id(1)).await?;
+        txn.commit().await?;
+
+        assert_eq!(
+            fetch_key_package(&qs, &token).await?,
+            key_package.tls_serialize_detached()?
+        );
+        assert_eq!(
+            fetch_apq_key_package(&qs, &token).await?,
+            apq_tls(&apq_key_package)?
+        );
+        Ok(())
+    }
+
+    #[sqlx::test]
+    async fn token_change_deletes_key_packages(pool: PgPool) -> anyhow::Result<()> {
+        let qs = qs(&pool).await?;
+        let (user, old_token) = store_random_user_record_with_token(&pool).await?;
+        let client = store_random_client_record(&pool, user.user_id).await?;
+        let other = store_random_user_record(&pool).await?;
+        let other_client = store_random_client_record(&pool, other.user_id).await?;
+
+        for client_id in [client.client_id, other_client.client_id] {
+            qs.qs_publish_key_packages(PublishKeyPackagesParams {
+                sender: client_id,
+                key_packages: vec![
+                    build_key_package(false).into(),
+                    build_key_package(true).into(),
+                ],
+            })
+            .await?;
+            qs.qs_publish_apq_key_packages(
+                client_id,
+                vec![apq_key_package_in(build_apq_key_package(true))],
+            )
+            .await?;
+            qs.qs_stage_key_packages(
+                client_id,
+                batch_id(1),
+                vec![key_package_proto(&build_key_package(false))],
+                vec![],
+            )
+            .await?;
+        }
+
+        let new_token = FriendshipToken::random()?;
+        qs.qs_update_user_record(UpdateUserRecordParams {
+            sender: user.user_id,
+            user_record_auth_key: QsUserVerifyingKey::new_for_test(b"some_key".to_vec()),
+            friendship_token: new_token.clone(),
+        })
+        .await?;
+
+        for table in [
+            "key_package",
+            "apq_key_package",
+            "qs_staged_key_package_batch",
+        ] {
+            assert_eq!(count_rows(&pool, table, user.user_id).await?, 0, "{table}");
+        }
+        assert_eq!(count_rows(&pool, "key_package", other.user_id).await?, 2);
+        assert_eq!(
+            count_rows(&pool, "apq_key_package", other.user_id).await?,
+            1
+        );
+        assert_eq!(
+            count_rows(&pool, "qs_staged_key_package_batch", other.user_id).await?,
+            1
+        );
+        assert!(fetch_key_package(&qs, &old_token).await.is_err());
+
+        let key_package = build_key_package(true);
+        qs.qs_publish_key_packages(PublishKeyPackagesParams {
+            sender: client.client_id,
+            key_packages: vec![key_package.clone().into()],
+        })
+        .await?;
+        assert_eq!(
+            fetch_key_package(&qs, &new_token).await?,
+            key_package.tls_serialize_detached()?
+        );
+        assert!(fetch_key_package(&qs, &old_token).await.is_err());
+        Ok(())
+    }
+
+    #[sqlx::test]
+    async fn update_with_same_token_keeps_key_packages(pool: PgPool) -> anyhow::Result<()> {
+        let qs = qs(&pool).await?;
+        let (user, token) = store_random_user_record_with_token(&pool).await?;
+        let client = store_random_client_record(&pool, user.user_id).await?;
+        let key_package = build_key_package(true);
+        qs.qs_publish_key_packages(PublishKeyPackagesParams {
+            sender: client.client_id,
+            key_packages: vec![key_package.clone().into()],
+        })
+        .await?;
+
+        qs.qs_update_user_record(UpdateUserRecordParams {
+            sender: user.user_id,
+            user_record_auth_key: QsUserVerifyingKey::new_for_test(b"some_other_key".to_vec()),
+            friendship_token: token.clone(),
+        })
+        .await?;
+
+        assert_eq!(
+            fetch_key_package(&qs, &token).await?,
+            key_package.tls_serialize_detached()?
+        );
+        Ok(())
+    }
+
+    #[sqlx::test]
+    async fn stored_rows_hold_no_key_packages_or_tokens(pool: PgPool) -> anyhow::Result<()> {
+        let qs = qs(&pool).await?;
+        let (user, token) = store_random_user_record_with_token(&pool).await?;
+        let client = store_random_client_record(&pool, user.user_id).await?;
+
+        let key_package = build_key_package(true);
+        let apq_key_package = build_apq_key_package(true);
+        let staged_key_package = build_key_package(false);
+        let staged_apq_key_package = build_apq_key_package(false);
+        qs.qs_publish_key_packages(PublishKeyPackagesParams {
+            sender: client.client_id,
+            key_packages: vec![key_package.clone().into()],
+        })
+        .await?;
+        qs.qs_publish_apq_key_packages(
+            client.client_id,
+            vec![apq_key_package_in(apq_key_package.clone())],
+        )
+        .await?;
+        qs.qs_stage_key_packages(
+            client.client_id,
+            batch_id(1),
+            vec![key_package_proto(&staged_key_package)],
+            vec![apq_key_package_proto(&staged_apq_key_package)],
+        )
+        .await?;
+
+        let mut plaintexts = vec![
+            key_package.tls_serialize_detached()?,
+            staged_key_package.tls_serialize_detached()?,
+        ];
+        plaintexts.extend(apq_tls(&apq_key_package)?);
+        plaintexts.extend(apq_tls(&staged_apq_key_package)?);
+
+        let mut rows: Vec<Vec<u8>> = Vec::new();
+        for table in ["key_package", "apq_key_package", "qs_staged_key_package"] {
+            let stored: Vec<Vec<u8>> =
+                sqlx::query_scalar(AssertSqlSafe(format!("SELECT key_package FROM {table}")))
+                    .fetch_all(&pool)
+                    .await?;
+            rows.extend(stored);
+        }
+        assert_eq!(rows.len(), 4);
+        for row in &rows {
+            assert!(KeyPackageIn::tls_deserialize_exact_bytes(row).is_err());
+            assert!(PersistenceCodec::from_slice::<KeyPackage>(row).is_err());
+            for plaintext in &plaintexts {
+                assert!(!contains(row, plaintext));
+            }
+        }
+
+        let plaintext_tokens: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM qs_user_record WHERE friendship_token IS NOT NULL",
+        )
+        .fetch_one(&pool)
+        .await?;
+        assert_eq!(plaintext_tokens, 0);
+        let stored_id: Vec<u8> =
+            sqlx::query_scalar("SELECT friendship_token_id FROM qs_user_record WHERE user_id = $1")
+                .bind(user.user_id)
+                .fetch_one(&pool)
+                .await?;
+        assert_ne!(stored_id, token.token());
+        Ok(())
+    }
+
+    fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+        haystack
+            .windows(needle.len())
+            .any(|window| window == needle)
     }
 
     #[sqlx::test]

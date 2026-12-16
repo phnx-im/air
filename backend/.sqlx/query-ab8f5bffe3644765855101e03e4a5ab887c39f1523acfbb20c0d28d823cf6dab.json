@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT friendship_token_id AS \"friendship_token_id: FriendshipTokenId\"\n                FROM qs_user_record\n                WHERE user_id = $1 AND deleted_at IS NULL\n                FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "friendship_token_id: FriendshipTokenId",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "qs_user_record",
+            "name": "friendship_token_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "ab8f5bffe3644765855101e03e4a5ab887c39f1523acfbb20c0d28d823cf6dab"
+}

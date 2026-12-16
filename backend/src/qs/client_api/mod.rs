@@ -11,10 +11,10 @@ pub(crate) mod tests {
     use sqlx::PgPool;
     use tokio_util::sync::CancellationToken;
 
-    use crate::{air_service::BackendService, qs::Qs};
+    use crate::qs::Qs;
 
     pub(crate) async fn qs(pool: &PgPool) -> anyhow::Result<Qs> {
-        let qs = Qs::initialize(
+        let qs = Qs::build(
             pool.clone(),
             "example.com".parse()?,
             Default::default(),

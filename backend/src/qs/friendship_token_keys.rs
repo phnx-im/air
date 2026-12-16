@@ -86,6 +86,10 @@ impl FriendshipTokenId {
         <Self as KdfDerivable<_, _, IDENTIFIER_LEN>>::derive(key, &())
             .map_err(FriendshipTokenKeyError::Kdf)
     }
+
+    pub(crate) fn as_bytes(&self) -> &[u8; IDENTIFIER_LEN] {
+        &self.0
+    }
 }
 
 /// Seed of the key pair that stored key packages are sealed with.

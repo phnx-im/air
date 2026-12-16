@@ -6,37 +6,45 @@ use aircommon::{
     crypto::signatures::keys::QsUserVerifyingKey, identifiers::QsUserId, messages::FriendshipToken,
 };
 use metrics::gauge;
-use sqlx::PgExecutor;
 
-use crate::{
-    errors::StorageError,
-    qs::{
-        METRIC_AIR_QS_DAU_USERS, METRIC_AIR_QS_MAU_USERS, METRIC_AIR_QS_TOTAL_USERS,
-        METRIC_AIR_QS_WAU_USERS,
+use crate::qs::{
+    METRIC_AIR_QS_DAU_USERS, METRIC_AIR_QS_MAU_USERS, METRIC_AIR_QS_TOTAL_USERS,
+    METRIC_AIR_QS_WAU_USERS,
+    friendship_token_keys::{
+        FriendshipTokenId, FriendshipTokenKeyError, FriendshipTokenKeys, KeyPackageEncryptionKey,
     },
+    key_package::KeyPackageOwner,
 };
 
+/// A QS user.
 #[derive(Debug, PartialEq)]
 pub(super) struct UserRecord {
     pub(super) user_id: QsUserId,
     pub(super) verifying_key: QsUserVerifyingKey,
-    pub(super) friendship_token: FriendshipToken,
+    pub(super) friendship_token_id: FriendshipTokenId,
+    pub(super) key_package_encryption_key: KeyPackageEncryptionKey,
 }
 
 impl UserRecord {
-    pub(in crate::qs) async fn new_and_store(
-        connection: impl PgExecutor<'_>,
+    /// Builds a user record with the keys derived from `friendship_token`.
+    ///
+    /// Fails if deriving the keys fails.
+    pub(in crate::qs) fn new(
+        user_id: QsUserId,
         verifying_key: QsUserVerifyingKey,
-        friendship_token: FriendshipToken,
-    ) -> Result<Self, StorageError> {
-        let user_id = QsUserId::random();
-        let user_record = Self {
+        friendship_token: &FriendshipToken,
+    ) -> Result<Self, FriendshipTokenKeyError> {
+        let FriendshipTokenKeys {
+            id,
+            encryption_key,
+            decryption_key: _,
+        } = FriendshipTokenKeys::derive(friendship_token)?;
+        Ok(Self {
             user_id,
             verifying_key,
-            friendship_token,
-        };
-        user_record.store(connection).await?;
-        Ok(user_record)
+            friendship_token_id: id,
+            key_package_encryption_key: encryption_key,
+        })
     }
 }
 
@@ -64,27 +72,41 @@ pub(crate) mod persistence {
     use aircommon::identifiers::{QsClientId, QsUserId};
     use sqlx::{PgConnection, PgExecutor, PgPool, PgTransaction, query, query_as, query_scalar};
 
-    use crate::errors::StorageError;
+    use crate::{
+        errors::StorageError,
+        qs::{key_package::KeyPackageStorageError, key_package_backfill},
+    };
 
     use super::*;
 
     impl UserRecord {
-        pub(super) async fn store(
+        /// Stores the new record of the user with `friendship_token`.
+        pub(in crate::qs) async fn store(
             &self,
-            connection: impl PgExecutor<'_>,
-        ) -> Result<(), StorageError> {
+            pool: &PgPool,
+            friendship_token: &FriendshipToken,
+        ) -> Result<(), KeyPackageStorageError> {
+            let mut txn = pool.begin().await?;
+            key_package_backfill::ensure_no_plaintext_holder(
+                txn.as_mut(),
+                friendship_token,
+                self.user_id,
+            )
+            .await?;
             sqlx::query!(
                 "INSERT INTO
                     qs_user_record
-                    (user_id, verifying_key, friendship_token)
+                    (user_id, verifying_key, friendship_token_id, key_package_public_key)
                 VALUES
-                    ($1, $2, $3)",
+                    ($1, $2, $3, $4)",
                 &self.user_id as &QsUserId,
                 &self.verifying_key as &QsUserVerifyingKey,
-                &self.friendship_token as &FriendshipToken,
+                &self.friendship_token_id as &FriendshipTokenId,
+                &self.key_package_encryption_key as &KeyPackageEncryptionKey,
             )
-            .execute(connection)
+            .execute(txn.as_mut())
             .await?;
+            txn.commit().await?;
             Ok(())
         }
 
@@ -96,7 +118,8 @@ pub(crate) mod persistence {
             sqlx::query!(
                 r#"SELECT
                     verifying_key as "verifying_key: QsUserVerifyingKey",
-                    friendship_token as "friendship_token: FriendshipToken"
+                    friendship_token_id as "friendship_token_id!: FriendshipTokenId",
+                    key_package_public_key as "key_package_public_key!: KeyPackageEncryptionKey"
                 FROM
                     qs_user_record
                 WHERE
@@ -110,7 +133,8 @@ pub(crate) mod persistence {
                 Ok(UserRecord {
                     user_id: *user_id,
                     verifying_key: record.verifying_key,
-                    friendship_token: record.friendship_token,
+                    friendship_token_id: record.friendship_token_id,
+                    key_package_encryption_key: record.key_package_public_key,
                 })
             })
             .transpose()
@@ -198,16 +222,16 @@ pub(crate) mod persistence {
             .await
         }
 
-        /// Like [`Self::lock_active_owner`], but locks `FOR NO KEY UPDATE`.
-        ///
-        /// The key package writers of a user then run one at a time. Promotion
-        /// of a staged batch takes the same lock.
+        /// Locks the owner of an active client for writing key packages.
         pub(in crate::qs) async fn lock_active_owner_for_write(
-            connection: impl PgExecutor<'_>,
+            connection: &mut PgConnection,
             client_id: &QsClientId,
-        ) -> sqlx::Result<Option<QsUserId>> {
-            query_scalar!(
-                r#"SELECT u.user_id AS "user_id: QsUserId"
+        ) -> Result<Option<KeyPackageOwner>, KeyPackageStorageError> {
+            let Some(owner) = query!(
+                r#"SELECT
+                    u.user_id AS "user_id: QsUserId",
+                    u.friendship_token_id AS "friendship_token_id?: FriendshipTokenId",
+                    u.key_package_public_key AS "encryption_key?: KeyPackageEncryptionKey"
                 FROM qs_user_record u
                 WHERE u.user_id = (
                         SELECT c.user_id FROM qs_client_record c
@@ -217,8 +241,31 @@ pub(crate) mod persistence {
                 FOR NO KEY UPDATE OF u"#,
                 client_id.as_uuid(),
             )
-            .fetch_optional(connection)
-            .await
+            .fetch_optional(&mut *connection)
+            .await?
+            else {
+                return Ok(None);
+            };
+            if let (Some(friendship_token_id), Some(encryption_key)) =
+                (owner.friendship_token_id, owner.encryption_key)
+            {
+                return Ok(Some(KeyPackageOwner {
+                    user_id: owner.user_id,
+                    friendship_token_id,
+                    encryption_key,
+                }));
+            }
+
+            let keys = key_package_backfill::convert_if_legacy(&mut *connection, owner.user_id)
+                .await?
+                .ok_or(KeyPackageStorageError::MissingFriendshipTokenKeys {
+                    user_id: owner.user_id,
+                })?;
+            Ok(Some(KeyPackageOwner {
+                user_id: owner.user_id,
+                friendship_token_id: keys.id,
+                encryption_key: keys.encryption_key,
+            }))
         }
 
         /// Marks the user as deleted and removes KeyPackages and push tokens.  Does nothing if the
@@ -255,6 +302,21 @@ pub(crate) mod persistence {
             )
             .execute(&mut *connection)
             .await?;
+            Self::delete_key_packages(&mut *connection, user_id).await?;
+            query!(
+                "UPDATE qs_client_record SET encrypted_push_token = NULL WHERE user_id = $1",
+                &user_id as &QsUserId,
+            )
+            .execute(&mut *connection)
+            .await?;
+            Ok(())
+        }
+
+        /// Deletes the user's stored and staged key packages.
+        async fn delete_key_packages(
+            connection: &mut PgConnection,
+            user_id: QsUserId,
+        ) -> sqlx::Result<()> {
             query!(
                 "DELETE FROM key_package WHERE user_id = $1",
                 &user_id as &QsUserId,
@@ -273,36 +335,59 @@ pub(crate) mod persistence {
             )
             .execute(&mut *connection)
             .await?;
-            query!(
-                "UPDATE qs_client_record SET encrypted_push_token = NULL WHERE user_id = $1",
-                &user_id as &QsUserId,
-            )
-            .execute(&mut *connection)
-            .await?;
             Ok(())
         }
 
-        /// Updates the record of an active user. Returns `false` if there is no
-        /// such record.
+        /// Updates the record of an active user.
+        ///
+        /// Returns `false` if there is no such record.
         pub(in crate::qs) async fn update(
             &self,
-            connection: impl PgExecutor<'_>,
-        ) -> Result<bool, StorageError> {
-            let result = sqlx::query!(
+            pool: &PgPool,
+            friendship_token: &FriendshipToken,
+        ) -> Result<bool, KeyPackageStorageError> {
+            let mut txn = pool.begin().await?;
+            key_package_backfill::convert_if_legacy(txn.as_mut(), self.user_id).await?;
+            let Some(previous_id) = query_scalar!(
+                r#"SELECT friendship_token_id AS "friendship_token_id: FriendshipTokenId"
+                FROM qs_user_record
+                WHERE user_id = $1 AND deleted_at IS NULL
+                FOR UPDATE"#,
+                &self.user_id as &QsUserId,
+            )
+            .fetch_optional(txn.as_mut())
+            .await?
+            else {
+                return Ok(false);
+            };
+            key_package_backfill::ensure_no_plaintext_holder(
+                txn.as_mut(),
+                friendship_token,
+                self.user_id,
+            )
+            .await?;
+            query!(
                 "UPDATE
                     qs_user_record
                 SET
-                    verifying_key = $2, friendship_token = $3
+                    verifying_key = $2,
+                    friendship_token_id = $3,
+                    key_package_public_key = $4,
+                    friendship_token = NULL
                 WHERE
-                    user_id = $1
-                    AND deleted_at IS NULL",
+                    user_id = $1",
                 &self.user_id as &QsUserId,
                 &self.verifying_key as &QsUserVerifyingKey,
-                self.friendship_token.token(),
+                &self.friendship_token_id as &FriendshipTokenId,
+                &self.key_package_encryption_key as &KeyPackageEncryptionKey,
             )
-            .execute(connection)
+            .execute(txn.as_mut())
             .await?;
-            Ok(result.rows_affected() > 0)
+            if previous_id.as_ref() != Some(&self.friendship_token_id) {
+                Self::delete_key_packages(txn.as_mut(), self.user_id).await?;
+            }
+            txn.commit().await?;
+            Ok(true)
         }
 
         pub(in crate::qs) async fn metrics(
@@ -351,21 +436,42 @@ pub(crate) mod persistence {
 
         use super::*;
 
+        impl From<&UserRecord> for KeyPackageOwner {
+            fn from(record: &UserRecord) -> Self {
+                Self {
+                    user_id: record.user_id,
+                    friendship_token_id: record.friendship_token_id.clone(),
+                    encryption_key: record.key_package_encryption_key.clone(),
+                }
+            }
+        }
+
         pub(crate) async fn store_random_user_record(pool: &PgPool) -> anyhow::Result<UserRecord> {
-            store_user_record(pool, QsUserVerifyingKey::new_for_test(b"some_key".to_vec())).await
+            Ok(store_random_user_record_with_token(pool).await?.0)
+        }
+
+        pub(crate) async fn store_random_user_record_with_token(
+            pool: &PgPool,
+        ) -> anyhow::Result<(UserRecord, FriendshipToken)> {
+            let verifying_key = QsUserVerifyingKey::new_for_test(b"some_key".to_vec());
+            store_user_record_with_token(pool, verifying_key).await
         }
 
         pub(crate) async fn store_user_record(
             pool: &PgPool,
             verifying_key: QsUserVerifyingKey,
         ) -> anyhow::Result<UserRecord> {
-            let record = UserRecord {
-                user_id: QsUserId::random(),
-                verifying_key,
-                friendship_token: FriendshipToken::random().unwrap(),
-            };
-            record.store(pool).await?;
-            Ok(record)
+            Ok(store_user_record_with_token(pool, verifying_key).await?.0)
+        }
+
+        async fn store_user_record_with_token(
+            pool: &PgPool,
+            verifying_key: QsUserVerifyingKey,
+        ) -> anyhow::Result<(UserRecord, FriendshipToken)> {
+            let friendship_token = FriendshipToken::random()?;
+            let record = UserRecord::new(QsUserId::random(), verifying_key, &friendship_token)?;
+            record.store(pool, &friendship_token).await?;
+            Ok((record, friendship_token))
         }
 
         #[sqlx::test]
@@ -394,13 +500,14 @@ pub(crate) mod persistence {
                 .expect("missing user record");
             assert_eq!(loaded, user_record);
 
-            let user_record = UserRecord {
-                user_id: user_record.user_id,
-                verifying_key: QsUserVerifyingKey::new_for_test(b"some_other_key".to_vec()),
-                friendship_token: FriendshipToken::random().unwrap(),
-            };
+            let friendship_token = FriendshipToken::random()?;
+            let user_record = UserRecord::new(
+                user_record.user_id,
+                QsUserVerifyingKey::new_for_test(b"some_other_key".to_vec()),
+                &friendship_token,
+            )?;
 
-            assert!(user_record.update(&pool).await?);
+            assert!(user_record.update(&pool, &friendship_token).await?);
             let loaded = UserRecord::load(&pool, &user_record.user_id)
                 .await?
                 .expect("missing user record");
@@ -522,15 +629,16 @@ pub(crate) mod persistence {
         async fn update_waits_for_soft_delete(pool: PgPool) -> anyhow::Result<()> {
             let user = store_random_user_record(&pool).await?;
             let user_id = user.user_id;
-            let updated = UserRecord {
+            let friendship_token = FriendshipToken::random()?;
+            let updated = UserRecord::new(
                 user_id,
-                verifying_key: QsUserVerifyingKey::new_for_test(b"some_other_key".to_vec()),
-                friendship_token: FriendshipToken::random().unwrap(),
-            };
+                QsUserVerifyingKey::new_for_test(b"some_other_key".to_vec()),
+                &friendship_token,
+            )?;
 
             let update_pool = pool.clone();
             let is_updated = run_during_soft_delete(&pool, user_id, async move {
-                updated.update(&update_pool).await
+                updated.update(&update_pool, &friendship_token).await
             })
             .await??;
 
@@ -554,6 +662,11 @@ pub(crate) mod persistence {
             let user = store_random_user_record(&pool).await?;
             let client = store_random_client_record(&pool, user.user_id).await?;
             enqueue_test_messages(&pool, client.client_id, 1).await?;
+            // The down migration of 20261216120000 requires every user to have
+            // a friendship token.
+            sqlx::query("UPDATE qs_user_record SET friendship_token = friendship_token_id")
+                .execute(&pool)
+                .await?;
 
             sqlx::migrate!("./migrations")
                 .undo(&pool, 20260929120000 - 1)

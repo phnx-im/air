@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO qs_staged_key_package (\n                        batch_id, key_package, key_package_hash, is_last_resort, is_apq\n                    )\n                    VALUES ($1, $2, $3, $4, $5)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Bytea",
+        "Bytea",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8ba09064086daacf4203b30b8b00d62df6be58c896e0b101c0aa1680426dd036"
+}

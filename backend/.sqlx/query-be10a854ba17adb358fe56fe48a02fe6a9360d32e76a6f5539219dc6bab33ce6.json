@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE\n                    qs_user_record\n                SET\n                    verifying_key = $2,\n                    friendship_token_id = $3,\n                    key_package_public_key = $4,\n                    friendship_token = NULL\n                WHERE\n                    user_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Bytea",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "be10a854ba17adb358fe56fe48a02fe6a9360d32e76a6f5539219dc6bab33ce6"
+}

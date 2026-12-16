@@ -3,12 +3,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use aircommon::{identifiers::QsUserId, virtual_client::KeyPackageBatchId};
-use apqmls::messages::ApqKeyPackage;
 use chrono::{DateTime, Utc};
-use mls_assist::openmls::key_packages::KeyPackage;
 use sqlx::{PgExecutor, PgPool, PgTransaction, query, query_as, query_scalar};
 use tokio_stream::StreamExt;
 use tracing::error;
+
+use crate::qs::key_package::{
+    KeyPackageOwner, KeyPackageStorageError, SealedKeyPackage, StorableKeyPackage,
+};
 
 /// How long to keep a batch of staged key packages around
 const STAGED_KEY_PACKAGES_BATCH_TTL: chrono::Duration = chrono::Duration::minutes(5);
@@ -23,10 +25,31 @@ pub(in crate::qs) const MAX_STAGED_BATCHES_PER_USER: i64 = 32;
 pub(super) struct StagedKeyPackages {
     pub user_id: QsUserId,
     pub batch_id: KeyPackageBatchId,
-    /// Traditional key packages incl. their storage bytes
-    pub key_packages: Vec<(KeyPackage, Vec<u8>)>,
-    /// APQ key packages incl. their TLS bytes
-    pub apq_key_packages: Vec<(ApqKeyPackage, Vec<u8>)>,
+    /// Traditional key packages
+    pub key_packages: Vec<StagedKeyPackage>,
+    /// APQ key packages
+    pub apq_key_packages: Vec<StagedKeyPackage>,
+}
+
+/// A key package of a staged batch, sealed to its owner.
+pub(super) struct StagedKeyPackage {
+    pub sealed: SealedKeyPackage,
+    pub is_last_resort: bool,
+}
+
+impl StagedKeyPackage {
+    /// Seals `key_package` to `owner` for staging.
+    ///
+    /// Fails if encoding or sealing fails.
+    pub(super) fn new(
+        owner: &KeyPackageOwner,
+        key_package: &impl StorableKeyPackage,
+    ) -> Result<Self, KeyPackageStorageError> {
+        Ok(Self {
+            sealed: owner.seal(key_package)?,
+            is_last_resort: key_package.is_last_resort(),
+        })
+    }
 }
 
 impl StagedKeyPackages {
@@ -35,7 +58,9 @@ impl StagedKeyPackages {
     /// This function is idempotent in the following sense: if the batch
     /// already exists for the given tuple, it is checked that the key packages
     /// are exactly the same (the order of the key packages is *important*). If
-    /// the key packages are different, an error is returned.
+    /// the key packages are different, an error is returned. Key packages are
+    /// compared by their plaintext hash, since sealing the same key package
+    /// twice yields different ciphertexts.
     ///
     /// A new batch is rejected when the user already has
     /// `MAX_STAGED_BATCHES_PER_USER` unexpired batches.
@@ -77,32 +102,19 @@ impl StagedKeyPackages {
 
         if let Some(batch_id) = batch_id {
             // Fresh batch
-            for (key_package, tls) in &self.key_packages {
-                let is_last_resort = key_package.last_resort();
+            let key_packages = self.key_packages.iter().map(|kp| (kp, false));
+            let apq_key_packages = self.apq_key_packages.iter().map(|kp| (kp, true));
+            for (key_package, is_apq) in key_packages.chain(apq_key_packages) {
                 query!(
                     "INSERT INTO qs_staged_key_package (
-                        batch_id, key_package, is_last_resort, is_apq
+                        batch_id, key_package, key_package_hash, is_last_resort, is_apq
                     )
-                    VALUES ($1, $2, $3, false)",
+                    VALUES ($1, $2, $3, $4, $5)",
                     batch_id,
-                    tls,
-                    is_last_resort,
-                )
-                .execute(txn.as_mut())
-                .await?;
-            }
-
-            for (apq_key_package, tls) in &self.apq_key_packages {
-                let is_last_resort = apq_key_package.t_key_package().last_resort()
-                    && apq_key_package.pq_key_package().last_resort();
-                query!(
-                    "INSERT INTO qs_staged_key_package (
-                        batch_id, key_package, is_last_resort, is_apq
-                    )
-                    VALUES ($1, $2, $3, true)",
-                    batch_id,
-                    tls,
-                    is_last_resort,
+                    &key_package.sealed.stored,
+                    key_package.sealed.plaintext_hash.as_slice(),
+                    key_package.is_last_resort,
+                    is_apq,
                 )
                 .execute(txn.as_mut())
                 .await?;
@@ -126,14 +138,14 @@ impl StagedKeyPackages {
 
             // Existing batch => check that the key packages are the same => idempotency
             struct Row {
-                key_package: Vec<u8>,
+                key_package_hash: Option<Vec<u8>>,
                 is_last_resort: bool,
                 is_apq: bool,
             }
 
             let mut rows = query_as!(
                 Row,
-                "SELECT key_package, is_last_resort, is_apq
+                "SELECT key_package_hash, is_last_resort, is_apq
                 FROM qs_staged_key_package
                 WHERE batch_id = $1
                 ORDER BY id ASC",
@@ -146,24 +158,19 @@ impl StagedKeyPackages {
 
             while let Some(row) = rows.next().await {
                 let row = row?;
-                let (tls, is_last_resort) = if !row.is_apq {
-                    let (key_package, tls) = self
-                        .key_packages
-                        .get(num_t)
-                        .ok_or(StageKeyPackageError::MissingKeyPackage)?;
-                    num_t += 1;
-                    (tls, key_package.last_resort())
+                let (key_packages, next) = if row.is_apq {
+                    (&self.apq_key_packages, &mut num_apq)
                 } else {
-                    let (key_package, tls) = self
-                        .apq_key_packages
-                        .get(num_apq)
-                        .ok_or(StageKeyPackageError::MissingKeyPackage)?;
-                    num_apq += 1;
-                    let is_last_resort = key_package.t_key_package().last_resort()
-                        && key_package.pq_key_package().last_resort();
-                    (tls, is_last_resort)
+                    (&self.key_packages, &mut num_t)
                 };
-                if row.is_last_resort != is_last_resort || &row.key_package != tls {
+                let key_package = key_packages
+                    .get(*next)
+                    .ok_or(StageKeyPackageError::MissingKeyPackage)?;
+                *next += 1;
+                let hash = key_package.sealed.plaintext_hash.as_slice();
+                if row.is_last_resort != key_package.is_last_resort
+                    || row.key_package_hash.as_deref() != Some(hash)
+                {
                     return Err(StageKeyPackageError::KeyPackageMismatch);
                 }
             }
@@ -344,16 +351,17 @@ pub(crate) enum StageKeyPackageError {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use aircommon::{codec::PersistenceCodec, mls_group_config::default_leaf_node_capabilities};
+    use aircommon::mls_group_config::default_leaf_node_capabilities;
     use apqmls::{
         ApqCiphersuite,
         authentication::{ApqCredentialWithKey, ApqSignatureKeyPair, ApqSignatureScheme},
+        messages::ApqKeyPackage,
     };
     use chrono::Duration;
     use mls_assist::{
         openmls::{
             components::vc_derivation_info::EpochId,
-            prelude::{Ciphersuite, LeafNodeIndex},
+            prelude::{Ciphersuite, KeyPackage, LeafNodeIndex},
         },
         openmls_rust_crypto::OpenMlsRustCrypto,
     };
@@ -362,7 +370,11 @@ pub(crate) mod tests {
 
     use crate::qs::{
         client_record::persistence::tests::store_random_client_record,
-        key_package::StorableKeyPackage, user_record::persistence::tests::store_random_user_record,
+        key_package::{KeyPackageOwner, StorableKeyPackage},
+        user_record::{
+            UserRecord,
+            persistence::tests::{store_random_user_record, store_random_user_record_with_token},
+        },
     };
 
     use super::*;
@@ -396,42 +408,28 @@ pub(crate) mod tests {
         build_apq_key_package(last_resort).t_key_package().clone()
     }
 
+    /// Seals the key packages to `user` and returns them as a batch.
     fn staged(
-        user_id: QsUserId,
+        user: &UserRecord,
         generation: u32,
         key_packages: Vec<KeyPackage>,
         apq_key_packages: Vec<ApqKeyPackage>,
     ) -> StagedKeyPackages {
+        let owner = KeyPackageOwner::from(user);
         StagedKeyPackages {
-            user_id,
+            user_id: user.user_id,
             batch_id: KeyPackageBatchId {
                 epoch_id: EpochId::new(b"epoch-1".to_vec()),
                 leaf_index: LeafNodeIndex::new(0),
                 generation,
             },
             key_packages: key_packages
-                .into_iter()
-                .map(|key_package| {
-                    let encoded = PersistenceCodec::to_vec(&key_package).unwrap();
-                    (key_package, encoded)
-                })
+                .iter()
+                .map(|key_package| StagedKeyPackage::new(&owner, key_package).unwrap())
                 .collect(),
             apq_key_packages: apq_key_packages
-                .into_iter()
-                .map(|key_package| {
-                    let tls = [
-                        key_package
-                            .t_key_package()
-                            .tls_serialize_detached()
-                            .unwrap(),
-                        key_package
-                            .pq_key_package()
-                            .tls_serialize_detached()
-                            .unwrap(),
-                    ]
-                    .concat();
-                    (key_package, tls)
-                })
+                .iter()
+                .map(|key_package| StagedKeyPackage::new(&owner, key_package).unwrap())
                 .collect(),
         }
     }
@@ -453,7 +451,7 @@ pub(crate) mod tests {
     async fn stage_fresh_batch(pool: PgPool) -> anyhow::Result<()> {
         let user = store_random_user_record(&pool).await?;
         let skp = staged(
-            user.user_id,
+            &user,
             1,
             vec![build_key_package(false), build_key_package(true)],
             vec![build_apq_key_package(false)],
@@ -471,16 +469,19 @@ pub(crate) mod tests {
     #[sqlx::test]
     async fn restage_identical_is_noop(pool: PgPool) -> anyhow::Result<()> {
         let user = store_random_user_record(&pool).await?;
-        let skp = staged(
-            user.user_id,
-            1,
-            vec![build_key_package(false), build_key_package(true)],
-            vec![build_apq_key_package(true), build_apq_key_package(false)],
+        let key_packages = vec![build_key_package(false), build_key_package(true)];
+        let apq_key_packages = vec![build_apq_key_package(true), build_apq_key_package(false)];
+        let first = staged(&user, 1, key_packages.clone(), apq_key_packages.clone());
+        let second = staged(&user, 1, key_packages, apq_key_packages);
+        // Sealing the same key package twice yields different ciphertexts.
+        assert_ne!(
+            first.key_packages[0].sealed.stored,
+            second.key_packages[0].sealed.stored
         );
 
-        for _ in 0..2 {
+        for batch in [&first, &second] {
             let mut txn = pool.begin().await?;
-            skp.stage(&mut txn).await?;
+            batch.stage(&mut txn).await?;
             txn.commit().await?;
         }
 
@@ -493,13 +494,13 @@ pub(crate) mod tests {
     async fn restage_different_rejects(pool: PgPool) -> anyhow::Result<()> {
         let user = store_random_user_record(&pool).await?;
 
-        let first = staged(user.user_id, 1, vec![build_key_package(false)], vec![]);
+        let first = staged(&user, 1, vec![build_key_package(false)], vec![]);
         let mut txn = pool.begin().await?;
         first.stage(&mut txn).await?;
         txn.commit().await?;
 
         // Same (user, epoch, leaf_index, generation), but a different key package => reject.
-        let second = staged(user.user_id, 1, vec![build_key_package(false)], vec![]);
+        let second = staged(&user, 1, vec![build_key_package(false)], vec![]);
         let mut txn = pool.begin().await?;
         let result = second.stage(&mut txn).await;
         assert!(matches!(
@@ -514,18 +515,13 @@ pub(crate) mod tests {
         let user = store_random_user_record(&pool).await?;
         let kp = build_key_package(false);
 
-        let first = staged(
-            user.user_id,
-            1,
-            vec![kp.clone(), build_key_package(false)],
-            vec![],
-        );
+        let first = staged(&user, 1, vec![kp.clone(), build_key_package(false)], vec![]);
         let mut txn = pool.begin().await?;
         first.stage(&mut txn).await?;
         txn.commit().await?;
 
         // Same leading package, but the re-staged batch is shorter => reject.
-        let second = staged(user.user_id, 1, vec![kp], vec![]);
+        let second = staged(&user, 1, vec![kp], vec![]);
         let mut txn = pool.begin().await?;
         let result = second.stage(&mut txn).await;
         assert!(matches!(
@@ -553,7 +549,7 @@ pub(crate) mod tests {
         let batches: Vec<_> = (0..=cap + 1)
             .map(|generation| {
                 staged(
-                    user.user_id,
+                    &user,
                     generation as u32,
                     vec![build_key_package(false)],
                     vec![],
@@ -570,7 +566,7 @@ pub(crate) mod tests {
         stage_in_own_transaction(&pool, &batches[0]).await?;
         // Another user is not affected.
         let other = store_random_user_record(&pool).await?;
-        let other_batch = staged(other.user_id, 0, vec![build_key_package(false)], vec![]);
+        let other_batch = staged(&other, 0, vec![build_key_package(false)], vec![]);
         stage_in_own_transaction(&pool, &other_batch).await?;
 
         // An expired batch frees its slot before it is deleted.
@@ -600,12 +596,12 @@ pub(crate) mod tests {
         let user = store_random_user_record(&pool).await?;
 
         let old = staged(
-            user.user_id,
+            &user,
             1,
             vec![build_key_package(false)],
             vec![build_apq_key_package(false)],
         );
-        let fresh = staged(user.user_id, 2, vec![build_key_package(false)], vec![]);
+        let fresh = staged(&user, 2, vec![build_key_package(false)], vec![]);
 
         let mut txn = pool.begin().await?;
         old.stage(&mut txn).await?;
@@ -641,7 +637,7 @@ pub(crate) mod tests {
         Ok((plain, apq))
     }
 
-    /// Storage bytes of all live (plain) last-resort key packages.
+    /// Stored rows of all live (plain) last-resort key packages.
     async fn live_last_resort(pool: &PgPool) -> anyhow::Result<Vec<Vec<u8>>> {
         Ok(
             sqlx::query_scalar!("SELECT key_package FROM key_package WHERE is_last_resort = true")
@@ -668,7 +664,7 @@ pub(crate) mod tests {
         store_random_client_record(&pool, user.user_id).await?;
 
         let batch = staged(
-            user.user_id,
+            &user,
             1,
             vec![build_key_package(false)],
             vec![build_apq_key_package(false)],
@@ -684,13 +680,13 @@ pub(crate) mod tests {
 
     #[sqlx::test]
     async fn promoted_packages_are_servable(pool: PgPool) -> anyhow::Result<()> {
-        let user = store_random_user_record(&pool).await?;
+        let (user, friendship_token) = store_random_user_record_with_token(&pool).await?;
         store_random_client_record(&pool, user.user_id).await?;
 
         let key_package = build_key_package(false);
         let apq_key_package = build_apq_key_package(false);
         let batch = staged(
-            user.user_id,
+            &user,
             1,
             vec![key_package.clone()],
             vec![apq_key_package.clone()],
@@ -699,21 +695,17 @@ pub(crate) mod tests {
 
         // Promoted packages must round-trip through the same load path that
         // serves published packages.
-        let loaded = KeyPackage::load_user_key_package(
-            pool.acquire().await?.as_mut(),
-            &user.friendship_token,
-        )
-        .await?;
+        let loaded =
+            KeyPackage::load_user_key_package(pool.acquire().await?.as_mut(), &friendship_token)
+                .await?;
         assert_eq!(
             loaded.tls_serialize_detached()?,
             key_package.tls_serialize_detached()?
         );
 
-        let loaded = ApqKeyPackage::load_user_key_package(
-            pool.acquire().await?.as_mut(),
-            &user.friendship_token,
-        )
-        .await?;
+        let loaded =
+            ApqKeyPackage::load_user_key_package(pool.acquire().await?.as_mut(), &friendship_token)
+                .await?;
         assert_eq!(
             loaded.t_key_package().tls_serialize_detached()?,
             apq_key_package.t_key_package().tls_serialize_detached()?
@@ -732,7 +724,7 @@ pub(crate) mod tests {
         store_random_client_record(&pool, user.user_id).await?;
 
         let first = staged(
-            user.user_id,
+            &user,
             1,
             vec![build_key_package(false), build_key_package(false)],
             vec![],
@@ -740,7 +732,7 @@ pub(crate) mod tests {
         stage_and_promote(&pool, &first).await?;
         assert_eq!(live_counts(&pool).await?, (2, 0));
 
-        let second = staged(user.user_id, 2, vec![build_key_package(false)], vec![]);
+        let second = staged(&user, 2, vec![build_key_package(false)], vec![]);
         stage_and_promote(&pool, &second).await?;
 
         // The two from `first` were replaced by the single one from `second`.
@@ -754,19 +746,23 @@ pub(crate) mod tests {
         store_random_client_record(&pool, user.user_id).await?;
 
         // Batch 1 brings a non-last-resort and a last-resort.
-        let lr = build_key_package(true);
-        let lr_encoded = PersistenceCodec::to_vec(&lr)?;
-        let first = staged(user.user_id, 1, vec![build_key_package(false), lr], vec![]);
+        let first = staged(
+            &user,
+            1,
+            vec![build_key_package(false), build_key_package(true)],
+            vec![],
+        );
+        let lr_stored = first.key_packages[1].sealed.stored.clone();
         stage_and_promote(&pool, &first).await?;
         assert_eq!(live_counts(&pool).await?, (2, 0));
 
         // Batch 2 has no last-resort: it replaces the non-last-resort but keeps the last-resort.
-        let second = staged(user.user_id, 2, vec![build_key_package(false)], vec![]);
+        let second = staged(&user, 2, vec![build_key_package(false)], vec![]);
         stage_and_promote(&pool, &second).await?;
 
         // One fresh non-last-resort + the surviving last-resort from batch 1.
         assert_eq!(live_counts(&pool).await?, (2, 0));
-        assert_eq!(live_last_resort(&pool).await?, vec![lr_encoded]);
+        assert_eq!(live_last_resort(&pool).await?, vec![lr_stored]);
         Ok(())
     }
 
@@ -775,17 +771,16 @@ pub(crate) mod tests {
         let user = store_random_user_record(&pool).await?;
         store_random_client_record(&pool, user.user_id).await?;
 
-        let first = staged(user.user_id, 1, vec![build_key_package(true)], vec![]);
+        let first = staged(&user, 1, vec![build_key_package(true)], vec![]);
         stage_and_promote(&pool, &first).await?;
 
-        let new_lr = build_key_package(true);
-        let new_lr_encoded = PersistenceCodec::to_vec(&new_lr)?;
-        let second = staged(user.user_id, 2, vec![new_lr], vec![]);
+        let second = staged(&user, 2, vec![build_key_package(true)], vec![]);
+        let new_lr_stored = second.key_packages[0].sealed.stored.clone();
         stage_and_promote(&pool, &second).await?;
 
         // Exactly one last-resort remains, and it's the one from batch 2.
         assert_eq!(live_counts(&pool).await?, (1, 0));
-        assert_eq!(live_last_resort(&pool).await?, vec![new_lr_encoded]);
+        assert_eq!(live_last_resort(&pool).await?, vec![new_lr_stored]);
         Ok(())
     }
 
