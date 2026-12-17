@@ -10,11 +10,9 @@ use aircommon::{
 use airmacros::{
     DeserializeTaggedMap, DeserializeTaggedUnion, SerializeTaggedMap, SerializeTaggedUnion,
 };
-use apqmls::messages::{ApqKeyPackage, ApqKeyPackageIn};
-use mls_assist::openmls::{key_packages::KeyPackageIn, prelude::KeyPackage};
+use airprotos::queue_service::v1::{ApqKeyPackage, KeyPackage};
 use sha2::{Digest, Sha256};
 use sqlx::{AssertSqlSafe, Connection, PgConnection, PgTransaction, query};
-use tls_codec::{DeserializeBytes, Serialize as _};
 use tonic::async_trait;
 
 use crate::qs::{
@@ -154,7 +152,7 @@ impl KeyPackageOwner {
         key_package: &impl StorableKeyPackage,
     ) -> Result<SealedKeyPackage, KeyPackageStorageError> {
         SealedKeyPackage::seal(
-            &key_package.to_plaintext()?,
+            &key_package.to_plaintext(),
             &self.friendship_token_id,
             &self.encryption_key,
         )
@@ -167,8 +165,6 @@ pub(crate) enum KeyPackageStorageError {
     Database(#[from] sqlx::Error),
     #[error("failed to encode or decode a stored key package: {0}")]
     Codec(#[from] codec::Error),
-    #[error("failed to TLS-encode or decode a key package: {0}")]
-    Tls(#[from] tls_codec::Error),
     #[error(transparent)]
     Crypto(#[from] FriendshipTokenKeyError),
     #[error("stored key package is sealed with a scheme this server doesn't know")]
@@ -188,15 +184,21 @@ pub(crate) enum KeyPackageStorageError {
     FriendshipTokenHeldInPlaintext { holder: QsUserId },
 }
 
+/// A key package that passed validation, in the encoding it was received in.
+pub(super) struct ValidatedKeyPackage<K> {
+    pub(super) received: K,
+    pub(super) is_last_resort: bool,
+}
+
+/// A TLS-encoded key package.
 #[async_trait]
 pub(super) trait StorableKeyPackage: Sized + Send + Sync {
     const TABLE_NAME: &'static str;
     const KIND: KeyPackageKind;
 
-    fn is_last_resort(&self) -> bool;
+    fn to_plaintext(&self) -> KeyPackagePlaintext;
 
-    fn to_plaintext(&self) -> Result<KeyPackagePlaintext, tls_codec::Error>;
-
+    /// Fails if `plaintext` holds a key package of another kind.
     fn from_plaintext(plaintext: KeyPackagePlaintext) -> Result<Self, KeyPackageStorageError>;
 
     async fn replace_multiple(
@@ -335,22 +337,13 @@ impl StorableKeyPackage for KeyPackage {
     const TABLE_NAME: &'static str = "key_package";
     const KIND: KeyPackageKind = KeyPackageKind::Mls;
 
-    fn is_last_resort(&self) -> bool {
-        self.last_resort()
-    }
-
-    fn to_plaintext(&self) -> Result<KeyPackagePlaintext, tls_codec::Error> {
-        Ok(KeyPackagePlaintext::Mls(self.tls_serialize_detached()?))
+    fn to_plaintext(&self) -> KeyPackagePlaintext {
+        KeyPackagePlaintext::Mls(self.tls.clone())
     }
 
     fn from_plaintext(plaintext: KeyPackagePlaintext) -> Result<Self, KeyPackageStorageError> {
         match plaintext {
-            KeyPackagePlaintext::Mls(tls) => {
-                let key_package = KeyPackageIn::tls_deserialize_exact_bytes(&tls)?;
-                // Validated before it was stored. The stored row is trusted
-                // like the rest of the database.
-                Ok(key_package.into_unchecked())
-            }
+            KeyPackagePlaintext::Mls(tls) => Ok(Self { tls }),
             KeyPackagePlaintext::Apq(_) => Err(KeyPackageStorageError::KindMismatch {
                 expected: KeyPackageKind::Mls,
                 actual: KeyPackageKind::Apq,
@@ -363,28 +356,19 @@ impl StorableKeyPackage for ApqKeyPackage {
     const TABLE_NAME: &'static str = "apq_key_package";
     const KIND: KeyPackageKind = KeyPackageKind::Apq;
 
-    fn is_last_resort(&self) -> bool {
-        self.t_key_package().last_resort() && self.pq_key_package().last_resort()
-    }
-
-    fn to_plaintext(&self) -> Result<KeyPackagePlaintext, tls_codec::Error> {
-        Ok(KeyPackagePlaintext::Apq(ApqKeyPackageParts {
-            t_key_package: self.t_key_package().tls_serialize_detached()?,
-            pq_key_package: self.pq_key_package().tls_serialize_detached()?,
-        }))
+    fn to_plaintext(&self) -> KeyPackagePlaintext {
+        KeyPackagePlaintext::Apq(ApqKeyPackageParts {
+            t_key_package: self.t_key_package_tls.clone(),
+            pq_key_package: self.pq_key_package_tls.clone(),
+        })
     }
 
     fn from_plaintext(plaintext: KeyPackagePlaintext) -> Result<Self, KeyPackageStorageError> {
         match plaintext {
-            KeyPackagePlaintext::Apq(parts) => {
-                let key_package = ApqKeyPackageIn::new(
-                    KeyPackageIn::tls_deserialize_exact_bytes(&parts.t_key_package)?,
-                    KeyPackageIn::tls_deserialize_exact_bytes(&parts.pq_key_package)?,
-                );
-                // Validated before it was stored. The stored row is trusted
-                // like the rest of the database.
-                Ok(key_package.unwrap_verified())
-            }
+            KeyPackagePlaintext::Apq(parts) => Ok(Self {
+                t_key_package_tls: parts.t_key_package,
+                pq_key_package_tls: parts.pq_key_package,
+            }),
             KeyPackagePlaintext::Mls(_) => Err(KeyPackageStorageError::KindMismatch {
                 expected: KeyPackageKind::Apq,
                 actual: KeyPackageKind::Mls,
@@ -423,28 +407,6 @@ mod tests {
     const PINNED_APQ_PQ_SHA256: &str =
         "8b24768f8c1f2fe8b96995e2ba937f43d25dce7bb90a690e5957cb98c1e061ec";
 
-    type DummyKeyPackage = Vec<u8>;
-
-    impl StorableKeyPackage for DummyKeyPackage {
-        const TABLE_NAME: &'static str = "key_package";
-        const KIND: KeyPackageKind = KeyPackageKind::Mls;
-
-        fn is_last_resort(&self) -> bool {
-            false
-        }
-
-        fn to_plaintext(&self) -> Result<KeyPackagePlaintext, tls_codec::Error> {
-            Ok(KeyPackagePlaintext::Mls(self.clone()))
-        }
-
-        fn from_plaintext(plaintext: KeyPackagePlaintext) -> Result<Self, KeyPackageStorageError> {
-            match plaintext {
-                KeyPackagePlaintext::Mls(bytes) => Ok(bytes),
-                KeyPackagePlaintext::Apq(_) => panic!("unexpected APQ key package"),
-            }
-        }
-    }
-
     #[sqlx::test]
     async fn load_user_key_package(pool: PgPool) -> anyhow::Result<()> {
         let (user_record, friendship_token) = store_random_user_record_with_token(&pool).await?;
@@ -453,7 +415,7 @@ mod tests {
         let mut loaded = [None, None];
 
         for _ in 0..2 {
-            let pkg = DummyKeyPackage::load_user_key_package(
+            let pkg = KeyPackage::load_user_key_package(
                 pool.acquire().await?.as_mut(),
                 &friendship_token,
             )
@@ -472,7 +434,7 @@ mod tests {
 
         // There should be no more key packages left to load that are not marked as last resort.
         for _ in 0..10 {
-            let pkg = DummyKeyPackage::load_user_key_package(
+            let pkg = KeyPackage::load_user_key_package(
                 pool.acquire().await?.as_mut(),
                 &friendship_token,
             )
@@ -490,7 +452,7 @@ mod tests {
         let (user_record, _) = store_random_user_record_with_token(&pool).await?;
         store_random_key_packages(&pool, &(&user_record).into()).await?;
 
-        let result = DummyKeyPackage::load_user_key_package(
+        let result = KeyPackage::load_user_key_package(
             pool.acquire().await?.as_mut(),
             &FriendshipToken::random()?,
         )
@@ -525,11 +487,9 @@ mod tests {
         .execute(&pool)
         .await?;
 
-        let result = DummyKeyPackage::load_user_key_package(
-            pool.acquire().await?.as_mut(),
-            &friendship_token,
-        )
-        .await;
+        let result =
+            KeyPackage::load_user_key_package(pool.acquire().await?.as_mut(), &friendship_token)
+                .await;
 
         assert!(
             matches!(result, Err(KeyPackageStorageError::UnknownScheme)),
@@ -556,9 +516,9 @@ mod tests {
             let mut loaded = HashSet::new();
             for stored in stored {
                 let plaintext = open_key_package(&stored, KeyPackageKind::Mls, &keys)?;
-                loaded.insert(DummyKeyPackage::from_plaintext(plaintext)?);
+                loaded.insert(KeyPackage::from_plaintext(plaintext)?.tls);
             }
-            let packages: HashSet<_> = packages.into_iter().collect();
+            let packages: HashSet<_> = packages.into_iter().map(|package| package.tls).collect();
             assert_eq!(loaded, packages);
         }
 
@@ -593,7 +553,7 @@ mod tests {
         let plaintext = open_key_package(&stored, KeyPackage::KIND, &keys)?;
         let key_package = KeyPackage::from_plaintext(plaintext)?;
 
-        assert_eq!(tls_sha256(&key_package)?, PINNED_MLS_SHA256);
+        assert_eq!(sha256(&key_package.tls), PINNED_MLS_SHA256);
         Ok(())
     }
 
@@ -606,12 +566,9 @@ mod tests {
         let plaintext = open_key_package(&stored, ApqKeyPackage::KIND, &keys)?;
         let key_package = ApqKeyPackage::from_plaintext(plaintext)?;
 
+        assert_eq!(sha256(&key_package.t_key_package_tls), PINNED_APQ_T_SHA256);
         assert_eq!(
-            tls_sha256(key_package.t_key_package())?,
-            PINNED_APQ_T_SHA256
-        );
-        assert_eq!(
-            tls_sha256(key_package.pq_key_package())?,
+            sha256(&key_package.pq_key_package_tls),
             PINNED_APQ_PQ_SHA256
         );
         Ok(())
@@ -621,28 +578,25 @@ mod tests {
         hex::decode(lines.split_whitespace().collect::<String>())
     }
 
-    fn tls_sha256(key_package: &KeyPackage) -> Result<String, tls_codec::Error> {
-        Ok(hex::encode(Sha256::digest(
-            key_package.tls_serialize_detached()?,
-        )))
+    fn sha256(bytes: &[u8]) -> String {
+        hex::encode(Sha256::digest(bytes))
     }
 
     async fn store_random_key_packages(
         pool: &PgPool,
         owner: &KeyPackageOwner,
-    ) -> anyhow::Result<Vec<DummyKeyPackage>> {
+    ) -> anyhow::Result<Vec<KeyPackage>> {
         let mut rng = rand::rng();
+        let mut random_key_package = || KeyPackage {
+            tls: rng.random::<[u8; 4]>().to_vec(),
+        };
 
-        let a: [u8; 4] = rng.random();
-        let b: [u8; 4] = rng.random();
-        let last_resort: [u8; 4] = rng.random();
-
-        let pkg_a = a.to_vec();
-        let pkg_b = b.to_vec();
-        let pkg_last_resort = last_resort.to_vec();
+        let pkg_a = random_key_package();
+        let pkg_b = random_key_package();
+        let pkg_last_resort = random_key_package();
 
         let mut txn = pool.begin().await?;
-        DummyKeyPackage::replace_multiple(&mut txn, owner, &[pkg_a.clone(), pkg_b.clone()]).await?;
+        KeyPackage::replace_multiple(&mut txn, owner, &[pkg_a.clone(), pkg_b.clone()]).await?;
         pkg_last_resort.replace_last_resort(&mut txn, owner).await?;
         txn.commit().await?;
 

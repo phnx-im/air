@@ -10,6 +10,7 @@ use tracing::error;
 
 use crate::qs::key_package::{
     KeyPackageOwner, KeyPackageStorageError, SealedKeyPackage, StorableKeyPackage,
+    ValidatedKeyPackage,
 };
 
 /// How long to keep a batch of staged key packages around
@@ -43,11 +44,11 @@ impl StagedKeyPackage {
     /// Fails if encoding or sealing fails.
     pub(super) fn new(
         owner: &KeyPackageOwner,
-        key_package: &impl StorableKeyPackage,
+        key_package: &ValidatedKeyPackage<impl StorableKeyPackage>,
     ) -> Result<Self, KeyPackageStorageError> {
         Ok(Self {
-            sealed: owner.seal(key_package)?,
-            is_last_resort: key_package.is_last_resort(),
+            sealed: owner.seal(&key_package.received)?,
+            is_last_resort: key_package.is_last_resort,
         })
     }
 }
@@ -352,6 +353,7 @@ pub(crate) enum StageKeyPackageError {
 #[cfg(test)]
 pub(crate) mod tests {
     use aircommon::mls_group_config::default_leaf_node_capabilities;
+    use airprotos::queue_service;
     use apqmls::{
         ApqCiphersuite,
         authentication::{ApqCredentialWithKey, ApqSignatureKeyPair, ApqSignatureScheme},
@@ -366,9 +368,9 @@ pub(crate) mod tests {
         openmls_rust_crypto::OpenMlsRustCrypto,
     };
     use sqlx::PgPool;
-    use tls_codec::Serialize;
 
     use crate::qs::{
+        client_api::key_packages::tests::{apq_key_package_proto, key_package_proto},
         client_record::persistence::tests::store_random_client_record,
         key_package::{KeyPackageOwner, StorableKeyPackage},
         user_record::{
@@ -408,6 +410,25 @@ pub(crate) mod tests {
         build_apq_key_package(last_resort).t_key_package().clone()
     }
 
+    pub(in crate::qs) fn validated_key_package(
+        key_package: &KeyPackage,
+    ) -> ValidatedKeyPackage<queue_service::v1::KeyPackage> {
+        ValidatedKeyPackage {
+            received: key_package_proto(key_package),
+            is_last_resort: key_package.last_resort(),
+        }
+    }
+
+    pub(in crate::qs) fn validated_apq_key_package(
+        key_package: &ApqKeyPackage,
+    ) -> ValidatedKeyPackage<queue_service::v1::ApqKeyPackage> {
+        ValidatedKeyPackage {
+            received: apq_key_package_proto(key_package),
+            is_last_resort: key_package.t_key_package().last_resort()
+                && key_package.pq_key_package().last_resort(),
+        }
+    }
+
     /// Seals the key packages to `user` and returns them as a batch.
     fn staged(
         user: &UserRecord,
@@ -425,11 +446,15 @@ pub(crate) mod tests {
             },
             key_packages: key_packages
                 .iter()
-                .map(|key_package| StagedKeyPackage::new(&owner, key_package).unwrap())
+                .map(|key_package| {
+                    StagedKeyPackage::new(&owner, &validated_key_package(key_package)).unwrap()
+                })
                 .collect(),
             apq_key_packages: apq_key_packages
                 .iter()
-                .map(|key_package| StagedKeyPackage::new(&owner, key_package).unwrap())
+                .map(|key_package| {
+                    StagedKeyPackage::new(&owner, &validated_apq_key_package(key_package)).unwrap()
+                })
                 .collect(),
         }
     }
@@ -695,25 +720,19 @@ pub(crate) mod tests {
 
         // Promoted packages must round-trip through the same load path that
         // serves published packages.
-        let loaded =
-            KeyPackage::load_user_key_package(pool.acquire().await?.as_mut(), &friendship_token)
-                .await?;
-        assert_eq!(
-            loaded.tls_serialize_detached()?,
-            key_package.tls_serialize_detached()?
-        );
+        let loaded = queue_service::v1::KeyPackage::load_user_key_package(
+            pool.acquire().await?.as_mut(),
+            &friendship_token,
+        )
+        .await?;
+        assert_eq!(loaded, key_package_proto(&key_package));
 
-        let loaded =
-            ApqKeyPackage::load_user_key_package(pool.acquire().await?.as_mut(), &friendship_token)
-                .await?;
-        assert_eq!(
-            loaded.t_key_package().tls_serialize_detached()?,
-            apq_key_package.t_key_package().tls_serialize_detached()?
-        );
-        assert_eq!(
-            loaded.pq_key_package().tls_serialize_detached()?,
-            apq_key_package.pq_key_package().tls_serialize_detached()?
-        );
+        let loaded = queue_service::v1::ApqKeyPackage::load_user_key_package(
+            pool.acquire().await?.as_mut(),
+            &friendship_token,
+        )
+        .await?;
+        assert_eq!(loaded, apq_key_package_proto(&apq_key_package));
 
         Ok(())
     }

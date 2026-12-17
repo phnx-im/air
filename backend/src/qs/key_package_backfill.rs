@@ -21,18 +21,18 @@ use aircommon::{
     identifiers::QsUserId,
     messages::FriendshipToken,
 };
-use apqmls::messages::{ApqKeyPackage, ApqKeyPackageIn};
-use mls_assist::openmls::{key_packages::KeyPackageIn, prelude::KeyPackage};
+use airprotos::queue_service::v1::{ApqKeyPackage, KeyPackage};
+use mls_assist::openmls::{key_packages::KeyPackageIn, prelude::KeyPackage as MlsKeyPackage};
 use sqlx::{AssertSqlSafe, PgConnection, PgPool, query, query_as, query_scalar};
-use tls_codec::DeserializeBytes;
+use tls_codec::{DeserializeBytes, Serialize as _};
 use tracing::{error, info, warn};
 use uuid::Uuid;
 
 use crate::qs::{
     friendship_token_keys::FriendshipTokenKeys,
     key_package::{
-        KeyPackageKind, KeyPackagePlaintext, KeyPackageStorageError, SealedKeyPackage,
-        StorableKeyPackage,
+        ApqKeyPackageParts, KeyPackageKind, KeyPackagePlaintext, KeyPackageStorageError,
+        SealedKeyPackage, StorableKeyPackage,
     },
 };
 
@@ -511,15 +511,21 @@ fn legacy_plaintext(
 ) -> Result<KeyPackagePlaintext, LegacyFormatError> {
     match kind {
         KeyPackageKind::Mls => {
-            let key_package: KeyPackage = PersistenceCodec::from_slice(stored)?;
-            Ok(key_package.to_plaintext()?)
+            let key_package: MlsKeyPackage = PersistenceCodec::from_slice(stored)?;
+            Ok(KeyPackagePlaintext::Mls(
+                key_package.tls_serialize_detached()?,
+            ))
         }
         KeyPackageKind::Apq => {
-            let (t_key_package, remaining) = KeyPackageIn::tls_deserialize_bytes(stored)?;
-            let pq_key_package = KeyPackageIn::tls_deserialize_exact_bytes(remaining)?;
-            // Validated before it was stored.
-            let key_package = ApqKeyPackageIn::new(t_key_package, pq_key_package).unwrap_verified();
-            Ok(key_package.to_plaintext()?)
+            // The row holds the TLS encodings of both halves, concatenated.
+            let (_, pq_key_package) = KeyPackageIn::tls_deserialize_bytes(stored)?;
+            KeyPackageIn::tls_deserialize_exact_bytes(pq_key_package)?;
+            let (t_key_package, pq_key_package) =
+                stored.split_at(stored.len() - pq_key_package.len());
+            Ok(KeyPackagePlaintext::Apq(ApqKeyPackageParts {
+                t_key_package: t_key_package.to_vec(),
+                pq_key_package: pq_key_package.to_vec(),
+            }))
         }
     }
 }
@@ -532,14 +538,15 @@ mod tests {
             kdf::keys::RatchetSecret,
             signatures::keys::{QsClientVerifyingKey, QsUserVerifyingKey},
         },
-        messages::client_qs::{
-            CreateUserRecordParams, KeyPackageParams, PublishKeyPackagesParams,
-            UpdateUserRecordParams,
-        },
+        messages::client_qs::{CreateUserRecordParams, KeyPackageParams, UpdateUserRecordParams},
         virtual_client::KeyPackageBatchId,
     };
-    use mls_assist::openmls::{components::vc_derivation_info::EpochId, prelude::LeafNodeIndex};
-    use tls_codec::Serialize as _;
+    use airprotos::queue_service;
+    use apqmls::messages::ApqKeyPackage;
+    use mls_assist::openmls::{
+        components::vc_derivation_info::EpochId,
+        prelude::{KeyPackage, LeafNodeIndex},
+    };
     use tokio_util::sync::CancellationToken;
 
     use crate::{
@@ -548,9 +555,7 @@ mod tests {
         qs::{
             Qs,
             client_api::{
-                key_packages::tests::{
-                    apq_key_package_in, apq_key_package_proto, key_package_proto,
-                },
+                key_packages::tests::{apq_key_package_proto, key_package_proto},
                 tests::qs,
             },
             client_record::persistence::tests::store_random_client_record,
@@ -558,7 +563,10 @@ mod tests {
             key_package::KeyPackageOwner,
             staged_key_package::{
                 StageKeyPackageError, StagedKeyPackage, StagedKeyPackages,
-                tests::{build_apq_key_package, build_key_package},
+                tests::{
+                    build_apq_key_package, build_key_package, validated_apq_key_package,
+                    validated_key_package,
+                },
             },
             user_record::{
                 UserRecord,
@@ -790,16 +798,15 @@ mod tests {
         )
     }
 
-    fn assert_same_key_package(loaded: &KeyPackage, expected: &KeyPackage) {
-        assert_eq!(
-            loaded.tls_serialize_detached().unwrap(),
-            expected.tls_serialize_detached().unwrap()
-        );
+    fn assert_same_key_package(loaded: &queue_service::v1::KeyPackage, expected: &KeyPackage) {
+        assert_eq!(loaded, &key_package_proto(expected));
     }
 
-    fn assert_same_apq_key_package(loaded: &ApqKeyPackage, expected: &ApqKeyPackage) {
-        assert_same_key_package(loaded.t_key_package(), expected.t_key_package());
-        assert_same_key_package(loaded.pq_key_package(), expected.pq_key_package());
+    fn assert_same_apq_key_package(
+        loaded: &queue_service::v1::ApqKeyPackage,
+        expected: &ApqKeyPackage,
+    ) {
+        assert_eq!(loaded, &apq_key_package_proto(expected));
     }
 
     #[sqlx::test]
@@ -821,13 +828,25 @@ mod tests {
 
         // Regular key packages go first and are deleted, last resort ones stay.
         let mut connection = pool.acquire().await?;
-        let loaded = KeyPackage::load_user_key_package(&mut connection, &fixture.token).await?;
+        let loaded =
+            queue_service::v1::KeyPackage::load_user_key_package(&mut connection, &fixture.token)
+                .await?;
         assert_same_key_package(&loaded, &fixture.key_package);
-        let loaded = KeyPackage::load_user_key_package(&mut connection, &fixture.token).await?;
+        let loaded =
+            queue_service::v1::KeyPackage::load_user_key_package(&mut connection, &fixture.token)
+                .await?;
         assert_same_key_package(&loaded, &fixture.last_resort_key_package);
-        let loaded = ApqKeyPackage::load_user_key_package(&mut connection, &fixture.token).await?;
+        let loaded = queue_service::v1::ApqKeyPackage::load_user_key_package(
+            &mut connection,
+            &fixture.token,
+        )
+        .await?;
         assert_same_apq_key_package(&loaded, &fixture.apq_key_package);
-        let loaded = ApqKeyPackage::load_user_key_package(&mut connection, &fixture.token).await?;
+        let loaded = queue_service::v1::ApqKeyPackage::load_user_key_package(
+            &mut connection,
+            &fixture.token,
+        )
+        .await?;
         assert_same_apq_key_package(&loaded, &fixture.last_resort_apq_key_package);
 
         // Restaging the same batch is accepted, so the backfilled plaintext
@@ -839,10 +858,13 @@ mod tests {
         let batch = StagedKeyPackages {
             user_id: user.user_id,
             batch_id: staged_batch_id(),
-            key_packages: vec![StagedKeyPackage::new(&owner, &fixture.staged_key_package)?],
+            key_packages: vec![StagedKeyPackage::new(
+                &owner,
+                &validated_key_package(&fixture.staged_key_package),
+            )?],
             apq_key_packages: vec![StagedKeyPackage::new(
                 &owner,
-                &fixture.staged_apq_key_package,
+                &validated_apq_key_package(&fixture.staged_apq_key_package),
             )?],
         };
         let mut txn = pool.begin().await?;
@@ -854,9 +876,15 @@ mod tests {
         StagedKeyPackages::promote(&mut txn, &batch.user_id, &batch.batch_id).await?;
         txn.commit().await?;
 
-        let loaded = KeyPackage::load_user_key_package(&mut connection, &fixture.token).await?;
+        let loaded =
+            queue_service::v1::KeyPackage::load_user_key_package(&mut connection, &fixture.token)
+                .await?;
         assert_same_key_package(&loaded, &fixture.staged_key_package);
-        let loaded = ApqKeyPackage::load_user_key_package(&mut connection, &fixture.token).await?;
+        let loaded = queue_service::v1::ApqKeyPackage::load_user_key_package(
+            &mut connection,
+            &fixture.token,
+        )
+        .await?;
         assert_same_apq_key_package(&loaded, &fixture.staged_apq_key_package);
 
         Ok(())
@@ -902,8 +930,18 @@ mod tests {
         let user = store_random_user_record(&pool).await?;
         let mut txn = pool.begin().await?;
         let owner = KeyPackageOwner::from(&user);
-        KeyPackage::replace_multiple(&mut txn, &owner, &[build_key_package(false)]).await?;
-        ApqKeyPackage::replace_multiple(&mut txn, &owner, &[build_apq_key_package(false)]).await?;
+        queue_service::v1::KeyPackage::replace_multiple(
+            &mut txn,
+            &owner,
+            &[key_package_proto(&build_key_package(false))],
+        )
+        .await?;
+        queue_service::v1::ApqKeyPackage::replace_multiple(
+            &mut txn,
+            &owner,
+            &[apq_key_package_proto(&build_apq_key_package(false))],
+        )
+        .await?;
         txn.commit().await?;
         let (other_user, _) = store_random_user_record_with_token(&pool).await?;
         UserRecord::soft_delete(&pool, other_user.user_id).await?;
@@ -1027,9 +1065,12 @@ mod tests {
         assert_eq!(batches, [intact_batch]);
 
         let mut connection = pool.acquire().await?;
-        let loaded = KeyPackage::load_user_key_package(&mut connection, &token).await?;
+        let loaded =
+            queue_service::v1::KeyPackage::load_user_key_package(&mut connection, &token).await?;
         assert_same_key_package(&loaded, &key_package);
-        let loaded = ApqKeyPackage::load_user_key_package(&mut connection, &token).await?;
+        let loaded =
+            queue_service::v1::ApqKeyPackage::load_user_key_package(&mut connection, &token)
+                .await?;
         assert_same_apq_key_package(&loaded, &apq_key_package);
 
         Ok(())
@@ -1094,7 +1135,7 @@ mod tests {
                 sender: fixture.token.clone(),
             })
             .await?;
-        assert_same_key_package(&response.key_package, &fixture.key_package);
+        assert_same_key_package(&response, &fixture.key_package);
         assert_converted(&pool, fixture.user_id, &fixture.token).await?;
 
         let response = qs
@@ -1102,7 +1143,7 @@ mod tests {
                 sender: fixture.token.clone(),
             })
             .await?;
-        assert_same_key_package(&response.key_package, &fixture.last_resort_key_package);
+        assert_same_key_package(&response, &fixture.last_resort_key_package);
         Ok(())
     }
 
@@ -1146,19 +1187,20 @@ mod tests {
         let qs = qs(&pool).await?;
 
         let key_package = build_key_package(false);
-        qs.qs_publish_key_packages(PublishKeyPackagesParams {
-            sender: client.client_id,
-            key_packages: vec![key_package.clone().into()],
-        })
-        .await?;
+        qs.qs_publish_key_packages(client.client_id, vec![key_package_proto(&key_package)])
+            .await?;
         assert_converted(&pool, fixture.user_id, &fixture.token).await?;
 
         // The published key package replaces the regular one. The converted
         // last resort one stays.
         let mut connection = pool.acquire().await?;
-        let loaded = KeyPackage::load_user_key_package(&mut connection, &fixture.token).await?;
+        let loaded =
+            queue_service::v1::KeyPackage::load_user_key_package(&mut connection, &fixture.token)
+                .await?;
         assert_same_key_package(&loaded, &key_package);
-        let loaded = KeyPackage::load_user_key_package(&mut connection, &fixture.token).await?;
+        let loaded =
+            queue_service::v1::KeyPackage::load_user_key_package(&mut connection, &fixture.token)
+                .await?;
         assert_same_key_package(&loaded, &fixture.last_resort_key_package);
         Ok(())
     }
@@ -1170,17 +1212,22 @@ mod tests {
         let qs = qs(&pool).await?;
 
         let key_package = build_apq_key_package(false);
-        qs.qs_publish_apq_key_packages(
-            client.client_id,
-            vec![apq_key_package_in(key_package.clone())],
-        )
-        .await?;
+        qs.qs_publish_apq_key_packages(client.client_id, vec![apq_key_package_proto(&key_package)])
+            .await?;
         assert_converted(&pool, fixture.user_id, &fixture.token).await?;
 
         let mut connection = pool.acquire().await?;
-        let loaded = ApqKeyPackage::load_user_key_package(&mut connection, &fixture.token).await?;
+        let loaded = queue_service::v1::ApqKeyPackage::load_user_key_package(
+            &mut connection,
+            &fixture.token,
+        )
+        .await?;
         assert_same_apq_key_package(&loaded, &key_package);
-        let loaded = ApqKeyPackage::load_user_key_package(&mut connection, &fixture.token).await?;
+        let loaded = queue_service::v1::ApqKeyPackage::load_user_key_package(
+            &mut connection,
+            &fixture.token,
+        )
+        .await?;
         assert_same_apq_key_package(&loaded, &fixture.last_resort_apq_key_package);
         Ok(())
     }
@@ -1207,9 +1254,15 @@ mod tests {
         txn.commit().await?;
 
         let mut connection = pool.acquire().await?;
-        let loaded = KeyPackage::load_user_key_package(&mut connection, &fixture.token).await?;
+        let loaded =
+            queue_service::v1::KeyPackage::load_user_key_package(&mut connection, &fixture.token)
+                .await?;
         assert_same_key_package(&loaded, &fixture.staged_key_package);
-        let loaded = ApqKeyPackage::load_user_key_package(&mut connection, &fixture.token).await?;
+        let loaded = queue_service::v1::ApqKeyPackage::load_user_key_package(
+            &mut connection,
+            &fixture.token,
+        )
+        .await?;
         assert_same_apq_key_package(&loaded, &fixture.staged_apq_key_package);
         Ok(())
     }
@@ -1232,7 +1285,9 @@ mod tests {
         assert_eq!(converted.apq_key_packages.len(), 2);
         assert_eq!(converted.staged.len(), 2);
         let mut connection = pool.acquire().await?;
-        let loaded = KeyPackage::load_user_key_package(&mut connection, &fixture.token).await?;
+        let loaded =
+            queue_service::v1::KeyPackage::load_user_key_package(&mut connection, &fixture.token)
+                .await?;
         assert_same_key_package(&loaded, &fixture.key_package);
         Ok(())
     }
@@ -1390,7 +1445,9 @@ mod tests {
 
         assert_converted(&pool, fixture.user_id, &fixture.token).await?;
         let mut connection = pool.acquire().await?;
-        let loaded = KeyPackage::load_user_key_package(&mut connection, &fixture.token).await?;
+        let loaded =
+            queue_service::v1::KeyPackage::load_user_key_package(&mut connection, &fixture.token)
+                .await?;
         assert_same_key_package(&loaded, &fixture.key_package);
         Ok(())
     }
@@ -1495,7 +1552,7 @@ mod tests {
         sweep_txn.commit().await?;
 
         let response = fetch.await??;
-        assert_same_key_package(&response.key_package, &fixture.key_package);
+        assert_same_key_package(&response, &fixture.key_package);
         assert_converted(&pool, fixture.user_id, &fixture.token).await?;
         // The fetch didn't convert the user again.
         assert_eq!(
@@ -1525,11 +1582,8 @@ mod tests {
         let publish = tokio::spawn({
             let key_package = key_package.clone();
             async move {
-                qs.qs_publish_key_packages(PublishKeyPackagesParams {
-                    sender: client.client_id,
-                    key_packages: vec![key_package.into()],
-                })
-                .await
+                qs.qs_publish_key_packages(client.client_id, vec![key_package_proto(&key_package)])
+                    .await
             }
         });
         wait_for_lock_waiter(&pool).await?;
@@ -1543,9 +1597,13 @@ mod tests {
             sealed_apq_key_packages
         );
         let mut connection = pool.acquire().await?;
-        let loaded = KeyPackage::load_user_key_package(&mut connection, &fixture.token).await?;
+        let loaded =
+            queue_service::v1::KeyPackage::load_user_key_package(&mut connection, &fixture.token)
+                .await?;
         assert_same_key_package(&loaded, &key_package);
-        let loaded = KeyPackage::load_user_key_package(&mut connection, &fixture.token).await?;
+        let loaded =
+            queue_service::v1::KeyPackage::load_user_key_package(&mut connection, &fixture.token)
+                .await?;
         assert_same_key_package(&loaded, &fixture.last_resort_key_package);
         Ok(())
     }

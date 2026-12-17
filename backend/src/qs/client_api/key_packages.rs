@@ -6,18 +6,16 @@ use aircommon::{
     identifiers::QsClientId,
     messages::{
         FriendshipToken,
-        client_qs::{
-            EncryptionKeyResponse, KeyPackageParams, KeyPackageResponse, PublishKeyPackagesParams,
-        },
+        client_qs::{EncryptionKeyResponse, KeyPackageParams},
     },
     virtual_client::KeyPackageBatchId,
 };
-use airprotos::queue_service;
-use apqmls::messages::{ApqKeyPackage, ApqKeyPackageIn};
+use airprotos::queue_service::v1::{ApqKeyPackage, KeyPackage};
+use apqmls::messages::ApqKeyPackageIn;
 use mls_assist::{
     openmls::{
         key_packages::KeyPackageIn,
-        prelude::{KeyPackage, OpenMlsProvider, ProtocolVersion},
+        prelude::{OpenMlsCrypto, OpenMlsProvider, ProtocolVersion},
     },
     openmls_rust_crypto::OpenMlsRustCrypto,
 };
@@ -29,43 +27,92 @@ use crate::{
     qs::{
         Qs,
         client_id_decryption_key::StorableClientIdDecryptionKey,
-        key_package::StorableKeyPackage,
+        key_package::{StorableKeyPackage, ValidatedKeyPackage},
         staged_key_package::{StagedKeyPackage, StagedKeyPackages},
         user_record::UserRecord,
     },
 };
 
+/// Why the QS rejects an uploaded key package.
+#[derive(Debug, Clone, Copy)]
+enum KeyPackageRejection {
+    /// The bytes aren't a TLS-encoded key package.
+    Tls,
+    /// The key package fails OpenMLS validation.
+    Invalid,
+}
+
+impl From<KeyPackageRejection> for QsPublishKeyPackagesError {
+    fn from(rejection: KeyPackageRejection) -> Self {
+        match rejection {
+            KeyPackageRejection::Tls => Self::InvalidKeyPackageTls,
+            KeyPackageRejection::Invalid => Self::InvalidKeyPackage,
+        }
+    }
+}
+
+impl From<KeyPackageRejection> for QsStageKeyPackagesError {
+    fn from(rejection: KeyPackageRejection) -> Self {
+        match rejection {
+            KeyPackageRejection::Tls => Self::InvalidKeyPackageTls,
+            KeyPackageRejection::Invalid => Self::InvalidKeyPackage,
+        }
+    }
+}
+
+/// Decodes and validates the MLS key package `received`.
+fn validate_key_package(
+    crypto: &impl OpenMlsCrypto,
+    received: KeyPackage,
+) -> Result<ValidatedKeyPackage<KeyPackage>, KeyPackageRejection> {
+    let key_package_in = KeyPackageIn::try_from(&received).map_err(|_| KeyPackageRejection::Tls)?;
+    let key_package = key_package_in
+        .validate(crypto, ProtocolVersion::default())
+        .map_err(|_| KeyPackageRejection::Invalid)?;
+    Ok(ValidatedKeyPackage {
+        is_last_resort: key_package.last_resort(),
+        received,
+    })
+}
+
+/// Decodes and validates the APQ key package `received`.
+///
+/// It is a last resort key package if both halves are.
+fn validate_apq_key_package(
+    crypto: &impl OpenMlsCrypto,
+    received: ApqKeyPackage,
+) -> Result<ValidatedKeyPackage<ApqKeyPackage>, KeyPackageRejection> {
+    let key_package_in =
+        ApqKeyPackageIn::try_from(&received).map_err(|_| KeyPackageRejection::Tls)?;
+    let key_package = key_package_in
+        .validate(crypto)
+        .map_err(|_| KeyPackageRejection::Invalid)?;
+    Ok(ValidatedKeyPackage {
+        is_last_resort: key_package.t_key_package().last_resort()
+            && key_package.pq_key_package().last_resort(),
+        received,
+    })
+}
+
 impl Qs {
-    /// Clients publish key packages to the server.
     #[tracing::instrument(skip_all, err)]
     pub(crate) async fn qs_publish_key_packages(
         &self,
-        params: PublishKeyPackagesParams,
+        sender: QsClientId,
+        key_packages: Vec<KeyPackage>,
     ) -> Result<(), QsPublishKeyPackagesError> {
-        let PublishKeyPackagesParams {
-            sender,
-            key_packages,
-        } = params;
-
-        let mut verified_key_packages = Vec::with_capacity(key_packages.len());
+        let crypto = OpenMlsRustCrypto::default();
+        let mut regular_key_packages = Vec::with_capacity(key_packages.len());
         let mut last_resort_key_package = None;
         for key_package in key_packages {
-            let verified_key_package: KeyPackage = key_package
-                .validate(
-                    OpenMlsRustCrypto::default().crypto(),
-                    ProtocolVersion::default(),
-                )
-                .map_err(|_| QsPublishKeyPackagesError::InvalidKeyPackage)?;
-
-            let is_last_resort = verified_key_package.last_resort();
-
-            if is_last_resort {
+            let key_package = validate_key_package(crypto.crypto(), key_package)?;
+            if key_package.is_last_resort {
                 if last_resort_key_package.is_some() {
                     return Err(QsPublishKeyPackagesError::MultipleLastResortKeyPackages);
                 }
-                last_resort_key_package = Some(verified_key_package);
+                last_resort_key_package = Some(key_package.received);
             } else {
-                verified_key_packages.push(verified_key_package);
+                regular_key_packages.push(key_package.received);
             }
         }
 
@@ -78,33 +125,30 @@ impl Qs {
                 .replace_last_resort(&mut txn, &owner)
                 .await?;
         }
-        KeyPackage::replace_multiple(&mut txn, &owner, &verified_key_packages).await?;
+        KeyPackage::replace_multiple(&mut txn, &owner, &regular_key_packages).await?;
         txn.commit().await?;
 
         Ok(())
     }
 
-    /// Clients publish APQ key packages to the server.
     #[tracing::instrument(skip_all, err)]
     pub(crate) async fn qs_publish_apq_key_packages(
         &self,
         sender: QsClientId,
-        key_packages: Vec<ApqKeyPackageIn>,
+        key_packages: Vec<ApqKeyPackage>,
     ) -> Result<(), QsPublishKeyPackagesError> {
-        let mut verified_key_packages = Vec::with_capacity(key_packages.len());
+        let crypto = OpenMlsRustCrypto::default();
+        let mut regular_key_packages = Vec::with_capacity(key_packages.len());
         let mut last_resort_key_package = None;
         for key_package in key_packages {
-            let verified_key_package: ApqKeyPackage = key_package
-                .validate(OpenMlsRustCrypto::default().crypto())
-                .map_err(|_| QsPublishKeyPackagesError::InvalidKeyPackage)?;
-
-            if verified_key_package.is_last_resort() {
+            let key_package = validate_apq_key_package(crypto.crypto(), key_package)?;
+            if key_package.is_last_resort {
                 if last_resort_key_package.is_some() {
                     return Err(QsPublishKeyPackagesError::MultipleLastResortKeyPackages);
                 }
-                last_resort_key_package = Some(verified_key_package);
+                last_resort_key_package = Some(key_package.received);
             } else {
-                verified_key_packages.push(verified_key_package);
+                regular_key_packages.push(key_package.received);
             }
         }
 
@@ -118,48 +162,31 @@ impl Qs {
                 .replace_last_resort(&mut txn, &owner)
                 .await?;
         }
-        ApqKeyPackage::replace_multiple(&mut txn, &owner, &verified_key_packages).await?;
+        ApqKeyPackage::replace_multiple(&mut txn, &owner, &regular_key_packages).await?;
         txn.commit().await?;
 
         Ok(())
     }
 
-    /// Stage key packages for a given client.
     #[tracing::instrument(skip_all, err)]
     pub(crate) async fn qs_stage_key_packages(
         &self,
         client_id: QsClientId,
         batch_id: KeyPackageBatchId,
-        key_packages_proto: Vec<queue_service::v1::KeyPackage>,
-        apq_key_packages_proto: Vec<queue_service::v1::ApqKeyPackage>,
+        key_packages: Vec<KeyPackage>,
+        apq_key_packages: Vec<ApqKeyPackage>,
     ) -> Result<(), QsStageKeyPackagesError> {
         StagedKeyPackages::delete_expired_now(&self.db_pool).await;
 
         let crypto = OpenMlsRustCrypto::default();
-        let protocol_version = ProtocolVersion::default();
-
-        let key_packages: Vec<KeyPackage> = key_packages_proto
+        let key_packages = key_packages
             .into_iter()
-            .map(|proto| {
-                let key_package_in: KeyPackageIn = (&proto)
-                    .try_into()
-                    .map_err(|_| QsStageKeyPackagesError::InvalidKeyPackageTls)?;
-                key_package_in
-                    .validate(crypto.crypto(), protocol_version)
-                    .map_err(|_| QsStageKeyPackagesError::InvalidKeyPackage)
-            })
-            .collect::<Result<_, QsStageKeyPackagesError>>()?;
-        let apq_key_packages: Vec<ApqKeyPackage> = apq_key_packages_proto
+            .map(|key_package| validate_key_package(crypto.crypto(), key_package))
+            .collect::<Result<Vec<_>, _>>()?;
+        let apq_key_packages = apq_key_packages
             .into_iter()
-            .map(|proto| {
-                let key_package_in: ApqKeyPackageIn = (&proto)
-                    .try_into()
-                    .map_err(|_| QsStageKeyPackagesError::InvalidKeyPackageTls)?;
-                key_package_in
-                    .validate(crypto.crypto())
-                    .map_err(|_| QsStageKeyPackagesError::InvalidKeyPackage)
-            })
-            .collect::<Result<_, QsStageKeyPackagesError>>()?;
+            .map(|key_package| validate_apq_key_package(crypto.crypto(), key_package))
+            .collect::<Result<Vec<_>, _>>()?;
 
         if key_packages.is_empty() && apq_key_packages.is_empty() {
             return Err(QsStageKeyPackagesError::EmptyBatch);
@@ -189,12 +216,11 @@ impl Qs {
         Ok(())
     }
 
-    /// Retrieve a key package for a given client.
     #[tracing::instrument(skip_all, err)]
     pub(crate) async fn qs_key_package(
         &self,
         params: KeyPackageParams,
-    ) -> Result<KeyPackageResponse, QsKeyPackageError> {
+    ) -> Result<KeyPackage, QsKeyPackageError> {
         let KeyPackageParams { sender } = params;
 
         let mut connection = self.db_pool.acquire().await.map_err(|error| {
@@ -202,18 +228,14 @@ impl Qs {
             QsKeyPackageError::StorageError
         })?;
 
-        let key_package = KeyPackage::load_user_key_package(&mut connection, &sender)
+        KeyPackage::load_user_key_package(&mut connection, &sender)
             .await
             .map_err(|error| {
                 tracing::warn!(%error, "Storage provider error");
                 QsKeyPackageError::StorageError
-            })?;
-
-        let response = KeyPackageResponse { key_package };
-        Ok(response)
+            })
     }
 
-    /// Retrieve an APQ key package for a given client.
     #[tracing::instrument(skip_all, err)]
     pub(crate) async fn qs_apq_key_package(
         &self,
@@ -257,7 +279,12 @@ pub(crate) mod tests {
         codec::PersistenceCodec, crypto::signatures::keys::QsUserVerifyingKey,
         messages::client_qs::UpdateUserRecordParams,
     };
-    use mls_assist::openmls::{components::vc_derivation_info::EpochId, prelude::LeafNodeIndex};
+    use airprotos::queue_service;
+    use apqmls::messages::ApqKeyPackage;
+    use mls_assist::openmls::{
+        components::vc_derivation_info::EpochId,
+        prelude::{KeyPackage, LeafNodeIndex},
+    };
     use sqlx::{AssertSqlSafe, PgPool};
     use tls_codec::{DeserializeBytes, Serialize};
 
@@ -277,13 +304,6 @@ pub(crate) mod tests {
     use crate::util::wait_for_lock_waiter;
 
     use super::*;
-
-    pub(crate) fn apq_key_package_in(key_package: ApqKeyPackage) -> ApqKeyPackageIn {
-        ApqKeyPackageIn::new(
-            key_package.t_key_package().clone().into(),
-            key_package.pq_key_package().clone().into(),
-        )
-    }
 
     pub(crate) fn key_package_proto(key_package: &KeyPackage) -> queue_service::v1::KeyPackage {
         queue_service::v1::KeyPackage {
@@ -305,19 +325,23 @@ pub(crate) mod tests {
     }
 
     async fn fetch_key_package(qs: &Qs, token: &FriendshipToken) -> anyhow::Result<Vec<u8>> {
-        let response = qs
+        let key_package = qs
             .qs_key_package(KeyPackageParams {
                 sender: token.clone(),
             })
             .await?;
-        Ok(response.key_package.tls_serialize_detached()?)
+        Ok(key_package.tls)
     }
 
     async fn fetch_apq_key_package(
         qs: &Qs,
         token: &FriendshipToken,
     ) -> anyhow::Result<[Vec<u8>; 2]> {
-        apq_tls(&qs.qs_apq_key_package(token.clone()).await?)
+        let key_package = qs.qs_apq_key_package(token.clone()).await?;
+        Ok([
+            key_package.t_key_package_tls,
+            key_package.pq_key_package_tls,
+        ])
     }
 
     fn batch_id(generation: u32) -> KeyPackageBatchId {
@@ -355,7 +379,8 @@ pub(crate) mod tests {
             user_id: user.user_id,
             batch_id: batch_id(cap - 1),
             key_packages: vec![StagedKeyPackage {
-                sealed: KeyPackageOwner::from(&user).seal(&build_key_package(false))?,
+                sealed: KeyPackageOwner::from(&user)
+                    .seal(&key_package_proto(&build_key_package(false)))?,
                 is_last_resort: false,
             }],
             apq_key_packages: vec![],
@@ -404,18 +429,21 @@ pub(crate) mod tests {
 
         let key_package = build_key_package(false);
         let last_resort = build_key_package(true);
-        qs.qs_publish_key_packages(PublishKeyPackagesParams {
-            sender: client.client_id,
-            key_packages: vec![key_package.clone().into(), last_resort.clone().into()],
-        })
+        qs.qs_publish_key_packages(
+            client.client_id,
+            vec![
+                key_package_proto(&key_package),
+                key_package_proto(&last_resort),
+            ],
+        )
         .await?;
         let apq_key_package = build_apq_key_package(false);
         let apq_last_resort = build_apq_key_package(true);
         qs.qs_publish_apq_key_packages(
             client.client_id,
             vec![
-                apq_key_package_in(apq_key_package.clone()),
-                apq_key_package_in(apq_last_resort.clone()),
+                apq_key_package_proto(&apq_key_package),
+                apq_key_package_proto(&apq_last_resort),
             ],
         )
         .await?;
@@ -505,17 +533,17 @@ pub(crate) mod tests {
         let other_client = store_random_client_record(&pool, other.user_id).await?;
 
         for client_id in [client.client_id, other_client.client_id] {
-            qs.qs_publish_key_packages(PublishKeyPackagesParams {
-                sender: client_id,
-                key_packages: vec![
-                    build_key_package(false).into(),
-                    build_key_package(true).into(),
+            qs.qs_publish_key_packages(
+                client_id,
+                vec![
+                    key_package_proto(&build_key_package(false)),
+                    key_package_proto(&build_key_package(true)),
                 ],
-            })
+            )
             .await?;
             qs.qs_publish_apq_key_packages(
                 client_id,
-                vec![apq_key_package_in(build_apq_key_package(true))],
+                vec![apq_key_package_proto(&build_apq_key_package(true))],
             )
             .await?;
             qs.qs_stage_key_packages(
@@ -554,11 +582,8 @@ pub(crate) mod tests {
         assert!(fetch_key_package(&qs, &old_token).await.is_err());
 
         let key_package = build_key_package(true);
-        qs.qs_publish_key_packages(PublishKeyPackagesParams {
-            sender: client.client_id,
-            key_packages: vec![key_package.clone().into()],
-        })
-        .await?;
+        qs.qs_publish_key_packages(client.client_id, vec![key_package_proto(&key_package)])
+            .await?;
         assert_eq!(
             fetch_key_package(&qs, &new_token).await?,
             key_package.tls_serialize_detached()?
@@ -573,11 +598,8 @@ pub(crate) mod tests {
         let (user, token) = store_random_user_record_with_token(&pool).await?;
         let client = store_random_client_record(&pool, user.user_id).await?;
         let key_package = build_key_package(true);
-        qs.qs_publish_key_packages(PublishKeyPackagesParams {
-            sender: client.client_id,
-            key_packages: vec![key_package.clone().into()],
-        })
-        .await?;
+        qs.qs_publish_key_packages(client.client_id, vec![key_package_proto(&key_package)])
+            .await?;
 
         qs.qs_update_user_record(UpdateUserRecordParams {
             sender: user.user_id,
@@ -603,14 +625,11 @@ pub(crate) mod tests {
         let apq_key_package = build_apq_key_package(true);
         let staged_key_package = build_key_package(false);
         let staged_apq_key_package = build_apq_key_package(false);
-        qs.qs_publish_key_packages(PublishKeyPackagesParams {
-            sender: client.client_id,
-            key_packages: vec![key_package.clone().into()],
-        })
-        .await?;
+        qs.qs_publish_key_packages(client.client_id, vec![key_package_proto(&key_package)])
+            .await?;
         qs.qs_publish_apq_key_packages(
             client.client_id,
-            vec![apq_key_package_in(apq_key_package.clone())],
+            vec![apq_key_package_proto(&apq_key_package)],
         )
         .await?;
         qs.qs_stage_key_packages(
@@ -673,13 +692,13 @@ pub(crate) mod tests {
         let client = store_random_client_record(&pool, user.user_id).await?;
 
         let result = qs
-            .qs_publish_key_packages(PublishKeyPackagesParams {
-                sender: client.client_id,
-                key_packages: vec![
-                    build_key_package(true).into(),
-                    build_key_package(true).into(),
+            .qs_publish_key_packages(
+                client.client_id,
+                vec![
+                    key_package_proto(&build_key_package(true)),
+                    key_package_proto(&build_key_package(true)),
                 ],
-            })
+            )
             .await;
         let error = result.unwrap_err();
         assert!(
@@ -694,8 +713,8 @@ pub(crate) mod tests {
             .qs_publish_apq_key_packages(
                 client.client_id,
                 vec![
-                    apq_key_package_in(build_apq_key_package(true)),
-                    apq_key_package_in(build_apq_key_package(true)),
+                    apq_key_package_proto(&build_apq_key_package(true)),
+                    apq_key_package_proto(&build_apq_key_package(true)),
                 ],
             )
             .await;
@@ -723,11 +742,7 @@ pub(crate) mod tests {
 
         let sender = client.client_id;
         let published = run_during_soft_delete(&pool, user.user_id, async move {
-            qs.qs_publish_key_packages(PublishKeyPackagesParams {
-                sender,
-                key_packages: Vec::new(),
-            })
-            .await
+            qs.qs_publish_key_packages(sender, Vec::new()).await
         })
         .await?;
 
