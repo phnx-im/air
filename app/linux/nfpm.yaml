@@ -8,7 +8,7 @@ platform: "linux"
 version: 0.29.0
 release: "${RELEASE}"
 section: "misc"
-maintainer: "Phoenix R&D GmbH <hello@phnx.im>"
+maintainer: "Phoenix R&D GmbH <help@air.ms>"
 description: Private messaging for everyone
 vendor: "Phoenix R&D GmbH"
 homepage: "https://air.ms"
