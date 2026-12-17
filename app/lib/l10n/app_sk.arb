@@ -369,6 +369,7 @@
   "linkConfirmation_cancel": "Zrušiť",
   "messageContextMenu_reply": "Odpovedať",
   "messageContextMenu_copy": "Skopírovať",
+  "messageContextMenu_copyLink": "Skopírovať odkaz",
   "messageContextMenu_edit": "Upraviť",
   "messageContextMenu_delete": "Odstrániť",
   "messageContextMenu_save": "Uložiť",

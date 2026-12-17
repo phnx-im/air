@@ -368,6 +368,7 @@
   "linkConfirmation_cancel": "Չեղարկել",
   "messageContextMenu_reply": "Պատասխանել",
   "messageContextMenu_copy": "Պատճենել",
+  "messageContextMenu_copyLink": "Պատճենել հղումը",
   "messageContextMenu_edit": "Խմբագրել",
   "messageContextMenu_delete": "Ջնջել",
   "messageContextMenu_save": "Պահել",

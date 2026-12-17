@@ -368,6 +368,7 @@
   "linkConfirmation_cancel": "Ofbriechen",
   "messageContextMenu_reply": "Äntweren",
   "messageContextMenu_copy": "Kopéieren",
+  "messageContextMenu_copyLink": "Link kopéieren",
   "messageContextMenu_edit": "Beaarbechten",
   "messageContextMenu_delete": "Läschen",
   "messageContextMenu_save": "Späicheren",

@@ -368,6 +368,7 @@
   "linkConfirmation_cancel": "Ghairi",
   "messageContextMenu_reply": "Jibu",
   "messageContextMenu_copy": "Nakili",
+  "messageContextMenu_copyLink": "Nakili kiungo",
   "messageContextMenu_edit": "Hariri",
   "messageContextMenu_delete": "Futa",
   "messageContextMenu_save": "Hifadhi",

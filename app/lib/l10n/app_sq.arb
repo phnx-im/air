@@ -368,6 +368,7 @@
   "linkConfirmation_cancel": "Anulo",
   "messageContextMenu_reply": "Përgjigju",
   "messageContextMenu_copy": "Kopjo",
+  "messageContextMenu_copyLink": "Kopjo lidhjen",
   "messageContextMenu_edit": "Redakto",
   "messageContextMenu_delete": "Fshi",
   "messageContextMenu_save": "Ruaj",

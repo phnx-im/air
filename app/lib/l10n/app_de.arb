@@ -383,6 +383,7 @@
   "linkConfirmation_cancel": "Abbrechen",
   "messageContextMenu_reply": "Antworten",
   "messageContextMenu_copy": "Kopieren",
+  "messageContextMenu_copyLink": "Link kopieren",
   "messageContextMenu_edit": "Bearbeiten",
   "messageContextMenu_delete": "Löschen",
   "messageContextMenu_save": "Speichern",

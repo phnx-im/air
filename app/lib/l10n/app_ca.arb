@@ -369,6 +369,7 @@
   "linkConfirmation_cancel": "Cancel·la",
   "messageContextMenu_reply": "Respon",
   "messageContextMenu_copy": "Copia",
+  "messageContextMenu_copyLink": "Copia l'enllaç",
   "messageContextMenu_edit": "Edita",
   "messageContextMenu_delete": "Suprimeix",
   "messageContextMenu_save": "Desa",

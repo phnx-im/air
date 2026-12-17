@@ -369,6 +369,7 @@
   "linkConfirmation_cancel": "Mégse",
   "messageContextMenu_reply": "Válasz",
   "messageContextMenu_copy": "Másolás",
+  "messageContextMenu_copyLink": "Link másolása",
   "messageContextMenu_edit": "Szerkesztés",
   "messageContextMenu_delete": "Törlés",
   "messageContextMenu_save": "Mentés",

@@ -382,6 +382,7 @@
 
   "messageContextMenu_reply": "Répondre",
   "messageContextMenu_copy": "Copier",
+  "messageContextMenu_copyLink": "Copier le lien",
   "messageContextMenu_edit": "Modifier",
   "messageContextMenu_delete": "Supprimer",
   "messageContextMenu_save": "Enregistrer",

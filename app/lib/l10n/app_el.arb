@@ -369,6 +369,7 @@
   "linkConfirmation_cancel": "Ακύρωση",
   "messageContextMenu_reply": "Απάντηση",
   "messageContextMenu_copy": "Αντιγραφή",
+  "messageContextMenu_copyLink": "Αντιγραφή συνδέσμου",
   "messageContextMenu_edit": "Επεξεργασία",
   "messageContextMenu_delete": "Διαγραφή",
   "messageContextMenu_save": "Αποθήκευση",

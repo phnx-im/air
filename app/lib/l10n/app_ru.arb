@@ -369,6 +369,7 @@
   "linkConfirmation_cancel": "Отмена",
   "messageContextMenu_reply": "Ответить",
   "messageContextMenu_copy": "Копировать",
+  "messageContextMenu_copyLink": "Копировать ссылку",
   "messageContextMenu_edit": "Изменить",
   "messageContextMenu_delete": "Удалить",
   "messageContextMenu_save": "Сохранить",

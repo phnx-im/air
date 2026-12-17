@@ -369,6 +369,7 @@
   "linkConfirmation_cancel": "Annuller",
   "messageContextMenu_reply": "Svar",
   "messageContextMenu_copy": "Kopier",
+  "messageContextMenu_copyLink": "Kopier link",
   "messageContextMenu_edit": "Rediger",
   "messageContextMenu_delete": "Slet",
   "messageContextMenu_save": "Gem",

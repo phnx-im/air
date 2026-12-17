@@ -381,6 +381,7 @@
   "linkConfirmation_cancel": "Cancelar",
   "messageContextMenu_reply": "Responder",
   "messageContextMenu_copy": "Copiar",
+  "messageContextMenu_copyLink": "Copiar enlace",
   "messageContextMenu_edit": "Editar",
   "messageContextMenu_delete": "Eliminar",
   "messageContextMenu_save": "Guardar",

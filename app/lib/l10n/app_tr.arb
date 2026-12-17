@@ -369,6 +369,7 @@
   "linkConfirmation_cancel": "İptal",
   "messageContextMenu_reply": "Yanıtla",
   "messageContextMenu_copy": "Kopyala",
+  "messageContextMenu_copyLink": "Bağlantıyı kopyala",
   "messageContextMenu_edit": "Düzenle",
   "messageContextMenu_delete": "Sil",
   "messageContextMenu_save": "Kaydet",

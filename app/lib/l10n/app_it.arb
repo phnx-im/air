@@ -369,6 +369,7 @@
   "linkConfirmation_cancel": "Annulla",
   "messageContextMenu_reply": "Rispondi",
   "messageContextMenu_copy": "Copia",
+  "messageContextMenu_copyLink": "Copia link",
   "messageContextMenu_edit": "Modifica",
   "messageContextMenu_delete": "Elimina",
   "messageContextMenu_save": "Salva",

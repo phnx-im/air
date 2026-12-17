@@ -1981,6 +1981,10 @@
   "@messageContextMenu_copy": {
     "description": "Message context menu item that copies the message text."
   },
+  "messageContextMenu_copyLink": "Copy link",
+  "@messageContextMenu_copyLink": {
+    "description": "Message context menu item that copies the link under the pointer."
+  },
   "messageContextMenu_edit": "Edit",
   "@messageContextMenu_edit": {
     "description": "Message context menu item that edits an already sent message."

@@ -369,6 +369,7 @@
   "linkConfirmation_cancel": "Annuleren",
   "messageContextMenu_reply": "Beantwoorden",
   "messageContextMenu_copy": "Kopiëren",
+  "messageContextMenu_copyLink": "Link kopiëren",
   "messageContextMenu_edit": "Bewerken",
   "messageContextMenu_delete": "Verwijderen",
   "messageContextMenu_save": "Opslaan",

@@ -368,6 +368,7 @@
   "linkConfirmation_cancel": "გაუქმება",
   "messageContextMenu_reply": "პასუხი",
   "messageContextMenu_copy": "კოპირება",
+  "messageContextMenu_copyLink": "ბმულის კოპირება",
   "messageContextMenu_edit": "რედაქტირება",
   "messageContextMenu_delete": "წაშლა",
   "messageContextMenu_save": "შენახვა",

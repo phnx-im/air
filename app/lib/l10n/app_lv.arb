@@ -369,6 +369,7 @@
   "linkConfirmation_cancel": "Atcelt",
   "messageContextMenu_reply": "Atbildēt",
   "messageContextMenu_copy": "Kopēt",
+  "messageContextMenu_copyLink": "Kopēt saiti",
   "messageContextMenu_edit": "Rediģēt",
   "messageContextMenu_delete": "Dzēst",
   "messageContextMenu_save": "Saglabāt",
