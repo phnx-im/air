@@ -53,7 +53,7 @@ pub(super) fn store_connection_offer_psk(
     let psk_value = connection_offer_hash.into_bytes();
     let psk_id = PreSharedKeyId::new(
         ciphersuite,
-        provider.rand(),
+        provider.crypto(),
         Psk::External(ExternalPsk::new(psk_value.to_vec())),
     )?;
     psk_id.store(provider, &psk_value)?;

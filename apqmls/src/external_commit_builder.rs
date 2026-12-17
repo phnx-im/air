@@ -349,7 +349,7 @@ fn build_and_finalize_leg<Provider: OpenMlsProvider>(
     updater.set(component_data);
     commit_builder.with_app_data_dictionary_updates(updater.changes());
     commit_builder
-        .build(provider.rand(), provider.crypto(), signer, |_| true)?
+        .build(provider.crypto(), signer, |_| true)?
         .finalize(provider)
         .map_err(Into::into)
 }

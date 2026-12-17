@@ -169,7 +169,7 @@ impl Group {
             let res = builder
                 .load_psks(provider.storage())?
                 .create_group_info(true)
-                .build(provider.rand(), provider.crypto(), signer, |_| true);
+                .build(provider.crypto(), signer, |_| true);
             let (mls_group, commit) = match res {
                 Ok(builder) => builder.finalize(&provider)?,
                 // Extract leaf node validation error if any

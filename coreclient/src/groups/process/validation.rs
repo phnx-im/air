@@ -589,12 +589,7 @@ mod tests {
                 .propose_removals(removed)
                 .load_psks(self.provider.storage())
                 .unwrap()
-                .build(
-                    self.provider.rand(),
-                    self.provider.crypto(),
-                    &self.signer,
-                    |_| true,
-                )
+                .build(self.provider.crypto(), &self.signer, |_| true)
                 .unwrap()
                 .stage_commit(&self.provider)
                 .unwrap();
@@ -680,12 +675,7 @@ mod tests {
             .add_proposals(removals)
             .load_psks(device.provider.storage())
             .unwrap()
-            .build(
-                device.provider.rand(),
-                device.provider.crypto(),
-                &device.signer,
-                |_| true,
-            )
+            .build(device.provider.crypto(), &device.signer, |_| true)
             .unwrap()
             .finalize(&device.provider)
             .unwrap();

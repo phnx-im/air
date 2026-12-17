@@ -365,7 +365,7 @@ impl<'a> CommitBuilder<'a> {
         let changes = updater.changes();
         pq_builder.with_app_data_dictionary_updates(changes);
         let pq_result = pq_builder
-            .build(provider.rand(), provider.crypto(), signer.pq_signer(), pq_f)?
+            .build(provider.crypto(), signer.pq_signer(), pq_f)?
             .stage_commit(provider)?;
 
         // Prepare the PSK for the T group.
@@ -419,7 +419,7 @@ impl<'a> CommitBuilder<'a> {
         let changes = updater.changes();
         t_builder.with_app_data_dictionary_updates(changes);
         let t_result = t_builder
-            .build(provider.rand(), provider.crypto(), signer.t_signer(), t_f)?
+            .build(provider.crypto(), signer.t_signer(), t_f)?
             .stage_commit(provider)?;
         Ok(ApqCommitMessageBundle::from_bundles(t_result, pq_result))
     }

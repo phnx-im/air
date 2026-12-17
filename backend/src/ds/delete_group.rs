@@ -593,12 +593,9 @@ mod test {
         }
         let (commit, _welcome, group_info) = builder
             .create_group_info(true)
-            .build(
-                creator.provider.rand(),
-                creator.provider.crypto(),
-                creator.signer.t_signer(),
-                |_| true,
-            )
+            .build(creator.provider.crypto(), creator.signer.t_signer(), |_| {
+                true
+            })
             .unwrap()
             .stage_commit(&creator.provider)
             .unwrap()
@@ -844,12 +841,9 @@ mod test {
             .load_psks(creator.provider.storage())
             .unwrap()
             .create_group_info(true)
-            .build(
-                creator.provider.rand(),
-                creator.provider.crypto(),
-                creator.signer.t_signer(),
-                |_| true,
-            )
+            .build(creator.provider.crypto(), creator.signer.t_signer(), |_| {
+                true
+            })
             .unwrap()
             .stage_commit(&creator.provider)
             .unwrap()
@@ -967,12 +961,9 @@ mod test {
             .load_psks(creator.provider.storage())
             .unwrap()
             .create_group_info(true)
-            .build(
-                creator.provider.rand(),
-                creator.provider.crypto(),
-                creator.signer.t_signer(),
-                |_| true,
-            )
+            .build(creator.provider.crypto(), creator.signer.t_signer(), |_| {
+                true
+            })
             .unwrap()
             .stage_commit(&creator.provider)
             .unwrap()
@@ -1025,12 +1016,9 @@ mod test {
             .load_psks(creator.provider.storage())
             .unwrap()
             .create_group_info(true)
-            .build(
-                creator.provider.rand(),
-                creator.provider.crypto(),
-                creator.signer.t_signer(),
-                |_| true,
-            )
+            .build(creator.provider.crypto(), creator.signer.t_signer(), |_| {
+                true
+            })
             .unwrap()
             .stage_commit(&creator.provider)
             .unwrap()
@@ -1126,12 +1114,7 @@ mod test {
             .load_psks(joiner.provider.storage())
             .unwrap()
             .create_group_info(true)
-            .build(
-                joiner.provider.rand(),
-                joiner.provider.crypto(),
-                joiner.signer.t_signer(),
-                |_| true,
-            )
+            .build(joiner.provider.crypto(), joiner.signer.t_signer(), |_| true)
             .unwrap()
             .finalize(&joiner.provider)
             .unwrap();

@@ -95,10 +95,10 @@ minicbor-serde = { version = "0.7", features = ["std"] }
 mockall = "0.15.0"
 mockito = "1.7.0"
 num_enum = "0.7"
-openmls = { git = "https://github.com/openmls/openmls", rev = "7c94cc351ea771771100edca47695055da379a34", features = ["draft-ietf-mls-pq-ciphersuites", "unchecked-conversions", "0-8-1-storage-format", "virtual-clients-draft"] }
-openmls_basic_credential = { git = "https://github.com/openmls/openmls", rev = "7c94cc351ea771771100edca47695055da379a34", features = ["clonable"] }
-openmls_rust_crypto = { git = "https://github.com/openmls/openmls", rev = "7c94cc351ea771771100edca47695055da379a34", features = ["draft-ietf-mls-pq-ciphersuites", "virtual-clients-draft"] }
-openmls_traits = { git = "https://github.com/openmls/openmls", rev = "7c94cc351ea771771100edca47695055da379a34", features = ["draft-ietf-mls-pq-ciphersuites", "virtual-clients-draft"] }
+openmls = { git = "https://github.com/phnx-im/openmls", rev = "f27427044ae977754f3fec1446af78db42263b68", features = ["draft-ietf-mls-pq-ciphersuites", "unchecked-conversions", "0-8-1-storage-format", "virtual-clients-draft"] }
+openmls_basic_credential = { git = "https://github.com/phnx-im/openmls", rev = "f27427044ae977754f3fec1446af78db42263b68", features = ["clonable"] }
+openmls_rust_crypto = { git = "https://github.com/phnx-im/openmls", rev = "f27427044ae977754f3fec1446af78db42263b68", features = ["draft-ietf-mls-pq-ciphersuites", "virtual-clients-draft"] }
+openmls_traits = { git = "https://github.com/phnx-im/openmls", rev = "f27427044ae977754f3fec1446af78db42263b68", features = ["draft-ietf-mls-pq-ciphersuites", "virtual-clients-draft"] }
 parking_lot = "0.12"
 pin-project = "1.1.10"
 png = "0.18.1"
@@ -159,17 +159,6 @@ zeroize = "1.8.2"
 # openmls_memory_storage = { path = "../openmls/memory_storage" }
 # openmls_sqlite_storage = { path = "../openmls/sqlite_storage" }
 # openmls_basic_credential = { path = "../openmls/basic_credential" }
-
-# openmls_sqlite_storage 0.3.0 pulls openmls_traits 0.6.0 from
-# crates.io next to the git copy. Keep the rev in sync with the openmls pin.
-openmls_traits = { git = "https://github.com/openmls/openmls", rev = "7c94cc351ea771771100edca47695055da379a34" }
-
-# openmls never builds its sqlite storage for us, but its PQ feature names it,
-# so it still lands in our lockfile (rust-lang/cargo#10801). The git version
-# needs libsqlite3-sys 0.38, which sqlx-sqlite 0.9 rejects. The 0.3.0 release
-# resolves next to sqlx.
-[patch."https://github.com/openmls/openmls"]
-openmls_sqlite_storage = "=0.3.0"
 
 # Optimize the hot paths of debug builds (privacy pass tokens, username hashing,
 # hashing, SQLite, QR decoding). Integration tests and QR scanning spend most

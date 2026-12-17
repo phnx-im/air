@@ -311,7 +311,7 @@ fn create_with_add(
     if let Some((psk_id, psk_secret)) = psk {
         let psk_id = PreSharedKeyId::new(
             PAIRING_CIPHERSUITE,
-            provider.rand(),
+            provider.crypto(),
             Psk::External(ExternalPsk::new(psk_id.to_vec())),
         )
         .context("build the pairing psk id")?;
@@ -327,12 +327,7 @@ fn create_with_add(
 
     let (_commit, welcome, _group_info) = builder
         .load_psks(provider.storage())?
-        .build(
-            provider.rand(),
-            provider.crypto(),
-            &identity.signature_keys,
-            |_| true,
-        )?
+        .build(provider.crypto(), &identity.signature_keys, |_| true)?
         .stage_commit(provider)?
         .into_messages();
     group

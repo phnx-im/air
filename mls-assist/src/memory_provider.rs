@@ -522,8 +522,6 @@ impl<C: Codec> From<MlsAssistMemoryStorage<C>> for MlsAssistRustCrypto<C> {
 impl<C: Codec> MlsAssistProvider for MlsAssistRustCrypto<C> {
     type Crypto = RustCrypto;
 
-    type Rand = RustCrypto;
-
     type Storage = MlsAssistMemoryStorage<C>;
 
     fn storage(&self) -> &Self::Storage {
@@ -531,10 +529,6 @@ impl<C: Codec> MlsAssistProvider for MlsAssistRustCrypto<C> {
     }
 
     fn crypto(&self) -> &Self::Crypto {
-        &self.crypto
-    }
-
-    fn rand(&self) -> &Self::Rand {
         &self.crypto
     }
 }

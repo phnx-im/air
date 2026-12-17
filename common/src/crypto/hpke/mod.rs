@@ -11,7 +11,6 @@ use mls_assist::{
     openmls_traits::{
         OpenMlsProvider,
         crypto::OpenMlsCrypto,
-        random::OpenMlsRand,
         types::{HpkeCiphertext, HpkePrivateKey},
     },
 };
@@ -133,7 +132,7 @@ impl<KT> DecryptionKey<KT> {
         let provider = OpenMlsRustCrypto::default();
         let key_seed = Zeroizing::new(
             provider
-                .rand()
+                .crypto()
                 .random_array::<32>()
                 .map_err(|_| RandomnessError::InsufficientRandomness)?,
         );

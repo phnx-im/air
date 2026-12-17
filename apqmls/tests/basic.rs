@@ -33,7 +33,7 @@ fn join_group_helper(mode: PqtMode) -> JoinedGroup {
     // Create a new ApqMlsGroup for Alice
     let mut alice_group = ApqMlsGroup::builder()
         .with_group_ids(
-            GroupId::random(alice.provider.rand()),
+            GroupId::random(alice.provider.crypto()),
             GroupId::from_slice(b"test_pq_group"),
         )
         .set_mode(mode)
@@ -368,12 +368,7 @@ fn t_only_update() {
             .force_self_update(true)
             .load_psks(alice.provider.storage())
             .unwrap()
-            .build(
-                alice.provider.rand(),
-                alice.provider.crypto(),
-                alice.signer.t_signer(),
-                |_| true,
-            )
+            .build(alice.provider.crypto(), alice.signer.t_signer(), |_| true)
             .unwrap()
             .stage_commit(&alice.provider)
             .unwrap();
@@ -464,7 +459,7 @@ fn commit_with_t_group_context_extensions() {
 
         let mut alice_group = ApqMlsGroup::builder()
             .with_group_ids(
-                GroupId::random(alice.provider.rand()),
+                GroupId::random(alice.provider.crypto()),
                 GroupId::from_slice(b"test_pq_group"),
             )
             .set_mode(mode)

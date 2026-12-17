@@ -21,7 +21,7 @@
 
 use openmls::{
     group::{GroupEpoch, GroupId, MlsGroup},
-    prelude::{Ciphersuite, LeafNodeIndex, OpenMlsRand},
+    prelude::{Ciphersuite, LeafNodeIndex, OpenMlsCrypto},
     storage::StorageProvider,
 };
 use serde::{Deserialize, Serialize};
@@ -92,10 +92,10 @@ pub struct ApqGroupId {
 }
 
 impl ApqGroupId {
-    pub fn random(rng: &impl OpenMlsRand) -> Self {
+    pub fn random(crypto: &impl OpenMlsCrypto) -> Self {
         Self {
-            t_group_id: GroupId::random(rng),
-            pq_group_id: GroupId::random(rng),
+            t_group_id: GroupId::random(crypto),
+            pq_group_id: GroupId::random(crypto),
         }
     }
 

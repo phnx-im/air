@@ -72,7 +72,7 @@ fn test_capabilities() -> Capabilities {
 fn create_group(client: &Client<OpenMlsRustCrypto>, mode: PqtMode) -> ApqMlsGroup {
     ApqMlsGroup::builder()
         .with_group_ids(
-            GroupId::random(client.provider.rand()),
+            GroupId::random(client.provider.crypto()),
             GroupId::from_slice(b"test_pq_group"),
         )
         .with_wire_format_policy(PURE_PLAINTEXT_WIRE_FORMAT_POLICY)
@@ -486,7 +486,7 @@ fn external_join_with_t_psk() {
         let psk_value = b"connection offer psk".to_vec();
         let psk_id = PreSharedKeyId::new(
             alice_group.t_group.ciphersuite(),
-            bob.provider.rand(),
+            bob.provider.crypto(),
             Psk::External(ExternalPsk::new(psk_value.clone())),
         )
         .unwrap();

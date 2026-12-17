@@ -855,7 +855,7 @@ mod derivation_tests {
             .commit_builder()
             .propose_group_context_extensions(flipped)?
             .load_psks(provider.storage())?
-            .build(provider.rand(), provider.crypto(), &signer, |_| true)
+            .build(provider.crypto(), &signer, |_| true)
             .expect_err("building the flipped commit should fail");
         assert!(matches!(
             error,

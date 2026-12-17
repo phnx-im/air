@@ -154,7 +154,7 @@ impl GroupBuilder {
         // Add extension to extensions
         let apq_group_id = self
             .group_ids
-            .unwrap_or_else(|| ApqGroupId::random(provider.rand()));
+            .unwrap_or_else(|| ApqGroupId::random(provider.crypto()));
 
         // Add required capabilities extension
         let t_rc = merged_required_capabilities(self.t_extensions.required_capabilities())

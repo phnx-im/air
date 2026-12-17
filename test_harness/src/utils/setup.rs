@@ -17,7 +17,7 @@ use airbackend::{
     version::VersionPolicy,
 };
 use aircommon::{
-    DEFAULT_MAX_ATTACHMENT_SIZE, OpenMlsRand, RustCrypto,
+    DEFAULT_MAX_ATTACHMENT_SIZE, OpenMlsCrypto, RustCrypto,
     identifiers::{Fqdn, MimiId, QsClientId, QsUserId, UserId, Username},
     registration::RegistrationChallenge,
 };

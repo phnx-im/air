@@ -103,7 +103,7 @@ impl Group {
                 .propose_adds(key_packages)
                 .load_psks(provider.storage())?
                 .create_group_info(true)
-                .build(provider.rand(), provider.crypto(), signer, |_| true);
+                .build(provider.crypto(), signer, |_| true);
             match res {
                 Ok(builder) => builder.stage_commit(&provider)?.into_contents(),
                 // Extract leaf node validation error if any

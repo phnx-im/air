@@ -9,7 +9,7 @@
 use std::fmt::Display;
 
 pub use mls_assist::openmls_rust_crypto::RustCrypto;
-pub use mls_assist::openmls_traits::random::OpenMlsRand;
+pub use mls_assist::openmls_traits::crypto::OpenMlsCrypto;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use tls_codec::{

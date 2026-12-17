@@ -718,6 +718,16 @@ impl StorageProvider<CURRENT_VERSION> for SqliteStorageProvider<'_> {
         block_async_in_place(task)
     }
 
+    fn delete_all_encryption_epoch_key_pairs<GroupId: traits::GroupId<CURRENT_VERSION>>(
+        &self,
+        group_id: &GroupId,
+    ) -> Result<(), Self::Error> {
+        let storable = StorableGroupIdRef(group_id);
+        let mut connection = self.connection.borrow_mut();
+        let task = storable.delete_all_epoch_key_pairs(&mut **connection);
+        block_async_in_place(task)
+    }
+
     fn delete_key_package<KeyPackageRef: traits::HashReference<CURRENT_VERSION>>(
         &self,
         hash_ref: &KeyPackageRef,
@@ -1529,6 +1539,19 @@ impl<GroupId: Key<CURRENT_VERSION>> StorableGroupIdRef<'_, GroupId> {
         Ok(())
     }
 
+    async fn delete_all_epoch_key_pairs(
+        &self,
+        executor: impl SqliteExecutor<'_>,
+    ) -> sqlx::Result<()> {
+        query!(
+            "DELETE FROM epoch_key_pairs WHERE group_id = ?1",
+            KeyRefWrapper(self.0)
+        )
+        .execute(executor)
+        .await?;
+        Ok(())
+    }
+
     pub(super) async fn load_vc_emulation_binding<
         EpochKey: Key<CURRENT_VERSION>,
         VcEmulationBinding: Entity<CURRENT_VERSION>,
@@ -1878,13 +1901,10 @@ pub(crate) async fn purge_group_state<GroupId: traits::GroupId<CURRENT_VERSION>>
     )
     .execute(&mut *connection)
     .await?;
-    sqlx::query!(
-        "DELETE FROM epoch_key_pairs WHERE group_id = ?1",
-        KeyRefWrapper(group_id)
-    )
-    .execute(&mut *connection)
-    .await?;
     let storable = StorableGroupIdRef(group_id);
+    storable
+        .delete_all_epoch_key_pairs(&mut *connection)
+        .await?;
     storable.delete_all_proposals(&mut *connection).await?;
     storable.delete_leaf_nodes(&mut *connection).await?;
     storable

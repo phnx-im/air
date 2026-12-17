@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use mls_assist::{
-    openmls::prelude::OpenMlsRand, openmls_rust_crypto::OpenMlsRustCrypto,
+    openmls::prelude::OpenMlsCrypto, openmls_rust_crypto::OpenMlsRustCrypto,
     openmls_traits::OpenMlsProvider,
 };
 use serde::{Deserialize, Serialize};
@@ -54,7 +54,7 @@ impl FriendshipToken {
 
     pub fn random() -> Result<Self, RandomnessError> {
         let token = OpenMlsRustCrypto::default()
-            .rand()
+            .crypto()
             .random_vec(FRIENDSHIP_TOKEN_SIZE)
             .map_err(|_| RandomnessError::InsufficientRandomness)?;
 
