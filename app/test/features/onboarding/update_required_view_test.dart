@@ -48,7 +48,17 @@ void main() {
         find.text(loc.appOutdatedScreen_descriptionGooglePlay),
         findsNothing,
       );
-      expect(find.text(loc.appOutdatedScreen_action), findsNothing);
+      expect(find.text(loc.appOutdatedScreen_action), findsOne);
+    });
+
+    testWidgets('tells Windows users to download the update', (tester) async {
+      await tester.pumpWidget(buildSubject(.windows));
+      final loc = lookupAppLocalizations(const Locale('en'));
+      expect(
+        find.text(loc.appOutdatedScreen_descriptionDirectDownload),
+        findsOne,
+      );
+      expect(find.text(loc.appOutdatedScreen_action), findsOne);
     });
 
     // Only the host's own desktop platform can be pinned, so the other desktop

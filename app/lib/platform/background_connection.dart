@@ -5,7 +5,7 @@
 import 'dart:io';
 
 import 'package:air/core/core.dart';
-import 'package:air/platform/app_store.dart';
+import 'package:air/platform/distribution.dart';
 import 'package:air/platform/method_channel.dart';
 import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
