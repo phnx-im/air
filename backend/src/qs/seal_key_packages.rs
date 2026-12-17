@@ -280,11 +280,13 @@ async fn on_rayon<T: Send + 'static>(
 
 #[cfg(test)]
 mod tests {
+    use airprotos::queue_service;
     use apqmls::messages::ApqKeyPackage;
     use sha2::{Digest, Sha256};
     use sqlx::query_scalar;
 
     use super::*;
+    use crate::qs::client_api::key_packages::tests::{apq_key_package_proto, key_package_proto};
     use crate::qs::key_package::{KeyPackageKind, StorableKeyPackage, open_key_package};
     use crate::qs::staged_key_package::tests::{build_apq_key_package, build_key_package};
 
@@ -409,10 +411,13 @@ mod tests {
         assert!(remaining.is_none());
 
         let mut connection = pool.acquire().await?;
-        let loaded = KeyPackage::load_user_key_package(&mut connection, &token).await?;
-        assert_eq!(loaded.to_plaintext()?, mls.to_plaintext()?);
-        let loaded = ApqKeyPackage::load_user_key_package(&mut connection, &token).await?;
-        assert_eq!(loaded.to_plaintext()?, apq.to_plaintext()?);
+        let loaded =
+            queue_service::v1::KeyPackage::load_user_key_package(&mut connection, &token).await?;
+        assert_eq!(loaded, key_package_proto(&mls));
+        let loaded =
+            queue_service::v1::ApqKeyPackage::load_user_key_package(&mut connection, &token)
+                .await?;
+        assert_eq!(loaded, apq_key_package_proto(&apq));
 
         let keys = FriendshipTokenKeys::derive(&token)?;
         let staged: Vec<(Vec<u8>, Vec<u8>, bool)> = query_as(
@@ -421,7 +426,10 @@ mod tests {
         )
         .fetch_all(&pool)
         .await?;
-        let expected = [staged_mls.to_plaintext()?, staged_apq.to_plaintext()?];
+        let expected = [
+            key_package_proto(&staged_mls).to_plaintext(),
+            apq_key_package_proto(&staged_apq).to_plaintext(),
+        ];
         assert_eq!(staged.len(), expected.len());
         for ((stored, hash, is_apq), expected) in staged.iter().zip(expected) {
             let kind = if *is_apq {

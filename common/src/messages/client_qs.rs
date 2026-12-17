@@ -7,7 +7,7 @@
 //! TODO: We should eventually factor this module out, together with the crypto
 //! module, to allow re-use by the client implementation.
 
-use mls_assist::openmls::prelude::{KeyPackage, KeyPackageIn};
+use mls_assist::openmls::prelude::KeyPackageIn;
 
 use crate::{
     crypto::{
@@ -84,11 +84,6 @@ pub struct DeleteClientRecordParams {
 #[derive(Debug)]
 pub struct KeyPackageParams {
     pub sender: FriendshipToken,
-}
-
-#[derive(Debug)]
-pub struct KeyPackageResponse {
-    pub key_package: KeyPackage,
 }
 
 #[derive(Debug)]
