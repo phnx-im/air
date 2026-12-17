@@ -483,47 +483,59 @@ void main() {
       );
     });
 
-    testWidgets('renders mention badge correctly', (tester) async {
-      // An unmuted chat with unread mentions
-      final mentionChat = UiChatDetails(
-        id: 7.chatId(),
-        status: const UiChatStatus.active(),
-        isApq: false,
-        isSelfChat: false,
-        chatType: UiChatType_Connection(userProfiles[1]),
-        unreadMessages: 5,
-        unreadMentions: 2,
-        lastUsed: DateTime.parse('2023-01-01T00:00:00.000Z'),
-        lastMessage: chats[0].lastMessage,
-        mutedUntil: null,
-        pendingCommitFailed: false,
-        resyncFailed: false,
-      );
-      // A muted chat with unread mentions
-      final mutedMentionChat = UiChatDetails(
-        id: 8.chatId(),
-        status: const UiChatStatus.active(),
-        isApq: false,
-        isSelfChat: false,
-        chatType: UiChatType_Connection(userProfiles[2]),
-        unreadMessages: 3,
-        unreadMentions: 1,
-        lastUsed: DateTime.parse('2023-01-01T00:00:00.000Z'),
-        lastMessage: chats[5].lastMessage,
-        mutedUntil: const UiChatMuted.forever(),
-        pendingCommitFailed: false,
-        resyncFailed: false,
-      );
+    for (final (brightness, suffix) in [
+      (Brightness.light, ''),
+      (Brightness.dark, ' (dark mode)'),
+    ]) {
+      testWidgets('renders mention badge correctly$suffix', (tester) async {
+        tester.platformDispatcher.platformBrightnessTestValue = brightness;
+        addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
 
-      await tester.pumpWidget(
-        buildSubject(chats: [mentionChat, mutedMentionChat, chats[0]]),
-      );
+        // An unmuted chat with unread mentions
+        final mentionChat = UiChatDetails(
+          id: 7.chatId(),
+          status: const UiChatStatus.active(),
+          isApq: false,
+          isSelfChat: false,
+          chatType: UiChatType_Connection(userProfiles[1]),
+          unreadMessages: 5,
+          unreadMentions: 2,
+          lastUsed: DateTime.parse('2023-01-01T00:00:00.000Z'),
+          lastMessage: chats[0].lastMessage,
+          mutedUntil: null,
+          pendingCommitFailed: false,
+          resyncFailed: false,
+        );
+        // A muted chat with unread mentions
+        final mutedMentionChat = UiChatDetails(
+          id: 8.chatId(),
+          status: const UiChatStatus.active(),
+          isApq: false,
+          isSelfChat: false,
+          chatType: UiChatType_Connection(userProfiles[2]),
+          unreadMessages: 3,
+          unreadMentions: 1,
+          lastUsed: DateTime.parse('2023-01-01T00:00:00.000Z'),
+          lastMessage: chats[5].lastMessage,
+          mutedUntil: const UiChatMuted.forever(),
+          pendingCommitFailed: false,
+          resyncFailed: false,
+        );
 
-      await expectLater(
-        find.byType(MaterialApp),
-        matchesGoldenFile('goldens/chat_list_content_mentions.png'),
-      );
-    });
+        await tester.pumpWidget(
+          buildSubject(chats: [mentionChat, mutedMentionChat, chats[0]]),
+        );
+
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile(
+            brightness == .dark
+                ? 'goldens/chat_list_content_mentions_dark_mode.png'
+                : 'goldens/chat_list_content_mentions.png',
+          ),
+        );
+      });
+    }
 
     group('update reminder', () {
       final expiresAt = DateTime.utc(2026, 8, 1, 12);

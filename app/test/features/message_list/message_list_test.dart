@@ -1729,21 +1729,32 @@ void main() {
       );
     });
 
-    testWidgets('renders mentions correctly', (tester) async {
-      tester.view.physicalSize = const Size(1080, 2400);
-      addTearDown(() {
-        tester.view.resetPhysicalSize();
+    for (final (brightness, suffix) in [
+      (Brightness.light, ''),
+      (Brightness.dark, ' (dark mode)'),
+    ]) {
+      testWidgets('renders mentions correctly$suffix', (tester) async {
+        tester.view.physicalSize = const Size(1080, 2400);
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+        });
+        tester.platformDispatcher.platformBrightnessTestValue = brightness;
+        addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+
+        messageListCubit.setState(mentionMessages);
+
+        await tester.pumpWidget(buildSubject());
+
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile(
+            brightness == .dark
+                ? 'goldens/message_list_mentions_dark_mode.png'
+                : 'goldens/message_list_mentions.png',
+          ),
+        );
       });
-
-      messageListCubit.setState(mentionMessages);
-
-      await tester.pumpWidget(buildSubject());
-
-      await expectLater(
-        find.byType(MaterialApp),
-        matchesGoldenFile('goldens/message_list_mentions.png'),
-      );
-    });
+    }
 
     testWidgets('shows the click cursor over a mention on desktop', (
       tester,
