@@ -1364,7 +1364,9 @@ class _MessageContent extends StatelessWidget {
 
   double _collapsedHeight(BuildContext context) {
     final body = typeScale.body.regular;
-    final fontSize = MediaQuery.textScalerOf(context).scale(body.fontSize);
+    final fontSize = MediaQuery.textScalerOf(context)
+        .clamp(maxScaleFactor: MessageTextTokens.collapsedMaxTextScale)
+        .scale(body.fontSize);
     return MessageTextTokens.collapsedLines *
         fontSize *
         body.lineHeightPx /

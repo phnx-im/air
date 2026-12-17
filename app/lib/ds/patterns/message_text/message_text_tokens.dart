@@ -23,6 +23,9 @@ abstract final class MessageTextTokens {
   /// Body lines a message shows before it collapses behind "Show more".
   static const double collapsedLines = 16.5;
 
+  /// Text scale above which the collapsed height stops growing.
+  static const double collapsedMaxTextScale = 1.5;
+
   /// A quoted passage: the rule down its leading edge, and the gap between
   /// that rule and the text. The quote carries no fill of its own, so the rule
   /// is the whole of what marks it. A hairline on desktop, where the denser
