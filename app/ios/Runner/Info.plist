@@ -78,7 +78,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Air uses the camera to take photos for your chats and to scan the QR code when you link a device.</string>
+	<string>Air uses the camera to take photos for your chats and to scan QR codes to add contacts and link devices.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Air saves photos and videos from your chats to your photo library.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

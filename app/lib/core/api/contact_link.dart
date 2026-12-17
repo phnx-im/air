@@ -9,8 +9,13 @@ import 'package:convert/convert.dart';
 import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 
+import 'qr_code.dart';
 import 'types.dart';
+part 'contact_link.freezed.dart';
+
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `eq`, `fmt`
 
 /// The link that opens a contact request to `username`.
 String contactLink({required UiUsername username}) =>
@@ -20,3 +25,22 @@ String contactLink({required UiUsername username}) =>
 /// URL.
 UiUsername? parseContactLink({required String url}) =>
     RustLib.instance.api.crateApiContactLinkParseContactLink(url: url);
+
+/// Decodes the QR codes in a camera frame for the contact scanner.
+///
+/// Returns `None` if the frame holds no readable QR code. Fails if the
+/// dimensions of the frame do not match its buffer.
+Future<ScannedContactCode?> decodeContactQrCode({required LumaFrame frame}) =>
+    RustLib.instance.api.crateApiContactLinkDecodeContactQrCode(frame: frame);
+
+@freezed
+sealed class ScannedContactCode with _$ScannedContactCode {
+  const ScannedContactCode._();
+
+  /// A contact link to this username.
+  const factory ScannedContactCode.link(UiUsername field0) =
+      ScannedContactCode_Link;
+
+  /// A code without a contact link.
+  const factory ScannedContactCode.other() = ScannedContactCode_Other;
+}

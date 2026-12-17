@@ -842,6 +842,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ResyncDebugInfo dco_decode_box_autoadd_resync_debug_info(dynamic raw);
 
   @protected
+  ScannedContactCode dco_decode_box_autoadd_scanned_contact_code(dynamic raw);
+
+  @protected
   TokenId dco_decode_box_autoadd_token_id(dynamic raw);
 
   @protected
@@ -1028,6 +1031,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
+  List<bool> dco_decode_list_bool(dynamic raw);
 
   @protected
   List<ChallengeKind> dco_decode_list_challenge_kind(dynamic raw);
@@ -1314,6 +1320,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ResyncDebugInfo? dco_decode_opt_box_autoadd_resync_debug_info(dynamic raw);
 
   @protected
+  ScannedContactCode? dco_decode_opt_box_autoadd_scanned_contact_code(
+    dynamic raw,
+  );
+
+  @protected
   UiAcceptContactRequestError?
   dco_decode_opt_box_autoadd_ui_accept_contact_request_error(dynamic raw);
 
@@ -1400,6 +1411,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PreviewPart dco_decode_preview_part(dynamic raw);
 
   @protected
+  QrCodeModules dco_decode_qr_code_modules(dynamic raw);
+
+  @protected
   RangedBlockElement dco_decode_ranged_block_element(dynamic raw);
 
   @protected
@@ -1438,6 +1452,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ResyncDebugInfo dco_decode_resync_debug_info(dynamic raw);
+
+  @protected
+  ScannedContactCode dco_decode_scanned_contact_code(dynamic raw);
 
   @protected
   ShareState dco_decode_share_state(dynamic raw);
@@ -2362,6 +2379,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ScannedContactCode sse_decode_box_autoadd_scanned_contact_code(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TokenId sse_decode_box_autoadd_token_id(SseDeserializer deserializer);
 
   @protected
@@ -2612,6 +2634,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<bool> sse_decode_list_bool(SseDeserializer deserializer);
 
   @protected
   List<ChallengeKind> sse_decode_list_challenge_kind(
@@ -2978,6 +3003,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ScannedContactCode? sse_decode_opt_box_autoadd_scanned_contact_code(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   UiAcceptContactRequestError?
   sse_decode_opt_box_autoadd_ui_accept_contact_request_error(
     SseDeserializer deserializer,
@@ -3092,6 +3122,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PreviewPart sse_decode_preview_part(SseDeserializer deserializer);
 
   @protected
+  QrCodeModules sse_decode_qr_code_modules(SseDeserializer deserializer);
+
+  @protected
   RangedBlockElement sse_decode_ranged_block_element(
     SseDeserializer deserializer,
   );
@@ -3140,6 +3173,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ResyncDebugInfo sse_decode_resync_debug_info(SseDeserializer deserializer);
+
+  @protected
+  ScannedContactCode sse_decode_scanned_contact_code(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ShareState sse_decode_share_state(SseDeserializer deserializer);
@@ -4254,6 +4292,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_scanned_contact_code(
+    ScannedContactCode self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_token_id(TokenId self, SseSerializer serializer);
 
   @protected
@@ -4567,6 +4611,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_bool(List<bool> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_challenge_kind(
@@ -5020,6 +5067,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_scanned_contact_code(
+    ScannedContactCode? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_ui_accept_contact_request_error(
     UiAcceptContactRequestError? self,
     SseSerializer serializer,
@@ -5164,6 +5217,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_preview_part(PreviewPart self, SseSerializer serializer);
 
   @protected
+  void sse_encode_qr_code_modules(QrCodeModules self, SseSerializer serializer);
+
+  @protected
   void sse_encode_ranged_block_element(
     RangedBlockElement self,
     SseSerializer serializer,
@@ -5226,6 +5282,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_resync_debug_info(
     ResyncDebugInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_scanned_contact_code(
+    ScannedContactCode self,
     SseSerializer serializer,
   );
 

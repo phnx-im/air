@@ -395,29 +395,36 @@ void main() {
       List<UiChatDetails> chats = const [],
       FakeChatsRepository? repository,
       bool shareMode = false,
-    }) => RepositoryProvider<ChatsRepository>.value(
-      value: repository ?? FakeChatsRepository(chats),
-      child: MultiBlocProvider(
-        providers: [
-          BlocProvider<NavigationCubit>.value(value: navigationCubit),
-          BlocProvider<UserCubit>.value(value: userCubit),
-          BlocProvider<UsersCubit>.value(value: usersCubit),
-          BlocProvider<UserSettingsCubit>.value(value: userSettingsCubit),
-        ],
-        child: SDTFScope(
-          child: Builder(
-            builder: (context) {
-              return MaterialApp(
-                debugShowCheckedModeBanner: false,
-                theme: testThemeData(MediaQuery.platformBrightnessOf(context)),
-                localizationsDelegates: appLocalizationsDelegates,
-                home: Scaffold(body: ChatListContent(shareMode: shareMode)),
-              );
-            },
+    }) {
+      final routerConfig = homeRouterConfig(
+        Scaffold(body: ChatListContent(shareMode: shareMode)),
+      );
+      return RepositoryProvider<ChatsRepository>.value(
+        value: repository ?? FakeChatsRepository(chats),
+        child: MultiBlocProvider(
+          providers: [
+            BlocProvider<NavigationCubit>.value(value: navigationCubit),
+            BlocProvider<UserCubit>.value(value: userCubit),
+            BlocProvider<UsersCubit>.value(value: usersCubit),
+            BlocProvider<UserSettingsCubit>.value(value: userSettingsCubit),
+          ],
+          child: SDTFScope(
+            child: Builder(
+              builder: (context) {
+                return MaterialApp.router(
+                  debugShowCheckedModeBanner: false,
+                  theme: testThemeData(
+                    MediaQuery.platformBrightnessOf(context),
+                  ),
+                  localizationsDelegates: appLocalizationsDelegates,
+                  routerConfig: routerConfig,
+                );
+              },
+            ),
           ),
         ),
-      ),
-    );
+      );
+    }
 
     testWidgets('renders correctly when there are no chats', (tester) async {
       await tester.pumpWidget(buildSubject(chats: []));

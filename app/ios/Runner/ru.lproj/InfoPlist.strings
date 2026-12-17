@@ -1,4 +1,4 @@
 CFBundleDisplayName = "Air";
-NSCameraUsageDescription = "Air использует камеру, чтобы снимать фото для ваших чатов и сканировать QR-код при привязке устройства.";
+NSCameraUsageDescription = "Air использует камеру, чтобы снимать фото для ваших чатов и сканировать QR-коды для добавления контактов и привязки устройств.";
 NSPhotoLibraryUsageDescription = "Air использует вашу медиатеку, чтобы отправлять фото в чаты и выбирать фото профиля и группы.";
 NSPhotoLibraryAddUsageDescription = "Air сохраняет фото и видео из чатов в вашу медиатеку.";

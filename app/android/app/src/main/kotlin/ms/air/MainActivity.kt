@@ -252,6 +252,11 @@ class MainActivity : FlutterFragmentActivity() {
                     result.success(null)
                 }
 
+                "openAppSettings" -> {
+                    openAppSettings()
+                    result.success(null)
+                }
+
                 "dismissSplashScreen" -> {
                     AirEngine.splashScreenDismissed = true
                     keepSplashScreenOn = false
@@ -339,14 +344,21 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private fun openNotificationSettings() {
-        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            openAppSettings()
+            return
+        }
+        startActivity(
             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-        } else {
+        )
+    }
+
+    private fun openAppSettings() {
+        startActivity(
             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
                 .setData(Uri.fromParts("package", packageName, null))
-        }
-        startActivity(intent)
+        )
     }
 
     private fun handleNotificationPermissionRequest(result: MethodChannel.Result) {

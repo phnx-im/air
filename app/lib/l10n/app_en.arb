@@ -958,13 +958,17 @@
   "@linkedDevicesScreen_linkDialog_scanQrCode_unavailable": {
     "description": "The scan QR code button when this platform has no usable camera. The parenthesis explains why it is disabled."
   },
-  "qrScanner_permissionDenied": "To scan the QR code, allow Air to use the camera in the system settings.",
-  "@qrScanner_permissionDenied": {
-    "description": "Shown inside a QR code scanner when Air may not use the camera. A button below it offers another way to enter what the code holds, for example the numeric code when linking a device. The system settings are the settings of the phone or tablet, not Air's own settings."
-  },
   "qrScanner_cameraUnavailable": "The camera is not available.",
   "@qrScanner_cameraUnavailable": {
     "description": "Shown inside a QR code scanner when the device has no camera or the camera fails to start. A button below it offers another way to enter what the code holds, for example the numeric code when linking a device."
+  },
+  "qrScanner_cameraAccessNeeded": "Air needs access to your camera to scan QR codes.",
+  "@qrScanner_cameraAccessNeeded": {
+    "description": "Shown in place of the camera view of a QR code scanner when Air may not use the camera. The button qrScanner_openSettings below it opens the system settings, where the user can allow the camera."
+  },
+  "qrScanner_openSettings": "Open settings",
+  "@qrScanner_openSettings": {
+    "description": "Button under qrScanner_cameraAccessNeeded that opens the system settings for Air on the phone, where the user can allow the camera. These are the settings of the phone, not Air's own settings."
   },
   "linkedDevicesScreen_linkDialog_enterNumericCode": "Enter numeric code",
   "@linkedDevicesScreen_linkDialog_enterNumericCode": {
@@ -1015,9 +1019,13 @@
   "@usernameScreen_title": {
     "description": "Title of the dialog for adding one of the user's own usernames."
   },
-  "usernameScreen_inputHint": "Type a username...",
-  "@usernameScreen_inputHint": {
-    "description": "Placeholder of the username field in the add username dialog."
+  "usernameScreen_inputHint_first": "Add a username…",
+  "@usernameScreen_inputHint_first": {
+    "description": "Placeholder of the username field in the add username dialog, when the user has no username yet."
+  },
+  "usernameScreen_inputHint_another": "Add another username…",
+  "@usernameScreen_inputHint_another": {
+    "description": "Placeholder of the username field in the add username dialog, when the user already has at least one username."
   },
   "usernameScreen_error_emptyUsername": "Username cannot be empty",
   "@usernameScreen_error_emptyUsername": {
@@ -1741,10 +1749,6 @@
       }
     }
   },
-  "newConnectionDialog_cancel": "Cancel",
-  "@newConnectionDialog_cancel": {
-    "description": "Button that dismisses the add contact dialog."
-  },
   "newConnectionDialog_confirm1": "Check",
   "@newConnectionDialog_confirm1": {
     "description": "Button in the add contact dialog that looks up the typed username."
@@ -1786,6 +1790,76 @@
   "newConnectionDialog_error_rateLimited": "You've reached today's limit for contact requests. Try again tomorrow.",
   "@newConnectionDialog_error_rateLimited": {
     "description": "Error shown in the add contact dialog when the daily allowance of contact requests is spent. The allowance resets at midnight UTC."
+  },
+  "newConnectionDialog_addByUsername": "Add by username",
+  "@newConnectionDialog_addByUsername": {
+    "description": "Row in the add contact dialog that opens the field to type the username of the person to add."
+  },
+  "newConnectionDialog_scanQrCode": "Scan QR code",
+  "@newConnectionDialog_scanQrCode": {
+    "description": "Row in the add contact dialog that opens the camera to scan someone's Air QR code. Also the title of the dialog while the camera is open. Only shown on phones and tablets."
+  },
+  "newConnectionDialog_copyLink": "Tap to copy link",
+  "@newConnectionDialog_copyLink": {
+    "description": "Line under the user's own QR code in the add contact dialog, on a phone or tablet. Tapping it copies the link that the QR code holds."
+  },
+  "newConnectionDialog_linkCopied": "Link copied",
+  "@newConnectionDialog_linkCopied": {
+    "description": "Confirmation shown after the user copied the link of their own QR code in the add contact dialog."
+  },
+  "newConnectionDialog_qrCodeHelp": "Anyone can scan this code or follow this link to send you a contact request through the selected username.",
+  "@newConnectionDialog_qrCodeHelp": {
+    "description": "Help text under the user's own QR code in the add contact dialog. The selected username is the one picked in the dropdown under the code."
+  },
+  "newConnectionDialog_noUsername": "Add a username to generate a QR code that can be used to send you a contact request.",
+  "@newConnectionDialog_noUsername": {
+    "description": "Shown in the frame of the user's own QR code in the add contact dialog while the user has no username. The button newConnectionDialog_addUsername below it adds one."
+  },
+  "newConnectionDialog_addUsername": "Add a username",
+  "@newConnectionDialog_addUsername": {
+    "description": "Button in the add contact dialog, while the user has no username, that opens the dialog to add one."
+  },
+  "newConnectionDialog_share": "Share",
+  "@newConnectionDialog_share": {
+    "description": "Button under the user's own QR code in the add contact dialog, on a phone or tablet. Opens the system share sheet with an image of the code."
+  },
+  "newConnectionDialog_copyLinkButton": "Copy link",
+  "@newConnectionDialog_copyLinkButton": {
+    "description": "Button under the user's own QR code in the add contact dialog, on a computer. Copies the link that the QR code holds. Takes the place of the Share button that phones and tablets show."
+  },
+  "newConnectionDialog_shareImageCaption": "Scan this code to chat with me on Air.",
+  "@newConnectionDialog_shareImageCaption": {
+    "description": "Caption in the image of the user's own QR code that the user shares, under the code and the username. Written by the user to the person who sees the image."
+  },
+  "newConnectionDialog_scanInstruction": "Point your camera at someone's Air QR code.",
+  "@newConnectionDialog_scanInstruction": {
+    "description": "Instruction above the camera view while the add contact dialog scans a QR code."
+  },
+  "newConnectionDialog_scanError_notAirCode": "This isn't an Air QR code.",
+  "@newConnectionDialog_scanError_notAirCode": {
+    "description": "Error under the camera view of the add contact dialog when the scanned QR code holds no Air contact link. The camera stays open for another try."
+  },
+  "newConnectionDialog_scanError_ownCode": "This is your own QR code.",
+  "@newConnectionDialog_scanError_ownCode": {
+    "description": "Error under the camera view of the add contact dialog when the scanned QR code is for one of the user's own usernames. The camera stays open for another try."
+  },
+  "newConnectionDialog_scanError_usernameNotFound": "{username} wasn't found.",
+  "@newConnectionDialog_scanError_usernameNotFound": {
+    "description": "Error under the camera view of the add contact dialog when the username in the scanned QR code does not exist, for example because its owner removed it. The camera stays open for another try.",
+    "placeholders": {
+      "username": {
+        "type": "String"
+      }
+    }
+  },
+  "newConnectionDialog_scanError_pendingRequest": "You already have a pending request to @{username}.",
+  "@newConnectionDialog_scanError_pendingRequest": {
+    "description": "Error under the camera view of the add contact dialog when the user already sent a contact request to the username in the scanned QR code, and it is still pending. The @ before the username marks it as a username. The camera stays open for another try.",
+    "placeholders": {
+      "username": {
+        "type": "String"
+      }
+    }
   },
 
   "composer_inputHint": "Message {chatTitle}",
