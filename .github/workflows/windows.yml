@@ -108,6 +108,7 @@ jobs:
         with:
           sccache: true
           cache-key: windows-direct-${{ matrix.arch }}
+          cargo-lto: fat
 
       - name: Build Windows app
         working-directory: app

@@ -48,6 +48,10 @@ inputs:
     description: "Cache key discriminator; defaults to the job id"
     required: false
     default: ""
+  cargo-lto:
+    description: "Release profile `lto` for the app's Rust library, also sets one codegen unit. Empty keeps Cargo.toml"
+    default: ""
+    required: false
 outputs:
   build-number:
     description: "Build number derived from the workflow run number"
@@ -277,6 +281,8 @@ runs:
     - if: inputs.flutter == 'true'
       name: Configure the Rust build hook
       shell: python
+      env:
+        CARGO_LTO: ${{ inputs.cargo-lto }}
       run: |
         import json, os, pathlib
 
@@ -284,6 +290,11 @@ runs:
 
         keys = ["AIR_BUILD_NUMBER", "AIR_REFRESH_BUILD_METADATA", "RUSTC_WRAPPER", "CI"]
         env = {k: v for k in keys if (v := os.getenv(k))}
+
+        # Overrides [profile.release], since the flutter hook always builds with --release
+        if lto := os.getenv("CARGO_LTO"):
+            env["CARGO_PROFILE_RELEASE_LTO"] = lto
+            env["CARGO_PROFILE_RELEASE_CODEGEN_UNITS"] = "1"
 
         data = json.dumps({"cargo_env": env})
         pathlib.Path("app/.dart_tool/air_hook_config.json").write_text(data)
