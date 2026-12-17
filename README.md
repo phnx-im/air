@@ -10,10 +10,11 @@ Air is a free and easy-to-use secure messaging app.
 
 - Send end-to-end encrypted texts, photos, videos, and documents.
 - Create group chats with friends and family. Feel free to bring your coworkers too.
-- Air doesn’t collect sensitive information like your phone number or email address, and doesn’t retain metadata, like who you talk to and when.
-- Air is open-source, and is based on the Messaging Layer Security (MLS) protocol and other open standards.
+- Chat from your phone or computer, with all your devices linked to one account.
+- Air doesn’t collect sensitive information like your phone number or email address, and doesn’t store metadata, like who you talk to and when.
+- Air is open-source, and is based on the Messaging Layer Security (MLS) protocol and open standards.
 - Air is designed, built, and hosted in the European Union (EU).
-- Air is not backed by investors or advertisers.
+- Air is not supported by investors or advertisers.
 
 Air is regularly updated with new features and improvements.
 
