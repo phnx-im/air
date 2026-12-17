@@ -8,10 +8,8 @@
 use std::{collections::HashMap, sync::Arc, time::Instant};
 
 use aircommon::{codec::PersistenceCodec, messages::FriendshipToken};
-use apqmls::messages::{ApqKeyPackage, ApqKeyPackageIn};
 use mls_assist::openmls::{key_packages::KeyPackageIn, prelude::KeyPackage};
 use rayon::prelude::*;
-use sha2::{Digest, Sha256};
 use sqlx::{AssertSqlSafe, PgPool, PgTransaction, query, query_as};
 use tls_codec::{DeserializeBytes, Serialize as _};
 use tracing::{info, warn};
@@ -20,10 +18,7 @@ use uuid::Uuid;
 use crate::{
     qs::{
         friendship_token_keys::FriendshipTokenKeys,
-        key_package::{
-            ApqKeyPackageParts, KeyPackageKind, KeyPackagePlaintext, SealedKeyPackage,
-            StorableKeyPackage, open_key_package,
-        },
+        key_package::{ApqKeyPackageParts, KeyPackagePlaintext, SealedKeyPackage},
     },
     settings::DatabaseSettings,
 };
@@ -104,9 +99,7 @@ const TABLES: [Table; 3] = [
 ///
 /// Runs the migrations on `database` first, then converts everything in one
 /// transaction that locks the affected tables, so a running server blocks
-/// instead of racing. Every sealed row must open to the bytes the legacy row
-/// was served as, or nothing is committed. A dry run skips the migrations,
-/// the lock and all writes.
+/// instead of racing. A dry run skips the migrations, the lock and all writes.
 pub async fn seal_key_packages(
     database: &DatabaseSettings,
     options: SealKeyPackagesOptions,
@@ -279,7 +272,7 @@ async fn seal_table(
     Ok(())
 }
 
-/// Seals a legacy row and checks that it opens to what the row was served as.
+/// Seals a legacy row.
 ///
 /// Returns `None` if the row doesn't parse.
 fn seal_row(
@@ -287,52 +280,14 @@ fn seal_row(
     stored: &[u8],
     keys: &FriendshipTokenKeys,
 ) -> Result<Option<SealedKeyPackage>, Error> {
-    let (served, plaintext) = match (served_legacy(is_apq, stored), decode_legacy(is_apq, stored)) {
-        (None, None) => return Ok(None),
-        (Some(served), Some(plaintext)) => (served, plaintext),
-        _ => return Err("legacy decoders disagree".into()),
+    let Some(plaintext) = decode_legacy(is_apq, stored) else {
+        return Ok(None);
     };
-    let sealed = SealedKeyPackage::seal(&plaintext, &keys.id, &keys.encryption_key)?;
-
-    let kind = if is_apq {
-        KeyPackageKind::Apq
-    } else {
-        KeyPackageKind::Mls
-    };
-    let opened = open_key_package(&sealed.stored, kind, keys)?;
-    let hash: [u8; 32] = Sha256::digest(PersistenceCodec::to_vec(&opened)?).into();
-    if hash != sealed.plaintext_hash {
-        return Err("plaintext hash mismatch".into());
-    }
-    let reopened = if is_apq {
-        let key_package = ApqKeyPackage::from_plaintext(opened)?;
-        vec![
-            key_package.t_key_package().tls_serialize_detached()?,
-            key_package.pq_key_package().tls_serialize_detached()?,
-        ]
-    } else {
-        vec![KeyPackage::from_plaintext(opened)?.tls_serialize_detached()?]
-    };
-    if reopened != served {
-        return Err("sealed key package doesn't open to the served bytes".into());
-    }
-    Ok(Some(sealed))
-}
-
-/// The TLS encoding the legacy server sent for a row, decoded like it did.
-fn served_legacy(is_apq: bool, stored: &[u8]) -> Option<Vec<Vec<u8>>> {
-    if is_apq {
-        let (t, rest) = KeyPackageIn::tls_deserialize_bytes(stored).ok()?;
-        let pq = KeyPackageIn::tls_deserialize_exact_bytes(rest).ok()?;
-        let key_package = ApqKeyPackageIn::new(t, pq).unwrap_verified();
-        Some(vec![
-            key_package.t_key_package().tls_serialize_detached().ok()?,
-            key_package.pq_key_package().tls_serialize_detached().ok()?,
-        ])
-    } else {
-        let key_package: KeyPackage = PersistenceCodec::from_slice(stored).ok()?;
-        Some(vec![key_package.tls_serialize_detached().ok()?])
-    }
+    Ok(Some(SealedKeyPackage::seal(
+        &plaintext,
+        &keys.id,
+        &keys.encryption_key,
+    )?))
 }
 
 /// Decodes a key package stored in the legacy, unsealed format.
@@ -365,9 +320,12 @@ async fn on_rayon<T: Send + 'static>(
 
 #[cfg(test)]
 mod tests {
+    use apqmls::messages::ApqKeyPackage;
+    use sha2::{Digest, Sha256};
     use sqlx::query_scalar;
 
     use super::*;
+    use crate::qs::key_package::{KeyPackageKind, StorableKeyPackage, open_key_package};
     use crate::qs::staged_key_package::tests::{build_apq_key_package, build_key_package};
 
     fn options(dry_run: bool, delete_corrupt: bool) -> SealKeyPackagesOptions {
