@@ -626,7 +626,8 @@ mod tests {
         let other = FriendshipTokenKeys::derive(&FriendshipToken::random()?)?;
         let plaintext = KeyPackagePlaintext::Mls(b"key package".to_vec());
 
-        let sealed = SealedKeyPackage::seal(&plaintext, &keys.id, &keys.encryption_key)?;
+        let sealed =
+            SealedKeyPackage::seal(&plaintext, &keys.id, keys.decryption_key.encryption_key())?;
         assert_eq!(
             open_key_package(&sealed.stored, KeyPackageKind::Mls, &keys)?,
             plaintext
@@ -634,7 +635,8 @@ mod tests {
         assert!(open_key_package(&sealed.stored, KeyPackageKind::Apq, &keys).is_err());
 
         // Sealed to the right key, but bound to another user's identifier.
-        let sealed = SealedKeyPackage::seal(&plaintext, &other.id, &keys.encryption_key)?;
+        let sealed =
+            SealedKeyPackage::seal(&plaintext, &other.id, keys.decryption_key.encryption_key())?;
         assert!(open_key_package(&sealed.stored, KeyPackageKind::Mls, &keys).is_err());
         Ok(())
     }

@@ -34,16 +34,13 @@ impl UserRecord {
         verifying_key: QsUserVerifyingKey,
         friendship_token: &FriendshipToken,
     ) -> Result<Self, FriendshipTokenKeyError> {
-        let FriendshipTokenKeys {
-            id,
-            encryption_key,
-            decryption_key: _,
-        } = FriendshipTokenKeys::derive(friendship_token)?;
+        let FriendshipTokenKeys { id, decryption_key } =
+            FriendshipTokenKeys::derive(friendship_token)?;
         Ok(Self {
             user_id,
             verifying_key,
             friendship_token_id: id,
-            key_package_encryption_key: encryption_key,
+            key_package_encryption_key: decryption_key.encryption_key().clone(),
         })
     }
 }

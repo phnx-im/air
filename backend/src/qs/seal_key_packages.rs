@@ -158,7 +158,7 @@ async fn seal_all(
     let ids: Vec<Vec<u8>> = keys.values().map(|k| k.id.as_bytes().to_vec()).collect();
     let public_keys: Vec<Vec<u8>> = keys
         .values()
-        .map(|k| k.encryption_key.clone().into_bytes())
+        .map(|k| k.decryption_key.encryption_key().clone().into_bytes())
         .collect();
     query(
         "UPDATE qs_user_record r
@@ -246,7 +246,7 @@ fn seal_row(
     Ok(SealedKeyPackage::seal(
         &plaintext,
         &keys.id,
-        &keys.encryption_key,
+        keys.decryption_key.encryption_key(),
     )?)
 }
 

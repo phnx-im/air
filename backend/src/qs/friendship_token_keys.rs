@@ -125,7 +125,6 @@ pub(crate) type KeyPackageDecryptionKey = DecryptionKey<KeyPackageKeyType>;
 #[derive(Debug)]
 pub(crate) struct FriendshipTokenKeys {
     pub(crate) id: FriendshipTokenId,
-    pub(crate) encryption_key: KeyPackageEncryptionKey,
     pub(crate) decryption_key: KeyPackageDecryptionKey,
 }
 
@@ -164,11 +163,7 @@ impl FriendshipTokenKeys {
             .map_err(FriendshipTokenKeyError::Kdf)?;
         let decryption_key = KeyPackageDecryptionKey::derive(&seed.0)
             .map_err(FriendshipTokenKeyError::DeriveKeyPair)?;
-        Ok(Self {
-            id,
-            encryption_key: decryption_key.encryption_key().clone(),
-            decryption_key,
-        })
+        Ok(Self { id, decryption_key })
     }
 }
 
@@ -278,7 +273,7 @@ mod tests {
     }
 
     fn encryption_key_bytes(keys: &FriendshipTokenKeys) -> Vec<u8> {
-        keys.encryption_key.clone().into_bytes()
+        keys.decryption_key.encryption_key().clone().into_bytes()
     }
 
     fn hpke_seed(token: [u8; 32]) -> [u8; HPKE_KEY_SEED_SIZE] {
@@ -338,7 +333,10 @@ mod tests {
         let second = derive(PINNED_TOKEN);
 
         assert_eq!(first.id, second.id);
-        assert_eq!(first.encryption_key, second.encryption_key);
+        assert_eq!(
+            first.decryption_key.encryption_key(),
+            second.decryption_key.encryption_key()
+        );
         assert_eq!(first.decryption_key, second.decryption_key);
     }
 
@@ -348,7 +346,10 @@ mod tests {
         let second = derive([0x02; 32]);
 
         assert_ne!(first.id, second.id);
-        assert_ne!(first.encryption_key, second.encryption_key);
+        assert_ne!(
+            first.decryption_key.encryption_key(),
+            second.decryption_key.encryption_key()
+        );
         assert_ne!(hpke_seed(PINNED_TOKEN), hpke_seed([0x02; 32]));
     }
 
@@ -370,7 +371,8 @@ mod tests {
     fn seal_open_round_trip() {
         let keys = derive(PINNED_TOKEN);
 
-        let sealed = HpkeSealed::seal(&keys.encryption_key, b"key package", b"aad").unwrap();
+        let sealed =
+            HpkeSealed::seal(keys.decryption_key.encryption_key(), b"key package", b"aad").unwrap();
         let plaintext = sealed.open(&keys.decryption_key, b"aad").unwrap();
 
         assert_eq!(plaintext, b"key package");
@@ -380,7 +382,8 @@ mod tests {
     fn open_fails_with_wrong_aad() {
         let keys = derive(PINNED_TOKEN);
 
-        let sealed = HpkeSealed::seal(&keys.encryption_key, b"key package", b"aad").unwrap();
+        let sealed =
+            HpkeSealed::seal(keys.decryption_key.encryption_key(), b"key package", b"aad").unwrap();
         let result = sealed.open(&keys.decryption_key, b"other aad");
 
         assert!(matches!(result, Err(FriendshipTokenKeyError::Open(_))));
@@ -391,7 +394,8 @@ mod tests {
         let keys = derive(PINNED_TOKEN);
         let other = derive([0x02; 32]);
 
-        let sealed = HpkeSealed::seal(&keys.encryption_key, b"key package", b"aad").unwrap();
+        let sealed =
+            HpkeSealed::seal(keys.decryption_key.encryption_key(), b"key package", b"aad").unwrap();
         let result = sealed.open(&other.decryption_key, b"aad");
 
         assert!(matches!(result, Err(FriendshipTokenKeyError::Open(_))));
