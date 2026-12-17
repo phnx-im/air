@@ -20,6 +20,7 @@ mod onboarding;
 mod push_tokens;
 mod read_state;
 mod requests;
+mod resync;
 mod self_group;
 mod settings;
 mod signed_credentials;
