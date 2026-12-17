@@ -39,13 +39,10 @@ impl Qs {
                     QsCreateUserError::StorageError
                 },
             )?;
-        user_record
-            .store(&self.db_pool, &friendship_token)
-            .await
-            .map_err(|error| {
-                tracing::error!(%error, "Error storing new user record");
-                QsCreateUserError::StorageError
-            })?;
+        user_record.store(&self.db_pool).await.map_err(|error| {
+            tracing::error!(%error, "Error storing new user record");
+            QsCreateUserError::StorageError
+        })?;
 
         let create_client_params = CreateClientRecordParams {
             sender: user_record.user_id,
@@ -85,13 +82,10 @@ impl Qs {
                 tracing::error!(%error, "Error deriving friendship token keys");
                 QsUpdateUserError::StorageError
             })?;
-        let is_updated = user_record
-            .update(&self.db_pool, &friendship_token)
-            .await
-            .map_err(|error| {
-                tracing::error!(%error, "Error updating user record");
-                QsUpdateUserError::StorageError
-            })?;
+        let is_updated = user_record.update(&self.db_pool).await.map_err(|error| {
+            tracing::error!(%error, "Error updating user record");
+            QsUpdateUserError::StorageError
+        })?;
         if !is_updated {
             return Err(QsUpdateUserError::UnknownUser);
         }

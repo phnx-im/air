@@ -55,6 +55,22 @@ async fn main() -> anyhow::Result<()> {
             configuration.database.name = format!("{base_db_name}_as");
             return run_username_command(username_args, configuration, domain).await;
         }
+        airserver::args::Command::SealKeyPackages(args) => {
+            configuration.database.name = format!("{base_db_name}_qs");
+            let threads = args
+                .threads
+                .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()));
+            let options = airbackend::qs::SealKeyPackagesOptions {
+                threads,
+                dry_run: args.dry_run,
+                delete_corrupt: args.delete_corrupt,
+            };
+            let summary = airbackend::qs::seal_key_packages(&configuration.database, options)
+                .await
+                .map_err(|error| anyhow::anyhow!(error))?;
+            info!(?summary, "Sealed key packages");
+            return Ok(());
+        }
     }
 
     info!(%domain, "Starting server");

@@ -186,6 +186,7 @@ dependencies = [
  "privacypass",
  "prost",
  "rand 0.10.4",
+ "rayon",
  "semver",
  "serde",
  "serde_bytes",

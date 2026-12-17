@@ -17,12 +17,9 @@ use sqlx::{AssertSqlSafe, Connection, PgConnection, PgTransaction, query};
 use tls_codec::{DeserializeBytes, Serialize as _};
 use tonic::async_trait;
 
-use crate::qs::{
-    friendship_token_keys::{
-        FriendshipTokenId, FriendshipTokenKeyError, FriendshipTokenKeys, HpkeSealed,
-        KeyPackageEncryptionKey,
-    },
-    key_package_backfill,
+use crate::qs::friendship_token_keys::{
+    FriendshipTokenId, FriendshipTokenKeyError, FriendshipTokenKeys, HpkeSealed,
+    KeyPackageEncryptionKey,
 };
 
 /// The kind of key package in a stored row, bound to the ciphertext by the AAD.
@@ -124,7 +121,7 @@ impl SealedKeyPackage {
 ///
 /// Fails if the row doesn't decode, uses an unknown scheme, or doesn't open
 /// with `keys` and `kind`.
-fn open_key_package(
+pub(super) fn open_key_package(
     stored: &[u8],
     kind: KeyPackageKind,
     keys: &FriendshipTokenKeys,
@@ -184,8 +181,6 @@ pub(crate) enum KeyPackageStorageError {
         user_id.as_uuid()
     )]
     MissingFriendshipTokenKeys { user_id: QsUserId },
-    #[error("user record {} holds the friendship token in plaintext", holder.as_uuid())]
-    FriendshipTokenHeldInPlaintext { holder: QsUserId },
 }
 
 #[async_trait]
@@ -256,11 +251,10 @@ pub(super) trait StorableKeyPackage: Sized + Send + Sync {
     /// Takes a key package of the user with `friendship_token`.
     ///
     /// Deletes the key package unless it is a last resort key package.
-    /// Converts a user that still holds `friendship_token` in plaintext first.
     ///
     /// Fails if there is no such user or key package, or if the key package
     /// doesn't open with the keys of `friendship_token`. Nothing is deleted
-    /// or converted then.
+    /// then.
     async fn load_user_key_package(
         connection: &mut PgConnection,
         friendship_token: &FriendshipToken,
@@ -269,20 +263,12 @@ pub(super) trait StorableKeyPackage: Sized + Send + Sync {
 
         let mut transaction = connection.begin().await?;
 
-        let stored = match take_key_package(&mut transaction, Self::TABLE_NAME, &id).await? {
-            Some(stored) => stored,
-            None => {
-                // Temporary: remove with `qs_user_record.friendship_token`.
-                key_package_backfill::convert_token_holder(&mut transaction, friendship_token)
-                    .await?;
-                take_key_package(&mut transaction, Self::TABLE_NAME, &id)
-                    .await?
-                    .ok_or(sqlx::Error::RowNotFound)
-                    .inspect_err(|error| {
-                        tracing::error!(%error, "Failed to fetch key package");
-                    })?
-            }
-        };
+        let stored = take_key_package(&mut transaction, Self::TABLE_NAME, &id)
+            .await?
+            .ok_or(sqlx::Error::RowNotFound)
+            .inspect_err(|error| {
+                tracing::error!(%error, "Failed to fetch key package");
+            })?;
 
         let keys = FriendshipTokenKeys::derive(friendship_token)?;
         let key_package = Self::from_plaintext(open_key_package(&stored, Self::KIND, &keys)?)?;

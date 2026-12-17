@@ -92,7 +92,8 @@ pub mod errors;
 mod friendship_token_keys;
 pub mod grpc;
 pub(crate) mod key_package;
-mod key_package_backfill;
+mod seal_key_packages;
+pub use seal_key_packages::{SealKeyPackagesOptions, SealKeyPackagesSummary, seal_key_packages};
 pub mod network_provider;
 pub mod qs_api;
 mod queue;
@@ -124,13 +125,7 @@ impl BackendService for Qs {
         max_devices: u32,
         stop: CancellationToken,
     ) -> Result<Self, ServiceCreationError> {
-        let qs = Self::build(db_pool, domain, version_policy, max_devices, stop).await?;
-        tokio::spawn(
-            qs.stop
-                .clone()
-                .run_until_cancelled_owned(key_package_backfill::sweep(qs.db_pool.clone())),
-        );
-        Ok(qs)
+        Self::build(db_pool, domain, version_policy, max_devices, stop).await
     }
 
     fn describe_metrics() {
