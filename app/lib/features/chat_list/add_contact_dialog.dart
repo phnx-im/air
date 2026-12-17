@@ -347,13 +347,14 @@ class _UsernameForm extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
+    // Enter submits only when the button would.
+    final canSubmit = !submitting && inputValid && error == null;
     return Column(
       mainAxisSize: .min,
       crossAxisAlignment: .stretch,
       children: [
         AppTextInput(
           tokens: AppTextInputTokens.current,
-          label: loc.newConnectionDialog_inputLabel,
           autocorrect: false,
           autofocus: autofocus,
           controller: controller,
@@ -367,7 +368,7 @@ class _UsernameForm extends StatelessWidget {
           onChanged: onChanged,
           onSubmitted: (_) {
             focusNode.requestFocus();
-            onSubmit();
+            if (canSubmit) onSubmit();
           },
         ),
         const SizedBox(height: S.s12),
@@ -386,7 +387,7 @@ class _UsernameForm extends StatelessWidget {
           onPressed: onSubmit,
           state: submitting
               ? .pending
-              : inputValid && error == null
+              : canSubmit
               ? .active
               : .disabled,
           label: hasHash
@@ -428,7 +429,7 @@ class _Description extends StatelessWidget {
       ),
     };
 
-    return Text(text, style: typeScale.body.xs.style(color: color));
+    return Text(text, style: typeScale.body.s.style(color: color));
   }
 }
 

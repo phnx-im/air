@@ -101,6 +101,7 @@ class _OptionRows extends StatelessWidget {
       radius: CornerRadius.px12,
       children: [
         _OptionRow(
+          icon: AppIconType.atSign,
           label: loc.newConnectionDialog_addByUsername,
           onTap: onAddByUsername,
         ),

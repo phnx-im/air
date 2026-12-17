@@ -1015,7 +1015,7 @@
     "description": "Confirming button of the unlink dialog."
   },
 
-  "usernameScreen_title": "Add username",
+  "usernameScreen_title": "Add a username",
   "@usernameScreen_title": {
     "description": "Title of the dialog for adding one of the user's own usernames."
   },
@@ -1035,13 +1035,9 @@
   "@usernameScreen_error_alreadyExists": {
     "description": "Validation error when the username is taken by someone else."
   },
-  "usernameScreen_description": "Choose a username that others can use to connect with you.",
-  "@usernameScreen_description": {
-    "description": "Explains what a username is for. First of two paragraphs below the username field in the add username dialog."
-  },
   "usernameScreen_syntax": "Use letters, numbers, or dashes. Minimum 5 characters.",
   "@usernameScreen_syntax": {
-    "description": "Which characters a username may use and its minimum length. Second of two paragraphs below the username field in the add username dialog. Same wording as the helper text in the sign up flow."
+    "description": "Which characters a username may use and its minimum length. Shown below the username field in the add username dialog. Same wording as the helper text in the sign up flow."
   },
   "usernameScreen_cancel": "Cancel",
   "@usernameScreen_cancel": {
@@ -1723,11 +1719,7 @@
   "@newConnectionDialog_newConnectionDescription": {
     "description": "Explains that a username is needed to add a contact."
   },
-  "newConnectionDialog_inputLabel": "Username (required)",
-  "@newConnectionDialog_inputLabel": {
-    "description": "Label of the username field in the add contact dialog. The parenthesis marks it as mandatory."
-  },
-  "newConnectionDialog_usernamePlaceholder": "Type a username...",
+  "newConnectionDialog_usernamePlaceholder": "Username (required)",
   "@newConnectionDialog_usernamePlaceholder": {
     "description": "Placeholder of the username field in the add contact dialog."
   },

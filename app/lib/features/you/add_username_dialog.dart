@@ -97,14 +97,7 @@ class AddUsernameDialog extends HookWidget {
 
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: S.s8),
-            child: Column(
-              crossAxisAlignment: .start,
-              children: [
-                Text(loc.usernameScreen_description, style: hintStyle),
-                const SizedBox(height: S.s8),
-                Text(loc.usernameScreen_syntax, style: hintStyle),
-              ],
-            ),
+            child: Text(loc.usernameScreen_syntax, style: hintStyle),
           ),
 
           const SizedBox(height: S.s24),
