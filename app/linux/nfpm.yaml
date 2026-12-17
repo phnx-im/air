@@ -8,8 +8,8 @@ platform: "linux"
 version: 0.29.0
 release: "${RELEASE}"
 section: "misc"
-maintainer: "Phoenix R&D GmbH <hello@phnx.im>"
-description: Air is an easy-to-use, secure messenger for chatting 1:1 and in groups.
+maintainer: "Phoenix R&D GmbH <help@air.ms>"
+description: Private messaging for everyone
 vendor: "Phoenix R&D GmbH"
 homepage: "https://air.ms"
 license: "AGPL-3.0-or-later"

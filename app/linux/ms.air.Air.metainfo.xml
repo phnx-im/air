@@ -2,7 +2,7 @@
 <component type="desktop-application">
   <id>ms.air.Air</id>
   <name>Air</name>
-  <summary>Secure messaging for everyone</summary>
+  <summary>Private messaging for everyone</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>AGPL-3.0-or-later</project_license>
   <developer id="ms.air">
@@ -14,18 +14,29 @@
   <url type="vcs-browser">https://github.com/phnx-im/air</url>
   <launchable type="desktop-id">ms.air.Air.desktop</launchable>
   <description>
-    <p>
-      Free, easy to use, and always private. Chat in groups with friends,
-      family, and even your co-workers.
-    </p>
     <ul>
-      <li>All messages (including photos, videos, and documents) are end-to-end encrypted.</li>
-      <li>No phone number or email. Air is private.</li>
-      <li>Open-source and based on open standards including MLS.</li>
-      <li>Built and hosted in the EU.</li>
-      <li>No investors and no ads. Air is for its users.</li>
+      <li>Send end-to-end encrypted texts, photos, videos, and documents.</li>
+      <li>Create group chats with friends and family. Feel free to bring your coworkers too.</li>
+      <li>Chat from your phone or computer, with all your devices linked to one account.</li>
+      <li>Air doesn’t collect sensitive information like your phone number or email address, and doesn’t store metadata, like who you talk to and when.</li>
+      <li>Air is open-source, and is based on the Messaging Layer Security (MLS) protocol and open standards.</li>
+      <li>Air is designed, built, and hosted in the European Union (EU).</li>
+      <li>Air is not supported by investors or advertisers.</li>
     </ul>
+    <p>Air is regularly updated with new features and improvements.</p>
   </description>
+  <keywords>
+    <keyword>encrypted</keyword>
+    <keyword>chat</keyword>
+    <keyword>texting</keyword>
+    <keyword>groups</keyword>
+    <keyword>communication</keyword>
+    <keyword>European</keyword>
+    <keyword>messaging layer security</keyword>
+    <keyword>open source</keyword>
+    <keyword>files</keyword>
+    <keyword>mls</keyword>
+  </keywords>
   <screenshots>
     <screenshot type="default">
       <caption>Private chat</caption>
