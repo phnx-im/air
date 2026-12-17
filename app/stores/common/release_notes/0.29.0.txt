@@ -1,0 +1,10 @@
+New features:
+
+ - Add contacts by QR code
+ - Collapse long messages
+ - Various smaller convenience features
+
+Fixes:
+
+ - Color adjustments for mentions and buttons
+ - Various stability and performance fixes
