@@ -389,7 +389,7 @@ fn store_application_psk<'a>(
         .map(|provider| {
             let id = PreSharedKeyId::new(
                 ciphersuite,
-                provider.rand(),
+                provider.crypto(),
                 Psk::External(ExternalPsk::new(psk_id.to_vec())),
             )
             .unwrap();

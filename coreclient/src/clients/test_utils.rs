@@ -1266,7 +1266,7 @@ impl CoreUser {
             .leaf_node_parameters(leaf_node_parameters)
             .add_proposal(Proposal::Remove(Box::new(remove)))
             .load_psks(provider.storage())?
-            .build(provider.rand(), provider.crypto(), signer, |_| true)?
+            .build(provider.crypto(), signer, |_| true)?
             .finalize(&provider)?;
         let commit = bundle.commit().tls_serialize_detached()?;
 

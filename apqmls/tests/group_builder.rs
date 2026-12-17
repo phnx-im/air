@@ -32,7 +32,7 @@ fn build_group(
 
     let mut builder = ApqMlsGroup::builder()
         .with_group_ids(
-            GroupId::random(alice.provider.rand()),
+            GroupId::random(alice.provider.crypto()),
             GroupId::from_slice(b"test_pq_group"),
         )
         .set_mode(MODE);

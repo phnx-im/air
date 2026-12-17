@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use aircommon::{OpenMlsRand, RustCrypto, identifiers::MimiId, time::TimeStamp};
+use aircommon::{OpenMlsCrypto, RustCrypto, identifiers::MimiId, time::TimeStamp};
 use anyhow::Context;
 use indexmap::IndexMap;
 use mimi_content::{

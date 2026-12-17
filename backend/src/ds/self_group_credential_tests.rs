@@ -173,12 +173,7 @@ impl SelfGroup {
                 .propose_adds(key_packages)
                 .load_psks(creator.provider.storage())
                 .unwrap()
-                .build(
-                    creator.provider.rand(),
-                    creator.provider.crypto(),
-                    &creator.key,
-                    |_| true,
-                )
+                .build(creator.provider.crypto(), &creator.key, |_| true)
                 .unwrap()
                 .stage_commit(&creator.provider)
                 .unwrap();
@@ -220,12 +215,7 @@ impl SelfGroup {
             .load_psks(self.creator.provider.storage())
             .unwrap()
             .create_group_info(true)
-            .build(
-                self.creator.provider.rand(),
-                self.creator.provider.crypto(),
-                &self.creator.key,
-                |_| true,
-            )
+            .build(self.creator.provider.crypto(), &self.creator.key, |_| true)
             .unwrap()
             .stage_commit(&self.creator.provider)
             .unwrap()
@@ -327,12 +317,7 @@ impl SelfGroup {
             .load_psks(device.provider.storage())
             .unwrap()
             .create_group_info(true)
-            .build(
-                device.provider.rand(),
-                device.provider.crypto(),
-                &device.key,
-                |_| true,
-            )
+            .build(device.provider.crypto(), &device.key, |_| true)
             .unwrap()
             .finalize(&device.provider)
             .unwrap();

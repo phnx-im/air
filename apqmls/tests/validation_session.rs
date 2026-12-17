@@ -53,8 +53,8 @@ fn new_client(identity: &str) -> Client<OpenMlsRustCrypto> {
 fn create_group(client: &Client<OpenMlsRustCrypto>) -> ApqMlsGroup {
     ApqMlsGroup::builder()
         .with_group_ids(
-            GroupId::random(client.provider.rand()),
-            GroupId::random(client.provider.rand()),
+            GroupId::random(client.provider.crypto()),
+            GroupId::random(client.provider.crypto()),
         )
         .with_wire_format_policy(PURE_PLAINTEXT_WIRE_FORMAT_POLICY)
         .set_mode(MODE)
@@ -77,8 +77,8 @@ fn shared_signature_client(identity: &str) -> Client<OpenMlsRustCrypto> {
 fn shared_signature_group(client: &Client<OpenMlsRustCrypto>) -> ApqMlsGroup {
     ApqMlsGroup::builder()
         .with_group_ids(
-            GroupId::random(client.provider.rand()),
-            GroupId::random(client.provider.rand()),
+            GroupId::random(client.provider.crypto()),
+            GroupId::random(client.provider.crypto()),
         )
         .with_wire_format_policy(PURE_PLAINTEXT_WIRE_FORMAT_POLICY)
         .with_ciphersuite(SHARED_SIGNATURE_CIPHERSUITE)
@@ -127,12 +127,7 @@ fn commit_and_merge(
     stage(group.commit_builder().force_self_update(true))
         .load_psks(client.provider.storage())
         .unwrap()
-        .build(
-            client.provider.rand(),
-            client.provider.crypto(),
-            signer,
-            |_| true,
-        )
+        .build(client.provider.crypto(), signer, |_| true)
         .unwrap()
         .stage_commit(&client.provider)
         .unwrap();

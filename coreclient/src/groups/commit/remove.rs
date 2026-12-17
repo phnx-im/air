@@ -64,7 +64,7 @@ impl Group {
             .propose_removals(remove_indices)
             .load_psks(provider.storage())?
             .create_group_info(true)
-            .build(provider.rand(), provider.crypto(), signer, |_| true)?
+            .build(provider.crypto(), signer, |_| true)?
             .stage_commit(&provider)?
             .into_contents();
 

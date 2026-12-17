@@ -562,12 +562,7 @@ mod tests {
             .unwrap()
             .load_psks(bob.provider.storage())
             .unwrap()
-            .build(
-                bob.provider.rand(),
-                bob.provider.crypto(),
-                &bob.signer,
-                |_| true,
-            )
+            .build(bob.provider.crypto(), &bob.signer, |_| true)
             .unwrap()
             .finalize(&bob.provider)
             .unwrap();

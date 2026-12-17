@@ -106,7 +106,9 @@ fn kem_kind(kem: HpkeKemType) -> KemKind {
         | HpkeKemType::DhKem25519
         | HpkeKemType::DhKem448 => KemKind::Classical,
         HpkeKemType::MlKem768 | HpkeKemType::MlKem1024 => KemKind::PurePq,
-        HpkeKemType::XWingKemDraft6 => KemKind::Hybrid,
+        HpkeKemType::XWingKemDraft6 | HpkeKemType::MlKem768P256 | HpkeKemType::MlKem1024P384 => {
+            KemKind::Hybrid
+        }
     }
 }
 

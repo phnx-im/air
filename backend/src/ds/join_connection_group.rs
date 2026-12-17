@@ -460,7 +460,7 @@ mod test {
         let provider = OpenMlsRustCrypto::default();
         let psk_id = PreSharedKeyId::new(
             Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519,
-            provider.rand(),
+            provider.crypto(),
             Psk::External(ExternalPsk::new(vec![1u8; 32])),
         )
         .unwrap();

@@ -68,8 +68,8 @@ fn join_config() -> MlsGroupJoinConfig {
 fn create_group(client: &Client<OpenMlsRustCrypto>) -> ApqMlsGroup {
     ApqMlsGroup::builder()
         .with_group_ids(
-            GroupId::random(client.provider.rand()),
-            GroupId::random(client.provider.rand()),
+            GroupId::random(client.provider.crypto()),
+            GroupId::random(client.provider.crypto()),
         )
         .with_wire_format_policy(PURE_PLAINTEXT_WIRE_FORMAT_POLICY)
         .set_mode(MODE)
@@ -191,7 +191,7 @@ fn leg_commit(
     let changes = updater.changes();
     builder.with_app_data_dictionary_updates(changes);
     builder
-        .build(provider.rand(), provider.crypto(), signer, |_| true)
+        .build(provider.crypto(), signer, |_| true)
         .unwrap()
         .stage_commit(provider)
         .unwrap()

@@ -5,7 +5,6 @@
 use openmls::storage::PublicStorageProvider;
 use openmls_traits::{
     crypto::OpenMlsCrypto,
-    random::OpenMlsRand,
     storage::{CURRENT_VERSION, traits::GroupId},
 };
 use serde::{Serialize, de::DeserializeOwned};
@@ -44,11 +43,8 @@ pub trait MlsAssistStorageProvider: PublicStorageProvider {
 pub trait MlsAssistProvider {
     type Storage: MlsAssistStorageProvider;
     type Crypto: OpenMlsCrypto;
-    type Rand: OpenMlsRand;
 
     fn storage(&self) -> &Self::Storage;
 
     fn crypto(&self) -> &Self::Crypto;
-
-    fn rand(&self) -> &Self::Rand;
 }

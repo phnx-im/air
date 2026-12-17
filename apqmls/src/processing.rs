@@ -402,7 +402,7 @@ impl ApqMlsGroupMut<'_> {
                 APQMLS_COMPONENT_ID,
                 apq_psk_id.as_slice().into(),
             ));
-            let id = PreSharedKeyId::new(self.t_group.ciphersuite(), provider.rand(), psk)
+            let id = PreSharedKeyId::new(self.t_group.ciphersuite(), provider.crypto(), psk)
                 .map_err(ApqPskError::DerivingPskId)?;
             let id = store_psk(provider, id, apq_psk.as_slice())?;
             expected_psk = Some(id.psk().clone());

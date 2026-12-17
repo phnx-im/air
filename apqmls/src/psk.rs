@@ -83,7 +83,7 @@ pub(crate) fn derive_and_store_psk<
         apq_psk_id.as_slice().into(),
     ));
 
-    let id = PreSharedKeyId::new(t_ciphersuite, provider.rand(), psk)?;
+    let id = PreSharedKeyId::new(t_ciphersuite, provider.crypto(), psk)?;
     store_psk(provider, id, apq_psk.as_slice())
 }
 

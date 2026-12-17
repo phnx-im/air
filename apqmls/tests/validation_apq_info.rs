@@ -128,7 +128,7 @@ fn advance(fixture: &Fixture, group: &mut MlsGroup, signer: &impl Signer) {
         .force_self_update(true)
         .load_psks(provider.storage())
         .unwrap()
-        .build(provider.rand(), provider.crypto(), signer, |_| true)
+        .build(provider.crypto(), signer, |_| true)
         .unwrap()
         .stage_commit(provider)
         .unwrap();

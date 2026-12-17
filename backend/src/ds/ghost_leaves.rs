@@ -4,12 +4,12 @@
 
 //! Detection of leaves that a group's tree holds although the DS removed them.
 //!
-//! OpenMLS before 60c7dbb0 (GHSA-94v4-rg25-x625) brought back leaves that an
-//! external commit removed, if the removals truncated the tree and the joiner's
-//! leaf regrew it. The DS dropped the member profiles of those leaves, so they
-//! show up as occupied leaves without a profile. A resurrected remove-prior leaf
-//! shares its signature key with the resynced client's new leaf. A resurrected
-//! self-remove leaf has a unique key.
+//! OpenMLS without the GHSA-94v4-rg25-x625 fix (upstream 977ddb7a1a) brings back
+//! leaves that an external commit removed, if the removals truncated the tree and
+//! the joiner's leaf regrew it. The DS drops the member profiles of those leaves,
+//! so they show up as occupied leaves without a profile. A resurrected
+//! remove-prior leaf shares its signature key with the resynced client's new
+//! leaf. A resurrected self-remove leaf has a unique key.
 
 use std::collections::{BTreeSet, HashMap};
 
