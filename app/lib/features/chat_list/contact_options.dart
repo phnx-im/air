@@ -101,6 +101,7 @@ class _OptionRows extends StatelessWidget {
       radius: CornerRadius.px12,
       children: [
         _OptionRow(
+          icon: AppIconType.atSign,
           label: loc.newConnectionDialog_addByUsername,
           onTap: onAddByUsername,
         ),
@@ -191,6 +192,7 @@ class _OwnQrCode extends HookWidget {
         if (isDesktop)
           Button(
             size: ButtonSize.current,
+            labelToken: typeScale.body.s,
             label: loc.newConnectionDialog_copyLinkButton,
             onPressed: copyLink,
           )

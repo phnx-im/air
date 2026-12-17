@@ -25,7 +25,6 @@ import 'package:air/features/chat/chats_repository.dart';
 import 'package:air/features/chat/mute_chat_sheet.dart';
 import 'package:air/features/chat_list/add_contact_dialog.dart';
 import 'package:air/features/chat_list/doze_reminder.dart';
-import 'package:air/features/chat_list/invite_sheet.dart';
 import 'package:air/features/chat_list/update_reminder.dart';
 import 'package:air/features/message_list/display_message_tile.dart';
 import 'package:air/features/navigation/navigation_cubit.dart';
@@ -182,99 +181,97 @@ class _NoChats extends StatelessWidget {
       );
     }
 
+    final prompt = loc.chatList_addFirstContact;
+    // Measured as rendered, so with what Text inherits.
+    final style = DefaultTextStyle.of(context).style
+        .merge(typeScale.header.m.style(color: palette.text.quaternary));
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: S.s32),
-        child: Column(
-          mainAxisSize: .min,
-          children: [
-            _BalancedText(
-              loc.chatList_noChats,
-              style: typeScale.header.m.style(color: palette.text.quaternary),
-            ),
-            const SizedBox(height: S.s24),
-            // Each button as wide as the wider one, which makes the pair read
-            // as one block. Both are primary since the two ways out weigh the
-            // same.
-            IntrinsicWidth(
-              child: Column(
-                mainAxisSize: .min,
-                crossAxisAlignment: .stretch,
-                spacing: S.s12,
-                children: [
-                  Button(
-                    size: ButtonSize.current,
-                    type: .primary,
-                    label: loc.chatList_addContact,
-                    onPressed: () => showDialog(
-                      context: context,
-                      builder: (context) => const AddContactDialog(),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final width = _balancedWidth(
+              prompt,
+              style: style,
+              direction: Directionality.of(context),
+              scaler: MediaQuery.textScalerOf(context),
+              maxWidth: constraints.maxWidth,
+            );
+            // The button takes the prompt's width, unless its label needs more.
+            return IntrinsicWidth(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minWidth: width),
+                child: Column(
+                  mainAxisSize: .min,
+                  crossAxisAlignment: .stretch,
+                  children: [
+                    SizedBox(
+                      width: width,
+                      child: Text(prompt, style: style, textAlign: .center),
                     ),
-                  ),
-                  Button(
-                    size: ButtonSize.current,
-                    type: .primary,
-                    label: loc.chatList_inviteToAir,
-                    onPressed: () => showInviteSheet(context),
-                  ),
-                ],
+                    const SizedBox(height: S.s24),
+                    Button(
+                      size: ButtonSize.current,
+                      type: .primary,
+                      label: loc.chatList_addContact,
+                      onPressed: () => showDialog(
+                        context: context,
+                        builder: (context) => const AddContactDialog(),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            );
+          },
         ),
       ),
     );
   }
 }
 
-/// Centered text at the narrowest width that keeps its natural line count.
+/// The narrowest width at which [text] keeps the line count it has at
+/// [maxWidth].
 ///
 /// The lines come out even, and a lone last word moves up to the line before
 /// it. Flutter has no balanced wrapping of its own, which is why this measures
 /// with a [TextPainter] and searches for that width.
-class _BalancedText extends StatelessWidget {
-  const _BalancedText(this.text, {required this.style});
-
-  final String text;
-  final TextStyle style;
-
-  @override
-  Widget build(BuildContext context) {
-    final direction = Directionality.of(context);
-    final scaler = MediaQuery.textScalerOf(context);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final maxWidth = constraints.maxWidth;
-        final text = Text(this.text, style: style, textAlign: .center);
-        if (maxWidth == double.infinity) return text;
-
-        final painter = TextPainter(
-          text: TextSpan(text: this.text, style: style),
-          textAlign: .center,
-          textDirection: direction,
-          textScaler: scaler,
-        );
-        painter.layout(maxWidth: maxWidth);
-        final lines = painter.computeLineMetrics().length;
-
-        var low = 0.0;
-        var high = maxWidth;
-        // 14 halvings get within a fraction of a pixel of any screen width.
-        for (var i = 0; i < 14; i++) {
-          final mid = (low + high) / 2;
-          painter.layout(maxWidth: mid);
-          if (painter.computeLineMetrics().length <= lines) {
-            high = mid;
-          } else {
-            low = mid;
-          }
-        }
-        painter.dispose();
-
-        return SizedBox(width: high, child: text);
-      },
-    );
+double _balancedWidth(
+  String text, {
+  required TextStyle style,
+  required TextDirection direction,
+  required TextScaler scaler,
+  required double maxWidth,
+}) {
+  final painter = TextPainter(
+    text: TextSpan(text: text, style: style),
+    textAlign: .center,
+    textDirection: direction,
+    textScaler: scaler,
+  );
+  painter.layout(maxWidth: maxWidth);
+  final lines = painter.computeLineMetrics().length;
+  if (maxWidth == double.infinity) {
+    final width = painter.width;
+    painter.dispose();
+    return width;
   }
+
+  var low = 0.0;
+  var high = maxWidth;
+  // 14 halvings get within a fraction of a pixel of any screen width.
+  for (var i = 0; i < 14; i++) {
+    final mid = (low + high) / 2;
+    painter.layout(maxWidth: mid);
+    if (painter.computeLineMetrics().length <= lines) {
+      high = mid;
+    } else {
+      low = mid;
+    }
+  }
+  painter.dispose();
+  return high;
 }
 
 class _ListTile extends StatelessWidget {

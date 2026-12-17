@@ -29,6 +29,7 @@ class Button extends StatelessWidget {
     this.icon,
     required this.label,
     this.alignment = .center,
+    this.labelToken,
   });
 
   final ButtonSize size;
@@ -44,6 +45,10 @@ class Button extends StatelessWidget {
   final Function(Size size, Color color)? icon;
   final String label;
   final MainAxisAlignment alignment;
+
+  /// Typescale row of the label, for a surface that sets its button smaller
+  /// than the size tier's. Absent, the tier picks it.
+  final TypeStyleToken? labelToken;
 
   @override
   Widget build(BuildContext context) {
@@ -86,7 +91,10 @@ class Button extends StatelessWidget {
               ],
               Text(
                 label,
-                style: size.labelToken.style(color: colors.label, tight: true),
+                style: (labelToken ?? size.labelToken).style(
+                  color: colors.label,
+                  tight: true,
+                ),
               ),
             ],
           ],

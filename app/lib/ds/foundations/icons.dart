@@ -13,6 +13,7 @@ enum AppIconType {
   arrowLeft,
   arrowRight,
   arrowUp,
+  atSign,
   ban,
   bellOff,
   bell,
@@ -77,6 +78,9 @@ final Map<AppIconType, _InlineBytesLoader> _compiledSvgLoaders = {
   ),
   AppIconType.arrowUp: const _InlineBytesLoader(
     'Yi2IAAEpAADAQQAAwEEdAAAA/wEBAwAAgEAAAOA/AAD//xsAAAADAAAAAAEBBgAAAAAAAAAAoEAAAEBBAABAQQAAoEAAAJhBAABAQRsAAQACAAAAAAEEAAAAAAAAAEBBAACYQQAAQEEAAKBAMB4AAAAA//8eAQAAAP//',
+  ),
+  AppIconType.atSign: const _InlineBytesLoader(
+    'Yi2IAAEpAADAQQAAwEEdAAAA/wEBAwAAgEAAAOA/AAD//xsAAAAGAAAAAAICAgIDGgAAAAAAQEEAAABBk1JjQQAAAEEAAIBBba0cQQAAgEEAAEBBAACAQZNSY0GTUmNBAACAQQAAQEEAAIBBba0cQQAAgEEAAABBk1JjQQAAAEEAAEBBAAAAQW2tHEFtrRxBAAAAQQAAQEEAAABBGwABAAkAAAAAAQICAQICAgIqAAAAAAAAAACAQQAAAEEAAIBBAABQQQAAgEF6gmpBw76KQQAAgEEAAJhBAACAQT1BpUEAAIBBAACwQXqCakEAALBBAABQQQAAsEEAAEBBAACwQVmX60BrfZZBvFBVQK7CZEHkHhFAhoocQRbamT9cJ6RANE1YQA6RQ0BE5PBAkU17P/fQOkEYCgJAoqWFQfn1skCOa51Bc3MSQXsxtUHwomRB5kK2QQAAkEEAAKBBMB4AAAAA//8eAQAAAP//',
   ),
   AppIconType.ban: const _InlineBytesLoader(
     'Yi2IAAEpAADAQQAAwEEdAAAA/wEBAwAAgEAAAOA/AAD//xsAAAACAAAAAAEEAAAAXrqdQF66nUBcj5hBaJGYQRsAAQAGAAAAAAICAgIDGgAAAAAAAABAQQAAAEA4J4xBAAAAQAAAsEEfY89AAACwQQAAQEEAALBBOCeMQTgnjEEAALBBAABAQQAAsEEfY89AAACwQQAAAEA4J4xBAAAAQAAAQEEAAABAH2PPQB9jz0AAAABAAABAQQAAAEAwHgAAAAD//x4BAAAA//8=',
@@ -263,6 +267,11 @@ class AppIcon extends StatelessWidget {
 
   const AppIcon.arrowUp({super.key, this.size, this.color})
     : type = AppIconType.arrowUp,
+      fit = .contain,
+      alignment = Alignment.center;
+
+  const AppIcon.atSign({super.key, this.size, this.color})
+    : type = AppIconType.atSign,
       fit = .contain,
       alignment = Alignment.center;
 
