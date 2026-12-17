@@ -9,7 +9,8 @@ use tokio_stream::StreamExt;
 use tracing::error;
 
 use crate::qs::key_package::{
-    KeyPackageOwner, KeyPackageStorageError, SealedKeyPackage, StorableKeyPackage,
+    KeyPackageOwner, KeyPackageStorageError, ReceivedKeyPackage, SealedKeyPackage,
+    StorableKeyPackage,
 };
 
 /// How long to keep a batch of staged key packages around
@@ -41,13 +42,13 @@ impl StagedKeyPackage {
     /// Seals `key_package` to `owner` for staging.
     ///
     /// Fails if encoding or sealing fails.
-    pub(super) fn new(
+    pub(super) fn new<K: StorableKeyPackage>(
         owner: &KeyPackageOwner,
-        key_package: &impl StorableKeyPackage,
+        key_package: &ReceivedKeyPackage<K>,
     ) -> Result<Self, KeyPackageStorageError> {
         Ok(Self {
             sealed: owner.seal(key_package)?,
-            is_last_resort: key_package.is_last_resort(),
+            is_last_resort: key_package.key_package.is_last_resort(),
         })
     }
 }
@@ -425,11 +426,17 @@ pub(crate) mod tests {
             },
             key_packages: key_packages
                 .iter()
-                .map(|key_package| StagedKeyPackage::new(&owner, key_package).unwrap())
+                .map(|key_package| {
+                    let received = ReceivedKeyPackage::for_test(key_package.clone());
+                    StagedKeyPackage::new(&owner, &received).unwrap()
+                })
                 .collect(),
             apq_key_packages: apq_key_packages
                 .iter()
-                .map(|key_package| StagedKeyPackage::new(&owner, key_package).unwrap())
+                .map(|key_package| {
+                    let received = ReceivedKeyPackage::for_test(key_package.clone());
+                    StagedKeyPackage::new(&owner, &received).unwrap()
+                })
                 .collect(),
         }
     }

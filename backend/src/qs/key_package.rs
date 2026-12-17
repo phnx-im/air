@@ -10,11 +10,14 @@ use aircommon::{
 use airmacros::{
     DeserializeTaggedMap, DeserializeTaggedUnion, SerializeTaggedMap, SerializeTaggedUnion,
 };
+use airprotos::queue_service;
 use apqmls::messages::{ApqKeyPackage, ApqKeyPackageIn};
 use mls_assist::openmls::{key_packages::KeyPackageIn, prelude::KeyPackage};
 use sha2::{Digest, Sha256};
 use sqlx::{AssertSqlSafe, Connection, PgConnection, PgTransaction, query};
-use tls_codec::{DeserializeBytes, Serialize as _};
+use tls_codec::DeserializeBytes;
+#[cfg(test)]
+use tls_codec::Serialize as _;
 use tonic::async_trait;
 
 use crate::qs::friendship_token_keys::{
@@ -42,7 +45,7 @@ enum StoredKeyPackage {
 }
 
 /// A key package as it is encoded before sealing.
-#[derive(Debug, PartialEq, Eq, SerializeTaggedUnion, DeserializeTaggedUnion)]
+#[derive(Debug, Clone, PartialEq, Eq, SerializeTaggedUnion, DeserializeTaggedUnion)]
 pub(super) enum KeyPackagePlaintext {
     /// TLS-encoded MLS key package
     #[tag(1)]
@@ -52,7 +55,7 @@ pub(super) enum KeyPackagePlaintext {
 }
 
 /// The two halves of an APQ key package.
-#[derive(Debug, PartialEq, Eq, SerializeTaggedMap, DeserializeTaggedMap)]
+#[derive(Debug, Clone, PartialEq, Eq, SerializeTaggedMap, DeserializeTaggedMap)]
 pub(super) struct ApqKeyPackageParts {
     /// TLS-encoded traditional key package
     #[tag(1)]
@@ -146,15 +149,78 @@ impl KeyPackageOwner {
     /// Seals `key_package` for storage under this owner.
     ///
     /// Fails if encoding or sealing fails.
-    pub(super) fn seal(
+    pub(super) fn seal<K>(
         &self,
-        key_package: &impl StorableKeyPackage,
+        key_package: &ReceivedKeyPackage<K>,
     ) -> Result<SealedKeyPackage, KeyPackageStorageError> {
         SealedKeyPackage::seal(
-            &key_package.to_plaintext()?,
+            &key_package.plaintext,
             &self.friendship_token_id,
             &self.encryption_key,
         )
+    }
+}
+
+/// A key package with the TLS encoding it was received in.
+///
+/// Key packages are stored in their received encoding, not re-encoded after
+/// parsing.
+#[derive(Debug, Clone)]
+pub(super) struct ReceivedKeyPackage<K> {
+    pub(super) key_package: K,
+    plaintext: KeyPackagePlaintext,
+}
+
+impl<K> ReceivedKeyPackage<K> {
+    /// Validates the key package with `validate`, keeping the received
+    /// encoding.
+    pub(super) fn validate<V, E>(
+        self,
+        validate: impl FnOnce(K) -> Result<V, E>,
+    ) -> Result<ReceivedKeyPackage<V>, E> {
+        Ok(ReceivedKeyPackage {
+            key_package: validate(self.key_package)?,
+            plaintext: self.plaintext,
+        })
+    }
+}
+
+impl TryFrom<queue_service::v1::KeyPackage> for ReceivedKeyPackage<KeyPackageIn> {
+    type Error = tls_codec::Error;
+
+    fn try_from(proto: queue_service::v1::KeyPackage) -> Result<Self, Self::Error> {
+        Ok(Self {
+            key_package: KeyPackageIn::tls_deserialize_exact_bytes(&proto.tls)?,
+            plaintext: KeyPackagePlaintext::Mls(proto.tls),
+        })
+    }
+}
+
+impl TryFrom<queue_service::v1::ApqKeyPackage> for ReceivedKeyPackage<ApqKeyPackageIn> {
+    type Error = tls_codec::Error;
+
+    fn try_from(proto: queue_service::v1::ApqKeyPackage) -> Result<Self, Self::Error> {
+        Ok(Self {
+            key_package: ApqKeyPackageIn::new(
+                KeyPackageIn::tls_deserialize_exact_bytes(&proto.t_key_package_tls)?,
+                KeyPackageIn::tls_deserialize_exact_bytes(&proto.pq_key_package_tls)?,
+            ),
+            plaintext: KeyPackagePlaintext::Apq(ApqKeyPackageParts {
+                t_key_package: proto.t_key_package_tls,
+                pq_key_package: proto.pq_key_package_tls,
+            }),
+        })
+    }
+}
+
+#[cfg(test)]
+impl<K: StorableKeyPackage> ReceivedKeyPackage<K> {
+    pub(super) fn for_test(key_package: K) -> Self {
+        let plaintext = key_package.to_plaintext().unwrap();
+        Self {
+            key_package,
+            plaintext,
+        }
     }
 }
 
@@ -190,6 +256,7 @@ pub(super) trait StorableKeyPackage: Sized + Send + Sync {
 
     fn is_last_resort(&self) -> bool;
 
+    #[cfg(test)]
     fn to_plaintext(&self) -> Result<KeyPackagePlaintext, tls_codec::Error>;
 
     fn from_plaintext(plaintext: KeyPackagePlaintext) -> Result<Self, KeyPackageStorageError>;
@@ -197,23 +264,23 @@ pub(super) trait StorableKeyPackage: Sized + Send + Sync {
     async fn replace_multiple(
         txn: &mut PgTransaction<'_>,
         owner: &KeyPackageOwner,
-        key_packages: &[Self],
+        key_packages: &[ReceivedKeyPackage<Self>],
     ) -> Result<(), KeyPackageStorageError> {
         Self::replace_multiple_internal(txn, owner, key_packages, false).await
     }
 
     async fn replace_last_resort(
-        &self,
         txn: &mut PgTransaction<'_>,
         owner: &KeyPackageOwner,
+        key_package: &ReceivedKeyPackage<Self>,
     ) -> Result<(), KeyPackageStorageError> {
-        Self::replace_multiple_internal(txn, owner, std::slice::from_ref(self), true).await
+        Self::replace_multiple_internal(txn, owner, std::slice::from_ref(key_package), true).await
     }
 
     async fn replace_multiple_internal(
         txn: &mut PgTransaction<'_>,
         owner: &KeyPackageOwner,
-        key_packages: &[Self],
+        key_packages: &[ReceivedKeyPackage<Self>],
         is_last_resort: bool,
     ) -> Result<(), KeyPackageStorageError> {
         if key_packages.is_empty() {
@@ -325,6 +392,7 @@ impl StorableKeyPackage for KeyPackage {
         self.last_resort()
     }
 
+    #[cfg(test)]
     fn to_plaintext(&self) -> Result<KeyPackagePlaintext, tls_codec::Error> {
         Ok(KeyPackagePlaintext::Mls(self.tls_serialize_detached()?))
     }
@@ -353,6 +421,7 @@ impl StorableKeyPackage for ApqKeyPackage {
         self.t_key_package().last_resort() && self.pq_key_package().last_resort()
     }
 
+    #[cfg(test)]
     fn to_plaintext(&self) -> Result<KeyPackagePlaintext, tls_codec::Error> {
         Ok(KeyPackagePlaintext::Apq(ApqKeyPackageParts {
             t_key_package: self.t_key_package().tls_serialize_detached()?,
@@ -628,8 +697,21 @@ mod tests {
         let pkg_last_resort = last_resort.to_vec();
 
         let mut txn = pool.begin().await?;
-        DummyKeyPackage::replace_multiple(&mut txn, owner, &[pkg_a.clone(), pkg_b.clone()]).await?;
-        pkg_last_resort.replace_last_resort(&mut txn, owner).await?;
+        DummyKeyPackage::replace_multiple(
+            &mut txn,
+            owner,
+            &[
+                ReceivedKeyPackage::for_test(pkg_a.clone()),
+                ReceivedKeyPackage::for_test(pkg_b.clone()),
+            ],
+        )
+        .await?;
+        DummyKeyPackage::replace_last_resort(
+            &mut txn,
+            owner,
+            &ReceivedKeyPackage::for_test(pkg_last_resort.clone()),
+        )
+        .await?;
         txn.commit().await?;
 
         Ok(vec![pkg_a, pkg_b, pkg_last_resort])

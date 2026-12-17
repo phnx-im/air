@@ -16,8 +16,7 @@ use aircommon::{
     limits::{MAX_KEY_PACKAGE_BYTES, MAX_KEY_PACKAGE_REQUEST_BYTES, MAX_KEY_PACKAGES_PER_REQUEST},
     messages::client_qs::{
         CreateClientRecordParams, CreateUserRecordParams, DeleteClientRecordParams,
-        DeleteUserRecordParams, KeyPackageParams, PublishKeyPackagesParams,
-        UpdateClientRecordParams, UpdateUserRecordParams,
+        DeleteUserRecordParams, KeyPackageParams, UpdateClientRecordParams, UpdateUserRecordParams,
     },
     time::TimeStamp,
     virtual_client::KeyPackageBatchId,
@@ -399,15 +398,15 @@ impl QueueService for GrpcQs {
         } = self
             .verify_client_auth(RpcMethod::PublishKeyPackages, request)
             .await?;
-        let params = PublishKeyPackagesParams {
-            sender: client_id.ok_or_missing_field("client_id")?.try_into()?,
-            key_packages: key_packages
-                .into_iter()
-                .map(|key_package| key_package.try_into())
-                .collect::<Result<Vec<_>, _>>()
-                .invalid_tls("key_packages")?,
-        };
-        self.qs.qs_publish_key_packages(params).await?;
+        let sender = client_id.ok_or_missing_field("client_id")?.try_into()?;
+        let key_packages = key_packages
+            .into_iter()
+            .map(|key_package| key_package.try_into())
+            .collect::<Result<Vec<_>, _>>()
+            .invalid_tls("key_packages")?;
+        self.qs
+            .qs_publish_key_packages(sender, key_packages)
+            .await?;
         Ok(Response::new(PublishKeyPackagesResponse {}))
     }
 

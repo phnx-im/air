@@ -82,12 +82,6 @@ pub struct DeleteClientRecordParams {
 }
 
 #[derive(Debug)]
-pub struct PublishKeyPackagesParams {
-    pub sender: QsClientId,
-    pub key_packages: Vec<KeyPackageIn>,
-}
-
-#[derive(Debug)]
 pub struct KeyPackageParams {
     pub sender: FriendshipToken,
 }
