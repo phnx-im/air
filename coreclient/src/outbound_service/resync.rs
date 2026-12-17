@@ -18,12 +18,13 @@ use aircommon::{
     },
     time::TimeStamp,
 };
+use airprotos::client::app_data::ClientAppData;
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use apqmls::commit_builder::ApqCommitMessageBundle;
 use chrono::{DateTime, Utc};
 use openmls::{
     group::GroupId,
-    prelude::{Credential, LeafNodeIndex, MlsMessageOut},
+    prelude::{Credential, LeafNode, LeafNodeIndex, MlsMessageOut},
 };
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, error, info, info_span, warn};
@@ -107,6 +108,10 @@ pub(crate) enum ResyncReason {
     Onboarding,
     /// Joining a connection group a sibling device already joined on accept.
     SiblingAccepted,
+    /// Stands in for an older client, which resynced onto a per-device leaf
+    /// whenever its local leaf was one.
+    #[cfg(any(test, feature = "test_utils"))]
+    PerDeviceLeaf,
 }
 
 impl ResyncReason {
@@ -118,6 +123,8 @@ impl ResyncReason {
             Self::Manual => "manual",
             Self::Onboarding => "onboarding",
             Self::SiblingAccepted => "sibling_accepted",
+            #[cfg(any(test, feature = "test_utils"))]
+            Self::PerDeviceLeaf => "per_device_leaf",
         }
     }
 }
@@ -133,6 +140,8 @@ impl FromStr for ResyncReason {
             "manual" => Self::Manual,
             "onboarding" => Self::Onboarding,
             "sibling_accepted" => Self::SiblingAccepted,
+            #[cfg(any(test, feature = "test_utils"))]
+            "per_device_leaf" => Self::PerDeviceLeaf,
             _ => bail!("Invalid resync reason: {s}"),
         })
     }
@@ -202,11 +211,11 @@ pub(crate) struct Resync {
     /// this is the virtual client's prior membership, currently operated by a
     /// sibling emulator, rather than a leaf of our own.
     pub(crate) original_leaf_index: LeafNodeIndex,
-    /// Whether the leaf this resync replaces is shared with sibling emulator
-    /// clients, i.e. it onboards an emulator client into a higher-level group or
-    /// re-syncs one that is already on a shared leaf. The new leaf then has to be
-    /// derived from the virtual client's emulation epoch, which
-    /// [`Resync::create_commit`] resolves when it builds the commit.
+    /// Whether this resync onboards an emulator client into a higher-level group,
+    /// i.e. takes over a leaf shared with sibling emulator clients. It then waits
+    /// for the self group.
+    ///
+    /// Any resync may install a shared leaf, see [`Resync::vc_emulation_group`].
     pub(crate) shares_vc_leaf: bool,
     /// The contact to create alongside the chat when this resync onboards into a
     /// connection group.
@@ -231,7 +240,7 @@ impl Resync {
             group_state_ear_key: group.group_state_ear_key().clone(),
             identity_link_wrapper_key: group.identity_link_wrapper_key().clone(),
             original_leaf_index: group.own_index(),
-            shares_vc_leaf: group.own_leaf_is_virtual_client(),
+            shares_vc_leaf: false,
             connection_contact: None,
             outgoing_request: None,
             accepted_friendship_package: None,
@@ -739,12 +748,52 @@ impl Resync {
         external_commit_info: &ExternalCommitInfoIn,
         signer: LeafSigningKeyRef<'_>,
     ) -> Option<LeafNodeIndex> {
+        Self::own_served_leaf(external_commit_info, signer).map(|(index, _)| index)
+    }
+
+    /// The leaf with our signature key in the served tree.
+    fn own_served_leaf(
+        external_commit_info: &ExternalCommitInfoIn,
+        signer: LeafSigningKeyRef<'_>,
+    ) -> Option<(LeafNodeIndex, LeafNode)> {
         let signature_key_bytes = signer.verifying_key().as_slice();
         external_commit_info
             .ratchet_tree_in
             .full_leaves()
             .find(|(_, leaf)| leaf.signature_key().as_slice() == signature_key_bytes)
-            .map(|(index, _)| index)
+            .map(|(index, leaf)| (index, leaf.clone().into_unchecked()))
+    }
+
+    /// The emulation group of the new leaf, `None` for a per-device leaf.
+    async fn vc_emulation_group(
+        &self,
+        txn: &mut WriteDbTransaction<'_>,
+        signer: LeafSigningKeyRef<'_>,
+        external_commit_info: &ExternalCommitInfoIn,
+    ) -> Result<Option<GroupId>> {
+        if let LeafSigningKeyRef::SelfGroup(_) = signer {
+            return Ok(None);
+        }
+        #[cfg(any(test, feature = "test_utils"))]
+        if self.reason == ResyncReason::PerDeviceLeaf {
+            return Ok(None);
+        }
+        let self_group = SelfGroup::load(&mut *txn).await?;
+        let replaces_shared_leaf = Self::own_served_leaf(external_commit_info, signer)
+            .is_some_and(|(_, leaf)| ClientAppData::leaf_is_virtual_client(&leaf));
+        // The leaf kind is determined by whether the old leaf type is a shared
+        // leaf, and by whether we have linked devices. One of the two
+        // conditions is enough.
+        let shared = self.shares_vc_leaf
+            || replaces_shared_leaf
+            || self_group
+                .as_ref()
+                .is_some_and(SelfGroup::has_linked_devices);
+        if !shared {
+            return Ok(None);
+        }
+        let self_group = self_group.context("self group not found")?;
+        Ok(Some(self_group.group_id().clone()))
     }
 
     fn resolve_original_leaf_index(
@@ -824,15 +873,9 @@ impl Resync {
         // Delete any old group states if they exist
         Group::delete_from_db(txn, &self.group_id).await?;
 
-        let vc_group_id = if self.shares_vc_leaf {
-            Some(
-                OwnClientInfo::load_self_group_id(&mut *txn)
-                    .await?
-                    .context("self group not found")?,
-            )
-        } else {
-            None
-        };
+        let vc_group_id = self
+            .vc_emulation_group(&mut *txn, signer, &external_commit_info)
+            .await?;
 
         let aad = AadPayload::Resync.into();
         let (group, commit, member_profile_infos) = if self.pq_group_id.is_some() {

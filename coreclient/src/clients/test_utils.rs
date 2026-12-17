@@ -352,6 +352,15 @@ impl CoreUser {
             .map(|group| (group.mls_group().epoch().as_u64(), group.own_index().u32())))
     }
 
+    /// Whether our leaf in the chat's group is shared with sibling devices.
+    pub async fn own_leaf_is_virtual_client(&self, chat_id: ChatId) -> Result<Option<bool>> {
+        Ok(self
+            .db()
+            .with_read_transaction(async |txn| Group::load_with_chat_id(txn, chat_id).await)
+            .await?
+            .map(|group| group.own_leaf_is_virtual_client()))
+    }
+
     pub async fn group_members(&self, chat_id: ChatId) -> Option<HashSet<UserId>> {
         self.db()
             .with_read_transaction(async |txn| Group::load_with_chat_id(&mut *txn, chat_id).await)
@@ -464,6 +473,29 @@ impl CoreUser {
     pub async fn resync_status(&self, chat_id: ChatId) -> anyhow::Result<Option<ResyncStatus>> {
         let connection = self.db().read().await?;
         Ok(Resync::status_for_chat(connection, &chat_id).await?)
+    }
+
+    /// Makes the queued resync of the chat install a per-device leaf, see
+    /// [`ResyncReason::PerDeviceLeaf`].
+    ///
+    /// Also finds an onboarding entry, which has no chat id yet.
+    pub async fn resync_onto_per_device_leaf(&self, chat_id: ChatId) -> anyhow::Result<()> {
+        let mut connection = self.db().write().await?;
+        let group_ids: Vec<Vec<u8>> = sqlx::query_scalar("SELECT group_id FROM resync_queue")
+            .fetch_all(connection.as_mut())
+            .await?;
+        let group_id = group_ids
+            .into_iter()
+            .find(|group_id| {
+                ChatId::try_from(&GroupId::from_slice(group_id)).is_ok_and(|id| id == chat_id)
+            })
+            .context("no queued resync for the chat")?;
+        sqlx::query("UPDATE resync_queue SET reason = ? WHERE group_id = ?")
+            .bind(ResyncReason::PerDeviceLeaf.to_string())
+            .bind(group_id)
+            .execute(connection.as_mut())
+            .await?;
+        Ok(())
     }
 
     /// Makes the backed-off resync of the chat due now.
