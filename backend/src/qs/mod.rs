@@ -125,39 +125,6 @@ impl BackendService for Qs {
         max_devices: u32,
         stop: CancellationToken,
     ) -> Result<Self, ServiceCreationError> {
-        Self::build(db_pool, domain, version_policy, max_devices, stop).await
-    }
-
-    fn describe_metrics() {
-        describe_gauge!(METRIC_AIR_QS_TOTAL_USERS, "Number of total users");
-        describe_gauge!(
-            METRIC_AIR_QS_DAU_USERS,
-            "Number of rolling DAU (daily active users)"
-        );
-        describe_gauge!(
-            METRIC_AIR_QS_WAU_USERS,
-            "Number of rolling WAU (weekly active users)"
-        );
-        describe_gauge!(
-            METRIC_AIR_QS_MAU_USERS,
-            "Number of rolling MAU (monthly active users)"
-        );
-        describe_gauge!(
-            METRIC_AIR_ACTIVE_USERS,
-            "Number of currently connetected users"
-        );
-    }
-}
-
-impl Qs {
-    /// Builds the QS without starting the key package sweep.
-    async fn build(
-        db_pool: PgPool,
-        domain: Fqdn,
-        version_policy: VersionPolicy,
-        max_devices: u32,
-        stop: CancellationToken,
-    ) -> Result<Self, ServiceCreationError> {
         // Check if the requisite key material exists and if it doesn't, generate it.
 
         let decryption_key_exists = StorableClientIdDecryptionKey::load(&db_pool)
@@ -182,6 +149,28 @@ impl Qs {
         })
     }
 
+    fn describe_metrics() {
+        describe_gauge!(METRIC_AIR_QS_TOTAL_USERS, "Number of total users");
+        describe_gauge!(
+            METRIC_AIR_QS_DAU_USERS,
+            "Number of rolling DAU (daily active users)"
+        );
+        describe_gauge!(
+            METRIC_AIR_QS_WAU_USERS,
+            "Number of rolling WAU (weekly active users)"
+        );
+        describe_gauge!(
+            METRIC_AIR_QS_MAU_USERS,
+            "Number of rolling MAU (monthly active users)"
+        );
+        describe_gauge!(
+            METRIC_AIR_ACTIVE_USERS,
+            "Number of currently connetected users"
+        );
+    }
+}
+
+impl Qs {
     #[cfg(feature = "test_utils")]
     pub fn max_devices_handle(&self) -> MaxDevices {
         self.max_devices.clone()
