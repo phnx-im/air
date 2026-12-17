@@ -20,6 +20,7 @@ import 'package:air/ds/patterns/message_meta/message_meta.dart';
 import 'package:air/ds/patterns/message_row/message_row.dart';
 import 'package:air/ds/patterns/message_row/message_row_tokens.dart';
 import 'package:air/ds/patterns/message_text/message_text.dart';
+import 'package:air/ds/patterns/message_text/message_text_tokens.dart';
 import 'package:air/ds/patterns/popup_menu/popup_menu.dart';
 import 'package:air/ds/patterns/reply_block/reply_block.dart';
 import 'package:air/features/attachments/attachment_actions.dart';
@@ -1235,7 +1236,7 @@ class _MessageContent extends StatelessWidget {
         variant: MessageBubbleVariant.naked,
         child: _capped(
           MessageBubbleTokens.padding,
-          _selectable(_text(blocks, jumbo: true)),
+          _selectable(_text(context, blocks, jumbo: true)),
         ),
       );
     }
@@ -1250,7 +1251,9 @@ class _MessageContent extends StatelessWidget {
           isSender: isSender,
           maxWidth: maxWidth,
           quote: inReplyTo == null ? null : _reply(context, inReplyTo),
-          caption: hasText ? _selectable(_text(blocks, jumbo: false)) : null,
+          caption: hasText
+              ? _selectable(_text(context, blocks, jumbo: false))
+              : null,
         ),
       );
     }
@@ -1317,7 +1320,8 @@ class _MessageContent extends StatelessWidget {
                   height: LinkPreviewTokens.dividerWidth,
                   child: ColoredBox(color: LinkPreview.dividerColorOf(context)),
                 ),
-              if (hasText) inset(_selectable(_text(blocks, jumbo: false))),
+              if (hasText)
+                inset(_selectable(_text(context, blocks, jumbo: false))),
             ],
           ),
         ),
@@ -1347,8 +1351,27 @@ class _MessageContent extends StatelessWidget {
     child: bubble,
   );
 
-  Widget _text(List<Widget> blocks, {required bool jumbo}) =>
-      MessageText(isSelf: isSender, blocks: blocks, jumbo: jumbo);
+  Widget _text(
+    BuildContext context,
+    List<Widget> blocks, {
+    required bool jumbo,
+  }) => MessageText(
+    isSelf: isSender,
+    blocks: blocks,
+    jumbo: jumbo,
+    collapsedHeight: _collapsedHeight(context),
+  );
+
+  double _collapsedHeight(BuildContext context) {
+    final body = typeScale.body.regular;
+    final fontSize = MediaQuery.textScalerOf(context)
+        .clamp(maxScaleFactor: MessageTextTokens.collapsedMaxTextScale)
+        .scale(body.fontSize);
+    return MessageTextTokens.collapsedLines *
+        fontSize *
+        body.lineHeightPx /
+        body.fontSize;
+  }
 
   Widget _placeholder(BuildContext context, String text) =>
       SelectionContainer.disabled(

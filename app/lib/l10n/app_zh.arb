@@ -372,6 +372,8 @@
   "attachment_moreCount": "{count, plural, other {还有 {count} 张}}",
   "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "已编辑",
+  "textMessage_showMore": "显示更多",
+  "textMessage_showLess": "收起",
   "textMessage_hiddenPlaceholder": "已屏蔽的用户，点击显示消息",
   "textMessage_hiddenPlaceholder_desktop": "已屏蔽的用户，点击显示消息",
   "textMessage_deleted": "已删除的消息",

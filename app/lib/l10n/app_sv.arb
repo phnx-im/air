@@ -383,6 +383,8 @@
   "attachment_moreCount": "{count, plural, other {+{count} till}}",
   "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Redigerad",
+  "textMessage_showMore": "Visa mer",
+  "textMessage_showLess": "Visa mindre",
   "textMessage_hiddenPlaceholder": "Blockerad användare, tryck för att visa meddelandet",
   "textMessage_hiddenPlaceholder_desktop": "Blockerad användare, klicka för att visa meddelandet",
   "textMessage_deleted": "Meddelande raderat",

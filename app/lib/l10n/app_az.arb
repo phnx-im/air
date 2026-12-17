@@ -371,6 +371,8 @@
   "attachment_moreCount": "{count, plural, other {+{count} daha}}",
   "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Redaktə edildi",
+  "textMessage_showMore": "Daha çox göstər",
+  "textMessage_showLess": "Daha az göstər",
   "textMessage_hiddenPlaceholder": "Bloklanmış istifadəçi, mesajı göstərmək üçün toxunun",
   "textMessage_hiddenPlaceholder_desktop": "Bloklanmış istifadəçi, mesajı göstərmək üçün klikləyin",
   "textMessage_deleted": "Silinmiş mesaj",

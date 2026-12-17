@@ -372,6 +372,8 @@
   "attachment_moreCount": "{count, plural, one {+{count} ďalšia} few {+{count} ďalšie} many {+{count} ďalšej} other {+{count} ďalších}}",
   "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Upravené",
+  "textMessage_showMore": "Zobraziť viac",
+  "textMessage_showLess": "Zobraziť menej",
   "textMessage_hiddenPlaceholder": "Zablokovaný používateľ, klepnutím zobrazíte správu",
   "textMessage_hiddenPlaceholder_desktop": "Zablokovaný používateľ, kliknutím zobrazíte správu",
   "textMessage_deleted": "Odstránená správa",

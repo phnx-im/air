@@ -371,6 +371,8 @@
   "attachment_moreCount": "{count, plural, other {още {count}}}",
   "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Редактирано",
+  "textMessage_showMore": "Покажи повече",
+  "textMessage_showLess": "Покажи по-малко",
   "textMessage_hiddenPlaceholder": "Блокиран потребител, докоснете, за да покажете съобщението",
   "textMessage_hiddenPlaceholder_desktop": "Блокиран потребител, щракнете, за да покажете съобщението",
   "textMessage_deleted": "Изтрито съобщение",

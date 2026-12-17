@@ -372,6 +372,8 @@
   "attachment_moreCount": "{count, plural, other {還有 {count} 張}}",
   "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "已編輯",
+  "textMessage_showMore": "顯示更多",
+  "textMessage_showLess": "收合",
   "textMessage_hiddenPlaceholder": "已封鎖的使用者，點一下顯示訊息",
   "textMessage_hiddenPlaceholder_desktop": "已封鎖的使用者，按一下顯示訊息",
   "textMessage_deleted": "已刪除的訊息",

@@ -371,6 +371,8 @@
   "attachment_moreCount": "{count, plural, other {+{count} méi}}",
   "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Beaarbecht",
+  "textMessage_showMore": "Méi uweisen",
+  "textMessage_showLess": "Manner uweisen",
   "textMessage_hiddenPlaceholder": "Blockéierte Benotzer, tippt, fir de Message ze weisen",
   "textMessage_hiddenPlaceholder_desktop": "Blockéierte Benotzer, klickt, fir de Message ze weisen",
   "textMessage_deleted": "Geläschte Message",

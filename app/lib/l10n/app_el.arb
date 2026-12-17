@@ -372,6 +372,8 @@
   "attachment_moreCount": "{count, plural, other {+{count} ακόμη}}",
   "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Επεξεργασμένο",
+  "textMessage_showMore": "Εμφάνιση περισσότερων",
+  "textMessage_showLess": "Εμφάνιση λιγότερων",
   "textMessage_hiddenPlaceholder": "Αποκλεισμένο άτομο, πατήστε για εμφάνιση του μηνύματος",
   "textMessage_hiddenPlaceholder_desktop": "Αποκλεισμένο άτομο, κάντε κλικ για εμφάνιση του μηνύματος",
   "textMessage_deleted": "Διαγραμμένο μήνυμα",

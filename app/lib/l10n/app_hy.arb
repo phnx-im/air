@@ -371,6 +371,8 @@
   "attachment_moreCount": "{count, plural, other {ևս {count}}}",
   "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Խմբագրված",
+  "textMessage_showMore": "Ցույց տալ ավելին",
+  "textMessage_showLess": "Ցույց տալ ավելի քիչ",
   "textMessage_hiddenPlaceholder": "Արգելափակված օգտատեր, հպեք՝ հաղորդագրությունը տեսնելու համար",
   "textMessage_hiddenPlaceholder_desktop": "Արգելափակված օգտատեր, սեղմեք՝ հաղորդագրությունը տեսնելու համար",
   "textMessage_deleted": "Ջնջված հաղորդագրություն",

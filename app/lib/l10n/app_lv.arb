@@ -372,6 +372,8 @@
   "attachment_moreCount": "{count, plural, other {+{count} vairāk}}",
   "attachment_fileMeta": "{ext} • {size}",
   "textMessage_edited": "Rediģēts",
+  "textMessage_showMore": "Rādīt vairāk",
+  "textMessage_showLess": "Rādīt mazāk",
   "textMessage_hiddenPlaceholder": "Bloķēts lietotājs, pieskarieties, lai parādītu ziņojumu",
   "textMessage_hiddenPlaceholder_desktop": "Bloķēts lietotājs, noklikšķiniet, lai parādītu ziņojumu",
   "textMessage_deleted": "Izdzēsts ziņojums",
