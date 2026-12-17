@@ -211,12 +211,6 @@ pub(crate) struct Resync {
     /// this is the virtual client's prior membership, currently operated by a
     /// sibling emulator, rather than a leaf of our own.
     pub(crate) original_leaf_index: LeafNodeIndex,
-    /// Whether this resync onboards an emulator client into a higher-level group,
-    /// i.e. takes over a leaf shared with sibling emulator clients. It then waits
-    /// for the self group.
-    ///
-    /// Any resync may install a shared leaf, see [`Resync::vc_emulation_group`].
-    pub(crate) shares_vc_leaf: bool,
     /// The contact to create alongside the chat when this resync onboards into a
     /// connection group.
     pub(crate) connection_contact: Option<ConnectionContact>,
@@ -240,7 +234,6 @@ impl Resync {
             group_state_ear_key: group.group_state_ear_key().clone(),
             identity_link_wrapper_key: group.identity_link_wrapper_key().clone(),
             original_leaf_index: group.own_index(),
-            shares_vc_leaf: false,
             connection_contact: None,
             outgoing_request: None,
             accepted_friendship_package: None,
@@ -264,7 +257,6 @@ impl Resync {
             group_state_ear_key,
             identity_link_wrapper_key,
             original_leaf_index,
-            shares_vc_leaf: true,
             connection_contact: None,
             outgoing_request: None,
             accepted_friendship_package: None,
@@ -322,7 +314,6 @@ impl CoreUser {
                 group_state_ear_key,
                 identity_link_wrapper_key,
                 original_leaf_index: LeafNodeIndex::new(vc_leaf_index),
-                shares_vc_leaf: true,
                 connection_contact: connection,
                 outgoing_request,
                 accepted_friendship_package: None,
@@ -524,8 +515,8 @@ impl Resync {
         signer: LeafSigningKeyRef<'_>,
         own_user_credential: &UserCredential,
     ) -> Result<Option<(ChatId, DecryptedProfileInfos)>, OutboundServiceError> {
-        let shares_vc_leaf = self.shares_vc_leaf;
-        if shares_vc_leaf && SelfGroup::load(&mut connection).await?.is_none() {
+        let onboarding = self.chat_id.is_none();
+        if onboarding && SelfGroup::load(&mut connection).await?.is_none() {
             return Err(OutboundServiceError::Recoverable(Recoverable::deferred(
                 anyhow!(
                     "self group not joined yet; deferring onboarding of group {:?}",
@@ -553,7 +544,6 @@ impl Resync {
         own_user_credential: &UserCredential,
         external_commit_info: ExternalCommitInfoIn,
     ) -> Result<Option<(ChatId, DecryptedProfileInfos)>, OutboundServiceError> {
-        let shares_vc_leaf = self.shares_vc_leaf;
         let existing_chat_id = self.chat_id;
         let group_id = self.group_id.clone();
         let original_leaf_index = self.resolve_original_leaf_index(&external_commit_info, signer);
@@ -647,7 +637,7 @@ impl Resync {
 
         let res = connection
             .with_transaction(async |txn| -> anyhow::Result<()> {
-                if shares_vc_leaf && chat_created {
+                if chat_created {
                     let system_message = ChatMessage::new_system_message(
                         chat_id,
                         ds_timestamp,
@@ -784,8 +774,7 @@ impl Resync {
         // The leaf kind is determined by whether the old leaf type is a shared
         // leaf, and by whether we have linked devices. One of the two
         // conditions is enough.
-        let shared = self.shares_vc_leaf
-            || replaces_shared_leaf
+        let shared = replaces_shared_leaf
             || self_group
                 .as_ref()
                 .is_some_and(SelfGroup::has_linked_devices);
@@ -1140,7 +1129,6 @@ mod persistence {
                     group_state_ear_key,
                     identity_link_wrapper_key,
                     original_leaf_index,
-                    shares_vc_leaf,
                     connection_contact,
                     outgoing_request,
                     accepted_friendship_package,
@@ -1148,7 +1136,7 @@ mod persistence {
                     reason,
                     attempts
                 )
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 0)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 0)
                 ON CONFLICT DO NOTHING",
                 group_id,
                 pq_group_id,
@@ -1156,7 +1144,6 @@ mod persistence {
                 self.group_state_ear_key,
                 self.identity_link_wrapper_key,
                 original_leaf_index,
-                self.shares_vc_leaf,
                 connection_contact,
                 outgoing_request,
                 accepted_friendship_package,
@@ -1195,7 +1182,6 @@ mod persistence {
                     group_state_ear_key,
                     identity_link_wrapper_key,
                     original_leaf_index,
-                    shares_vc_leaf,
                     connection_contact,
                     outgoing_request,
                     accepted_friendship_package,
@@ -1203,14 +1189,13 @@ mod persistence {
                     reason,
                     attempts
                 )
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 0)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 0)
                 ON CONFLICT (group_id) DO UPDATE SET
                     pq_group_id = excluded.pq_group_id,
                     chat_id = excluded.chat_id,
                     group_state_ear_key = excluded.group_state_ear_key,
                     identity_link_wrapper_key = excluded.identity_link_wrapper_key,
                     original_leaf_index = excluded.original_leaf_index,
-                    shares_vc_leaf = excluded.shares_vc_leaf,
                     connection_contact = excluded.connection_contact,
                     outgoing_request = excluded.outgoing_request,
                     accepted_friendship_package = excluded.accepted_friendship_package,
@@ -1226,7 +1211,6 @@ mod persistence {
                 self.group_state_ear_key,
                 self.identity_link_wrapper_key,
                 original_leaf_index,
-                self.shares_vc_leaf,
                 connection_contact,
                 outgoing_request,
                 accepted_friendship_package,
@@ -1314,7 +1298,6 @@ mod persistence {
                 group_state_ear_key: GroupStateEarKey,
                 identity_link_wrapper_key: IdentityLinkWrapperKey,
                 original_leaf_index: i32,
-                shares_vc_leaf: bool,
                 connection_contact: Option<BlobDecoded<ConnectionContact>>,
                 outgoing_request: Option<BlobDecoded<OutgoingRequest>>,
                 accepted_friendship_package: Option<BlobDecoded<EncryptedFriendshipPackage>>,
@@ -1353,7 +1336,6 @@ mod persistence {
                     group_state_ear_key AS "group_state_ear_key: _",
                     identity_link_wrapper_key AS "identity_link_wrapper_key: _",
                     original_leaf_index AS "original_leaf_index: _",
-                    shares_vc_leaf AS "shares_vc_leaf: _",
                     connection_contact AS "connection_contact: _",
                     outgoing_request AS "outgoing_request: _",
                     accepted_friendship_package AS "accepted_friendship_package: _",
@@ -1372,7 +1354,6 @@ mod persistence {
                 group_state_ear_key: record.group_state_ear_key,
                 identity_link_wrapper_key: record.identity_link_wrapper_key,
                 original_leaf_index: LeafNodeIndex::new(record.original_leaf_index as u32),
-                shares_vc_leaf: record.shares_vc_leaf,
                 connection_contact: record.connection_contact.map(BlobDecoded::into_inner),
                 outgoing_request: record.outgoing_request.map(BlobDecoded::into_inner),
                 accepted_friendship_package: record
@@ -1690,7 +1671,6 @@ mod tests {
             group_state_ear_key: GroupStateEarKey::random()?,
             identity_link_wrapper_key: IdentityLinkWrapperKey::random()?,
             original_leaf_index: LeafNodeIndex::new(0),
-            shares_vc_leaf: false,
             connection_contact: None,
             outgoing_request: None,
             accepted_friendship_package: None,
