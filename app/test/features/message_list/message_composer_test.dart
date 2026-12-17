@@ -14,6 +14,7 @@ import 'package:air/ds/components/menu/menu.dart';
 import 'package:air/ds/foundations/foundations.dart';
 import 'package:air/ds/patterns/mention_picker/mention_picker.dart';
 import 'package:air/ds/patterns/mention_picker/mention_picker_tokens.dart';
+import 'package:air/ds/patterns/message_input/message_input.dart';
 import 'package:air/ds/patterns/message_input/message_input_link_preview.dart';
 import 'package:air/ds/patterns/message_input/message_input_media.dart';
 import 'package:air/ds/patterns/message_input/message_input_quote.dart';
@@ -209,6 +210,29 @@ void main() {
 
   Finder buttonWith(AppIconType icon) =>
       find.byWidgetPredicate((w) => w is ButtonIcon && w.icon == icon);
+
+  testWidgets('MessageComposer shows send only while there is text', (
+    tester,
+  ) async {
+    await tester.pumpWidget(buildSubject());
+    await tester.pump();
+    bool showSend() =>
+        tester.widget<MessageInput>(find.byType(MessageInput)).showSend;
+
+    expect(showSend(), isFalse);
+
+    await tester.enterText(find.byType(TextField), 'Hi');
+    await tester.pump();
+    expect(showSend(), isTrue);
+
+    await tester.enterText(find.byType(TextField), 'Hi there');
+    await tester.pump();
+    expect(showSend(), isTrue);
+
+    await tester.enterText(find.byType(TextField), '  ');
+    await tester.pump();
+    expect(showSend(), isFalse);
+  });
 
   group('MessageComposer send failure', () {
     final sendButton = buttonWith(AppIconType.arrowUp);

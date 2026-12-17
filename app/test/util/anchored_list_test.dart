@@ -18,7 +18,8 @@ void main() {
     double viewportHeight = 800,
     Map<int, double> itemHeights = const {},
     double topPadding = 0.0,
-    double bottomPadding = 0.0,
+    ValueListenable<double>? bottomPadding,
+    VoidCallback? onItemBuilt,
   }) {
     return MaterialApp(
       home: Scaffold(
@@ -36,13 +37,16 @@ void main() {
               onLoadNewer: onLoadNewer,
               topPadding: topPadding,
               bottomPadding: bottomPadding,
-              itemBuilder: (context, item, index) => KeyedSubtree(
-                key: ValueKey('item-$item'),
-                child: SizedBox(
-                  height: itemHeights[item] ?? 100,
-                  child: const ColoredBox(color: Colors.blue),
-                ),
-              ),
+              itemBuilder: (context, item, index) {
+                onItemBuilt?.call();
+                return KeyedSubtree(
+                  key: ValueKey('item-$item'),
+                  child: SizedBox(
+                    height: itemHeights[item] ?? 100,
+                    child: const ColoredBox(color: Colors.blue),
+                  ),
+                );
+              },
             ),
           ),
         ),
@@ -201,6 +205,8 @@ void main() {
       // The unobscured area is [0, 200]; the bottom [200, 300] is covered.
       final data = AnchoredListData<int>([0, 1, 2, 3, 4, 5]);
       final controller = AnchoredListController();
+      final bottomPadding = ValueNotifier<double>(100);
+      addTearDown(bottomPadding.dispose);
 
       await tester.pumpWidget(
         buildSubject(
@@ -209,7 +215,7 @@ void main() {
           canLoadNewer: false,
           onLoadNewer: () {},
           viewportHeight: 300,
-          bottomPadding: 100,
+          bottomPadding: bottomPadding,
         ),
       );
       await tester.pump();
@@ -484,20 +490,17 @@ void main() {
           body: SizedBox(
             width: 400,
             height: viewportHeight,
-            child: ValueListenableBuilder<double>(
-              valueListenable: bottomPadding,
-              builder: (context, padding, _) => AnchoredList<int>(
-                data: data,
-                controller: controller,
-                idExtractor: (item) => item,
-                canLoadOlder: false,
-                canLoadNewer: false,
-                topPadding: 100,
-                bottomPadding: padding,
-                itemBuilder: (context, item, index) => SizedBox(
-                  height: heights[item] ?? 40,
-                  child: const ColoredBox(color: Colors.blue),
-                ),
+            child: AnchoredList<int>(
+              data: data,
+              controller: controller,
+              idExtractor: (item) => item,
+              canLoadOlder: false,
+              canLoadNewer: false,
+              topPadding: 100,
+              bottomPadding: bottomPadding,
+              itemBuilder: (context, item, index) => SizedBox(
+                height: heights[item] ?? 40,
+                child: const ColoredBox(color: Colors.blue),
               ),
             ),
           ),
@@ -705,6 +708,40 @@ void main() {
       for (var item = 0; item < 7; item++) {
         expect(find.text('item $item'), findsOneWidget);
       }
+    });
+  });
+
+  group('AnchoredList bottom padding', () {
+    testWidgets('moves the rows without rebuilding them', (tester) async {
+      final data = AnchoredListData<int>([0, 1, 2]);
+      final bottomPadding = ValueNotifier<double>(0);
+      addTearDown(bottomPadding.dispose);
+      var builds = 0;
+
+      await tester.pumpWidget(
+        buildSubject(
+          data: data,
+          controller: AnchoredListController(),
+          canLoadNewer: false,
+          onLoadNewer: () {},
+          bottomPadding: bottomPadding,
+          onItemBuilt: () => builds++,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final listBottom = tester
+          .getBottomLeft(find.byType(AnchoredList<int>))
+          .dy;
+      builds = 0;
+
+      bottomPadding.value = 120;
+      await tester.pump();
+
+      expect(builds, 0);
+      expect(
+        tester.getBottomLeft(find.byKey(const ValueKey('item-0'))).dy,
+        listBottom - 120,
+      );
     });
   });
 }

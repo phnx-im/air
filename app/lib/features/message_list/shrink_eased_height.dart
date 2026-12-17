@@ -26,7 +26,8 @@ class ShrinkEasedHeight extends StatefulWidget {
   /// starts growing.
   final ValueListenable<bool>? hold;
 
-  final Widget Function(BuildContext context, double height) builder;
+  final Widget Function(BuildContext context, ValueListenable<double> height)
+  builder;
 
   @override
   State<ShrinkEasedHeight> createState() => _ShrinkEasedHeightState();
@@ -40,7 +41,7 @@ class _ShrinkEasedHeightState extends State<ShrinkEasedHeight>
     duration: Effect.duration(MotionPreset.short),
   )..addListener(_update);
   late double _from = widget.height.value;
-  late double _value = widget.height.value;
+  late final ValueNotifier<double> _value = ValueNotifier(widget.height.value);
 
   @override
   void initState() {
@@ -66,26 +67,27 @@ class _ShrinkEasedHeightState extends State<ShrinkEasedHeight>
     widget.height.removeListener(_onHeight);
     widget.hold?.removeListener(_onHeight);
     _controller.dispose();
+    _value.dispose();
     super.dispose();
   }
 
   void _onHeight() {
     final target = widget.height.value;
-    if (target >= _value) {
+    if (target >= _value.value) {
       _controller.stop();
-      setState(() => _value = target);
+      _value.value = target;
       return;
     }
     if (widget.hold?.value ?? false) return;
     // Already easing towards it.
     if (_controller.isAnimating) return;
-    _from = _value;
+    _from = _value.value;
     _controller.forward(from: 0);
   }
 
   void _update() {
     final t = Effect.easeOutQuart.transform(_controller.value);
-    setState(() => _value = _from + (widget.height.value - _from) * t);
+    _value.value = _from + (widget.height.value - _from) * t;
   }
 
   @override
