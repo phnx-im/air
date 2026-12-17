@@ -16,9 +16,9 @@ import 'package:uuid/uuid.dart';
 import 'user_cubit.dart';
 part 'attachments_repository.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `attachment_bytes`, `attachment_changed`, `attachment_downloads_loop`, `cancellation_token`, `ensure_attachment_content`, `follow_progress`, `follow_status`, `in_progress`, `is_cancelled`, `is_failed`, `load_attachment`, `loaded`, `new`, `resume_uploads`, `spawn_attachment_downloads`, `spawn_download_task`, `spawn_upload`, `track_attachment_download`, `with_cancellation`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `AttachmentTaskHandle`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `eq`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `attachment_bytes`, `attachment_changed`, `attachment_downloads_loop`, `cancellation_token`, `ensure_attachment_content`, `follow_progress`, `follow_status`, `in_progress`, `is_cancelled`, `is_failed`, `is_on_device`, `load_attachment`, `loaded`, `new`, `resume_uploads`, `spawn_attachment_downloads`, `spawn_download_task`, `spawn_upload`, `track_attachment_download`, `with_cancellation`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `AttachmentTaskHandle`, `ContentState`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AttachmentsRepository>>
 abstract class AttachmentsRepository implements RustOpaqueInterface {
@@ -32,8 +32,9 @@ abstract class AttachmentsRepository implements RustOpaqueInterface {
 
   /// Returns whether the attachment is animated.
   ///
-  /// The data is loaded from the attachment metadata. If attachment is not yet available, it is
-  /// downloaded.
+  /// The data is loaded from the attachment metadata. If attachment is not
+  /// yet available, it is downloaded. `None` while the data is not on the
+  /// device, also after a failed download, which the status stream reports.
   Future<bool?> isAttachmentAnimated({
     required AttachmentId attachmentId,
     required bool retryDownloadIfFailed,

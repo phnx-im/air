@@ -108,8 +108,9 @@ impl AttachmentsRepository {
 
     /// Returns whether the attachment is animated.
     ///
-    /// The data is loaded from the attachment metadata. If attachment is not yet available, it is
-    /// downloaded.
+    /// The data is loaded from the attachment metadata. If attachment is not
+    /// yet available, it is downloaded. `None` while the data is not on the
+    /// device, also after a failed download, which the status stream reports.
     #[instrument(level = "debug", skip(self))]
     pub async fn is_attachment_animated(
         &self,
@@ -121,15 +122,14 @@ impl AttachmentsRepository {
         }
 
         // Fallback triggers download if needed
-        if !self
+        match self
             .ensure_attachment_content(attachment_id, retry_download_if_failed)
             .await?
         {
-            return Ok(None);
+            // Download just completed => read the value again
+            ContentState::OnDevice => self.core_user.attachment_is_animated(attachment_id).await,
+            ContentState::Gone | ContentState::DownloadFailed => Ok(None),
         }
-
-        // Download just completed => read the value again
-        self.core_user.attachment_is_animated(attachment_id).await
     }
 
     /// Returns whether the attachment's data is on the device.
@@ -224,6 +224,7 @@ impl AttachmentsRepository {
                 if !self
                     .ensure_attachment_content(attachment_id, retry_download_if_failed)
                     .await?
+                    .is_on_device()?
                 {
                     return Ok(None);
                 }
@@ -240,6 +241,7 @@ impl AttachmentsRepository {
         if !self
             .ensure_attachment_content(attachment_id, retry_download_if_failed)
             .await?
+            .is_on_device()?
         {
             return Ok(None);
         }
@@ -288,28 +290,26 @@ impl AttachmentsRepository {
         &self,
         attachment_id: AttachmentId,
         handle: AttachmentTaskHandle,
-    ) -> anyhow::Result<bool> {
+    ) -> anyhow::Result<ContentState> {
         debug!(?attachment_id, "Tracking attachment download");
         let mut events_stream = handle.progress.stream();
         while let Some(event) = events_stream.next().await {
             match event {
                 AttachmentProgressEvent::Init | AttachmentProgressEvent::Progress { .. } => {}
-                AttachmentProgressEvent::Completed => return Ok(true),
-                AttachmentProgressEvent::Failed => bail!("Attachment download failed"),
-                AttachmentProgressEvent::NotFound => return Ok(false),
+                AttachmentProgressEvent::Completed => return Ok(ContentState::OnDevice),
+                AttachmentProgressEvent::Failed => return Ok(ContentState::DownloadFailed),
+                AttachmentProgressEvent::NotFound => return Ok(ContentState::Gone),
             }
         }
         bail!("Attachment download aborted")
     }
 
     /// Ensures the content is on device, downloading it if needed.
-    ///
-    /// `false` means there is nothing to fetch: expired, or no such attachment.
     async fn ensure_attachment_content(
         &self,
         attachment_id: AttachmentId,
         retry_download_if_failed: bool,
-    ) -> anyhow::Result<bool> {
+    ) -> anyhow::Result<ContentState> {
         // Remove cancelled handles
         self.in_progress.retain(|_, handle| !handle.is_cancelled());
 
@@ -329,7 +329,7 @@ impl AttachmentsRepository {
                 AttachmentStatus::Ready
                 | AttachmentStatus::Uploading
                 | AttachmentStatus::UploadFailed,
-            ) => Ok(true),
+            ) => Ok(ContentState::OnDevice),
             Some(AttachmentStatus::Pending) => {
                 debug!(?attachment_id, "Attachment is pending; spawn download task");
                 spawn_download().await
@@ -354,22 +354,44 @@ impl AttachmentsRepository {
                 let handle = self.in_progress.get(&attachment_id).as_deref().cloned();
                 match handle {
                     Some(handle) => self.track_attachment_download(attachment_id, handle).await,
-                    // No task tracking it => it may have landed meanwhile
+                    // No task tracking it => it may have landed or gone meanwhile
                     None => match self.core_user.attachment_status(attachment_id).await? {
-                        Some(AttachmentStatus::Ready) => Ok(true),
-                        _ => bail!("Attachment download failed"),
+                        Some(AttachmentStatus::Ready) => Ok(ContentState::OnDevice),
+                        Some(AttachmentStatus::NotFound) | None => Ok(ContentState::Gone),
+                        _ => Ok(ContentState::DownloadFailed),
                     },
                 }
             }
-            Some(AttachmentStatus::NotFound) | None => Ok(false),
-            Some(AttachmentStatus::DownloadFailed | AttachmentStatus::Unknown) => {
-                bail!("Attachment download failed")
-            }
+            Some(AttachmentStatus::NotFound) | None => Ok(ContentState::Gone),
+            Some(AttachmentStatus::DownloadFailed) => Ok(ContentState::DownloadFailed),
+            Some(AttachmentStatus::Unknown) => bail!("Attachment status is unknown"),
         }
     }
 
     pub(crate) fn in_progress(&self) -> &InProgressMap {
         &self.in_progress
+    }
+}
+
+/// Where the content stands after
+/// [`AttachmentsRepository::ensure_attachment_content`].
+#[derive(Debug, Clone, Copy)]
+enum ContentState {
+    OnDevice,
+    /// Expired, or no such attachment
+    Gone,
+    /// The download failed, or stopped without a task to finish it
+    DownloadFailed,
+}
+
+impl ContentState {
+    /// Whether the content is on the device, failing for a failed download.
+    fn is_on_device(self) -> anyhow::Result<bool> {
+        match self {
+            Self::OnDevice => Ok(true),
+            Self::Gone => Ok(false),
+            Self::DownloadFailed => bail!("Attachment download failed"),
+        }
     }
 }
 
@@ -728,6 +750,19 @@ mod tests {
         (setup, bob, attachment_id)
     }
 
+    /// A repository without the background download and thumbnail tasks.
+    fn repository(core_user: &CoreUser, in_progress: InProgressMap) -> AttachmentsRepository {
+        let (thumbnail_queue, _thumbnail_worker) = ThumbnailQueue::new(core_user.clone());
+        let cancel = CancellationToken::new();
+        AttachmentsRepository {
+            core_user: core_user.clone(),
+            cancel: cancel.clone(),
+            in_progress,
+            thumbnail_queue,
+            _cancel: cancel.drop_guard(),
+        }
+    }
+
     fn subscribe(
         core_user: &CoreUser,
         in_progress: &InProgressMap,
@@ -842,16 +877,7 @@ mod tests {
         let (progress, download) = bob.download_attachment(attachment_id);
         let in_progress = InProgressMap::default();
         in_progress.insert(attachment_id, AttachmentTaskHandle::new(progress));
-
-        let (thumbnail_queue, _thumbnail_worker) = ThumbnailQueue::new(bob.clone());
-        let cancel = CancellationToken::new();
-        let repository = Arc::new(AttachmentsRepository {
-            core_user: bob.clone(),
-            cancel: cancel.clone(),
-            in_progress: in_progress.clone(),
-            thumbnail_queue,
-            _cancel: cancel.drop_guard(),
-        });
+        let repository = Arc::new(repository(&bob, in_progress));
 
         let waiting = runtime.spawn({
             let repository = repository.clone();
@@ -895,6 +921,114 @@ mod tests {
             let _ = next.await.unwrap();
             drop((repository, bob, setup));
         });
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn animation_is_known_after_download() {
+        let (_setup, bob, attachment_id) = pending_attachment().await;
+        let repository = repository(&bob, InProgressMap::default());
+
+        let is_animated = repository
+            .is_attachment_animated(attachment_id, false)
+            .await
+            .unwrap();
+        assert_eq!(is_animated, Some(false));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn animation_is_unknown_after_failed_download() {
+        let (_setup, bob, attachment_id) = pending_attachment().await;
+        bob.set_attachment_status(attachment_id, AttachmentStatus::DownloadFailed)
+            .await
+            .unwrap();
+        let repository = repository(&bob, InProgressMap::default());
+
+        let is_animated = repository
+            .is_attachment_animated(attachment_id, false)
+            .await
+            .unwrap();
+        assert_eq!(is_animated, None);
+        let error = repository
+            .load_image_attachment(attachment_id, false)
+            .await
+            .unwrap_err();
+        assert_eq!(error.to_string(), "Attachment download failed");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn animation_is_unknown_for_download_without_task() {
+        let (_setup, bob, attachment_id) = pending_attachment().await;
+        // A cancelled download leaves the attachment like this
+        bob.set_attachment_status(attachment_id, AttachmentStatus::Downloading)
+            .await
+            .unwrap();
+        let repository = repository(&bob, InProgressMap::default());
+
+        let is_animated = repository
+            .is_attachment_animated(attachment_id, false)
+            .await
+            .unwrap();
+        assert_eq!(is_animated, None);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn animation_is_unknown_when_tracked_download_fails() {
+        let (_setup, bob, attachment_id) = pending_attachment().await;
+        bob.set_attachment_status(attachment_id, AttachmentStatus::Downloading)
+            .await
+            .unwrap();
+        let (progress, download) = bob.download_attachment(attachment_id);
+        let in_progress = InProgressMap::default();
+        in_progress.insert(attachment_id, AttachmentTaskHandle::new(progress));
+        let repository = repository(&bob, in_progress);
+
+        // Dropping the download before it runs fails it
+        drop(download);
+        let is_animated = repository
+            .is_attachment_animated(attachment_id, false)
+            .await
+            .unwrap();
+        assert_eq!(is_animated, None);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn thumbnail_fails_after_failed_download() {
+        let (_setup, bob, attachment_id) = pending_attachment().await;
+        bob.set_attachment_status(attachment_id, AttachmentStatus::DownloadFailed)
+            .await
+            .unwrap();
+        let repository = repository(&bob, InProgressMap::default());
+
+        let error = repository
+            .load_thumbnail(attachment_id, false)
+            .await
+            .unwrap_err();
+        assert_eq!(error.to_string(), "Attachment download failed");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn gone_attachment_has_no_animation_or_thumbnail() {
+        let (_setup, bob, expired) = pending_attachment().await;
+        bob.set_attachment_status(expired, AttachmentStatus::NotFound)
+            .await
+            .unwrap();
+        let missing = AttachmentId {
+            uuid: uuid::Uuid::new_v4(),
+        };
+        let repository = repository(&bob, InProgressMap::default());
+
+        for attachment_id in [expired, missing] {
+            let is_animated = repository
+                .is_attachment_animated(attachment_id, false)
+                .await
+                .unwrap();
+            assert_eq!(is_animated, None);
+            let thumbnail = repository
+                .load_thumbnail(attachment_id, false)
+                .await
+                .unwrap();
+            assert_eq!(thumbnail, None);
+        }
     }
 
     #[tokio::test(flavor = "multi_thread")]
