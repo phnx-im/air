@@ -1,9 +1,10 @@
 [Desktop Entry]
 Name=Air
-Comment=Air is an easy-to-use, secure messenger for chatting 1:1 and in groups.
+Comment=Private messaging for everyone
 DBusActivatable=true
 Exec=air
 Icon=ms.air.Air
 Terminal=false
 Type=Application
 Categories=Chat;
+Keywords=encrypted;chat;texting;groups;communication;European;messaging layer security;open source;files;mls;

@@ -16,7 +16,7 @@ use mls_assist::{
 };
 use mls_assist::{
     messages::{ApqAssistedMessageIn, AssistedMessageIn},
-    openmls::prelude::{LeafNodeIndex, ProcessedMessageContent},
+    openmls::prelude::{LeafNode, LeafNodeIndex, ProcessedMessageContent},
 };
 use tracing::error;
 
@@ -68,6 +68,21 @@ impl DsGroupState {
         if new.room_policy_identity() != replaced.room_policy_identity() {
             error!("Resync leaf changes the owner of the sender's leaf");
             return Err(ResyncClientError::InvalidMessage);
+        }
+        Ok(())
+    }
+
+    /// Rejects a resync that turns a virtual-client leaf into a regular one.
+    fn ensure_vc_leaf_kept(
+        &self,
+        replaced_index: LeafNodeIndex,
+        new_leaf: &LeafNode,
+    ) -> Result<(), ResyncClientError> {
+        if self.leaf_is_virtual_client(replaced_index)
+            && !ClientAppData::leaf_is_virtual_client(new_leaf)
+        {
+            error!(%replaced_index, "Resync replaces a virtual-client leaf with a regular leaf");
+            return Err(ResyncClientError::VcLeafDowngrade);
         }
         Ok(())
     }
@@ -189,6 +204,7 @@ impl DsGroupState {
             .leaf_credential(sender_index)
             .ok_or(ResyncClientError::InvalidMessage)?;
         Self::ensure_same_owner(&new_credential, &sender)?;
+        self.ensure_vc_leaf_kept(sender_index, new_leaf)?;
 
         // Collect all removed clients except the sender.
         let mut removed_indices = removed_clients(staged_commit_message);
@@ -309,6 +325,8 @@ impl DsGroupState {
             .leaf_credential(t_sender_index)
             .ok_or(ResyncClientError::InvalidMessage)?;
         Self::ensure_same_owner(&t_new_credential, &t_sender)?;
+        // The DS reads the virtual-client marker from the T leg only.
+        t_group_state.ensure_vc_leaf_kept(t_sender_index, t_new_leaf)?;
 
         // Collect all removed clients except the sender
         let mut t_removed_indices = removed_clients(t_staged_commit);
