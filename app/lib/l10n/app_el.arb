@@ -321,7 +321,7 @@
   "chatList_contextMenu_mute": "Σίγαση",
   "chatList_contextMenu_unmute": "Άρση σίγασης",
   "newChatDialog_error": "Η δημιουργία της ομαδικής συνομιλίας {chatName} απέτυχε",
-  "newConnectionDialog_newConnectionTitle": "Προσθήκη επαφής Air",
+  "newConnectionDialog_newConnectionTitle": "Νέα επαφή",
   "newConnectionDialog_newConnectionDescription": "Εισαγάγετε το όνομα χρήστη του ατόμου στο οποίο θέλετε να στείλετε μήνυμα.",
   "newConnectionDialog_usernamePlaceholder": "Όνομα χρήστη (υποχρεωτικό)",
   "newConnectionDialog_handleExists": "Το όνομα χρήστη {username} υπάρχει. Πατήστε «Αποστολή» για να στείλετε αίτημα επαφής.",

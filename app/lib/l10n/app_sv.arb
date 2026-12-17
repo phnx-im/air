@@ -332,7 +332,7 @@
   "chatList_contextMenu_mute": "Tysta",
   "chatList_contextMenu_unmute": "Sluta tysta",
   "newChatDialog_error": "Kunde inte skapa en ny gruppchatt med namnet {chatName}",
-  "newConnectionDialog_newConnectionTitle": "Lägg till Air-kontakt",
+  "newConnectionDialog_newConnectionTitle": "Ny kontakt",
   "newConnectionDialog_newConnectionDescription": "Skriv in användarnamnet på personen du vill skicka meddelanden till.",
   "newConnectionDialog_usernamePlaceholder": "Användarnamn (obligatoriskt)",
   "newConnectionDialog_handleExists": "{username} finns. Tryck på \"Skicka\" för att skicka en kontaktförfrågan.",

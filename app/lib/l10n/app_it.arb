@@ -321,7 +321,7 @@
   "chatList_contextMenu_mute": "Silenzia",
   "chatList_contextMenu_unmute": "Riattiva notifiche",
   "newChatDialog_error": "Impossibile creare la nuova chat di gruppo {chatName}",
-  "newConnectionDialog_newConnectionTitle": "Aggiungi contatto Air",
+  "newConnectionDialog_newConnectionTitle": "Nuovo contatto",
   "newConnectionDialog_newConnectionDescription": "Inserisci il nome utente della persona a cui vuoi scrivere.",
   "newConnectionDialog_usernamePlaceholder": "Nome utente (obbligatorio)",
   "newConnectionDialog_handleExists": "Il nome utente {username} esiste. Tocca “Invia” per inviare una richiesta di contatto.",

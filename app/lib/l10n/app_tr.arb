@@ -321,7 +321,7 @@
   "chatList_contextMenu_mute": "Sessize al",
   "chatList_contextMenu_unmute": "Sesi aç",
   "newChatDialog_error": "{chatName} adlı yeni grup sohbeti oluşturulamadı",
-  "newConnectionDialog_newConnectionTitle": "Air kişisi ekle",
+  "newConnectionDialog_newConnectionTitle": "Yeni kişi",
   "newConnectionDialog_newConnectionDescription": "Mesaj göndermek istediğiniz kişinin kullanıcı adını girin.",
   "newConnectionDialog_usernamePlaceholder": "Kullanıcı adı (zorunlu)",
   "newConnectionDialog_handleExists": "{username} kullanıcı adı mevcut. Kişi ekleme isteği göndermek için “Gönder” butonuna dokunun.",

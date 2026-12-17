@@ -321,7 +321,7 @@
   "chatList_contextMenu_mute": "Ztlumit",
   "chatList_contextMenu_unmute": "Zrušit ztlumení",
   "newChatDialog_error": "Nový skupinový chat s názvem {chatName} se nepodařilo vytvořit",
-  "newConnectionDialog_newConnectionTitle": "Přidat kontakt Air",
+  "newConnectionDialog_newConnectionTitle": "Nový kontakt",
   "newConnectionDialog_newConnectionDescription": "Zadejte uživatelské jméno osoby, se kterou si chcete psát.",
   "newConnectionDialog_usernamePlaceholder": "Uživatelské jméno (povinné)",
   "newConnectionDialog_handleExists": "Uživatelské jméno {username} existuje. Klepnutím na „Odeslat“ odešlete žádost o kontakt.",

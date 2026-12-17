@@ -320,7 +320,7 @@
   "chatList_contextMenu_mute": "Утишај",
   "chatList_contextMenu_unmute": "Искључи утишавање",
   "newChatDialog_error": "Прављење новог групног ћаскања под називом {chatName} није успело",
-  "newConnectionDialog_newConnectionTitle": "Додавање Air контакта",
+  "newConnectionDialog_newConnectionTitle": "Нови контакт",
   "newConnectionDialog_newConnectionDescription": "Унесите корисничко име особе којој желите да пишете.",
   "newConnectionDialog_usernamePlaceholder": "Корисничко име (обавезно)",
   "newConnectionDialog_handleExists": "Корисничко име {username} постоји. Додирните дугме „Пошаљи“ да бисте послали захтев за контакт.",

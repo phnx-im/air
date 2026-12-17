@@ -320,7 +320,7 @@
   "chatList_contextMenu_mute": "Nyamazisha",
   "chatList_contextMenu_unmute": "Acha kunyamazisha",
   "newChatDialog_error": "Imeshindwa kuunda gumzo jipya la kikundi linaloitwa {chatName}",
-  "newConnectionDialog_newConnectionTitle": "Ongeza mwasiliani wa Air",
+  "newConnectionDialog_newConnectionTitle": "Mwasiliani mpya",
   "newConnectionDialog_newConnectionDescription": "Weka jina la mtumiaji la mtu unayetaka kumtumia ujumbe.",
   "newConnectionDialog_usernamePlaceholder": "Jina la mtumiaji (lazima)",
   "newConnectionDialog_handleExists": "Jina la mtumiaji {username} lipo. Gusa “Tuma” ili utume ombi la mawasiliano.",

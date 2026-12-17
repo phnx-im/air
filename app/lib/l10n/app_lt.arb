@@ -321,7 +321,7 @@
   "chatList_contextMenu_mute": "Nutildyti",
   "chatList_contextMenu_unmute": "Įjungti garsą",
   "newChatDialog_error": "Nepavyko sukurti naujo grupės pokalbio pavadinimu {chatName}",
-  "newConnectionDialog_newConnectionTitle": "Pridėti „Air“ kontaktą",
+  "newConnectionDialog_newConnectionTitle": "Naujas kontaktas",
   "newConnectionDialog_newConnectionDescription": "Įveskite asmens, kuriam norite parašyti, naudotojo vardą.",
   "newConnectionDialog_usernamePlaceholder": "Naudotojo vardas (būtina)",
   "newConnectionDialog_handleExists": "Naudotojo vardas {username} rastas. Palieskite „Siųsti“, kad išsiųstumėte kontakto užklausą.",

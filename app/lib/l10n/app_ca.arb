@@ -321,7 +321,7 @@
   "chatList_contextMenu_mute": "Silencia",
   "chatList_contextMenu_unmute": "Activa les notificacions",
   "newChatDialog_error": "No s'ha pogut crear el xat de grup {chatName}",
-  "newConnectionDialog_newConnectionTitle": "Afegeix un contacte de l'Air",
+  "newConnectionDialog_newConnectionTitle": "Contacte nou",
   "newConnectionDialog_newConnectionDescription": "Introduïu el nom d'usuari de la persona a qui voleu enviar missatges.",
   "newConnectionDialog_usernamePlaceholder": "Nom d'usuari (obligatori)",
   "newConnectionDialog_handleExists": "El nom d'usuari {username} existeix. Toqueu «Envia» per a enviar una sol·licitud de contacte.",

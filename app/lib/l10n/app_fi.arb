@@ -321,7 +321,7 @@
   "chatList_contextMenu_mute": "Mykistä",
   "chatList_contextMenu_unmute": "Poista mykistys",
   "newChatDialog_error": "Ryhmäkeskustelun {chatName} luominen epäonnistui",
-  "newConnectionDialog_newConnectionTitle": "Lisää Air-yhteystieto",
+  "newConnectionDialog_newConnectionTitle": "Uusi yhteystieto",
   "newConnectionDialog_newConnectionDescription": "Anna sen henkilön käyttäjänimi, jolle haluat lähettää viestejä.",
   "newConnectionDialog_usernamePlaceholder": "Käyttäjänimi (pakollinen)",
   "newConnectionDialog_handleExists": "Käyttäjänimi {username} on olemassa. Lähetä yhteyspyyntö napauttamalla ”Lähetä”.",

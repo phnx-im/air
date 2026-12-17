@@ -320,7 +320,7 @@
   "chatList_contextMenu_mute": "Utišaj",
   "chatList_contextMenu_unmute": "Isključi utišavanje",
   "newChatDialog_error": "Izrada grupnog razgovora pod nazivom {chatName} nije uspjela",
-  "newConnectionDialog_newConnectionTitle": "Dodavanje Air kontakta",
+  "newConnectionDialog_newConnectionTitle": "Novi kontakt",
   "newConnectionDialog_newConnectionDescription": "Unesite korisničko ime osobe kojoj želite pisati.",
   "newConnectionDialog_usernamePlaceholder": "Korisničko ime (obavezno)",
   "newConnectionDialog_handleExists": "Korisničko ime {username} postoji. Dodirnite „Pošalji” da biste poslali zahtjev za kontakt.",

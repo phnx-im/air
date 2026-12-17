@@ -321,7 +321,7 @@
   "chatList_contextMenu_mute": "靜音",
   "chatList_contextMenu_unmute": "取消靜音",
   "newChatDialog_error": "無法建立名為 {chatName} 的新群組聊天",
-  "newConnectionDialog_newConnectionTitle": "新增 Air 聯絡人",
+  "newConnectionDialog_newConnectionTitle": "新增聯絡人",
   "newConnectionDialog_newConnectionDescription": "輸入你想傳訊息的對象的使用者名稱。",
   "newConnectionDialog_usernamePlaceholder": "使用者名稱（必填）",
   "newConnectionDialog_handleExists": "{username} 存在。點一下「傳送」以傳送聯絡請求。",

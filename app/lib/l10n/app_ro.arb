@@ -320,7 +320,7 @@
   "chatList_contextMenu_mute": "Dezactivați sunetul",
   "chatList_contextMenu_unmute": "Activați sunetul",
   "newChatDialog_error": "Crearea conversației de grup cu numele {chatName} nu a reușit",
-  "newConnectionDialog_newConnectionTitle": "Adăugați un contact Air",
+  "newConnectionDialog_newConnectionTitle": "Contact nou",
   "newConnectionDialog_newConnectionDescription": "Introduceți numele de utilizator al persoanei căreia doriți să-i scrieți.",
   "newConnectionDialog_usernamePlaceholder": "Nume de utilizator (obligatoriu)",
   "newConnectionDialog_handleExists": "Numele de utilizator {username} există. Atingeți „Trimiteți” pentru a trimite o cerere de contact.",

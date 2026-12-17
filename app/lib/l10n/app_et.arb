@@ -321,7 +321,7 @@
   "chatList_contextMenu_mute": "Vaigista",
   "chatList_contextMenu_unmute": "Tühista vaigistus",
   "newChatDialog_error": "Grupivestluse {chatName} loomine ebaõnnestus",
-  "newConnectionDialog_newConnectionTitle": "Lisa Airi kontakt",
+  "newConnectionDialog_newConnectionTitle": "Uus kontakt",
   "newConnectionDialog_newConnectionDescription": "Sisesta selle inimese kasutajanimi, kellele soovid kirjutada.",
   "newConnectionDialog_usernamePlaceholder": "Kasutajanimi (kohustuslik)",
   "newConnectionDialog_handleExists": "Kasutajanimi {username} on olemas. Kontaktitaotluse saatmiseks puuduta „Saada“.",

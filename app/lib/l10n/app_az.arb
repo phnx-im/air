@@ -320,7 +320,7 @@
   "chatList_contextMenu_mute": "Səssiz et",
   "chatList_contextMenu_unmute": "Səsi aç",
   "newChatDialog_error": "{chatName} adlı yeni qrup söhbətini yaratmaq mümkün olmadı",
-  "newConnectionDialog_newConnectionTitle": "Air kontaktı əlavə et",
+  "newConnectionDialog_newConnectionTitle": "Yeni kontakt",
   "newConnectionDialog_newConnectionDescription": "Mesaj yazmaq istədiyiniz şəxsin istifadəçi adını daxil edin.",
   "newConnectionDialog_usernamePlaceholder": "İstifadəçi adı (məcburi)",
   "newConnectionDialog_handleExists": "{username} istifadəçi adı mövcuddur. Kontakt sorğusu göndərmək üçün \"Göndər\" düyməsinə toxunun.",

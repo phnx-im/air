@@ -321,7 +321,7 @@
   "chatList_contextMenu_mute": "静音",
   "chatList_contextMenu_unmute": "取消静音",
   "newChatDialog_error": "无法创建名为 {chatName} 的新群聊",
-  "newConnectionDialog_newConnectionTitle": "添加 Air 联系人",
+  "newConnectionDialog_newConnectionTitle": "新联系人",
   "newConnectionDialog_newConnectionDescription": "输入你想联系的人的用户名。",
   "newConnectionDialog_usernamePlaceholder": "用户名（必填）",
   "newConnectionDialog_handleExists": "{username} 存在。点击“发送”以发送联系请求。",

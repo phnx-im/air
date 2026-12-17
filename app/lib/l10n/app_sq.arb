@@ -320,7 +320,7 @@
   "chatList_contextMenu_mute": "Hiqi zërin",
   "chatList_contextMenu_unmute": "Ktheji zërin",
   "newChatDialog_error": "Biseda e re në grup me emrin {chatName} nuk u krijua",
-  "newConnectionDialog_newConnectionTitle": "Shto kontakt të Air",
+  "newConnectionDialog_newConnectionTitle": "Kontakt i ri",
   "newConnectionDialog_newConnectionDescription": "Futni emrin e përdoruesit të personit të cilit doni t'i shkruani.",
   "newConnectionDialog_usernamePlaceholder": "Emri i përdoruesit (i detyrueshëm)",
   "newConnectionDialog_handleExists": "{username} ekziston. Trokitni te “Dërgo” për të dërguar një kërkesë për kontakt.",

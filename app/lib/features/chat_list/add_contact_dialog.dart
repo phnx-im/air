@@ -384,6 +384,7 @@ class _UsernameForm extends StatelessWidget {
         const SizedBox(height: S.s24),
         Button(
           size: ButtonSize.current,
+          labelToken: typeScale.body.s,
           onPressed: onSubmit,
           state: submitting
               ? .pending

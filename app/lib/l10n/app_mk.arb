@@ -320,7 +320,7 @@
   "chatList_contextMenu_mute": "Исклучи звук",
   "chatList_contextMenu_unmute": "Вклучи звук",
   "newChatDialog_error": "Не успеа да се создаде нов групен разговор со име {chatName}",
-  "newConnectionDialog_newConnectionTitle": "Додавање контакт на Air",
+  "newConnectionDialog_newConnectionTitle": "Нов контакт",
   "newConnectionDialog_newConnectionDescription": "Внесете го корисничкото име на лицето на кое сакате да му пишете.",
   "newConnectionDialog_usernamePlaceholder": "Корисничко име (задолжително)",
   "newConnectionDialog_handleExists": "Корисничкото име {username} постои. Допрете „Испрати“ за да испратите барање за контакт.",

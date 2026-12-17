@@ -389,6 +389,81 @@ void main() {
   });
 
   group('AddContactDialog username form', () {
+    testWidgets('renders correctly', (tester) async {
+      await openDialog(tester);
+      await tester.tap(find.text(loc.newConnectionDialog_addByUsername));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(loc.newConnectionDialog_usernamePlaceholder),
+        findsOneWidget,
+      );
+      expect(
+        find.text(loc.newConnectionDialog_newConnectionDescription),
+        findsOneWidget,
+      );
+
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/add_contact_username.png'),
+      );
+    });
+
+    testWidgets('renders a found username correctly', (tester) async {
+      when(() => userCubit.checkUsernameExists(username: _alice))
+          .thenAnswer((_) async => _FakeUsernameHash());
+
+      await openDialog(tester, username: _alice);
+
+      expect(
+        find.text(loc.newConnectionDialog_handleExists('alice')),
+        findsOneWidget,
+      );
+
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/add_contact_username_found.png'),
+      );
+    });
+
+    testWidgets('renders a found username correctly on a computer', (
+      tester,
+    ) async {
+      when(() => userCubit.checkUsernameExists(username: _alice))
+          .thenAnswer((_) async => _FakeUsernameHash());
+
+      await openDialog(tester, username: _alice, size: desktopViewSize);
+
+      expect(
+        find.text(loc.newConnectionDialog_handleExists_desktop('alice')),
+        findsOneWidget,
+      );
+
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/add_contact_username_found_desktop.png'),
+      );
+    }, variant: desktopPlatform);
+
+    testWidgets('renders a username that was not found correctly', (
+      tester,
+    ) async {
+      when(() => userCubit.checkUsernameExists(username: _alice))
+          .thenAnswer((_) async => null);
+
+      await openDialog(tester, username: _alice);
+
+      expect(
+        find.text(loc.newConnectionDialog_error_usernameNotFound('alice')),
+        findsOneWidget,
+      );
+
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/add_contact_username_error.png'),
+      );
+    });
+
     testWidgets('opens from the options and goes back', (tester) async {
       await openDialog(tester);
 

@@ -320,7 +320,7 @@
   "chatList_contextMenu_mute": "Stommschalten",
   "chatList_contextMenu_unmute": "Stommschaltung ophiewen",
   "newChatDialog_error": "Den neie Gruppechat mam Numm {chatName} konnt net ugeluecht ginn",
-  "newConnectionDialog_newConnectionTitle": "Air-Kontakt derbäisetzen",
+  "newConnectionDialog_newConnectionTitle": "Neie Kontakt",
   "newConnectionDialog_newConnectionDescription": "Gitt de Benotzernumm vun der Persoun an, där Dir schreiwe wëllt.",
   "newConnectionDialog_usernamePlaceholder": "Benotzernumm (obligatoresch)",
   "newConnectionDialog_handleExists": "De Benotzernumm {username} existéiert. Tippt op „Schécken“, fir eng Kontaktufro ze schécken.",

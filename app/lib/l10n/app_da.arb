@@ -321,7 +321,7 @@
   "chatList_contextMenu_mute": "Slå lyd fra",
   "chatList_contextMenu_unmute": "Slå lyd til",
   "newChatDialog_error": "Gruppechatten {chatName} kunne ikke oprettes",
-  "newConnectionDialog_newConnectionTitle": "Tilføj Air-kontakt",
+  "newConnectionDialog_newConnectionTitle": "Ny kontakt",
   "newConnectionDialog_newConnectionDescription": "Indtast brugernavnet på den person du vil skrive til.",
   "newConnectionDialog_usernamePlaceholder": "Brugernavn (påkrævet)",
   "newConnectionDialog_handleExists": "Brugernavnet {username} findes. Tryk på »Send« for at sende en kontaktanmodning.",

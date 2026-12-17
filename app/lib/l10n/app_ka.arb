@@ -320,7 +320,7 @@
   "chatList_contextMenu_mute": "დადუმება",
   "chatList_contextMenu_unmute": "დადუმების მოხსნა",
   "newChatDialog_error": "ახალი ჯგუფური ჩატის შექმნა სახელით {chatName} ვერ მოხერხდა",
-  "newConnectionDialog_newConnectionTitle": "Air კონტაქტის დამატება",
+  "newConnectionDialog_newConnectionTitle": "ახალი კონტაქტი",
   "newConnectionDialog_newConnectionDescription": "შეიყვანეთ იმ ადამიანის მომხმარებლის სახელი, ვისაც გსურთ მისწეროთ.",
   "newConnectionDialog_usernamePlaceholder": "მომხმარებლის სახელი (სავალდებულო)",
   "newConnectionDialog_handleExists": "{username} მომხმარებლის სახელი არსებობს. კონტაქტის მოთხოვნის გასაგზავნად შეეხეთ „გაგზავნა“ ღილაკს.",

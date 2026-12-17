@@ -321,7 +321,7 @@
   "chatList_contextMenu_mute": "Вимкнути звук",
   "chatList_contextMenu_unmute": "Увімкнути звук",
   "newChatDialog_error": "Не вдалося створити групу з назвою {chatName}",
-  "newConnectionDialog_newConnectionTitle": "Додати контакт Air",
+  "newConnectionDialog_newConnectionTitle": "Новий контакт",
   "newConnectionDialog_newConnectionDescription": "Введіть ім’я користувача людини, якій хочете написати.",
   "newConnectionDialog_usernamePlaceholder": "Ім’я користувача (обов’язково)",
   "newConnectionDialog_handleExists": "Ім’я користувача {username} існує. Натисніть «Надіслати», щоб надіслати запит на контакт.",

@@ -192,6 +192,7 @@ class _OwnQrCode extends HookWidget {
         if (isDesktop)
           Button(
             size: ButtonSize.current,
+            labelToken: typeScale.body.s,
             label: loc.newConnectionDialog_copyLinkButton,
             onPressed: copyLink,
           )

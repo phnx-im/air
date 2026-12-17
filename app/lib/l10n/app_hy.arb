@@ -320,7 +320,7 @@
   "chatList_contextMenu_mute": "Անջատել ձայնը",
   "chatList_contextMenu_unmute": "Միացնել ձայնը",
   "newChatDialog_error": "Չհաջողվեց ստեղծել {chatName} անունով նոր խմբային զրույց",
-  "newConnectionDialog_newConnectionTitle": "Ավելացնել Air կոնտակտ",
+  "newConnectionDialog_newConnectionTitle": "Նոր կոնտակտ",
   "newConnectionDialog_newConnectionDescription": "Մուտքագրեք այն մարդու օգտանունը, որին ուզում եք հաղորդագրություն գրել։",
   "newConnectionDialog_usernamePlaceholder": "Օգտանուն (պարտադիր)",
   "newConnectionDialog_handleExists": "{username} օգտանունը գոյություն ունի։ Հպեք «Ուղարկել» կոճակին՝ կոնտակտի հարցում ուղարկելու համար։",

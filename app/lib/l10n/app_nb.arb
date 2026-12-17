@@ -321,7 +321,7 @@
   "chatList_contextMenu_mute": "Demp",
   "chatList_contextMenu_unmute": "Opphev demping",
   "newChatDialog_error": "Kunne ikke opprette en ny gruppesamtale med navnet {chatName}",
-  "newConnectionDialog_newConnectionTitle": "Legg til Air-kontakt",
+  "newConnectionDialog_newConnectionTitle": "Ny kontakt",
   "newConnectionDialog_newConnectionDescription": "Skriv inn brukernavnet til personen du vil sende meldinger til.",
   "newConnectionDialog_usernamePlaceholder": "Brukernavn (påkrevd)",
   "newConnectionDialog_handleExists": "Brukernavnet {username} finnes. Trykk på «Send» for å sende en kontaktforespørsel.",

@@ -320,7 +320,7 @@
   "chatList_contextMenu_mute": "Выключыць гук",
   "chatList_contextMenu_unmute": "Уключыць гук",
   "newChatDialog_error": "Не атрымалася стварыць новы групавы чат з назвай {chatName}",
-  "newConnectionDialog_newConnectionTitle": "Дадаць кантакт Air",
+  "newConnectionDialog_newConnectionTitle": "Новы кантакт",
   "newConnectionDialog_newConnectionDescription": "Увядзіце імя карыстальніка чалавека, якому хочаце напісаць.",
   "newConnectionDialog_usernamePlaceholder": "Імя карыстальніка (абавязкова)",
   "newConnectionDialog_handleExists": "Імя карыстальніка {username} існуе. Націсніце «Адправіць», каб адправіць запыт на кантакт.",

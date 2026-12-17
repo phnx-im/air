@@ -321,7 +321,7 @@
   "chatList_contextMenu_mute": "Némítás",
   "chatList_contextMenu_unmute": "Némítás feloldása",
   "newChatDialog_error": "Nem sikerült létrehozni az új, {chatName} nevű csoportos csevegést",
-  "newConnectionDialog_newConnectionTitle": "Air-ismerős hozzáadása",
+  "newConnectionDialog_newConnectionTitle": "Új ismerős",
   "newConnectionDialog_newConnectionDescription": "Adja meg annak a személynek a felhasználónevét, akinek üzenetet szeretne küldeni.",
   "newConnectionDialog_usernamePlaceholder": "Felhasználónév (kötelező)",
   "newConnectionDialog_handleExists": "A(z) {username} felhasználónév létezik. Ismerőskérés küldéséhez koppintson a „Küldés” gombra.",

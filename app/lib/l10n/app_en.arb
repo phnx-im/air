@@ -1711,9 +1711,9 @@
     }
   },
 
-  "newConnectionDialog_newConnectionTitle": "Add Air contact",
+  "newConnectionDialog_newConnectionTitle": "New contact",
   "@newConnectionDialog_newConnectionTitle": {
-    "description": "Title of the dialog for adding an Air contact by username."
+    "description": "Title of the dialog for adding a contact, by username or QR code."
   },
   "newConnectionDialog_newConnectionDescription": "Enter the username of the person you want to message.",
   "@newConnectionDialog_newConnectionDescription": {

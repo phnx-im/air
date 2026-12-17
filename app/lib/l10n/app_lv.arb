@@ -321,7 +321,7 @@
   "chatList_contextMenu_mute": "Izslēgt skaņu",
   "chatList_contextMenu_unmute": "Ieslēgt skaņu",
   "newChatDialog_error": "Neizdevās izveidot jaunu grupas sarunu ar nosaukumu “{chatName}”",
-  "newConnectionDialog_newConnectionTitle": "Pievienot Air kontaktpersonu",
+  "newConnectionDialog_newConnectionTitle": "Jauna kontaktpersona",
   "newConnectionDialog_newConnectionDescription": "Ievadiet tās personas lietotājvārdu, kurai vēlaties rakstīt.",
   "newConnectionDialog_usernamePlaceholder": "Lietotājvārds (obligāts)",
   "newConnectionDialog_handleExists": "Lietotājvārds {username} pastāv. Pieskarieties pogai “Sūtīt”, lai nosūtītu kontaktpieprasījumu.",

@@ -320,7 +320,7 @@
   "chatList_contextMenu_mute": "Balbhaigh",
   "chatList_contextMenu_unmute": "Díbhalbhaigh",
   "newChatDialog_error": "Theip ar chruthú grúpchomhrá nua darb ainm {chatName}",
-  "newConnectionDialog_newConnectionTitle": "Cuir teagmhálaí Air leis",
+  "newConnectionDialog_newConnectionTitle": "Teagmhálaí nua",
   "newConnectionDialog_newConnectionDescription": "Chun teachtaireacht a sheoladh chuig duine, cuir isteach ainm úsáideora an duine sin.",
   "newConnectionDialog_usernamePlaceholder": "Ainm úsáideora (riachtanach)",
   "newConnectionDialog_handleExists": "Tá an t-ainm úsáideora {username} ann. Tapáil “Seol” chun iarratas teagmhála a sheoladh.",

@@ -321,7 +321,7 @@
   "chatList_contextMenu_mute": "Dempen",
   "chatList_contextMenu_unmute": "Dempen opheffen",
   "newChatDialog_error": "Kan de groepschat met de naam {chatName} niet aanmaken",
-  "newConnectionDialog_newConnectionTitle": "Air-contact toevoegen",
+  "newConnectionDialog_newConnectionTitle": "Nieuw contact",
   "newConnectionDialog_newConnectionDescription": "Voer de gebruikersnaam in van de persoon aan wie je een bericht wilt sturen.",
   "newConnectionDialog_usernamePlaceholder": "Gebruikersnaam (verplicht)",
   "newConnectionDialog_handleExists": "De gebruikersnaam {username} bestaat. Tik op ‘Verzenden’ om een contactverzoek te sturen.",

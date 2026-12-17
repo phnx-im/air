@@ -321,7 +321,7 @@
   "chatList_contextMenu_mute": "Utišaj",
   "chatList_contextMenu_unmute": "Izklopi utišanje",
   "newChatDialog_error": "Novega skupinskega klepeta z imenom {chatName} ni bilo mogoče ustvariti",
-  "newConnectionDialog_newConnectionTitle": "Dodajanje stika Air",
+  "newConnectionDialog_newConnectionTitle": "Nov stik",
   "newConnectionDialog_newConnectionDescription": "Vnesite uporabniško ime osebe, ki ji želite pisati.",
   "newConnectionDialog_usernamePlaceholder": "Uporabniško ime (obvezno)",
   "newConnectionDialog_handleExists": "Uporabniško ime {username} obstaja. Dotaknite se gumba »Pošlji«, da pošljete prošnjo za stik.",
