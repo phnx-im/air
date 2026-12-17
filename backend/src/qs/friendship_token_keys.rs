@@ -193,13 +193,13 @@ impl HpkeSealed {
     ///
     /// Fails if it was sealed to a different key or with a different `aad`.
     pub(crate) fn open(
-        &self,
+        self,
         decryption_key: &KeyPackageDecryptionKey,
         aad: &[u8],
     ) -> Result<Vec<u8>, FriendshipTokenKeyError> {
         let ciphertext = HpkeCiphertext {
-            kem_output: self.kem_output.clone().into(),
-            ciphertext: self.ciphertext.clone().into(),
+            kem_output: self.kem_output.into(),
+            ciphertext: self.ciphertext.into(),
         };
         decryption_key
             .decrypt(HPKE_INFO, aad, &ciphertext)
@@ -333,10 +333,6 @@ mod tests {
         let second = derive(PINNED_TOKEN);
 
         assert_eq!(first.id, second.id);
-        assert_eq!(
-            first.decryption_key.encryption_key(),
-            second.decryption_key.encryption_key()
-        );
         assert_eq!(first.decryption_key, second.decryption_key);
     }
 
