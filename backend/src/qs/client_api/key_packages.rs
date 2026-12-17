@@ -28,7 +28,7 @@ use crate::{
         Qs,
         client_id_decryption_key::StorableClientIdDecryptionKey,
         key_package::{StorableKeyPackage, ValidatedKeyPackage},
-        staged_key_package::{StagedKeyPackage, StagedKeyPackages},
+        staged_key_package::StagedKeyPackages,
         user_record::UserRecord,
     },
 };
@@ -120,12 +120,13 @@ impl Qs {
         let owner = UserRecord::lock_active_owner_for_write(txn.as_mut(), &sender)
             .await?
             .ok_or(QsPublishKeyPackagesError::UnknownUser)?;
-        if let Some(last_resort_key_package) = last_resort_key_package {
-            last_resort_key_package
-                .replace_last_resort(&mut txn, &owner)
-                .await?;
-        }
-        KeyPackage::replace_multiple(&mut txn, &owner, &regular_key_packages).await?;
+        KeyPackage::replace(
+            &mut txn,
+            owner,
+            regular_key_packages,
+            last_resort_key_package,
+        )
+        .await?;
         txn.commit().await?;
 
         Ok(())
@@ -157,12 +158,13 @@ impl Qs {
         let owner = UserRecord::lock_active_owner_for_write(txn.as_mut(), &sender)
             .await?
             .ok_or(QsPublishKeyPackagesError::UnknownUser)?;
-        if let Some(last_resort_key_package) = last_resort_key_package {
-            last_resort_key_package
-                .replace_last_resort(&mut txn, &owner)
-                .await?;
-        }
-        ApqKeyPackage::replace_multiple(&mut txn, &owner, &regular_key_packages).await?;
+        ApqKeyPackage::replace(
+            &mut txn,
+            owner,
+            regular_key_packages,
+            last_resort_key_package,
+        )
+        .await?;
         txn.commit().await?;
 
         Ok(())
@@ -197,19 +199,8 @@ impl Qs {
             .await?
             .ok_or(QsStageKeyPackagesError::UnknownClient)?;
 
-        let batch = StagedKeyPackages {
-            user_id: owner.user_id,
-            batch_id,
-            key_packages: key_packages
-                .iter()
-                .map(|key_package| StagedKeyPackage::new(&owner, key_package))
-                .collect::<Result<_, _>>()?,
-            apq_key_packages: apq_key_packages
-                .iter()
-                .map(|key_package| StagedKeyPackage::new(&owner, key_package))
-                .collect::<Result<_, _>>()?,
-        };
-
+        let batch =
+            StagedKeyPackages::seal(owner, batch_id, key_packages, apq_key_packages).await?;
         batch.stage(&mut txn).await?;
         txn.commit().await?;
 
@@ -293,7 +284,7 @@ pub(crate) mod tests {
         client_record::persistence::tests::store_random_client_record,
         key_package::KeyPackageOwner,
         staged_key_package::{
-            MAX_STAGED_BATCHES_PER_USER, StageKeyPackageError,
+            MAX_STAGED_BATCHES_PER_USER, StageKeyPackageError, StagedKeyPackage,
             tests::{build_apq_key_package, build_key_package},
         },
         user_record::persistence::tests::{
@@ -380,7 +371,7 @@ pub(crate) mod tests {
             batch_id: batch_id(cap - 1),
             key_packages: vec![StagedKeyPackage {
                 sealed: KeyPackageOwner::from(&user)
-                    .seal(&key_package_proto(&build_key_package(false)))?,
+                    .seal(key_package_proto(&build_key_package(false)))?,
                 is_last_resort: false,
             }],
             apq_key_packages: vec![],

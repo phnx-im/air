@@ -13,6 +13,7 @@ use airmacros::{
 use airprotos::queue_service::v1::{ApqKeyPackage, KeyPackage};
 use sha2::{Digest, Sha256};
 use sqlx::{AssertSqlSafe, Connection, PgConnection, PgTransaction, query};
+use tokio::task::spawn_blocking;
 use tonic::async_trait;
 
 use crate::qs::friendship_token_keys::{
@@ -146,10 +147,10 @@ impl KeyPackageOwner {
     /// Fails if encoding or sealing fails.
     pub(super) fn seal(
         &self,
-        key_package: &impl StorableKeyPackage,
+        key_package: impl StorableKeyPackage,
     ) -> Result<SealedKeyPackage, KeyPackageStorageError> {
         SealedKeyPackage::seal(
-            &key_package.to_plaintext(),
+            &key_package.into_plaintext(),
             &self.friendship_token_id,
             &self.encryption_key,
         )
@@ -164,6 +165,8 @@ pub(crate) enum KeyPackageStorageError {
     Codec(#[from] codec::Error),
     #[error(transparent)]
     Crypto(#[from] FriendshipTokenKeyError),
+    #[error("sealing task failed: {0}")]
+    Join(#[from] tokio::task::JoinError),
     #[error("stored key package is sealed with a scheme this server doesn't know")]
     UnknownScheme,
     #[error("stored key package holds a {actual:?} key package instead of a {expected:?} one")]
@@ -187,66 +190,47 @@ pub(super) struct ValidatedKeyPackage<K> {
 
 /// A TLS-encoded key package.
 #[async_trait]
-pub(super) trait StorableKeyPackage: Sized + Send + Sync {
+pub(super) trait StorableKeyPackage: Sized + Send + Sync + 'static {
     const TABLE_NAME: &'static str;
     const KIND: KeyPackageKind;
 
-    fn to_plaintext(&self) -> KeyPackagePlaintext;
+    fn into_plaintext(self) -> KeyPackagePlaintext;
 
     /// Fails if `plaintext` holds a key package of another kind.
     fn from_plaintext(plaintext: KeyPackagePlaintext) -> Result<Self, KeyPackageStorageError>;
 
-    async fn replace_multiple(
+    /// Replaces the owner's regular key packages with `regular` and their last
+    /// resort key package with `last_resort`.
+    ///
+    /// Keeps the regular key packages if `regular` is empty, and the last
+    /// resort key package if `last_resort` is `None`.
+    async fn replace(
         txn: &mut PgTransaction<'_>,
-        owner: &KeyPackageOwner,
-        key_packages: &[Self],
+        owner: KeyPackageOwner,
+        regular: Vec<Self>,
+        last_resort: Option<Self>,
     ) -> Result<(), KeyPackageStorageError> {
-        Self::replace_multiple_internal(txn, owner, key_packages, false).await
-    }
-
-    async fn replace_last_resort(
-        &self,
-        txn: &mut PgTransaction<'_>,
-        owner: &KeyPackageOwner,
-    ) -> Result<(), KeyPackageStorageError> {
-        Self::replace_multiple_internal(txn, owner, std::slice::from_ref(self), true).await
-    }
-
-    async fn replace_multiple_internal(
-        txn: &mut PgTransaction<'_>,
-        owner: &KeyPackageOwner,
-        key_packages: &[Self],
-        is_last_resort: bool,
-    ) -> Result<(), KeyPackageStorageError> {
-        if key_packages.is_empty() {
+        if regular.is_empty() && last_resort.is_none() {
             return Ok(());
         }
 
-        let mut stored = Vec::with_capacity(key_packages.len());
-        for key_package in key_packages {
-            stored.push(owner.seal(key_package)?.stored);
+        let user_id = owner.user_id;
+        // Sealing a batch is CPU bound
+        let (regular, last_resort) = spawn_blocking(move || {
+            let seal = |key_package| owner.seal(key_package).map(|sealed| sealed.stored);
+            let regular = regular
+                .into_iter()
+                .map(seal)
+                .collect::<Result<Vec<_>, _>>()?;
+            let last_resort = last_resort.map(seal).transpose()?;
+            Ok::<_, KeyPackageStorageError>((regular, last_resort))
+        })
+        .await??;
+
+        if let Some(last_resort) = last_resort {
+            replace_stored(txn, Self::TABLE_NAME, user_id, &[last_resort], true).await?;
         }
-
-        query(AssertSqlSafe(format!(
-            "DELETE FROM {table_name} WHERE user_id = $1 AND is_last_resort = $2",
-            table_name = Self::TABLE_NAME
-        )))
-        .bind(owner.user_id)
-        .bind(is_last_resort)
-        .execute(txn.as_mut())
-        .await?;
-
-        query(AssertSqlSafe(format!(
-            "INSERT INTO {table_name} (user_id, key_package, is_last_resort)
-            SELECT $1, key_package, $3 FROM UNNEST($2::bytea[]) AS key_package",
-            table_name = Self::TABLE_NAME
-        )))
-        .bind(owner.user_id)
-        .bind(&stored)
-        .bind(is_last_resort)
-        .execute(txn.as_mut())
-        .await?;
-
+        replace_stored(txn, Self::TABLE_NAME, user_id, &regular, false).await?;
         Ok(())
     }
 
@@ -279,6 +263,40 @@ pub(super) trait StorableKeyPackage: Sized + Send + Sync {
 
         Ok(key_package)
     }
+}
+
+/// Replaces the stored key packages in `table_name` of the user with `user_id`
+/// and `is_last_resort` with `stored`. Does nothing if `stored` is empty.
+async fn replace_stored(
+    txn: &mut PgTransaction<'_>,
+    table_name: &str,
+    user_id: QsUserId,
+    stored: &[Vec<u8>],
+    is_last_resort: bool,
+) -> sqlx::Result<()> {
+    if stored.is_empty() {
+        return Ok(());
+    }
+
+    query(AssertSqlSafe(format!(
+        "DELETE FROM {table_name} WHERE user_id = $1 AND is_last_resort = $2"
+    )))
+    .bind(user_id)
+    .bind(is_last_resort)
+    .execute(txn.as_mut())
+    .await?;
+
+    query(AssertSqlSafe(format!(
+        "INSERT INTO {table_name} (user_id, key_package, is_last_resort)
+        SELECT $1, key_package, $3 FROM UNNEST($2::bytea[]) AS key_package"
+    )))
+    .bind(user_id)
+    .bind(stored)
+    .bind(is_last_resort)
+    .execute(txn.as_mut())
+    .await?;
+
+    Ok(())
 }
 
 /// Takes a key package in `table_name` of the active user with `id`.
@@ -323,8 +341,8 @@ impl StorableKeyPackage for KeyPackage {
     const TABLE_NAME: &'static str = "key_package";
     const KIND: KeyPackageKind = KeyPackageKind::Mls;
 
-    fn to_plaintext(&self) -> KeyPackagePlaintext {
-        KeyPackagePlaintext::Mls(self.tls.clone())
+    fn into_plaintext(self) -> KeyPackagePlaintext {
+        KeyPackagePlaintext::Mls(self.tls)
     }
 
     fn from_plaintext(plaintext: KeyPackagePlaintext) -> Result<Self, KeyPackageStorageError> {
@@ -342,10 +360,10 @@ impl StorableKeyPackage for ApqKeyPackage {
     const TABLE_NAME: &'static str = "apq_key_package";
     const KIND: KeyPackageKind = KeyPackageKind::Apq;
 
-    fn to_plaintext(&self) -> KeyPackagePlaintext {
+    fn into_plaintext(self) -> KeyPackagePlaintext {
         KeyPackagePlaintext::Apq(ApqKeyPackageParts {
-            t_key_package: self.t_key_package_tls.clone(),
-            pq_key_package: self.pq_key_package_tls.clone(),
+            t_key_package: self.t_key_package_tls,
+            pq_key_package: self.pq_key_package_tls,
         })
     }
 
@@ -396,7 +414,7 @@ mod tests {
     #[sqlx::test]
     async fn load_user_key_package(pool: PgPool) -> anyhow::Result<()> {
         let (user_record, friendship_token) = store_random_user_record_with_token(&pool).await?;
-        let packages = store_random_key_packages(&pool, &(&user_record).into()).await?;
+        let packages = store_random_key_packages(&pool, (&user_record).into()).await?;
 
         let mut loaded = [None, None];
 
@@ -436,7 +454,7 @@ mod tests {
     #[sqlx::test]
     async fn load_user_key_package_with_other_token_fails(pool: PgPool) -> anyhow::Result<()> {
         let (user_record, _) = store_random_user_record_with_token(&pool).await?;
-        store_random_key_packages(&pool, &(&user_record).into()).await?;
+        store_random_key_packages(&pool, (&user_record).into()).await?;
 
         let result = KeyPackage::load_user_key_package(
             pool.acquire().await?.as_mut(),
@@ -495,7 +513,7 @@ mod tests {
         let keys = FriendshipTokenKeys::derive(&friendship_token)?;
 
         for _ in 0..2 {
-            let packages = store_random_key_packages(&pool, &(&user_record).into()).await?;
+            let packages = store_random_key_packages(&pool, (&user_record).into()).await?;
             let stored: Vec<Vec<u8>> = sqlx::query_scalar("SELECT key_package FROM key_package")
                 .fetch_all(&pool)
                 .await?;
@@ -572,7 +590,7 @@ mod tests {
 
     async fn store_random_key_packages(
         pool: &PgPool,
-        owner: &KeyPackageOwner,
+        owner: KeyPackageOwner,
     ) -> anyhow::Result<Vec<KeyPackage>> {
         let mut rng = rand::rng();
         let mut random_key_package = || KeyPackage {
@@ -584,8 +602,13 @@ mod tests {
         let pkg_last_resort = random_key_package();
 
         let mut txn = pool.begin().await?;
-        KeyPackage::replace_multiple(&mut txn, owner, &[pkg_a.clone(), pkg_b.clone()]).await?;
-        pkg_last_resort.replace_last_resort(&mut txn, owner).await?;
+        KeyPackage::replace(
+            &mut txn,
+            owner,
+            vec![pkg_a.clone(), pkg_b.clone()],
+            Some(pkg_last_resort.clone()),
+        )
+        .await?;
         txn.commit().await?;
 
         Ok(vec![pkg_a, pkg_b, pkg_last_resort])

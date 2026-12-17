@@ -427,8 +427,8 @@ mod tests {
         .fetch_all(&pool)
         .await?;
         let expected = [
-            key_package_proto(&staged_mls).to_plaintext(),
-            apq_key_package_proto(&staged_apq).to_plaintext(),
+            key_package_proto(&staged_mls).into_plaintext(),
+            apq_key_package_proto(&staged_apq).into_plaintext(),
         ];
         assert_eq!(staged.len(), expected.len());
         for ((stored, hash, is_apq), expected) in staged.iter().zip(expected) {

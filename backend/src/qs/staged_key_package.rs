@@ -3,8 +3,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use aircommon::{identifiers::QsUserId, virtual_client::KeyPackageBatchId};
+use airprotos::queue_service::v1::{ApqKeyPackage, KeyPackage};
 use chrono::{DateTime, Utc};
 use sqlx::{PgExecutor, PgPool, PgTransaction, query, query_as, query_scalar};
+use tokio::task::spawn_blocking;
 use tokio_stream::StreamExt;
 use tracing::error;
 
@@ -44,16 +46,43 @@ impl StagedKeyPackage {
     /// Fails if encoding or sealing fails.
     pub(super) fn new(
         owner: &KeyPackageOwner,
-        key_package: &ValidatedKeyPackage<impl StorableKeyPackage>,
+        key_package: ValidatedKeyPackage<impl StorableKeyPackage>,
     ) -> Result<Self, KeyPackageStorageError> {
         Ok(Self {
-            sealed: owner.seal(&key_package.received)?,
+            sealed: owner.seal(key_package.received)?,
             is_last_resort: key_package.is_last_resort,
         })
     }
 }
 
 impl StagedKeyPackages {
+    /// Seals the key packages to `owner` as the batch `batch_id`.
+    ///
+    /// Fails if encoding or sealing fails.
+    pub(super) async fn seal(
+        owner: KeyPackageOwner,
+        batch_id: KeyPackageBatchId,
+        key_packages: Vec<ValidatedKeyPackage<KeyPackage>>,
+        apq_key_packages: Vec<ValidatedKeyPackage<ApqKeyPackage>>,
+    ) -> Result<Self, KeyPackageStorageError> {
+        // Sealing a batch is CPU bound
+        spawn_blocking(move || {
+            Ok(Self {
+                user_id: owner.user_id,
+                batch_id,
+                key_packages: key_packages
+                    .into_iter()
+                    .map(|key_package| StagedKeyPackage::new(&owner, key_package))
+                    .collect::<Result<_, _>>()?,
+                apq_key_packages: apq_key_packages
+                    .into_iter()
+                    .map(|key_package| StagedKeyPackage::new(&owner, key_package))
+                    .collect::<Result<_, _>>()?,
+            })
+        })
+        .await?
+    }
+
     /// Stages a key package batch for `(user, epoch, leaf_index, generation)`.
     ///
     /// This function is idempotent in the following sense: if the batch
@@ -447,13 +476,13 @@ pub(crate) mod tests {
             key_packages: key_packages
                 .iter()
                 .map(|key_package| {
-                    StagedKeyPackage::new(&owner, &validated_key_package(key_package)).unwrap()
+                    StagedKeyPackage::new(&owner, validated_key_package(key_package)).unwrap()
                 })
                 .collect(),
             apq_key_packages: apq_key_packages
                 .iter()
                 .map(|key_package| {
-                    StagedKeyPackage::new(&owner, &validated_apq_key_package(key_package)).unwrap()
+                    StagedKeyPackage::new(&owner, validated_apq_key_package(key_package)).unwrap()
                 })
                 .collect(),
         }
