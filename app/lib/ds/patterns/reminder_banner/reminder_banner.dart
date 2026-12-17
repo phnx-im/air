@@ -82,12 +82,7 @@ class ReminderBanner extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: t.titleStyle,
-                      ),
+                      Text(title, style: t.titleStyle),
                       SizedBox(height: t.titleBodyGap),
                       Text(body, style: t.bodyStyle),
                     ],

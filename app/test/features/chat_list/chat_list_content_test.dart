@@ -535,7 +535,7 @@ void main() {
 
     group('update reminder', () {
       final expiresAt = DateTime.utc(2026, 8, 1, 12);
-      final reminderTitle = find.text('Update Air');
+      final reminderTitle = find.text('Tap to update Air');
 
       setUp(() {
         when(() => userCubit.state).thenReturn(
@@ -610,6 +610,13 @@ void main() {
 
         expect(reminderTitle, findsNothing);
       });
+
+      testWidgets('says click on desktop', (tester) async {
+        await tester.pumpWidget(buildSubject(chats: chats));
+
+        expect(find.text('Click to update Air'), findsOneWidget);
+        expect(reminderTitle, findsNothing);
+      }, variant: desktopPlatform);
     });
 
     // The draft chat, whose preview is the draft whatever navigation does.

@@ -8,7 +8,7 @@ import 'package:air/ds/patterns/nux/nux_pill.dart';
 import 'package:air/ds/patterns/nux/nux_scaffold.dart';
 import 'package:air/ds/patterns/nux/nux_scaffold_tokens.dart';
 import 'package:air/l10n/l10n.dart';
-import 'package:air/platform/app_store.dart';
+import 'package:air/platform/distribution.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -19,7 +19,7 @@ class UpdateRequiredView extends StatelessWidget {
     this.foss = isFossBuild,
   });
 
-  /// Picks the update instruction and whether to offer the Update button.
+  /// Picks the update instruction.
   final TargetPlatform platform;
 
   /// Whether this Android build is distributed outside Google Play.
@@ -35,12 +35,9 @@ class UpdateRequiredView extends StatelessWidget {
       .android ||
       .fuchsia when foss => loc.appOutdatedScreen_descriptionGeneric,
       .android || .fuchsia => loc.appOutdatedScreen_descriptionGooglePlay,
-      .windows => loc.appOutdatedScreen_descriptionMicrosoftStore,
+      .windows => loc.appOutdatedScreen_descriptionDirectDownload,
       .linux => loc.appOutdatedScreen_descriptionGeneric,
     };
-    // Only a store has an update to send us to.
-    final showUpdateButton =
-        platform == .iOS || (platform == .android && !foss);
 
     return NuxScaffold(
       tokens: NuxScaffoldTokens.of(context),
@@ -75,13 +72,11 @@ class UpdateRequiredView extends StatelessWidget {
             textAlign: .center,
           ),
 
-          if (showUpdateButton) ...[
-            const SizedBox(height: S.s24),
-            Button(
-              onPressed: openAppStore,
-              label: loc.appOutdatedScreen_action,
-            ),
-          ],
+          const SizedBox(height: S.s24),
+          Button(
+            onPressed: openUpdateSource,
+            label: loc.appOutdatedScreen_action,
+          ),
         ],
       ),
     );

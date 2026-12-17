@@ -9,7 +9,7 @@ import 'package:air/ds/patterns/reminder_banner/reminder_banner.dart';
 import 'package:air/ds/patterns/reminder_banner/reminder_banner_tokens.dart';
 import 'package:air/features/user/user_settings_cubit.dart';
 import 'package:air/l10n/l10n.dart';
-import 'package:air/platform/app_store.dart';
+import 'package:air/platform/distribution.dart';
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 
@@ -35,9 +35,11 @@ class UpdateReminder extends StatelessWidget {
         gap: ChatListItemTokens.avatarPadding.right,
       ),
       type: .refreshCw,
-      title: loc.updateReminder_title,
+      title: DeviceType.isDesktop
+          ? loc.updateReminder_title_desktop
+          : loc.updateReminder_title,
       body: loc.updateReminder_body,
-      onTap: DeviceType.isPhone && !isFossBuild ? openAppStore : null,
+      onTap: openUpdateSource,
       onDismiss: () => context
           .read<UserSettingsCubit>()
           .setDismissedVersionExpiry(value: expiresAt),

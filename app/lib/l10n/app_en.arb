@@ -2610,9 +2610,9 @@
   "@appOutdatedScreen_descriptionGooglePlay": {
     "description": "Update instruction on the update required screen on Android. Google Play is a product name."
   },
-  "appOutdatedScreen_descriptionMicrosoftStore": "Open the Microsoft Store and update Air.",
-  "@appOutdatedScreen_descriptionMicrosoftStore": {
-    "description": "Update instruction on the update required screen on Windows. Microsoft Store is a product name."
+  "appOutdatedScreen_descriptionDirectDownload": "Download and install the latest version of Air.",
+  "@appOutdatedScreen_descriptionDirectDownload": {
+    "description": "Update instruction on the update required screen on Windows, where Air is downloaded from its website. The Update button below it opens the built-in updater or the download page."
   },
   "appOutdatedScreen_descriptionGeneric": "Update Air using your preferred method.",
   "@appOutdatedScreen_descriptionGeneric": {
@@ -2620,11 +2620,15 @@
   },
   "appOutdatedScreen_action": "Update",
   "@appOutdatedScreen_action": {
-    "description": "Button that opens the store so the user can update."
+    "description": "Button on the update required screen that opens the app store, the download page or the built-in updater, depending on the platform."
   },
-  "updateReminder_title": "Update Air",
+  "updateReminder_title": "Tap to update Air",
   "@updateReminder_title": {
-    "description": "Title of the reminder card at the top of the chat list when the server announced the date on which this app version stops working."
+    "description": "Title of the reminder card at the top of the chat list when the server announced the date on which this app version stops working. Tapping the card opens the app store or download page. Keep it short."
+  },
+  "updateReminder_title_desktop": "Click to update Air",
+  "@updateReminder_title_desktop": {
+    "description": "Desktop version of updateReminder_title: title of the update reminder card, telling the user they can click it to update. Clicking opens the app store, the download page or the built-in updater. Keep it short."
   },
   "updateReminder_body": "A new app version is available. Update now to keep using Air.",
   "@updateReminder_body": {
