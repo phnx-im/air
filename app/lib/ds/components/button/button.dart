@@ -91,7 +91,10 @@ class Button extends StatelessWidget {
               ],
               Text(
                 label,
-                style: (labelToken ?? size.labelToken).style(color: colors.label, tight: true),
+                style: (labelToken ?? size.labelToken).style(
+                  color: colors.label,
+                  tight: true,
+                ),
               ),
             ],
           ],
