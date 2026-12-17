@@ -6,9 +6,13 @@
 
 use aircoreclient::{
     ChatType, DisplayName, SystemMessage, UserProfile,
-    clients::process::qs_stream::{QsProcessEventResult, QsStreamProcessor},
+    clients::{
+        MarkChatAsRead, listen_response,
+        process::qs_stream::{MAX_ACCUMULATED_MESSAGES, QsProcessEventResult, QsStreamProcessor},
+    },
 };
 use airserver_test_harness::utils::{core_user_ext::CoreUserExt, setup::TestBackend};
+use mimi_content::MimiContent;
 use tokio::time::timeout;
 use tokio_stream::StreamExt;
 
@@ -143,6 +147,74 @@ async fn streamed_forwarded_request_has_sender_profile() {
     };
 
     // The app builds the notification right after processing.
+    assert_eq!(processed.new_connections, vec![chat_id]);
+    assert_eq!(
+        alice2.user_profile(bob.user_id()).await.display_name,
+        display_name,
+        "the notification should show the sender's name"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn request_in_backlog_chunk_has_sender_profile() {
+    let mut setup = TestBackend::single().await;
+    let [alice, bob, charlie] = setup.add_users().await;
+    let charlie_chat_id = setup.connect_users(&alice, &charlie).await;
+    let alice2 = alice.add_synced_device().await;
+    let record = setup.add_username(&alice).await;
+    alice.outbound_service().run_once().await;
+    alice2.drain().await;
+    charlie.drain().await;
+
+    let display_name: DisplayName = "Bob".parse().unwrap();
+    bob.update_user_profile(UserProfile {
+        user_id: bob.user_id().clone(),
+        display_name: display_name.clone(),
+        profile_picture: None,
+    })
+    .await
+    .unwrap();
+    bob.add_contact(record.username.clone(), record.hash, setup.apq_groups)
+        .await
+        .unwrap()
+        .unwrap();
+    let chat_id = alice.receive_connection_offer(&record).await;
+    alice.outbound_service().run_once().await;
+
+    // Queue enough messages behind the forwarded request for it to land in a
+    // chunk before the queue is drained
+    for idx in 0..MAX_ACCUMULATED_MESSAGES {
+        let content = MimiContent::simple_markdown_message("Hello alice".into(), [idx as u8; 16]);
+        charlie
+            .send_message(charlie_chat_id, content, None, MarkChatAsRead::No)
+            .await
+            .unwrap();
+    }
+    charlie.outbound_service().run_once().await;
+
+    let (mut stream, responder) = alice2.listen_queue().await.unwrap();
+    let mut processor = QsStreamProcessor::new(Some(responder));
+    let processed = loop {
+        let event = timeout(std::time::Duration::from_secs(5), stream.next())
+            .await
+            .expect("the backlog should be streamed")
+            .expect("the stream should stay open")
+            .unwrap();
+        let drained = matches!(event.event, Some(listen_response::Event::Empty(_)));
+        match processor.process_event(&alice2, event).await {
+            QsProcessEventResult::Accumulated | QsProcessEventResult::Ignored => (),
+            QsProcessEventResult::FullyProcessed { processed } => {
+                assert!(!drained, "the request should be in an earlier chunk");
+                break processed;
+            }
+            QsProcessEventResult::PartiallyProcessed { dropped, .. } => {
+                panic!("the sibling dropped {dropped} messages")
+            }
+        }
+    };
+
+    // The app notifies after each chunk, so the request is not held back
+    // until the queue is drained
     assert_eq!(processed.new_connections, vec![chat_id]);
     assert_eq!(
         alice2.user_profile(bob.user_id()).await.display_name,
