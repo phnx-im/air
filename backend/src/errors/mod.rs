@@ -361,6 +361,8 @@ pub(crate) enum ResyncClientError {
     /// Invalid assisted message.
     #[error("Invalid assisted message")]
     InvalidMessage,
+    #[error("Resync would turn a virtual-client leaf into a regular leaf")]
+    VcLeafDowngrade,
     #[error("Error processing message: {0}")]
     ProcessingError(#[from] ProcessAssistedMessageError),
     #[error("Error processing message: {0}")]
@@ -377,9 +379,10 @@ impl From<ResyncClientError> for Status {
     fn from(e: ResyncClientError) -> Self {
         let msg = e.to_string();
         match e {
-            ResyncClientError::InvalidMessage | ResyncClientError::ClientReferences(_) => {
-                Status::invalid_argument(msg)
-            }
+            // Without status details, so the client drops the resync instead of retrying it.
+            ResyncClientError::InvalidMessage
+            | ResyncClientError::VcLeafDowngrade
+            | ResyncClientError::ClientReferences(_) => Status::invalid_argument(msg),
             ResyncClientError::ProcessingError(error) => {
                 error!(%error, "Failed to process assisted message");
                 Status::internal("Error processing message")
