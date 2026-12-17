@@ -8,6 +8,7 @@ import 'package:air/core/core.dart';
 import 'package:air/ds/components/button/button.dart';
 import 'package:air/ds/foundations/foundations.dart';
 import 'package:air/l10n/l10n.dart';
+import 'package:air/platform/app_settings.dart';
 import 'package:camera/camera.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
@@ -129,11 +130,19 @@ void _disposeCamera(ScannerCamera camera) {
 /// Why the scanner cannot use the camera.
 enum _CameraProblem { permissionDenied, unavailable }
 
+/// Handles a payload that the scanner found, and returns whether the scan is
+/// done.
+///
+/// A handler that throws leaves the scan running, the same as one that returns
+/// false.
+typedef QrScanHandler<T> = FutureOr<bool> Function(T payload);
+
 /// Scans a QR code with the camera.
 ///
-/// Fills the available space with the camera feed and calls [onScanned] once,
-/// with the first payload that [decode] returns. Frames that arrive while a
-/// decode is running are dropped.
+/// Shows the camera feed in the largest rounded square that fits and calls
+/// [onScanned] with each payload that [decode] returns, until [onScanned]
+/// returns true. The scanner then releases the camera. Frames that arrive
+/// while a decode or [onScanned] is running are dropped.
 class QrScannerView<T extends Object> extends StatefulWidget {
   const QrScannerView({
     super.key,
@@ -142,16 +151,23 @@ class QrScannerView<T extends Object> extends StatefulWidget {
     required this.onScanned,
     required this.manualEntryLabel,
     required this.onManualEntry,
+    this.openSettings = openAppSettings,
   });
 
   final ScannerCameraOpener openCamera;
   final QrFrameDecoder<T> decode;
-  final ValueChanged<T> onScanned;
+  final QrScanHandler<T> onScanned;
 
-  /// Label of the button that replaces the scanner when the camera cannot be
-  /// used.
+  /// Label of the button that leads to manual entry, offered whenever the
+  /// scanner cannot use the camera.
   final String manualEntryLabel;
   final VoidCallback onManualEntry;
+
+  /// Opens the system settings, where the user can allow the camera.
+  ///
+  /// Offered next to manual entry while camera access is denied. The scanner
+  /// tries the camera again once the app is back in the foreground.
+  final Future<void> Function() openSettings;
 
   @override
   State<QrScannerView<T>> createState() => _QrScannerViewState<T>();
@@ -165,10 +181,15 @@ class _QrScannerViewState<T extends Object> extends State<QrScannerView<T>>
   /// False while the app is not in the foreground.
   bool _foreground = true;
   bool _opening = false;
-  bool _decoding = false;
 
-  /// Set once a payload is found, to report only one.
+  /// True while a frame is decoded or its payload handled.
+  bool _busy = false;
+
+  /// Set once [QrScannerView.onScanned] accepted a payload, to stop scanning.
   bool _handled = false;
+
+  /// Set when the user went to the system settings to allow the camera.
+  bool _retryOnResume = false;
 
   @override
   void initState() {
@@ -186,18 +207,27 @@ class _QrScannerViewState<T extends Object> extends State<QrScannerView<T>>
 
   // The camera plugin leaves the camera running in the background. We release
   // it when the app leaves the foreground and open it again on return. A
-  // problem is not retried, since on Android the retry would ask for a denied
-  // permission again right away.
+  // problem is retried only after a visit to the system settings, since on
+  // Android the retry would ask for a denied permission again right away.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     switch (state) {
       case .resumed:
         _foreground = true;
+        if (_retryOnResume) {
+          _retryOnResume = false;
+          setState(() => _problem = null);
+        }
         if (_problem == null) unawaited(_open());
       case .inactive || .hidden || .paused || .detached:
         _foreground = false;
         if (_camera != null) setState(_release);
     }
+  }
+
+  void _openSettings() {
+    _retryOnResume = true;
+    unawaited(widget.openSettings());
   }
 
   Future<void> _open() async {
@@ -245,48 +275,76 @@ class _QrScannerViewState<T extends Object> extends State<QrScannerView<T>>
   }
 
   Future<void> _onFrame(LumaFrame frame) async {
-    if (_decoding || _handled || _camera == null || !mounted) return;
-    _decoding = true;
-    final stopwatch = Stopwatch()..start();
-    T? payload;
+    if (_busy || _handled || _camera == null || !mounted) return;
+    _busy = true;
     try {
-      payload = await widget.decode(context, frame);
+      final payload = await _decode(frame);
+      if (payload == null || _handled || !mounted) return;
+      final bool done;
+      try {
+        done = await widget.onScanned(payload);
+      } on Object catch (error, stackTrace) {
+        _log.warning('failed to handle a scanned payload', error, stackTrace);
+        return;
+      }
+      if (!done || _handled || !mounted) return;
+      _handled = true;
+      setState(_release);
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<T?> _decode(LumaFrame frame) async {
+    final stopwatch = Stopwatch()..start();
+    try {
+      return await widget.decode(context, frame);
     } on Object catch (error, stackTrace) {
       _log.warning('failed to decode a camera frame', error, stackTrace);
+      return null;
     } finally {
-      _decoding = false;
+      _log.fine(
+        'decoding a ${frame.width}x${frame.height} frame with '
+        '${frame.bytesPerRow} bytes per row took '
+        '${stopwatch.elapsedMilliseconds} ms',
+      );
     }
-    _log.fine(
-      'decoding a ${frame.width}x${frame.height} frame with '
-      '${frame.bytesPerRow} bytes per row took '
-      '${stopwatch.elapsedMilliseconds} ms',
-    );
-
-    if (payload == null || _handled || !mounted) return;
-    _handled = true;
-    setState(_release);
-    widget.onScanned(payload);
   }
 
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
+    final palette = SemanticPalette.of(context);
     final camera = _camera;
+    final manualEntry = (
+      label: widget.manualEntryLabel,
+      onPressed: widget.onManualEntry,
+    );
 
-    return switch (_problem) {
-      .permissionDenied => _ScannerMessage(
-        message: loc.qrScanner_permissionDenied,
-        manualEntryLabel: widget.manualEntryLabel,
-        onManualEntry: widget.onManualEntry,
+    return AspectRatio(
+      aspectRatio: 1,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(CornerRadius.px16),
+        child: ColoredBox(
+          color: palette.backgroundBase.secondary,
+          child: switch (_problem) {
+            .permissionDenied => _ScannerMessage(
+              message: loc.qrScanner_cameraAccessNeeded,
+              actions: [
+                (label: loc.qrScanner_openSettings, onPressed: _openSettings),
+                manualEntry,
+              ],
+            ),
+            .unavailable => _ScannerMessage(
+              message: loc.qrScanner_cameraUnavailable,
+              actions: [manualEntry],
+            ),
+            null when camera != null => _CameraFeed(camera: camera),
+            null => const _ScannerPlaceholder(),
+          },
+        ),
       ),
-      .unavailable => _ScannerMessage(
-        message: loc.qrScanner_cameraUnavailable,
-        manualEntryLabel: widget.manualEntryLabel,
-        onManualEntry: widget.onManualEntry,
-      ),
-      null when camera != null => _CameraFeed(camera: camera),
-      null => const _ScannerPlaceholder(),
-    };
+    );
   }
 }
 
@@ -359,17 +417,12 @@ class _TapToFocus extends StatelessWidget {
   }
 }
 
-/// Explains why the camera cannot be used and offers manual entry.
+/// Explains why the camera cannot be used and offers ways on.
 class _ScannerMessage extends StatelessWidget {
-  const _ScannerMessage({
-    required this.message,
-    required this.manualEntryLabel,
-    required this.onManualEntry,
-  });
+  const _ScannerMessage({required this.message, required this.actions});
 
   final String message;
-  final String manualEntryLabel;
-  final VoidCallback onManualEntry;
+  final List<({String label, VoidCallback onPressed})> actions;
 
   @override
   Widget build(BuildContext context) {
@@ -388,11 +441,17 @@ class _ScannerMessage extends StatelessWidget {
                 textAlign: .center,
                 style: typeScale.body.s.style(color: palette.text.secondary),
               ),
-              Button(
-                type: .secondary,
-                label: manualEntryLabel,
-                onPressed: onManualEntry,
-              ),
+              for (final action in actions)
+                // A button sizes to its label, and some languages have labels
+                // wider than a small scanner.
+                FittedBox(
+                  fit: .scaleDown,
+                  child: Button(
+                    type: .secondary,
+                    label: action.label,
+                    onPressed: action.onPressed,
+                  ),
+                ),
             ],
           ),
         ),

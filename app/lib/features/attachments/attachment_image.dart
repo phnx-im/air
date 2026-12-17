@@ -229,7 +229,11 @@ class _UnclassifiedAttachmentImageState
       if (!mounted || isAnimated == null) return;
       setState(() => _isAnimated = isAnimated);
     } catch (e, st) {
-      _log.severe('Failed to classify attachment', e, st);
+      _log.severe(
+        'Failed to classify attachment ${widget.attachment.attachmentId}',
+        e,
+        st,
+      );
     }
   }
 

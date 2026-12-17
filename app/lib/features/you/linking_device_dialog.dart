@@ -225,7 +225,6 @@ class _ScanQrCodePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = SemanticPalette.of(context);
     final loc = AppLocalizations.of(context);
 
     return Column(
@@ -237,22 +236,15 @@ class _ScanQrCodePage extends StatelessWidget {
           onBack: onBack,
         ),
         const SizedBox(height: S.s24),
-        AspectRatio(
-          aspectRatio: 1,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(CornerRadius.px16),
-            child: ColoredBox(
-              color: palette.backgroundBase.secondary,
-              child: QrScannerView(
-                openCamera: openCamera,
-                decode: decodeLinkingQr,
-                onScanned: onCodeScanned,
-                manualEntryLabel:
-                    loc.linkedDevicesScreen_linkDialog_enterNumericCode,
-                onManualEntry: onEnterNumericCode,
-              ),
-            ),
-          ),
+        QrScannerView(
+          openCamera: openCamera,
+          decode: decodeLinkingQr,
+          onScanned: (code) {
+            onCodeScanned(code);
+            return true;
+          },
+          manualEntryLabel: loc.linkedDevicesScreen_linkDialog_enterNumericCode,
+          onManualEntry: onEnterNumericCode,
         ),
       ],
     );

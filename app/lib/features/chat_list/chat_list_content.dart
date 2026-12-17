@@ -49,6 +49,7 @@ class ChatListContent extends HookWidget {
     this.header = const SizedBox.shrink(),
     this.headerHeight = 0,
     this.onScrollOffset,
+    this.scrollController,
     this.shareMode = false,
   });
 
@@ -62,6 +63,9 @@ class ChatListContent extends HookWidget {
   /// Reports the offset as the list moves, for a header that reveals its title
   /// once rows slide under it.
   final ValueChanged<double>? onScrollOffset;
+
+  /// See [ChatList.controller].
+  final ScrollController? scrollController;
 
   /// Whether the list asks which chat to send shared content to (instead of
   /// navigating to a chat).
@@ -139,6 +143,7 @@ class ChatListContent extends HookWidget {
         );
       },
       cacheExtent: const ScrollCacheExtent.viewport(3),
+      controller: scrollController,
       onScrollOffset: onScrollOffset,
     );
 

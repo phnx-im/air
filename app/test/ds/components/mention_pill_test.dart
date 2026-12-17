@@ -75,14 +75,21 @@ void main() {
     expect(color, darkSemanticPalette.function.link);
   });
 
-  testWidgets('dark mentions of the reader brighten the warning color', (
+  testWidgets('dark mentions of the reader show the mention color as is', (
     tester,
   ) async {
     final color = await _darkLabelColor(tester, .me);
-    final warning = darkSemanticPalette.function.warning.primary;
 
-    expect(color, isNotNull);
-    expect(color!.computeLuminance(), greaterThan(warning.computeLuminance()));
+    expect(color, darkSemanticPalette.function.mention.primary);
+  });
+
+  test('mentions of the reader fill with the mention chip as is', () {
+    for (final palette in [lightSemanticPalette, darkSemanticPalette]) {
+      expect(
+        MentionPillTokens.fill(palette, .me),
+        palette.function.mention.secondary,
+      );
+    }
   });
 
   for (final (description, onTap, cursor) in [

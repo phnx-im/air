@@ -209,32 +209,19 @@ void main() {
 
       expect(find.byType(MuteButton), findsOneWidget);
       expect(find.text('Add people'), findsOneWidget);
-      expect(find.text('Leave'), findsOneWidget);
-      expect(find.text('Delete'), findsOneWidget);
+      expect(find.text('Leave group'), findsOneWidget);
+      expect(find.text('Delete group'), findsOneWidget);
     });
 
     testWidgets('offers only deleting once the chat is inactive', (
       tester,
     ) async {
-      final group = chats[2];
-      final inactive = UiChatDetails(
-        id: group.id,
-        status: const UiChatStatus.inactive(UiInactiveChat(pastMembers: [])),
-        chatType: group.chatType,
-        lastUsed: group.lastUsed,
-        unreadMessages: group.unreadMessages,
-        isApq: group.isApq,
-        isSelfChat: group.isSelfChat,
-        pendingCommitFailed: group.pendingCommitFailed,
-        resyncFailed: group.resyncFailed,
-        unreadMentions: 0,
-      );
-      await tester.pumpWidget(buildSubject(chat: inactive));
+      await tester.pumpWidget(buildSubject(chat: _inactive(chats[2])));
 
       expect(find.byType(MuteButton), findsNothing);
       expect(find.text('Add people'), findsNothing);
-      expect(find.text('Leave'), findsNothing);
-      expect(find.text('Delete'), findsOneWidget);
+      expect(find.text('Leave group'), findsNothing);
+      expect(find.text('Delete group'), findsOneWidget);
     });
 
     group('delete', () {
@@ -242,13 +229,40 @@ void main() {
 
       Future<void> confirmDeletion(WidgetTester tester) async {
         await tester.pumpWidget(buildSubject());
-        await tester.ensureVisible(find.text('Delete'));
+        await tester.ensureVisible(find.text('Delete group'));
+        await tester.tap(find.text('Delete group'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Delete'));
         await tester.pumpAndSettle();
-        // The dialog's confirm button sits above the button that opened it.
-        await tester.tap(find.text('Delete').last);
-        await tester.pumpAndSettle();
       }
+
+      testWidgets('confirmation names the group', (tester) async {
+        await tester.pumpWidget(buildSubject());
+        await tester.ensureVisible(find.text('Delete group'));
+        await tester.tap(find.text('Delete group'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Delete group?'), findsOneWidget);
+        expect(find.textContaining('in the group “Group”'), findsOneWidget);
+      });
+
+      testWidgets('confirmation for an inactive group only mentions the list', (
+        tester,
+      ) async {
+        await tester.pumpWidget(buildSubject(chat: _inactive(chats[2])));
+        await tester.ensureVisible(find.text('Delete group'));
+        await tester.tap(find.text('Delete group'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Delete group?'), findsOneWidget);
+        expect(
+          find.text(
+            'The group and its message history will be deleted from your '
+            'chats list.',
+          ),
+          findsOneWidget,
+        );
+      });
 
       testWidgets('deletes the chat and closes it once confirmed', (
         tester,
@@ -275,3 +289,16 @@ void main() {
     });
   });
 }
+
+UiChatDetails _inactive(UiChatDetails group) => UiChatDetails(
+  id: group.id,
+  status: const UiChatStatus.inactive(UiInactiveChat(pastMembers: [])),
+  chatType: group.chatType,
+  lastUsed: group.lastUsed,
+  unreadMessages: group.unreadMessages,
+  isApq: group.isApq,
+  isSelfChat: group.isSelfChat,
+  pendingCommitFailed: group.pendingCommitFailed,
+  resyncFailed: group.resyncFailed,
+  unreadMentions: 0,
+);

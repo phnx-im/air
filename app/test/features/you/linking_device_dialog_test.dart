@@ -283,13 +283,25 @@ void main() {
       expect(camera.disposed, isTrue);
     });
 
-    testWidgets('offers the numeric code when the camera is denied', (
+    testWidgets('offers the settings when the camera is denied', (
       tester,
     ) async {
       await pumpModal(
         tester,
         openCamera: () async =>
             throw CameraException('CameraAccessDenied', 'denied'),
+        decode: (_, _) async => null,
+        startLinkSession: (_, _) => throw StateError('not linking'),
+      );
+
+      expect(find.text('Open settings'), findsOneWidget);
+      expect(find.text('Enter numeric code'), findsOneWidget);
+    });
+
+    testWidgets('offers the numeric code without a camera', (tester) async {
+      await pumpModal(
+        tester,
+        openCamera: () async => null,
         decode: (_, _) async => null,
         startLinkSession: (_, _) => throw StateError('not linking'),
       );

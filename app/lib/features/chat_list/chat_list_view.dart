@@ -7,17 +7,20 @@ import 'package:air/ds/foundations/foundations.dart';
 import 'package:air/ds/patterns/list_header/list_header_tokens.dart';
 import 'package:air/features/chat_list/chat_list_content.dart';
 import 'package:air/features/chat_list/chat_list_header.dart';
+import 'package:air/features/navigation/scroll_to_top.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Where the scrollbar track stops above the bottom edge, short of the fade so
 /// the thumb stays legible against it.
 const _scrollbarBottomInset = S.s64;
 
-class ChatListView extends StatefulWidget {
+class ChatListView extends HookWidget {
   const ChatListView({
     super.key,
     this.scaffold = false,
     this.shareMode = false,
+    this.scrollToTop,
   });
 
   final bool scaffold;
@@ -25,24 +28,18 @@ class ChatListView extends StatefulWidget {
   /// See [ChatListContent.shareMode].
   final bool shareMode;
 
-  @override
-  State<ChatListView> createState() => _ChatListViewState();
-}
-
-class _ChatListViewState extends State<ChatListView> {
-  /// The list's offset, watched by the header, which reveals its title pill as
-  /// rows slide under it. Kept off `setState` so a scroll never rebuilds the
-  /// list itself.
-  final _scrollOffset = ValueNotifier<double>(0);
-
-  @override
-  void dispose() {
-    _scrollOffset.dispose();
-    super.dispose();
-  }
+  /// Scrolls the list to the top whenever it notifies.
+  final Listenable? scrollToTop;
 
   @override
   Widget build(BuildContext context) {
+    // The list's offset, watched by the header, which reveals its title pill as
+    // rows slide under it. Not state, so a scroll never rebuilds the list
+    // itself.
+    final scrollOffset = useValueNotifier(0.0);
+    final scrollController = useScrollController();
+    useScrollToTop(scrollToTop, scrollController);
+
     // The phone list is the full-screen base surface, so the floating tab
     // bar's wash lifts off it. Desktop publishes its own panel surface.
     final bgColor = PanelSurface.colorOf(context);
@@ -60,17 +57,18 @@ class _ChatListViewState extends State<ChatListView> {
       trackBottom: _scrollbarBottomInset,
       child: ChatListContent(
         header: _Header(
-          scrollOffset: _scrollOffset,
+          scrollOffset: scrollOffset,
           topInset: safeTop,
-          shareMode: widget.shareMode,
+          shareMode: shareMode,
         ),
         headerHeight: headerHeight,
-        onScrollOffset: (offset) => _scrollOffset.value = offset,
-        shareMode: widget.shareMode,
+        onScrollOffset: (offset) => scrollOffset.value = offset,
+        scrollController: scrollController,
+        shareMode: shareMode,
       ),
     );
     final surface = PanelSurface(color: bgColor, child: container);
-    return widget.scaffold
+    return scaffold
         ? Scaffold(
             backgroundColor: bgColor,
             body: Stack(

@@ -8,7 +8,7 @@
 //! contains the installers, `releases.json` with one entry per listed
 //! release, and the `appcast.xml` that WinSparkle reads.
 //! The appcast is rendered from `releases.json`, which is the only state we
-//! read back. Installers are immutable once uploaded.
+//! read back. Versioned installers are immutable once uploaded.
 //!
 //! Every release has one installer per arch. The appcast lists them as
 //! enclosures of one item, and WinSparkle picks the one for the arch it was
@@ -17,6 +17,11 @@
 //! Release candidates wait in `windows/rc/`, which has no appcast. They are
 //! built to check the stable appcast, and promotion copies one to stable
 //! unchanged.
+//!
+//! Stable also has `Air-<arch>-Setup.exe`, a copy of the newest release's
+//! installer for each arch. A download page can link these fixed names
+//! without an update per release. Unlike the versioned installers they
+//! change with each promotion, which is why they are cached only briefly.
 //!
 //! The installers are signed for the updater in CI before the upload, so
 //! this task never sees a private key. CI writes each signature next to its
@@ -79,6 +84,13 @@ impl Track {
             Self::Rc => false,
         }
     }
+
+    fn has_fixed_names(self) -> bool {
+        match self {
+            Self::Stable => true,
+            Self::Nightly | Self::Rc => false,
+        }
+    }
 }
 
 impl fmt::Display for Track {
@@ -106,6 +118,12 @@ impl Arch {
             Self::X64 => "x64",
             Self::Arm64 => "arm64",
         }
+    }
+
+    /// Name of the copy of the newest installer for this arch, in tracks
+    /// with fixed names.
+    fn fixed_installer_name(self) -> String {
+        format!("Air-{self}-Setup.exe")
     }
 }
 
@@ -385,6 +403,31 @@ fn add_release(releases: &mut Vec<Release>, release: Release) -> Result<bool> {
     Ok(true)
 }
 
+/// Installers of the newest release, if the track copies them to fixed names.
+fn fixed_name_installers(track: Track, releases: &[Release]) -> &[Installer] {
+    if !track.has_fixed_names() {
+        return &[];
+    }
+    let Some(newest) = releases.first() else {
+        return &[];
+    };
+    &newest.installers
+}
+
+/// Files that writing the track keeps in its folder. It deletes all others.
+fn kept_files(track: Track, releases: &[Release]) -> Vec<String> {
+    let mut kept = vec![RELEASES_FILE.to_owned(), APPCAST_FILE.to_owned()];
+    for release in releases {
+        for installer in &release.installers {
+            kept.push(installer.file.clone());
+        }
+    }
+    for installer in fixed_name_installers(track, releases) {
+        kept.push(installer.arch.fixed_installer_name());
+    }
+    kept
+}
+
 fn render_appcast(track: Track, folder_url: &str, releases: &[Release]) -> Result<String> {
     let template = AppcastTemplate {
         title: match track {
@@ -502,7 +545,7 @@ impl Bucket {
     ///
     /// `sources` maps each arch to a local path or an `s3://` URI. The track
     /// is written in both cases. A re-run after a failed upload then repairs
-    /// the appcast and the pruning.
+    /// the appcast, the fixed names and the pruning.
     fn add_to_track(
         &self,
         track: Track,
@@ -545,8 +588,10 @@ impl Bucket {
     /// Uploads `releases` and, if the track has one, the appcast rendered
     /// from them, then deletes the installers they no longer list.
     ///
-    /// The installer of a new release must already be uploaded, and an
-    /// installer is only deleted once no appcast refers to it.
+    /// In a track with fixed names it also copies the installers of the
+    /// newest release to them, server-side. The installers of a new release
+    /// must already be uploaded, and an installer is only deleted once no
+    /// appcast refers to it.
     fn write_track(&self, track: Track, releases: &[Release]) -> Result<()> {
         let folder = track_folder(track);
         let folder_url = format!("{}/{folder}", self.base_url);
@@ -563,15 +608,19 @@ impl Bucket {
             )?;
             println!("Appcast\t: {folder_url}/{APPCAST_FILE}");
         }
+        for installer in fixed_name_installers(track, releases) {
+            let source = self.uri(&format!("{folder}/{}", installer.file));
+            let fixed_name = installer.arch.fixed_installer_name();
+            let key = format!("{folder}/{fixed_name}");
+            self.cp(&source, &key, CONTENT_TYPE, INDEX_CACHE_CONTROL)?;
+            println!("Latest\t: {folder_url}/{fixed_name}");
+        }
 
-        let listed: Vec<&str> = releases
-            .iter()
-            .flat_map(|r| &r.installers)
-            .map(|installer| installer.file.as_str())
-            .collect();
+        let kept = kept_files(track, releases);
+        let prefix = format!("{folder}/");
         for key in self.list(&folder)? {
-            let name = key.strip_prefix(&format!("{folder}/")).unwrap_or(&key);
-            if [RELEASES_FILE, APPCAST_FILE].contains(&name) || listed.contains(&name) {
+            let name = key.strip_prefix(&prefix).unwrap_or(&key);
+            if kept.iter().any(|file| file == name) {
                 continue;
             }
             let aws_args = &self.endpoint_args;
@@ -824,6 +873,52 @@ mod tests {
     fn rejects_a_build_older_than_the_newest() {
         let mut releases = vec![release(5)];
         assert!(add_release(&mut releases, release(4)).is_err());
+    }
+
+    #[test]
+    fn stable_copies_the_newest_release_to_fixed_names() {
+        assert_eq!(
+            fixed_name_installers(Track::Stable, &[release(2), release(1)]),
+            release(2).installers
+        );
+    }
+
+    #[test]
+    fn only_stable_has_fixed_names() {
+        for track in [Track::Nightly, Track::Rc] {
+            assert!(
+                fixed_name_installers(track, &[release(1)]).is_empty(),
+                "{track}"
+            );
+        }
+        assert!(fixed_name_installers(Track::Stable, &[]).is_empty());
+    }
+
+    #[test]
+    fn fixed_names_never_look_like_versioned_installers() {
+        for arch in Arch::ALL {
+            assert!(
+                parse_file_name(&arch.fixed_installer_name()).is_err(),
+                "{arch}"
+            );
+        }
+    }
+
+    #[test]
+    fn stable_keeps_its_fixed_names() {
+        assert_eq!(
+            kept_files(Track::Stable, &[release(2), release(1)]),
+            [
+                RELEASES_FILE,
+                APPCAST_FILE,
+                "Air-0.25.0-2-x64-Setup.exe",
+                "Air-0.25.0-2-arm64-Setup.exe",
+                "Air-0.25.0-1-x64-Setup.exe",
+                "Air-0.25.0-1-arm64-Setup.exe",
+                "Air-x64-Setup.exe",
+                "Air-arm64-Setup.exe",
+            ]
+        );
     }
 
     #[test]

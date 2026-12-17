@@ -36,6 +36,9 @@ class AddUsernameDialog extends HookWidget {
 
     final palette = SemanticPalette.of(context);
     final loc = AppLocalizations.of(context);
+    final hasUsername = context.select(
+      (UserCubit cubit) => cubit.state.usernames.isNotEmpty,
+    );
     final hintStyle = typeScale.body.xs.style(color: palette.text.tertiary);
 
     // The field carries no validator of its own, so the message is host state,
@@ -74,7 +77,9 @@ class AddUsernameDialog extends HookWidget {
             controller: controller,
             focusNode: focusNode,
             inputFormatters: const [UsernameInputFormatter()],
-            hintText: loc.usernameScreen_inputHint,
+            hintText: hasUsername
+                ? loc.usernameScreen_inputHint_another
+                : loc.usernameScreen_inputHint_first,
             errorText: errorText.value,
             onChanged: (_) {
               if (usernameExists.value) {

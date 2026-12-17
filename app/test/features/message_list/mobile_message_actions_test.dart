@@ -6,6 +6,8 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart' show kSecondaryButton;
+import 'package:flutter/services.dart' show SystemChannels;
+import 'package:air/core/api/markdown.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -587,5 +589,119 @@ void main() {
         );
       });
     });
+
+    group('links', () {
+      const body = 'See example.com/docs';
+
+      setUp(() => messageListCubit.setState([_linkMessage(body)]));
+
+      /// Right-clicks the message at the point [at] picks from its text box.
+      Future<void> rightClick(
+        WidgetTester tester,
+        Offset Function(Rect text) at,
+      ) async {
+        tester.view.physicalSize = _testSize;
+        addTearDown(tester.view.resetPhysicalSize);
+        await tester.pumpWidget(buildSubject(platform: TargetPlatform.macOS));
+        await tester.pump();
+        await tester.tapAt(
+          at(tester.getRect(find.text(body))),
+          buttons: kSecondaryButton,
+        );
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('leads the desktop menu with Copy link on a link', (
+        tester,
+      ) async {
+        String? copied;
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async {
+            if (call.method == 'Clipboard.setData') {
+              copied = (call.arguments as Map)['text'] as String;
+            }
+            return null;
+          },
+        );
+        addTearDown(
+          () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            SystemChannels.platform,
+            null,
+          ),
+        );
+
+        await rightClick(tester, (r) => r.centerRight - const Offset(4, 0));
+
+        final copyLink = tester.getTopLeft(find.text('Copy link')).dy;
+        expect(copyLink, lessThan(tester.getTopLeft(find.text('React')).dy));
+
+        await tester.tap(find.text('Copy link'));
+        await tester.pumpAndSettle();
+        expect(copied, 'https://example.com/docs');
+      });
+
+      testWidgets('omits Copy link off the link', (tester) async {
+        await rightClick(tester, (r) => r.centerLeft + const Offset(4, 0));
+
+        expect(find.text('React'), findsOneWidget);
+        expect(find.text('Copy link'), findsNothing);
+      });
+    });
   });
+}
+
+/// A message reading "See " followed by a scheme-less link.
+UiChatMessage _linkMessage(String body) {
+  const prefix = 'See ';
+  final url = body.substring(prefix.length);
+  return UiChatMessage(
+    id: 1.messageId(),
+    chatId: _chatId,
+    timestamp: DateTime.parse('2023-01-01T00:00:00.000Z'),
+    message: UiMessage_Content(
+      UiContentMessage(
+        sender: 2.userId(),
+        sent: true,
+        edited: false,
+        content: UiMimiContent(
+          plainBody: body,
+          topicId: Uint8List(0),
+          content: MessageContent(
+            elements: [
+              RangedBlockElement(
+                start: 0,
+                end: body.length,
+                element: BlockElement_Paragraph([
+                  const RangedInlineElement(
+                    start: 0,
+                    end: prefix.length,
+                    element: InlineElement_Text(prefix),
+                  ),
+                  RangedInlineElement(
+                    start: prefix.length,
+                    end: body.length,
+                    element: InlineElement_Link(
+                      destUrl: url,
+                      children: [
+                        RangedInlineElement(
+                          start: prefix.length,
+                          end: body.length,
+                          element: InlineElement_Text(url),
+                        ),
+                      ],
+                    ),
+                  ),
+                ]),
+              ),
+            ],
+          ),
+          attachments: [],
+        ),
+      ),
+    ),
+    status: UiMessageStatus.sent,
+    reactions: [],
+    mentions: [],
+  );
 }

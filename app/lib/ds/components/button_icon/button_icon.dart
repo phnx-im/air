@@ -33,6 +33,7 @@ class ButtonIcon extends StatelessWidget {
     this.enableBackdropBlur = true,
     this.onPressed,
     this.onLongPress,
+    this.hovered,
   }) : assert(
          icon != null || iconWidget != null,
          'ButtonIcon needs a glyph: pass icon or iconWidget',
@@ -77,6 +78,10 @@ class ButtonIcon extends StatelessWidget {
   final VoidCallback? onPressed;
   final VoidCallback? onLongPress;
 
+  /// Hover state tracked by the host, for a button inside a larger hover area.
+  /// See [StateLayer.hovered].
+  final bool? hovered;
+
   @override
   Widget build(BuildContext context) {
     final palette = SemanticPalette.of(context);
@@ -107,6 +112,7 @@ class ButtonIcon extends StatelessWidget {
         enabled: enabled,
         onTap: onPressed,
         onLongPress: onLongPress,
+        hovered: hovered,
         hoverLift: HoverLift.always,
         background: _Surface(
           variant: variant,

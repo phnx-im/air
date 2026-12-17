@@ -4,26 +4,63 @@
 
 import 'dart:io';
 
+import 'package:air/core/core.dart';
 import 'package:air/ds/components/button/button.dart';
+import 'package:air/features/user/user_cubit.dart';
 import 'package:air/features/you/add_username_dialog.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:air/l10n/app_localizations.dart';
 import 'package:air/l10n/l10n.dart';
+import 'package:mocktail/mocktail.dart';
 
 import '../../helpers.dart';
+import '../../mocks.dart';
 
 void main() {
   group('AddUsernameDialogTest', () {
-    Widget buildSubject({bool inProgress = false}) => Builder(
-      builder: (context) {
-        return MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: testThemeData(MediaQuery.platformBrightnessOf(context)),
-          localizationsDelegates: appLocalizationsDelegates,
-          home: AddUsernameDialog(inProgress: inProgress),
+    final loc = lookupAppLocalizations(const Locale('en'));
+
+    late MockUserCubit userCubit;
+
+    setUp(() {
+      userCubit = MockUserCubit();
+      when(() => userCubit.state).thenReturn(MockUiUser(id: 1));
+    });
+
+    Widget buildSubject({bool inProgress = false}) =>
+        BlocProvider<UserCubit>.value(
+          value: userCubit,
+          child: Builder(
+            builder: (context) {
+              return MaterialApp(
+                debugShowCheckedModeBanner: false,
+                theme: testThemeData(MediaQuery.platformBrightnessOf(context)),
+                localizationsDelegates: appLocalizationsDelegates,
+                home: AddUsernameDialog(inProgress: inProgress),
+              );
+            },
+          ),
         );
-      },
-    );
+
+    testWidgets('asks for a first username', (tester) async {
+      await tester.pumpWidget(buildSubject());
+
+      expect(find.text(loc.usernameScreen_inputHint_first), findsOneWidget);
+      expect(find.text(loc.usernameScreen_inputHint_another), findsNothing);
+    });
+
+    testWidgets('asks for another username', (tester) async {
+      when(() => userCubit.state).thenReturn(
+        MockUiUser(id: 1, usernames: const [UiUsername(plaintext: 'ellie')]),
+      );
+
+      await tester.pumpWidget(buildSubject());
+
+      expect(find.text(loc.usernameScreen_inputHint_another), findsOneWidget);
+      expect(find.text(loc.usernameScreen_inputHint_first), findsNothing);
+    });
 
     testWidgets('renders correctly', (tester) async {
       await tester.pumpWidget(buildSubject());

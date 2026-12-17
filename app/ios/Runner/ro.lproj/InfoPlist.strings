@@ -1,4 +1,4 @@
 CFBundleDisplayName = "Air";
-NSCameraUsageDescription = "Air folosește camera foto ca să puteți face fotografii pentru conversații și să scanați codul QR când asociați un dispozitiv.";
+NSCameraUsageDescription = "Air folosește camera foto ca să puteți face fotografii pentru conversații și să scanați coduri QR pentru a adăuga contacte și a asocia dispozitive.";
 NSPhotoLibraryUsageDescription = "Air folosește biblioteca foto ca să puteți trimite fotografii în conversații și să setați fotografia de profil și fotografiile grupurilor.";
 NSPhotoLibraryAddUsageDescription = "Air salvează fotografiile și videoclipurile din conversații în biblioteca foto.";

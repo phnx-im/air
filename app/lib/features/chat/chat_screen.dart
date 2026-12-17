@@ -273,6 +273,10 @@ class _ChatScreenViewState extends State<ChatScreenView> {
     } else if (!isConfirmed) {
       footer = const SizedBox.shrink();
     }
+    final isNotice =
+        footer is _ClosedRequestFooter ||
+        footer is _InactiveChatFooter ||
+        footer is _BlockedChatFooter;
 
     final scaffold = Scaffold(
       backgroundColor: MessageListView.backgroundColor(context),
@@ -299,14 +303,19 @@ class _ChatScreenViewState extends State<ChatScreenView> {
             ),
           Positioned.fill(
             top: null,
-            child: SafeArea(
-              top: false,
-              minimum: const EdgeInsets.only(bottom: S.s12),
-              child: _MeasureHeight(
-                onChange: (height) {
-                  _scrollToBottomController.composerHeight.value = height;
-                },
-                child: footer,
+            child: ColoredBox(
+              color: isNotice
+                  ? MessageListView.backgroundColor(context)
+                  : Colors.transparent,
+              child: SafeArea(
+                top: false,
+                minimum: const EdgeInsets.only(bottom: S.s12),
+                child: _MeasureHeight(
+                  onChange: (height) {
+                    _scrollToBottomController.composerHeight.value = height;
+                  },
+                  child: footer,
+                ),
               ),
             ),
           ),

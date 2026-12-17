@@ -85,6 +85,37 @@ void sizeView(WidgetTester tester, Size size) {
   });
 }
 
+/// A router that shows [home] as its only page and takes the system back, as
+/// the app's router does.
+///
+/// A widget that listens to the system back, such as a `BackButtonListener`,
+/// needs a router above it. Create the config once per app. A new config
+/// replaces the navigator, and with it every route pushed on it.
+RouterConfig<Object> homeRouterConfig(Widget home) => RouterConfig(
+  routerDelegate: _HomeRouterDelegate(home),
+  backButtonDispatcher: RootBackButtonDispatcher(),
+);
+
+class _HomeRouterDelegate extends RouterDelegate<Object>
+    with ChangeNotifier, PopNavigatorRouterDelegateMixin<Object> {
+  _HomeRouterDelegate(this.home);
+
+  final Widget home;
+
+  @override
+  final navigatorKey = GlobalKey<NavigatorState>();
+
+  @override
+  Widget build(BuildContext context) => Navigator(
+    key: navigatorKey,
+    pages: [MaterialPage<void>(child: home)],
+    onDidRemovePage: (_) {},
+  );
+
+  @override
+  Future<void> setNewRoutePath(Object configuration) async {}
+}
+
 /// Raises a soft keyboard [keyboard] logical pixels tall for the rest of the
 /// test.
 void raiseKeyboard(WidgetTester tester, double keyboard) {
