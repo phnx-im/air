@@ -63,7 +63,6 @@ async fn main() -> anyhow::Result<()> {
             let options = airbackend::qs::SealKeyPackagesOptions {
                 threads,
                 dry_run: args.dry_run,
-                delete_corrupt: args.delete_corrupt,
             };
             let summary = airbackend::qs::seal_key_packages(&configuration.database, options)
                 .await

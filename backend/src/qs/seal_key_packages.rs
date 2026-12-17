@@ -12,7 +12,7 @@ use mls_assist::openmls::{key_packages::KeyPackageIn, prelude::KeyPackage};
 use rayon::prelude::*;
 use sqlx::{AssertSqlSafe, PgPool, PgTransaction, query, query_as};
 use tls_codec::{DeserializeBytes, Serialize as _};
-use tracing::{info, warn};
+use tracing::info;
 use uuid::Uuid;
 
 use crate::{
@@ -33,18 +33,13 @@ pub struct SealKeyPackagesOptions {
     pub threads: usize,
     /// Seal and verify everything, but write nothing and take no lock
     pub dry_run: bool,
-    /// Delete rows that don't parse instead of aborting
-    pub delete_corrupt: bool,
 }
 
 /// What [`seal_key_packages`] changed.
 #[derive(Debug, Default)]
 pub struct SealKeyPackagesSummary {
     pub users: usize,
-    /// Includes rows deleted later with their staged batch
     pub sealed_rows: usize,
-    /// Rows that don't parse
-    pub corrupt_rows: usize,
 }
 
 /// A table holding key packages and how to rewrite it.
@@ -54,8 +49,6 @@ struct Table {
     select: &'static str,
     /// Sets the sealed key package `u.key_package` and its hash `u.hash`
     update: &'static str,
-    /// Deletes rows `$1` that don't parse
-    delete: &'static str,
 }
 
 const TABLES: [Table; 3] = [
@@ -67,7 +60,6 @@ const TABLES: [Table; 3] = [
         update: "UPDATE key_package t SET key_package = u.key_package
             FROM UNNEST($1::int4[], $2::bytea[], $3::bytea[]) AS u(id, key_package, hash)
             WHERE t.id = u.id",
-        delete: "DELETE FROM key_package WHERE id = ANY($1)",
     },
     Table {
         name: "apq_key_package",
@@ -77,7 +69,6 @@ const TABLES: [Table; 3] = [
         update: "UPDATE apq_key_package t SET key_package = u.key_package
             FROM UNNEST($1::int4[], $2::bytea[], $3::bytea[]) AS u(id, key_package, hash)
             WHERE t.id = u.id",
-        delete: "DELETE FROM apq_key_package WHERE id = ANY($1)",
     },
     Table {
         name: "qs_staged_key_package",
@@ -89,9 +80,6 @@ const TABLES: [Table; 3] = [
             SET key_package = u.key_package, key_package_hash = u.hash
             FROM UNNEST($1::int4[], $2::bytea[], $3::bytea[]) AS u(id, key_package, hash)
             WHERE t.id = u.id",
-        // A batch is only usable as a whole.
-        delete: "DELETE FROM qs_staged_key_package_batch WHERE id IN
-            (SELECT batch_id FROM qs_staged_key_package WHERE id = ANY($1))",
     },
 ];
 
@@ -160,14 +148,6 @@ async fn seal_all(
     for table in &TABLES {
         seal_table(&mut txn, &workers, &keys, table, options, &mut summary).await?;
     }
-    if summary.corrupt_rows > 0 && !options.delete_corrupt {
-        return Err(format!(
-            "{} rows don't parse, rerun with --delete-corrupt to delete them",
-            summary.corrupt_rows
-        )
-        .into());
-    }
-
     if options.dry_run {
         info!(?summary, "Dry run, rolling back");
         txn.rollback().await?;
@@ -220,38 +200,26 @@ async fn seal_table(
 
         let keys = keys.clone();
         let name = table.name;
-        let sealed: Vec<(i32, Option<SealedKeyPackage>)> = on_rayon(workers, move || {
+        let sealed: Vec<(i32, SealedKeyPackage)> = on_rayon(workers, move || {
             rows.into_par_iter()
                 .map(|(id, user_id, is_apq, stored)| {
                     seal_row(is_apq, &stored, &keys[&user_id])
-                        .map(|sealed| {
-                            if sealed.is_none() {
-                                warn!(table = name, id, %user_id, "Key package doesn't parse");
-                            }
-                            (id, sealed)
-                        })
+                        .map(|sealed| (id, sealed))
                         .map_err(|error| format!("{name} row {id}: {error}").into())
                 })
                 .collect::<Result<_, Error>>()
         })
         .await??;
 
-        let mut ids = Vec::new();
-        let mut key_packages = Vec::new();
-        let mut hashes = Vec::new();
-        let mut corrupt = Vec::new();
+        let mut ids = Vec::with_capacity(sealed.len());
+        let mut key_packages = Vec::with_capacity(sealed.len());
+        let mut hashes = Vec::with_capacity(sealed.len());
         for (id, sealed) in sealed {
-            match sealed {
-                Some(sealed) => {
-                    ids.push(id);
-                    key_packages.push(sealed.stored);
-                    hashes.push(sealed.plaintext_hash.to_vec());
-                }
-                None => corrupt.push(id),
-            }
+            ids.push(id);
+            key_packages.push(sealed.stored);
+            hashes.push(sealed.plaintext_hash.to_vec());
         }
         summary.sealed_rows += ids.len();
-        summary.corrupt_rows += corrupt.len();
         if options.dry_run {
             continue;
         }
@@ -261,12 +229,6 @@ async fn seal_table(
             .bind(&hashes)
             .execute(txn.as_mut())
             .await?;
-        if options.delete_corrupt {
-            query(AssertSqlSafe(table.delete))
-                .bind(&corrupt)
-                .execute(txn.as_mut())
-                .await?;
-        }
     }
     info!(table = table.name, elapsed = ?started.elapsed(), "Sealed table");
     Ok(())
@@ -274,20 +236,18 @@ async fn seal_table(
 
 /// Seals a legacy row.
 ///
-/// Returns `None` if the row doesn't parse.
+/// Fails if the row doesn't parse.
 fn seal_row(
     is_apq: bool,
     stored: &[u8],
     keys: &FriendshipTokenKeys,
-) -> Result<Option<SealedKeyPackage>, Error> {
-    let Some(plaintext) = decode_legacy(is_apq, stored) else {
-        return Ok(None);
-    };
-    Ok(Some(SealedKeyPackage::seal(
+) -> Result<SealedKeyPackage, Error> {
+    let plaintext = decode_legacy(is_apq, stored).ok_or("key package doesn't parse")?;
+    Ok(SealedKeyPackage::seal(
         &plaintext,
         &keys.id,
         &keys.encryption_key,
-    )?))
+    )?)
 }
 
 /// Decodes a key package stored in the legacy, unsealed format.
@@ -328,11 +288,10 @@ mod tests {
     use crate::qs::key_package::{KeyPackageKind, StorableKeyPackage, open_key_package};
     use crate::qs::staged_key_package::tests::{build_apq_key_package, build_key_package};
 
-    fn options(dry_run: bool, delete_corrupt: bool) -> SealKeyPackagesOptions {
+    fn options(dry_run: bool) -> SealKeyPackagesOptions {
         SealKeyPackagesOptions {
             threads: 2,
             dry_run,
-            delete_corrupt,
         }
     }
 
@@ -420,14 +379,6 @@ mod tests {
         Ok(())
     }
 
-    async fn count(pool: &PgPool, table: &str) -> anyhow::Result<i64> {
-        Ok(
-            query_scalar(AssertSqlSafe(format!("SELECT count(*) FROM {table}")))
-                .fetch_one(pool)
-                .await?,
-        )
-    }
-
     #[sqlx::test]
     async fn converts_legacy_user(pool: PgPool) -> anyhow::Result<()> {
         let (user_id, token) = insert_legacy_user(&pool).await?;
@@ -447,12 +398,9 @@ mod tests {
         )
         .await?;
 
-        let summary = run(&pool, options(false, false)).await?;
+        let summary = run(&pool, options(false)).await?;
 
-        assert_eq!(
-            (summary.users, summary.sealed_rows, summary.corrupt_rows),
-            (1, 4, 0)
-        );
+        assert_eq!((summary.users, summary.sealed_rows), (1, 4));
         let remaining: Option<Vec<u8>> =
             query_scalar("SELECT friendship_token FROM qs_user_record WHERE user_id = $1")
                 .bind(user_id)
@@ -525,25 +473,11 @@ mod tests {
     }
 
     #[sqlx::test]
-    async fn deletes_unparsable_rows_on_request(pool: PgPool) -> anyhow::Result<()> {
-        insert_user_with_corrupt_rows(&pool).await?;
-
-        let summary = run(&pool, options(false, true)).await?;
-
-        assert_eq!(summary.corrupt_rows, 3);
-        assert_eq!(count(&pool, "key_package").await?, 1);
-        assert_eq!(count(&pool, "apq_key_package").await?, 0);
-        assert_eq!(count(&pool, "qs_staged_key_package_batch").await?, 0);
-        assert_eq!(count(&pool, "qs_staged_key_package").await?, 0);
-        Ok(())
-    }
-
-    #[sqlx::test]
     async fn unparsable_rows_abort(pool: PgPool) -> anyhow::Result<()> {
         insert_user_with_corrupt_rows(&pool).await?;
         let before = snapshot(&pool).await?;
 
-        assert!(run(&pool, options(false, false)).await.is_err());
+        assert!(run(&pool, options(false)).await.is_err());
 
         assert_eq!(snapshot(&pool).await?, before);
         Ok(())
@@ -561,7 +495,7 @@ mod tests {
         .await?;
         let before = snapshot(&pool).await?;
 
-        let summary = run(&pool, options(true, false)).await?;
+        let summary = run(&pool, options(true)).await?;
 
         assert_eq!((summary.users, summary.sealed_rows), (1, 1));
         assert_eq!(snapshot(&pool).await?, before);

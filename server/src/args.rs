@@ -31,9 +31,6 @@ pub struct SealKeyPackagesArgs {
     /// Seal and verify everything, but write nothing and take no lock
     #[arg(long)]
     pub dry_run: bool,
-    /// Delete key packages that don't parse instead of aborting
-    #[arg(long)]
-    pub delete_corrupt: bool,
 }
 
 #[derive(clap::Args)]
