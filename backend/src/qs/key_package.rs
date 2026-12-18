@@ -256,8 +256,14 @@ pub(super) trait StorableKeyPackage: Sized + Send + Sync + 'static {
                 tracing::error!(%error, "Failed to fetch key package");
             })?;
 
-        let keys = FriendshipTokenKeys::derive(friendship_token)?;
-        let key_package = Self::from_plaintext(open_key_package(&stored, Self::KIND, &keys)?)?;
+        // Deriving the keys and opening are CPU bound
+        let friendship_token = friendship_token.clone();
+        let plaintext = spawn_blocking(move || {
+            let keys = FriendshipTokenKeys::derive(&friendship_token)?;
+            open_key_package(&stored, Self::KIND, &keys)
+        })
+        .await??;
+        let key_package = Self::from_plaintext(plaintext)?;
 
         transaction.commit().await?;
 
