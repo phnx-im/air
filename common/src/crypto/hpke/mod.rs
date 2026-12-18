@@ -24,11 +24,30 @@ use crate::identifiers::{ClientConfig, SealedClientReference};
 
 use super::{
     RawKey,
-    errors::{DecryptionError, EncryptionError, RandomnessError},
-    secrets::SecretBytes,
+    errors::{DecryptionError, EncryptionError, KeyGenerationError, RandomnessError},
+    secrets::{Secret, SecretBytes},
 };
 
+mod ml_kem_1024_p384;
 pub mod trait_impls;
+
+/// HPKE cipher suite of an [`HpkeKeyType`].
+pub enum HpkeSuite {
+    /// [`HPKE_CONFIG`] through OpenMLS's crypto provider
+    X25519,
+    /// `MLKEM1024-P384` (KEM `0x0051`, draft-ietf-hpke-pq), HKDF-SHA384 and
+    /// AES-256-GCM through hpke-rs's libcrux backend
+    MlKem1024P384,
+}
+
+/// Marker type of an [`EncryptionKey`] and [`DecryptionKey`] that fixes their
+/// HPKE cipher suite.
+pub trait HpkeKeyType {
+    const SUITE: HpkeSuite;
+}
+
+/// Size of the seed [`DecryptionKey::derive`] derives a key pair from.
+pub const HPKE_KEY_SEED_SIZE: usize = 32;
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -55,28 +74,36 @@ impl<KT> EncryptionKey<KT> {
         }
     }
 
-    /// Encrypts `plain_txt` to this key. Returns
+    #[cfg(any(test, feature = "test_utils"))]
+    pub fn new_for_test(bytes: Vec<u8>) -> Self {
+        Self::new(bytes)
+    }
+}
+
+impl<KT: HpkeKeyType> EncryptionKey<KT> {
+    /// Encrypts `plain_txt` to this key with `KT`'s suite. Returns
     /// [`EncryptionError::EncryptionError`] if HPKE sealing fails, for example
-    /// because the key isn't a valid public key for [`HPKE_CONFIG`].
-    pub(crate) fn encrypt(
+    /// because the key isn't a valid public key for the suite.
+    pub fn encrypt(
         &self,
         info: &[u8],
         aad: &[u8],
         plain_txt: &[u8],
     ) -> Result<HpkeCiphertext, EncryptionError> {
-        let rust_crypto = OpenMlsRustCrypto::default();
-        rust_crypto
-            .crypto()
-            .hpke_seal(HPKE_CONFIG, &self.key, info, aad, plain_txt)
-            .map_err(|error| {
-                error!(%error, "HPKE seal failed");
-                EncryptionError::EncryptionError
-            })
-    }
-
-    #[cfg(any(test, feature = "test_utils"))]
-    pub fn new_for_test(bytes: Vec<u8>) -> Self {
-        Self::new(bytes)
+        match KT::SUITE {
+            HpkeSuite::X25519 => OpenMlsRustCrypto::default()
+                .crypto()
+                .hpke_seal(HPKE_CONFIG, &self.key, info, aad, plain_txt)
+                .map_err(|error| {
+                    error!(%error, "HPKE seal failed");
+                    EncryptionError::EncryptionError
+                }),
+            HpkeSuite::MlKem1024P384 => ml_kem_1024_p384::seal(&self.key, info, aad, plain_txt)
+                .map_err(|error| {
+                    error!(%error, "HPKE seal failed");
+                    EncryptionError::EncryptionError
+                }),
+        }
     }
 }
 
@@ -116,17 +143,26 @@ impl<KT> DecryptionKey<KT> {
         }
     }
 
+    pub fn encryption_key(&self) -> &EncryptionKey<KT> {
+        &self.encryption_key
+    }
+}
+
+impl<KT: HpkeKeyType> DecryptionKey<KT> {
     pub fn decrypt(
         &self,
         info: &[u8],
         aad: &[u8],
         ct: &HpkeCiphertext,
     ) -> Result<Vec<u8>, DecryptionError> {
-        let rust_crypto = OpenMlsRustCrypto::default();
-        rust_crypto
-            .crypto()
-            .hpke_open(HPKE_CONFIG, ct, &self.decryption_key, info, aad)
-            .map_err(|_| DecryptionError::DecryptionError)
+        match KT::SUITE {
+            HpkeSuite::X25519 => OpenMlsRustCrypto::default()
+                .crypto()
+                .hpke_open(HPKE_CONFIG, ct, &self.decryption_key, info, aad)
+                .map_err(|_| DecryptionError::DecryptionError),
+            HpkeSuite::MlKem1024P384 => ml_kem_1024_p384::open(&self.decryption_key, info, aad, ct)
+                .map_err(|_| DecryptionError::DecryptionError),
+        }
     }
 
     pub fn generate() -> Result<Self, RandomnessError> {
@@ -134,26 +170,49 @@ impl<KT> DecryptionKey<KT> {
         let key_seed = Zeroizing::new(
             provider
                 .rand()
-                .random_array::<32>()
+                .random_array::<HPKE_KEY_SEED_SIZE>()
                 .map_err(|_| RandomnessError::InsufficientRandomness)?,
         );
-        let keypair = provider
-            .crypto()
-            .derive_hpke_keypair(HPKE_CONFIG, key_seed.as_slice())
-            .map_err(|_| RandomnessError::InsufficientRandomness)?;
-        Ok(Self::new(
-            keypair.private,
-            EncryptionKey::new(keypair.public),
-        ))
+        Self::derive(&Secret::from(*key_seed)).map_err(|_| RandomnessError::InsufficientRandomness)
     }
 
-    pub fn encryption_key(&self) -> &EncryptionKey<KT> {
-        &self.encryption_key
+    /// Derives a key pair from `seed` with HPKE's `DeriveKeyPair` for `KT`'s
+    /// suite. The same seed always yields the same key pair.
+    ///
+    /// Returns [`KeyGenerationError::HpkeKeyPairDerivation`] if the derivation
+    /// fails.
+    pub fn derive(seed: &Secret<HPKE_KEY_SEED_SIZE>) -> Result<Self, KeyGenerationError> {
+        match KT::SUITE {
+            HpkeSuite::X25519 => {
+                let keypair = OpenMlsRustCrypto::default()
+                    .crypto()
+                    .derive_hpke_keypair(HPKE_CONFIG, seed.secret())
+                    .map_err(|error| {
+                        error!(?error, "HPKE key pair derivation failed");
+                        KeyGenerationError::HpkeKeyPairDerivation
+                    })?;
+                Ok(Self::new(
+                    keypair.private,
+                    EncryptionKey::new(keypair.public),
+                ))
+            }
+            HpkeSuite::MlKem1024P384 => {
+                let (decryption_key, encryption_key) =
+                    ml_kem_1024_p384::derive_key_pair(seed.secret()).map_err(|error| {
+                        error!(%error, "HPKE key pair derivation failed");
+                        KeyGenerationError::HpkeKeyPairDerivation
+                    })?;
+                Ok(Self {
+                    decryption_key,
+                    encryption_key: EncryptionKey::new(encryption_key),
+                })
+            }
+        }
     }
 }
 
 // TODO: We might want to properly fix AAD and Info at some point.
-pub trait HpkeEncryptable<KT, HpkeCiphertextType: From<HpkeCiphertext>>:
+pub trait HpkeEncryptable<KT: HpkeKeyType, HpkeCiphertextType: From<HpkeCiphertext>>:
     tls_codec::Serialize
 {
     /// Encrypts the data with the given encryption key. Returns
@@ -173,7 +232,7 @@ pub trait HpkeEncryptable<KT, HpkeCiphertextType: From<HpkeCiphertext>>:
     }
 }
 
-pub trait HpkeDecryptable<KT, HpkeCiphertextType: AsRef<HpkeCiphertext>>:
+pub trait HpkeDecryptable<KT: HpkeKeyType, HpkeCiphertextType: AsRef<HpkeCiphertext>>:
     tls_codec::DeserializeBytes + Sized
 {
     fn decrypt(
@@ -191,6 +250,11 @@ pub trait HpkeDecryptable<KT, HpkeCiphertextType: AsRef<HpkeCiphertext>>:
 }
 
 pub struct JoinerInfoKeyType;
+
+impl HpkeKeyType for JoinerInfoKeyType {
+    const SUITE: HpkeSuite = HpkeSuite::X25519;
+}
+
 pub type JoinerInfoEncryptionKey = EncryptionKey<JoinerInfoKeyType>;
 
 // We need this From trait, because we have to work with the hpke init key from
@@ -224,6 +288,10 @@ pub struct ClientIdKeyType;
 pub type ClientIdEncryptionKey = EncryptionKey<ClientIdKeyType>;
 
 impl RawKey for ClientIdKeyType {}
+
+impl HpkeKeyType for ClientIdKeyType {
+    const SUITE: HpkeSuite = HpkeSuite::X25519;
+}
 
 impl ClientIdEncryptionKey {
     pub fn seal_client_config(

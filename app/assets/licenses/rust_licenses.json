@@ -1828,8 +1828,78 @@
           "repository": "https://github.com/rust-lang/libc"
         },
         {
+          "name": "libcrux-aead",
+          "version": "0.0.10",
+          "repository": "https://github.com/cryspen/libcrux"
+        },
+        {
+          "name": "libcrux-aes",
+          "version": "0.0.10",
+          "repository": "https://github.com/cryspen/libcrux"
+        },
+        {
+          "name": "libcrux-chacha20poly1305",
+          "version": "0.0.10",
+          "repository": "https://github.com/cryspen/libcrux"
+        },
+        {
+          "name": "libcrux-curve25519",
+          "version": "0.0.9",
+          "repository": "https://github.com/cryspen/libcrux"
+        },
+        {
+          "name": "libcrux-ecdh",
+          "version": "0.0.9",
+          "repository": "https://github.com/cryspen/libcrux"
+        },
+        {
+          "name": "libcrux-hacl-rs",
+          "version": "0.0.6",
+          "repository": "https://github.com/cryspen/libcrux"
+        },
+        {
+          "name": "libcrux-hkdf",
+          "version": "0.0.9",
+          "repository": "https://github.com/cryspen/libcrux"
+        },
+        {
+          "name": "libcrux-hmac-drbg",
+          "version": "0.0.2",
+          "repository": "https://github.com/cryspen/libcrux"
+        },
+        {
+          "name": "libcrux-hmac",
+          "version": "0.0.9",
+          "repository": "https://github.com/cryspen/libcrux"
+        },
+        {
           "name": "libcrux-intrinsics",
           "version": "0.0.9",
+          "repository": "https://github.com/cryspen/libcrux"
+        },
+        {
+          "name": "libcrux-kem",
+          "version": "0.0.10",
+          "repository": "https://github.com/cryspen/libcrux"
+        },
+        {
+          "name": "libcrux-macros",
+          "version": "0.0.4",
+          "repository": "https://github.com/cryspen/libcrux"
+        },
+        {
+          "name": "libcrux-ml-kem",
+          "version": "0.0.11",
+          "repository": "https://github.com/cryspen/libcrux"
+        },
+        {
+          "name": "libcrux-p256",
+          "version": "0.0.9",
+          "repository": "https://github.com/cryspen/libcrux"
+        },
+        {
+          "name": "libcrux-p384",
+          "version": "0.0.1",
           "repository": "https://github.com/cryspen/libcrux"
         },
         {
@@ -1838,8 +1908,18 @@
           "repository": "https://github.com/cryspen/libcrux"
         },
         {
+          "name": "libcrux-poly1305",
+          "version": "0.0.7",
+          "repository": "https://github.com/cryspen/libcrux"
+        },
+        {
           "name": "libcrux-secrets",
           "version": "0.0.7",
+          "repository": "https://github.com/cryspen/libcrux"
+        },
+        {
+          "name": "libcrux-sha2",
+          "version": "0.0.9",
           "repository": "https://github.com/cryspen/libcrux"
         },
         {
@@ -3595,6 +3675,11 @@
       "used_by": [
         {
           "name": "hpke-rs-crypto",
+          "version": "0.8.0",
+          "repository": "https://github.com/celabshq/libcrux"
+        },
+        {
+          "name": "hpke-rs-libcrux",
           "version": "0.8.0",
           "repository": "https://github.com/celabshq/libcrux"
         },

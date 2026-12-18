@@ -6,7 +6,7 @@ use thiserror::Error;
 use tonic::Status;
 use tracing::error;
 
-use crate::{errors::StorageError, qs::staged_key_package::StageKeyPackageError};
+use crate::qs::{key_package::KeyPackageStorageError, staged_key_package::StageKeyPackageError};
 
 // === Client ===
 
@@ -91,6 +91,9 @@ pub(crate) enum QsPublishKeyPackagesError {
     /// User not found
     #[error("User not found")]
     UnknownUser,
+    /// Key package isn't valid TLS
+    #[error("Invalid KeyPackage TLS")]
+    InvalidKeyPackageTls,
     /// Invalid KeyPackage
     #[error("Invalid KeyPackage")]
     InvalidKeyPackage,
@@ -99,8 +102,8 @@ pub(crate) enum QsPublishKeyPackagesError {
     MultipleLastResortKeyPackages,
 }
 
-impl From<StorageError> for QsPublishKeyPackagesError {
-    fn from(error: StorageError) -> Self {
+impl From<KeyPackageStorageError> for QsPublishKeyPackagesError {
+    fn from(error: KeyPackageStorageError) -> Self {
         error!(%error, "Error publishing key packages");
         Self::StorageError
     }
@@ -118,7 +121,8 @@ impl From<QsPublishKeyPackagesError> for Status {
         let msg = e.to_string();
         match e {
             QsPublishKeyPackagesError::StorageError => Status::internal(msg),
-            QsPublishKeyPackagesError::InvalidKeyPackage
+            QsPublishKeyPackagesError::InvalidKeyPackageTls
+            | QsPublishKeyPackagesError::InvalidKeyPackage
             | QsPublishKeyPackagesError::MultipleLastResortKeyPackages => {
                 Status::invalid_argument(msg)
             }
@@ -142,7 +146,7 @@ pub(crate) enum QsStageKeyPackagesError {
     #[error(transparent)]
     Stage(#[from] StageKeyPackageError),
     #[error(transparent)]
-    Codec(#[from] aircommon::codec::Error),
+    KeyPackageStorage(#[from] KeyPackageStorageError),
 }
 
 impl From<QsStageKeyPackagesError> for Status {
@@ -163,8 +167,8 @@ impl From<QsStageKeyPackagesError> for Status {
                 error!(%error, "Failed to stage key packages");
                 Status::internal("Storage error")
             }
-            QsStageKeyPackagesError::Codec(error) => {
-                error!(%error, "Failed to encode key package");
+            QsStageKeyPackagesError::KeyPackageStorage(error) => {
+                error!(%error, "Failed to seal or store key packages");
                 Status::internal("Storage error")
             }
         }

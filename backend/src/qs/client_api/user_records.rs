@@ -2,9 +2,12 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use aircommon::messages::client_qs::{
-    CreateClientRecordParams, CreateClientRecordResponse, CreateUserRecordParams,
-    CreateUserRecordResponse, DeleteUserRecordParams, UpdateUserRecordParams,
+use aircommon::{
+    identifiers::QsUserId,
+    messages::client_qs::{
+        CreateClientRecordParams, CreateClientRecordResponse, CreateUserRecordParams,
+        CreateUserRecordResponse, DeleteUserRecordParams, UpdateUserRecordParams,
+    },
 };
 
 use crate::{
@@ -30,12 +33,16 @@ impl Qs {
         } = params;
 
         let user_record =
-            UserRecord::new_and_store(&self.db_pool, user_record_auth_key, friendship_token)
-                .await
-                .map_err(|error| {
-                    tracing::error!(%error, "Error creating and storing new user record");
+            UserRecord::new(QsUserId::random(), user_record_auth_key, &friendship_token).map_err(
+                |error| {
+                    tracing::error!(%error, "Error deriving friendship token keys");
                     QsCreateUserError::StorageError
-                })?;
+                },
+            )?;
+        user_record.store(&self.db_pool).await.map_err(|error| {
+            tracing::error!(%error, "Error storing new user record");
+            QsCreateUserError::StorageError
+        })?;
 
         let create_client_params = CreateClientRecordParams {
             sender: user_record.user_id,
@@ -70,11 +77,11 @@ impl Qs {
             friendship_token,
         } = params;
 
-        let user_record = UserRecord {
-            user_id: sender,
-            verifying_key: user_record_auth_key,
-            friendship_token,
-        };
+        let user_record = UserRecord::new(sender, user_record_auth_key, &friendship_token)
+            .map_err(|error| {
+                tracing::error!(%error, "Error deriving friendship token keys");
+                QsUpdateUserError::StorageError
+            })?;
         let is_updated = user_record.update(&self.db_pool).await.map_err(|error| {
             tracing::error!(%error, "Error updating user record");
             QsUpdateUserError::StorageError

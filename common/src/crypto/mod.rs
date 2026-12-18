@@ -12,7 +12,7 @@
 #![allow(unused_variables)]
 use std::marker::PhantomData;
 
-use hpke::{DecryptionKey, EncryptionKey};
+use hpke::{DecryptionKey, EncryptionKey, HpkeKeyType, HpkeSuite};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use tls_codec::{TlsDeserializeBytes, TlsSerialize, TlsSize};
@@ -59,6 +59,10 @@ pub struct RatchetKeyType;
 pub type RatchetEncryptionKey = EncryptionKey<RatchetKeyType>;
 
 impl RawKey for RatchetKeyType {}
+
+impl HpkeKeyType for RatchetKeyType {
+    const SUITE: HpkeSuite = HpkeSuite::X25519;
+}
 
 pub type RatchetDecryptionKey = DecryptionKey<RatchetKeyType>;
 

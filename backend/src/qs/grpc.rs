@@ -8,7 +8,7 @@ use airprotos::{
     common::v1::ClientMetadata,
     queue_service::v1::{queue_service_server::QueueService, *},
     signed::{SignedNestedRequest, SignedRequest},
-    validation::{InvalidTlsExt, MissingFieldExt},
+    validation::MissingFieldExt,
 };
 
 use aircommon::{
@@ -16,8 +16,7 @@ use aircommon::{
     limits::{MAX_KEY_PACKAGE_BYTES, MAX_KEY_PACKAGE_REQUEST_BYTES, MAX_KEY_PACKAGES_PER_REQUEST},
     messages::client_qs::{
         CreateClientRecordParams, CreateUserRecordParams, DeleteClientRecordParams,
-        DeleteUserRecordParams, KeyPackageParams, PublishKeyPackagesParams,
-        UpdateClientRecordParams, UpdateUserRecordParams,
+        DeleteUserRecordParams, KeyPackageParams, UpdateClientRecordParams, UpdateUserRecordParams,
     },
     time::TimeStamp,
     virtual_client::KeyPackageBatchId,
@@ -399,15 +398,10 @@ impl QueueService for GrpcQs {
         } = self
             .verify_client_auth(RpcMethod::PublishKeyPackages, request)
             .await?;
-        let params = PublishKeyPackagesParams {
-            sender: client_id.ok_or_missing_field("client_id")?.try_into()?,
-            key_packages: key_packages
-                .into_iter()
-                .map(|key_package| key_package.try_into())
-                .collect::<Result<Vec<_>, _>>()
-                .invalid_tls("key_packages")?,
-        };
-        self.qs.qs_publish_key_packages(params).await?;
+        let sender = client_id.ok_or_missing_field("client_id")?.try_into()?;
+        self.qs
+            .qs_publish_key_packages(sender, key_packages)
+            .await?;
         Ok(Response::new(PublishKeyPackagesResponse {}))
     }
 
@@ -470,9 +464,9 @@ impl QueueService for GrpcQs {
         let params = KeyPackageParams {
             sender: request.sender.ok_or_missing_field("sender")?.try_into()?,
         };
-        let response = self.qs.qs_key_package(params).await?;
+        let key_package = self.qs.qs_key_package(params).await?;
         Ok(Response::new(KeyPackageResponse {
-            key_package: Some(response.key_package.try_into().tls_failed("key_package")?),
+            key_package: Some(key_package),
         }))
     }
 
@@ -502,11 +496,6 @@ impl QueueService for GrpcQs {
             .verify_client_auth(RpcMethod::PublishApqKeyPackages, request)
             .await?;
         let sender = client_id.ok_or_missing_field("client_id")?.try_into()?;
-        let apq_key_packages = apq_key_packages
-            .into_iter()
-            .map(|key_package| key_package.try_into())
-            .collect::<Result<Vec<_>, _>>()
-            .invalid_tls("key_packages")?;
         self.qs
             .qs_publish_apq_key_packages(sender, apq_key_packages)
             .await?;
@@ -522,7 +511,7 @@ impl QueueService for GrpcQs {
         let friendship_token = request.sender.ok_or_missing_field("sender")?.try_into()?;
         let key_package = self.qs.qs_apq_key_package(friendship_token).await?;
         Ok(Response::new(ApqKeyPackageResponse {
-            key_package: Some(key_package.try_into().tls_failed("key_package")?),
+            key_package: Some(key_package),
         }))
     }
 

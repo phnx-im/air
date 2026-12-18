@@ -1,16 +1,16 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT key_package, is_last_resort, is_apq\n                FROM qs_staged_key_package\n                WHERE batch_id = $1\n                ORDER BY id ASC",
+  "query": "SELECT key_package_hash, is_last_resort, is_apq\n                FROM qs_staged_key_package\n                WHERE batch_id = $1\n                ORDER BY id ASC",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "key_package",
+        "name": "key_package_hash",
         "type_info": "Bytea",
         "origin": {
           "Table": {
             "table": "qs_staged_key_package",
-            "name": "key_package"
+            "name": "key_package_hash"
           }
         }
       },
@@ -43,10 +43,10 @@
       ]
     },
     "nullable": [
-      false,
+      true,
       false,
       false
     ]
   },
-  "hash": "c98dc61abd094ea996f62fbd42ad825c0e56288a9f62eef8af6e1e85fc3cf65c"
+  "hash": "304c079b6609a9ba7d3776b2406fcc4a64a1595334a95ba54ec3840b1b583977"
 }

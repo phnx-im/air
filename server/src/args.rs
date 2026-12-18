@@ -19,6 +19,18 @@ pub enum Command {
     Code(CodeArgs),
     /// Usernames subcommands
     Username(UsernameArgs),
+    /// Seal all stored key packages while no server uses the database
+    SealKeyPackages(SealKeyPackagesArgs),
+}
+
+#[derive(clap::Args)]
+pub struct SealKeyPackagesArgs {
+    /// Threads to seal with, defaults to the number of CPUs
+    #[arg(long)]
+    pub threads: Option<usize>,
+    /// Seal and verify everything, but write nothing and take no lock
+    #[arg(long)]
+    pub dry_run: bool,
 }
 
 #[derive(clap::Args)]

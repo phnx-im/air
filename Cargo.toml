@@ -68,6 +68,9 @@ h2 = "0.4.12"
 hex = "0.4.3"
 hkdf = "0.13"
 hmac = { version = "0.13", features = ["zeroize"] }
+# Pinned because the QS stores key packages sealed under its draft
+# MLKEM1024-P384 KEM, and a KEM change would make them unreadable.
+hpke-rs = "=0.8.0"
 http = "1.5.0"
 http-body = "1.1.0"
 idna = "1.1.0"
