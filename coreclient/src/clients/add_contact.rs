@@ -113,9 +113,9 @@ impl CoreUser {
         };
 
         // Fetch a connection package from the AS. The AS redeems the token in
-        // the transaction that returns the package, NOT_FOUND leaves the token
-        // valid. Other errors leave the redemption unknown, so the token is
-        // given up.
+        // the transaction that returns the package, NOT_FOUND and a rate limit,
+        // which rejects before the AS, leave the token valid. Other errors
+        // leave the redemption unknown, so the token is given up.
         let (connection_package, connection_offer_responder) = match client
             .as_connect_username(hash, consumed.token.clone())
             .await
@@ -129,6 +129,15 @@ impl CoreUser {
                 )
                 .await;
                 return Ok(Err(AddUsernameContactError::UsernameNotFound));
+            }
+            Err(error) if error.is_resource_exhausted() => {
+                privacy_pass::restore_unredeemed_token(
+                    self.db(),
+                    OperationType::ConnectUsername,
+                    consumed,
+                )
+                .await;
+                return Err(error.into());
             }
             Err(error) if error.is_unknown_token_key_id() => {
                 // Not retried right away: the re-fetched batch should not
