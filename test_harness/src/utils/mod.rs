@@ -23,8 +23,8 @@ use airbackend::{
     qs::{PushNotificationError, PushNotificationProvider, Qs},
     relay_service::{RelayLimits, Rs},
     settings::{
-        BurstLimit, DatabaseSettings, IdentityRateLimitsSettings, RateLimitsSettings,
-        RegistrationPolicy,
+        BurstLimit, DatabaseSettings, IdentityRateLimitsSettings, IpRateLimitsSettings,
+        RateLimitsSettings, RegistrationPolicy,
     },
 };
 use aircommon::{
@@ -59,9 +59,9 @@ use crate::{
 const BASE_CONFIG: &str = include_str!("../../../server/configuration/base.yaml");
 const LOCAL_CONFIG: &str = include_str!("../../../server/configuration/local.yaml");
 
+/// Tests register many users from one address.
 const TEST_RATE_LIMITS: RateLimitsSettings = RateLimitsSettings {
-    period: Duration::from_millis(1),
-    burst: 1000,
+    ip: IpRateLimitsSettings::DISABLED,
     identity: NO_IDENTITY_RATE_LIMITS,
 };
 

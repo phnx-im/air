@@ -59,7 +59,7 @@ use crate::{
     client_ip::ClientIp,
     errors::auth_service::RedeemTokenError,
     listen_session::{ListenRequestHandler, spawn_listen_session},
-    rate_limiter::{Identity, RpcMethod, charge_identity},
+    rate_limiter::{Identity, RpcMethod, auth_failure, charge_identity},
     settings::IdentityRateLimitsSettings,
 };
 
@@ -147,8 +147,12 @@ impl GrpcAs {
     {
         let user_id = request.inner().user_id()?;
         let mut connection = self.acquire_connection().await?;
-        let client_verifying_key = load_client_verifying_key(&mut connection, &user_id).await?;
-        let payload = self.verify_request(request, &client_verifying_key)?;
+        let client_verifying_key = load_client_verifying_key(&mut connection, &user_id)
+            .await
+            .map_err(auth_failure)?;
+        let payload = self
+            .verify_request(request, &client_verifying_key)
+            .map_err(auth_failure)?;
         charge_identity(
             &mut connection,
             &self.identity_limits,
@@ -177,8 +181,12 @@ impl GrpcAs {
     {
         let hash = request.inner().username_hash()?;
         let mut connection = self.acquire_connection().await?;
-        let verifying_key = load_username_verifying_key(&mut connection, hash).await?;
-        let payload = self.verify_request(request, &verifying_key)?;
+        let verifying_key = load_username_verifying_key(&mut connection, hash)
+            .await
+            .map_err(auth_failure)?;
+        let payload = self
+            .verify_request(request, &verifying_key)
+            .map_err(auth_failure)?;
         charge_identity(
             &mut connection,
             &self.identity_limits,
@@ -509,11 +517,12 @@ impl auth_service_server::AuthService for GrpcAs {
             .ok_or_missing_field("hash")?
             .try_into()?;
         let mut connection = self.acquire_connection().await?;
-        let username_verifying_key = load_username_verifying_key(&mut connection, hash).await?;
-        let payload = self.verify_request::<_, PublishConnectionPackagesPayload>(
-            request,
-            &username_verifying_key,
-        )?;
+        let username_verifying_key = load_username_verifying_key(&mut connection, hash)
+            .await
+            .map_err(auth_failure)?;
+        let payload = self
+            .verify_request::<_, PublishConnectionPackagesPayload>(request, &username_verifying_key)
+            .map_err(auth_failure)?;
         charge_identity(
             &mut connection,
             &self.identity_limits,

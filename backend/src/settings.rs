@@ -9,6 +9,10 @@ use std::{
 };
 
 use aircommon::{DEFAULT_MAX_ATTACHMENT_SIZE, registration::ChallengeKind};
+use airprotos::{
+    auth_service::v1::auth_service_server, delivery_service::v1::delivery_service_server,
+    queue_service::v1::queue_service_server,
+};
 use chrono::{DateTime, Duration, Utc};
 use semver::Version;
 use serde::Deserialize;
@@ -236,32 +240,155 @@ impl DatabaseSettings {
     }
 }
 
-/// Limits on every request, by client address and by authenticated identity.
-///
-/// Each limit allows bursts of up to `burst` requests and replenishes one
-/// request every `period`.
-#[derive(Debug, Deserialize, Clone)]
+/// Limits on requests, by client address and by authenticated identity.
+#[derive(Debug, Deserialize, Clone, Default)]
 pub struct RateLimitsSettings {
-    /// Applies per client address, before the request is parsed.
-    #[serde(with = "duration_millis", default = "default_ip_period")]
-    pub period: std::time::Duration,
-    #[serde(default = "default_ip_burst")]
-    pub burst: u32,
+    /// Applies per client address to requests that do not authenticate as an
+    /// identity, and to failed authentications.
+    #[serde(default)]
+    pub ip: IpRateLimitsSettings,
     /// Applies per gRPC method and identity a request is authenticated as,
     /// after its signature is verified.
     #[serde(default)]
     pub identity: IdentityRateLimitsSettings,
 }
 
-impl Default for RateLimitsSettings {
-    fn default() -> Self {
-        Self {
-            period: default_ip_period(),
-            burst: default_ip_burst(),
-            identity: IdentityRateLimitsSettings::DEFAULT,
+/// Limits per gRPC method and client address.
+///
+/// Only methods that do not authenticate as an identity have a limit, so
+/// clients behind a shared address do not share one for their own requests.
+/// `authfailures` limits requests that fail to authenticate, per method.
+///
+/// E.g. `AIR_RATELIMITS_IP_METHODS_REGISTERUSER_BURST=50` overrides the burst
+/// of `RegisterUser`. A field left out falls back to the built-in limit.
+/// Methods without a built-in limit cannot be limited.
+#[derive(Debug, Deserialize, Clone)]
+pub struct IpRateLimitsSettings {
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    /// Overrides by gRPC method name, case-insensitive.
+    #[serde(default)]
+    pub methods: BTreeMap<String, BurstLimitOverride>,
+    #[serde(default)]
+    pub authfailures: BurstLimitOverride,
+}
+
+/// The limit of a gRPC method per client address.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IpMethodLimit {
+    /// The fully qualified gRPC service name.
+    pub service: &'static str,
+    pub method: &'static str,
+    pub limit: BurstLimit,
+}
+
+impl IpRateLimitsSettings {
+    pub const DEFAULT: Self = Self {
+        enabled: true,
+        methods: BTreeMap::new(),
+        authfailures: BurstLimitOverride {
+            burst: None,
+            period: None,
+        },
+    };
+
+    /// No limits per client address.
+    pub const DISABLED: Self = Self {
+        enabled: false,
+        methods: BTreeMap::new(),
+        authfailures: BurstLimitOverride {
+            burst: None,
+            period: None,
+        },
+    };
+
+    /// All methods with a limit, with their overrides applied.
+    pub fn method_limits(&self) -> Vec<IpMethodLimit> {
+        if !self.enabled {
+            return Vec::new();
         }
+        DEFAULT_IP_LIMITS
+            .iter()
+            .map(|&(service, method, limit)| {
+                let limit = self
+                    .methods
+                    .iter()
+                    .find(|(name, _)| name.eq_ignore_ascii_case(method))
+                    .map_or(limit, |(_, configured)| configured.or(limit));
+                IpMethodLimit {
+                    service,
+                    method,
+                    limit,
+                }
+            })
+            .collect()
+    }
+
+    /// Configured method names without a built-in limit, which are ignored.
+    pub fn unknown_methods(&self) -> impl Iterator<Item = &str> {
+        self.methods.keys().map(String::as_str).filter(|name| {
+            !DEFAULT_IP_LIMITS
+                .iter()
+                .any(|(_, method, _)| method.eq_ignore_ascii_case(name))
+        })
+    }
+
+    /// The limit of failed authentications per method, if enabled.
+    pub fn auth_failure_limit(&self) -> Option<BurstLimit> {
+        self.enabled
+            .then(|| self.authfailures.or(DEFAULT_AUTH_FAILURE_LIMIT))
     }
 }
+
+impl Default for IpRateLimitsSettings {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+const fn burst_limit(burst: u64, period_millis: u64) -> BurstLimit {
+    BurstLimit {
+        burst,
+        period: std::time::Duration::from_millis(period_millis),
+    }
+}
+
+const AS: &str = auth_service_server::SERVICE_NAME;
+const QS: &str = queue_service_server::SERVICE_NAME;
+const DS: &str = delivery_service_server::SERVICE_NAME;
+
+/// Limits per client address of the methods that do not authenticate as an
+/// identity.
+///
+/// Registration fits a group signing up together. Group key RPCs fit a newly
+/// linked device catching up on all its groups.
+const DEFAULT_IP_LIMITS: &[(&str, &str, BurstLimit)] = &[
+    (AS, "RegisterUser", burst_limit(20, 180_000)),
+    (AS, "CreateAdmissionSession", burst_limit(20, 180_000)),
+    (AS, "CheckInvitationCode", burst_limit(10, 60_000)),
+    (AS, "GetInvitationCodes", burst_limit(10, 60_000)),
+    (AS, "CreateUsername", burst_limit(20, 60_000)),
+    (AS, "CheckUsernameExists", burst_limit(30, 10_000)),
+    (AS, "ConnectUsername", burst_limit(30, 10_000)),
+    (AS, "GetRegistrationInfo", burst_limit(100, 1_000)),
+    (AS, "AsCredentials", burst_limit(100, 1_000)),
+    (AS, "GetUserProfile", burst_limit(500, 100)),
+    (QS, "CreateUser", burst_limit(20, 180_000)),
+    (QS, "QsEncryptionKey", burst_limit(100, 1_000)),
+    (QS, "KeyPackage", burst_limit(500, 100)),
+    (QS, "ApqKeyPackage", burst_limit(500, 100)),
+    (DS, "WelcomeInfo", burst_limit(500, 100)),
+    (DS, "ExternalCommitInfo", burst_limit(500, 100)),
+    (DS, "EpochSnapshot", burst_limit(500, 100)),
+    (DS, "ConnectionGroupInfo", burst_limit(500, 100)),
+    (DS, "JoinConnectionGroup", burst_limit(500, 100)),
+    (DS, "ApqJoinConnectionGroup", burst_limit(500, 100)),
+    (DS, "CloseConnectionGroup", burst_limit(500, 100)),
+    (DS, "ApqCloseConnectionGroup", burst_limit(500, 100)),
+];
+
+/// Failed authentications per client address and method.
+const DEFAULT_AUTH_FAILURE_LIMIT: BurstLimit = burst_limit(50, 10_000);
 
 /// Limits per gRPC method and authenticated identity.
 ///
@@ -617,13 +744,8 @@ fn default_1week() -> Duration {
     Duration::days(7)
 }
 
-/// Linking a device to an account with about 150 chats fits in one burst.
-fn default_ip_period() -> std::time::Duration {
-    std::time::Duration::from_millis(200)
-}
-
-fn default_ip_burst() -> u32 {
-    600
+fn default_true() -> bool {
+    true
 }
 
 /// A burst of 200 that refills at 4 requests per second.
@@ -798,6 +920,66 @@ mod tests {
                 period: std::time::Duration::from_millis(10),
             }
         );
+    }
+
+    fn ip_limit(settings: &RateLimitsSettings, method: &str) -> Option<BurstLimit> {
+        settings
+            .ip
+            .method_limits()
+            .into_iter()
+            .find(|limit| limit.method == method)
+            .map(|limit| limit.limit)
+    }
+
+    #[test]
+    fn ip_limits_apply_to_listed_methods_only() {
+        let settings = RateLimitsSettings::default();
+        assert_eq!(
+            ip_limit(&settings, "RegisterUser"),
+            Some(burst_limit(20, 180_000))
+        );
+        assert_eq!(ip_limit(&settings, "SendMessage"), None);
+        assert_eq!(
+            settings.ip.auth_failure_limit(),
+            Some(DEFAULT_AUTH_FAILURE_LIMIT)
+        );
+    }
+
+    #[test]
+    fn ip_limits_override_per_method() {
+        let settings: RateLimitsSettings = serde_json::from_value(json!({
+            "ip": {
+                "methods": {
+                    "registeruser": { "burst": 50 },
+                    "sendmessage": { "burst": 5, "period": 1000 },
+                },
+                "authfailures": { "period": 1000 },
+            },
+        }))
+        .unwrap();
+        assert_eq!(
+            ip_limit(&settings, "RegisterUser"),
+            Some(burst_limit(50, 180_000))
+        );
+        assert_eq!(ip_limit(&settings, "SendMessage"), None);
+        assert_eq!(
+            settings.ip.unknown_methods().collect::<Vec<_>>(),
+            ["sendmessage"]
+        );
+        assert_eq!(
+            settings.ip.auth_failure_limit(),
+            Some(burst_limit(DEFAULT_AUTH_FAILURE_LIMIT.burst, 1000))
+        );
+    }
+
+    #[test]
+    fn ip_limits_can_be_disabled() {
+        let settings: RateLimitsSettings = serde_json::from_value(json!({
+            "ip": { "enabled": false },
+        }))
+        .unwrap();
+        assert!(settings.ip.method_limits().is_empty());
+        assert_eq!(settings.ip.auth_failure_limit(), None);
     }
 
     #[test]

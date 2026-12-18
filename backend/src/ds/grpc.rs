@@ -64,7 +64,8 @@ use crate::{
     messages::intra_backend::{DsFanOutMessage, DsFanOutPayload},
     qs::QsConnector,
     rate_limiter::{
-        Identity, RpcMethod, charge_identity, charge_identity_in_transaction, recharge_identity,
+        Identity, RpcMethod, auth_failure, charge_identity, charge_identity_in_transaction,
+        recharge_identity,
     },
     settings::IdentityRateLimitsSettings,
 };
@@ -1223,7 +1224,8 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
             .map_err(InvalidSignature)?;
         self.as_connector
             .authenticate_user_credential(&credential)
-            .await?;
+            .await
+            .map_err(auth_failure)?;
 
         // Only after authentication, so a forged request cannot spend another
         // user's allowance.
@@ -1297,7 +1299,8 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
             .map_err(InvalidSignature)?;
         self.as_connector
             .authenticate_user_credential(&t_user_credential)
-            .await?;
+            .await
+            .map_err(auth_failure)?;
 
         // Only after authentication, so a forged request cannot spend another
         // user's allowance.
@@ -2863,11 +2866,11 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
                 let client_verifying_key = self
                     .load_client_verifying_key(&user_id)
                     .await?
-                    .ok_or_else(|| Status::not_found("user not found"))?;
+                    .ok_or_else(|| auth_failure(Status::not_found("user not found")))?;
 
                 let payload = request
                     .verify(&client_verifying_key)
-                    .map_err(InvalidSignature)?;
+                    .map_err(|error| auth_failure(InvalidSignature(error).into()))?;
                 let mut connection = self.acquire_connection().await?;
                 charge_identity(
                     &mut connection,
@@ -2959,11 +2962,11 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
                 let client_verifying_key = self
                     .load_client_verifying_key(&user_id)
                     .await?
-                    .ok_or_else(|| Status::not_found("user not found"))?;
+                    .ok_or_else(|| auth_failure(Status::not_found("user not found")))?;
 
                 let payload = request
                     .verify(&client_verifying_key)
-                    .map_err(InvalidSignature)?;
+                    .map_err(|error| auth_failure(InvalidSignature(error).into()))?;
                 let mut connection = self.acquire_connection().await?;
                 charge_identity(
                     &mut connection,

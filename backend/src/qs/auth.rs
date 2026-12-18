@@ -27,7 +27,7 @@ use crate::{
         grpc::GrpcQs,
         user_record::UserRecord,
     },
-    rate_limiter::{Identity, RpcMethod, charge_identity},
+    rate_limiter::{Identity, RpcMethod, auth_failure, charge_identity},
 };
 
 impl GrpcQs {
@@ -49,8 +49,10 @@ impl GrpcQs {
                 error!(%error, "failed to load user verifying key");
                 Status::internal("database error")
             })?
-            .ok_or_else(|| Status::not_found("unknown QS user"))?;
-        let payload = self.verify_request(request, &verifying_key)?;
+            .ok_or_else(|| auth_failure(Status::not_found("unknown QS user")))?;
+        let payload = self
+            .verify_request(request, &verifying_key)
+            .map_err(auth_failure)?;
         charge_identity(
             &mut connection,
             &self.identity_limits,
@@ -120,7 +122,7 @@ impl GrpcQs {
                 error!(%error, "failed to load client verifying key");
                 Status::internal("database error")
             })?
-            .ok_or_else(|| Status::not_found("unknown QS client"))?;
+            .ok_or_else(|| auth_failure(Status::not_found("unknown QS client")))?;
         match (scope, owner_state) {
             (ClientAuthScope::ActiveUser, OwnerState::Deleted) => {
                 return Err(Status::not_found("unknown QS client"));
@@ -128,7 +130,9 @@ impl GrpcQs {
             (ClientAuthScope::ActiveUser, OwnerState::Active)
             | (ClientAuthScope::Queue, OwnerState::Active | OwnerState::Deleted) => {}
         }
-        let payload = self.verify_request(request, &verifying_key)?;
+        let payload = self
+            .verify_request(request, &verifying_key)
+            .map_err(auth_failure)?;
         charge_identity(
             &mut connection,
             &self.identity_limits,

@@ -36,6 +36,7 @@ chrono.workspace = true
 clap = { workspace = true, features = ["derive"] }
 config.workspace = true
 futures-core.workspace = true
+governor.workspace = true
 http-body.workspace = true
 indexmap.workspace = true
 jsonwebtoken.workspace = true

@@ -7,13 +7,15 @@ use std::{
     collections::{HashMap, HashSet},
     net::SocketAddr,
     path::Path,
-    time::Duration,
 };
 
 use airbackend::{
     air_service::MaxDevices,
     qs::Qs,
-    settings::{DsSettings, RateLimitsSettings, RegistrationPolicy, RegistrationSettings},
+    settings::{
+        DsSettings, IpRateLimitsSettings, RateLimitsSettings, RegistrationPolicy,
+        RegistrationSettings,
+    },
     version::VersionPolicy,
 };
 use aircommon::{
@@ -233,8 +235,7 @@ impl TestBackendParams {
     pub fn no_rate_limits() -> Self {
         Self {
             rate_limits: Some(RateLimitsSettings {
-                period: Duration::from_millis(100),
-                burst: 10_000,
+                ip: IpRateLimitsSettings::DISABLED,
                 identity: NO_IDENTITY_RATE_LIMITS,
             }),
             ..Default::default()

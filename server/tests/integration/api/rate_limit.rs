@@ -4,9 +4,11 @@
 
 //! Server-side rate limiting.
 
-use std::time::Duration;
+use std::{collections::BTreeMap, time::Duration};
 
-use airbackend::settings::RateLimitsSettings;
+use airbackend::settings::{
+    BurstLimitOverride, IdentityRateLimitsSettings, IpRateLimitsSettings, RateLimitsSettings,
+};
 use aircoreclient::clients::MarkChatAsRead;
 use airserver_test_harness::utils::{
     NO_IDENTITY_RATE_LIMITS,
@@ -18,12 +20,20 @@ use tracing::{info, warn};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
 async fn rate_limited_message_is_held_and_sent_in_order() {
-    const PERIOD: Duration = Duration::from_millis(100);
+    const PERIOD: Duration = Duration::from_millis(500);
     let mut setup = TestBackend::single_with_params(TestBackendParams {
         rate_limits: Some(RateLimitsSettings {
-            period: PERIOD,
-            burst: 100, // must be large enough to survive setup calls
-            identity: NO_IDENTITY_RATE_LIMITS,
+            ip: IpRateLimitsSettings::DISABLED,
+            identity: IdentityRateLimitsSettings {
+                methods: BTreeMap::from([(
+                    "sendmessage".to_owned(),
+                    BurstLimitOverride {
+                        burst: Some(3),
+                        period: Some(PERIOD),
+                    },
+                )]),
+                ..NO_IDENTITY_RATE_LIMITS
+            },
         }),
         ..Default::default()
     })
@@ -41,15 +51,7 @@ async fn rate_limited_message_is_held_and_sent_in_order() {
     let mut held_id = None;
 
     // should stop with `resource_exhausted = true` at some point
-    for i in 0..10 {
-        // All requests from this host share one bucket. Cheap fetches empty it
-        // much faster than it refills, so the send right after is limited.
-        for _ in 0..1000 {
-            if alice.qs_fetch_messages().await.is_err() {
-                break;
-            }
-        }
-
+    for i in 0..20 {
         info!(i, "sending message");
         alice
             .send_message(

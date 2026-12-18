@@ -14,9 +14,11 @@ use tracing::error;
 
 use crate::settings::WindowLimit;
 
+mod auth_failure;
 mod identity;
 mod persistence;
 
+pub use auth_failure::{AuthFailure, auth_failure, is_auth_failure};
 pub(crate) use identity::{
     Identity, RpcMethod, charge_identity, charge_identity_in_transaction, recharge_identity,
 };
