@@ -631,11 +631,6 @@ pub(crate) mod persistence {
             let user = store_random_user_record(&pool).await?;
             let client = store_random_client_record(&pool, user.user_id).await?;
             enqueue_test_messages(&pool, client.client_id, 1).await?;
-            // The down migration of 20261216120000 requires every user to have
-            // a friendship token.
-            sqlx::query("UPDATE qs_user_record SET friendship_token = friendship_token_id")
-                .execute(&pool)
-                .await?;
 
             sqlx::migrate!("./migrations")
                 .undo(&pool, 20260929120000 - 1)
