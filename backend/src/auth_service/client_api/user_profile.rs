@@ -22,11 +22,11 @@ impl AuthService {
 
         let user_record = UserRecord::load(&self.db_pool, &user_id)
             .await?
-            .ok_or(GetUserProfileError::UserNotFound)?;
+            .ok_or(GetUserProfileError::NotFound)?;
 
         let user_profile = user_record
             .into_user_profile(&key_index)
-            .ok_or(GetUserProfileError::NoCiphertextFound)?;
+            .ok_or(GetUserProfileError::NotFound)?;
 
         let response = GetUserProfileResponse {
             encrypted_user_profile: user_profile,
