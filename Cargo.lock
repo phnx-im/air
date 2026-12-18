@@ -383,6 +383,7 @@ dependencies = [
  "config",
  "criterion",
  "futures-core",
+ "governor",
  "hex",
  "http-body",
  "image",

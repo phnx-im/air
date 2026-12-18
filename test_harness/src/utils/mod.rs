@@ -23,8 +23,8 @@ use airbackend::{
     qs::{PushNotificationError, PushNotificationProvider, Qs},
     relay_service::{RelayLimits, Rs},
     settings::{
-        BurstLimit, DatabaseSettings, IdentityRateLimitsSettings, RateLimitsSettings,
-        RegistrationPolicy,
+        BurstLimit, BurstLimitOverride, DatabaseSettings, IdentityRateLimitsSettings,
+        IpRateLimitsSettings, RateLimitsSettings, RegistrationPolicy,
     },
 };
 use aircommon::{
@@ -62,6 +62,7 @@ const LOCAL_CONFIG: &str = include_str!("../../../server/configuration/local.yam
 const TEST_RATE_LIMITS: RateLimitsSettings = RateLimitsSettings {
     period: Duration::from_millis(1),
     burst: 1000,
+    ip: NO_IP_RATE_LIMITS,
     identity: NO_IDENTITY_RATE_LIMITS,
 };
 
@@ -70,6 +71,14 @@ pub const NO_IDENTITY_RATE_LIMITS: IdentityRateLimitsSettings = IdentityRateLimi
     default: BurstLimit {
         burst: 1_000_000,
         period: Duration::from_micros(1),
+    },
+    methods: BTreeMap::new(),
+};
+
+pub const NO_IP_RATE_LIMITS: IpRateLimitsSettings = IpRateLimitsSettings {
+    default: BurstLimitOverride {
+        burst: Some(1_000_000),
+        period: Some(Duration::from_micros(1)),
     },
     methods: BTreeMap::new(),
 };
