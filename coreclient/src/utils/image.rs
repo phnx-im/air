@@ -12,7 +12,7 @@ use std::{
 use anyhow::{Context, ensure};
 use image::{
     AnimationDecoder, Delay, DynamicImage, GenericImageView, ImageBuffer, ImageDecoder,
-    ImageFormat, ImageReader, Rgba,
+    ImageFormat, ImageReader, Rgba, RgbaImage,
     codecs::{gif::GifDecoder, png::PngDecoder, webp::WebPDecoder},
     guess_format,
     metadata::Orientation,
@@ -28,6 +28,7 @@ const BLURHASH_COMPONENTS_Y: u32 = 3;
 
 const MAX_PROFILE_IMAGE_WIDTH: u32 = 256;
 const MAX_PROFILE_IMAGE_HEIGHT: u32 = 256;
+const PROFILE_IMAGE_QUALITY_PERCENT: f32 = 90.0;
 
 const THUMBNAIL_MAX_EDGE: u32 = 1024;
 const THUMBNAIL_QUALITY_PERCENT: f32 = 80.0;
@@ -46,11 +47,18 @@ pub(crate) fn resize_profile_image(image_bytes: &[u8]) -> anyhow::Result<Vec<u8>
         image.apply_orientation(orientation);
     }
 
-    // Save the resized image
-    let mut buf = Vec::new();
-    let mut cursor = Cursor::new(&mut buf);
-    let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut cursor, 90);
-    encoder.encode_image(&image)?;
+    let (width, height) = image.dimensions();
+    let rgb = if image.color().has_alpha() {
+        let mut canvas = RgbaImage::from_pixel(width, height, Rgba([255, 255, 255, 255]));
+        image::imageops::overlay(&mut canvas, &image.into_rgba8(), 0, 0);
+        DynamicImage::ImageRgba8(canvas).into_rgb8()
+    } else {
+        image.into_rgb8()
+    };
+    let buf = webpx::Encoder::new_rgb(&rgb, width, height)
+        .quality(PROFILE_IMAGE_QUALITY_PERCENT)
+        .encode(webpx::Unstoppable)
+        .context("WebP encode failed")?;
     info!(
         from_bytes = image_bytes.len(),
         to_bytes = buf.len(),
