@@ -23,12 +23,10 @@ class AttachmentFile extends HookWidget {
   const AttachmentFile({
     super.key,
     required this.attachment,
-    required this.isSender,
     required this.tile,
   });
 
   final UiAttachment attachment;
-  final bool isSender;
 
   /// Whether the file sits on its own tile, see [FileMessage.tile].
   final bool tile;
@@ -49,7 +47,7 @@ class AttachmentFile extends HookWidget {
     final status = useStream<UiAttachmentStatus>(statusStream).data;
     final transfer = heldAwareTransfer(
       context,
-      transferStatusOf(status, isSender: isSender, size: attachment.size),
+      transferStatusOf(status, size: attachment.size),
     );
 
     final file = FileMessage(

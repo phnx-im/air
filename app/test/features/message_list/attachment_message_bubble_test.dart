@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:air/core/core.dart';
+import 'package:air/ds/components/transfer_badge/transfer_badge.dart';
 import 'package:air/ds/foundations/foundations.dart';
 import 'package:air/features/chat/chat_details_cubit.dart';
 import 'package:air/features/message_list/attachment_message_bubble.dart';
@@ -226,6 +227,53 @@ void main() {
         size: const Size(1200, 900),
       );
     });
+
+    // An own message on a linked device downloads its attachments.
+    testWidgets(
+      'offers a download for own attachments that failed to download',
+      (tester) async {
+        when(
+          () => attachmentsRepository.statusStream(
+            attachmentId: any(named: 'attachmentId'),
+          ),
+        ).thenAnswer(
+          (_) => Stream.value(const UiAttachmentStatus.downloadFailed()),
+        );
+        when(
+          () => attachmentsRepository.downloadAttachment(
+            attachmentId: any(named: 'attachmentId'),
+          ),
+        ).thenAnswer((_) async {});
+
+        await tester.pumpWidget(
+          buildSubject([
+            (
+              attachments: [_photo(1), _file(101)],
+              caption: null,
+              isSender: true,
+            ),
+          ]),
+        );
+        await tester.pumpAndSettle();
+
+        final badges = find.byType(TransferBadge);
+        expect(
+          [
+            for (final badge in tester.widgetList<TransferBadge>(badges))
+              badge.status.phase,
+          ],
+          [TransferPhase.downloadFailed, TransferPhase.downloadFailed],
+        );
+
+        await tester.tap(badges.first);
+        await tester.pumpAndSettle();
+        verify(
+          () => attachmentsRepository.downloadAttachment(
+            attachmentId: 1.attachmentId(),
+          ),
+        ).called(1);
+      },
+    );
   });
 }
 

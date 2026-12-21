@@ -31,17 +31,23 @@ final file = UiAttachment(
 
 Map<AttachmentId, UiAttachmentStatus> testStatuses = {
   1.attachmentId(): const UiAttachmentStatus.pending(),
-  2.attachmentId(): UiAttachmentStatus.progress(BigInt.from(7 * 1024 * 1024)),
-  3.attachmentId(): const UiAttachmentStatus.failed(),
+  2.attachmentId(): UiAttachmentStatus.downloading(
+    BigInt.from(7 * 1024 * 1024),
+  ),
+  3.attachmentId(): const UiAttachmentStatus.downloadFailed(),
   4.attachmentId(): const UiAttachmentStatus.notFound(),
   5.attachmentId(): const UiAttachmentStatus.completed(),
+  6.attachmentId(): UiAttachmentStatus.uploading(BigInt.from(7 * 1024 * 1024)),
+  7.attachmentId(): const UiAttachmentStatus.uploadFailed(),
 };
 
+final _downloadIds = [1, 2, 3, 4, 5];
+final _uploadIds = [6, 7, 4, 5];
+
 class _ImageTestBubble extends StatelessWidget {
-  const _ImageTestBubble({required this.attachmentId, required this.isSender});
+  const _ImageTestBubble({required this.attachmentId});
 
   final AttachmentId attachmentId;
-  final bool isSender;
 
   @override
   Widget build(BuildContext context) {
@@ -55,7 +61,6 @@ class _ImageTestBubble extends StatelessWidget {
         child: AttachmentImage(
           attachment: file.copyWith(attachmentId: attachmentId),
           imageMetadata: file.imageMetadata!,
-          isSender: isSender,
           fit: .cover,
         ),
       ),
@@ -83,7 +88,7 @@ void main() {
     );
   });
 
-  Widget buildSubject({required bool isSender}) => Builder(
+  Widget buildSubject({required List<int> ids}) => Builder(
     builder: (context) {
       return RepositoryProvider<AttachmentsRepository>.value(
         value: attachmentsRepository,
@@ -100,18 +105,17 @@ void main() {
                   spacing: S.s16,
                   crossAxisAlignment: .center,
                   children: [
-                    for (final testStatus in testStatuses.entries) ...[
-                      Text(switch (testStatus.value) {
+                    for (final id in ids) ...[
+                      Text(switch (testStatuses[id.attachmentId()]!) {
                         UiAttachmentStatus_Pending() => "Pending",
-                        UiAttachmentStatus_Progress() => "Progress",
+                        UiAttachmentStatus_Downloading() ||
+                        UiAttachmentStatus_Uploading() => "Progress",
                         UiAttachmentStatus_Completed() => "Completed",
-                        UiAttachmentStatus_Failed() => "Failed",
+                        UiAttachmentStatus_DownloadFailed() ||
+                        UiAttachmentStatus_UploadFailed() => "Failed",
                         UiAttachmentStatus_NotFound() => "Not Found",
                       }),
-                      _ImageTestBubble(
-                        attachmentId: testStatus.key,
-                        isSender: isSender,
-                      ),
+                      _ImageTestBubble(attachmentId: id.attachmentId()),
                     ],
                   ],
                 ),
@@ -130,7 +134,7 @@ void main() {
         tester.platformDispatcher.views.first.resetPhysicalSize();
       });
 
-      await tester.pumpWidget(buildSubject(isSender: true));
+      await tester.pumpWidget(buildSubject(ids: _uploadIds));
       await tester.pumpAndSettle();
 
       await expectLater(
@@ -147,7 +151,7 @@ void main() {
         tester.platformDispatcher.clearPlatformBrightnessTestValue();
       });
 
-      await tester.pumpWidget(buildSubject(isSender: true));
+      await tester.pumpWidget(buildSubject(ids: _uploadIds));
       await tester.pumpAndSettle();
 
       await expectLater(
@@ -164,7 +168,7 @@ void main() {
         tester.platformDispatcher.views.first.resetPhysicalSize();
       });
 
-      await tester.pumpWidget(buildSubject(isSender: false));
+      await tester.pumpWidget(buildSubject(ids: _downloadIds));
       await tester.pumpAndSettle();
 
       await expectLater(
@@ -181,7 +185,7 @@ void main() {
         tester.platformDispatcher.clearPlatformBrightnessTestValue();
       });
 
-      await tester.pumpWidget(buildSubject(isSender: false));
+      await tester.pumpWidget(buildSubject(ids: _downloadIds));
       await tester.pumpAndSettle();
 
       await expectLater(
@@ -218,7 +222,6 @@ void main() {
                     imageMetadata: file.imageMetadata!.copyWith(
                       isAnimated: false,
                     ),
-                    isSender: false,
                     fit: .cover,
                     showTransfer: false,
                     onTap: onTap,
@@ -257,7 +260,6 @@ void main() {
     Future<void> pumpImage(
       WidgetTester tester, {
       required AttachmentId attachmentId,
-      required bool isSender,
       bool showTransfer = true,
     }) async {
       when(
@@ -280,7 +282,6 @@ void main() {
                   imageMetadata: file.imageMetadata!.copyWith(
                     isAnimated: false,
                   ),
-                  isSender: isSender,
                   fit: .cover,
                   showTransfer: showTransfer,
                 ),
@@ -299,44 +300,27 @@ void main() {
       return badges.isEmpty ? null : badges.single.status.phase;
     }
 
-    final expectedSender = {
-      1: TransferPhase.uploadFailed,
-      2: TransferPhase.uploading,
-      3: TransferPhase.uploadFailed,
-      4: TransferPhase.expired,
-      5: null,
-    };
-    final expectedReceiver = {
+    final expected = {
       1: TransferPhase.notDownloaded,
       2: TransferPhase.downloading,
       3: TransferPhase.downloadFailed,
       4: TransferPhase.expired,
       5: null,
+      6: TransferPhase.uploading,
+      7: TransferPhase.uploadFailed,
     };
 
-    for (final (isSender, expected) in [
-      (true, expectedSender),
-      (false, expectedReceiver),
-    ]) {
-      for (final MapEntry(key: id, value: phase) in expected.entries) {
-        testWidgets('shows $phase for status $id (sender: $isSender)', (
-          tester,
-        ) async {
-          await pumpImage(
-            tester,
-            attachmentId: id.attachmentId(),
-            isSender: isSender,
-          );
-          expect(phaseShown(tester), phase);
-        });
-      }
+    for (final MapEntry(key: id, value: phase) in expected.entries) {
+      testWidgets('shows $phase for status $id', (tester) async {
+        await pumpImage(tester, attachmentId: id.attachmentId());
+        expect(phaseShown(tester), phase);
+      });
     }
 
     testWidgets('is hidden without showTransfer', (tester) async {
       await pumpImage(
         tester,
         attachmentId: 2.attachmentId(),
-        isSender: true,
         showTransfer: false,
       );
       expect(find.byType(TransferBadge), findsNothing);
@@ -348,7 +332,7 @@ void main() {
           attachmentId: any(named: 'attachmentId'),
         ),
       ).thenAnswer((_) async {});
-      await pumpImage(tester, attachmentId: 2.attachmentId(), isSender: false);
+      await pumpImage(tester, attachmentId: 2.attachmentId());
 
       await tester.tap(find.byType(TransferBadge));
       await tester.pumpAndSettle();
@@ -363,7 +347,7 @@ void main() {
           attachmentId: any(named: 'attachmentId'),
         ),
       ).thenAnswer((_) async {});
-      await pumpImage(tester, attachmentId: 3.attachmentId(), isSender: false);
+      await pumpImage(tester, attachmentId: 3.attachmentId());
 
       await tester.tap(find.byType(TransferBadge));
       await tester.pumpAndSettle();

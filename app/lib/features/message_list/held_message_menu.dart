@@ -111,7 +111,7 @@ bool _canSendWithout(
 ) {
   final failed = [
     for (final a in attachments)
-      if (_isFailed(statuses[a.attachmentId])) a,
+      if (statuses[a.attachmentId] is UiAttachmentStatus_UploadFailed) a,
   ];
   final hasCaption = caption != null && caption.trim().isNotEmpty;
   final somethingLeft = failed.length < attachments.length || hasCaption;
@@ -163,6 +163,3 @@ List<MessageAction> heldMessageActions(
     ),
   ];
 }
-
-bool _isFailed(UiAttachmentStatus? status) =>
-    status is UiAttachmentStatus_Pending || status is UiAttachmentStatus_Failed;

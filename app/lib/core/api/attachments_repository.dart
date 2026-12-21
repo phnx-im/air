@@ -16,9 +16,9 @@ import 'package:uuid/uuid.dart';
 import 'user_cubit.dart';
 part 'attachments_repository.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `attachment_bytes`, `attachment_changed`, `attachment_downloads_loop`, `cancellation_token`, `ensure_attachment_content`, `follow_progress`, `follow_status`, `in_progress`, `is_cancelled`, `is_failed`, `is_on_device`, `load_attachment`, `loaded`, `new`, `resume_uploads`, `spawn_attachment_downloads`, `spawn_download_task`, `spawn_upload`, `track_attachment_download`, `with_cancellation`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `AttachmentTaskHandle`, `ContentState`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `attachment_bytes`, `attachment_changed`, `attachment_downloads_loop`, `cancellation_token`, `download`, `ensure_attachment_content`, `failed`, `follow_progress`, `follow_status`, `in_progress`, `is_cancelled`, `is_failed`, `is_on_device`, `load_attachment`, `loaded`, `new`, `progress`, `resume_uploads`, `spawn_attachment_downloads`, `spawn_download_task`, `spawn_upload`, `track_attachment_download`, `upload`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `AttachmentTaskHandle`, `ContentState`, `TransferDirection`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AttachmentsRepository>>
 abstract class AttachmentsRepository implements RustOpaqueInterface {
@@ -90,19 +90,24 @@ abstract class WrittenAttachment implements RustOpaqueInterface {
 sealed class UiAttachmentStatus with _$UiAttachmentStatus {
   const UiAttachmentStatus._();
 
-  /// Not in progress
+  /// Waiting to be downloaded
   const factory UiAttachmentStatus.pending() = UiAttachmentStatus_Pending;
 
-  /// Uploading or downloading
-  const factory UiAttachmentStatus.progress(BigInt field0) =
-      UiAttachmentStatus_Progress;
+  /// Bytes downloaded so far
+  const factory UiAttachmentStatus.downloading(BigInt field0) =
+      UiAttachmentStatus_Downloading;
+
+  /// Bytes uploaded so far
+  const factory UiAttachmentStatus.uploading(BigInt field0) =
+      UiAttachmentStatus_Uploading;
 
   /// Done uploading or downloading
   const factory UiAttachmentStatus.completed() = UiAttachmentStatus_Completed;
+  const factory UiAttachmentStatus.downloadFailed() =
+      UiAttachmentStatus_DownloadFailed;
+  const factory UiAttachmentStatus.uploadFailed() =
+      UiAttachmentStatus_UploadFailed;
 
-  /// Failed to upload or download
-  const factory UiAttachmentStatus.failed() = UiAttachmentStatus_Failed;
-
-  /// Not found on the server
+  /// Not on the server (anymore), or no such attachment
   const factory UiAttachmentStatus.notFound() = UiAttachmentStatus_NotFound;
 }

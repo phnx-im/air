@@ -14406,17 +14406,26 @@ impl SseDecode for crate::api::attachments_repository::UiAttachmentStatus {
             }
             1 => {
                 let mut var_field0 = <usize>::sse_decode(deserializer);
-                return crate::api::attachments_repository::UiAttachmentStatus::Progress(
+                return crate::api::attachments_repository::UiAttachmentStatus::Downloading(
                     var_field0,
                 );
             }
             2 => {
-                return crate::api::attachments_repository::UiAttachmentStatus::Completed;
+                let mut var_field0 = <usize>::sse_decode(deserializer);
+                return crate::api::attachments_repository::UiAttachmentStatus::Uploading(
+                    var_field0,
+                );
             }
             3 => {
-                return crate::api::attachments_repository::UiAttachmentStatus::Failed;
+                return crate::api::attachments_repository::UiAttachmentStatus::Completed;
             }
             4 => {
+                return crate::api::attachments_repository::UiAttachmentStatus::DownloadFailed;
+            }
+            5 => {
+                return crate::api::attachments_repository::UiAttachmentStatus::UploadFailed;
+            }
+            6 => {
                 return crate::api::attachments_repository::UiAttachmentStatus::NotFound;
             }
             _ => {
@@ -18042,17 +18051,23 @@ impl flutter_rust_bridge::IntoDart for crate::api::attachments_repository::UiAtt
             crate::api::attachments_repository::UiAttachmentStatus::Pending => {
                 [0.into_dart()].into_dart()
             }
-            crate::api::attachments_repository::UiAttachmentStatus::Progress(field0) => {
+            crate::api::attachments_repository::UiAttachmentStatus::Downloading(field0) => {
                 [1.into_dart(), field0.into_into_dart().into_dart()].into_dart()
             }
-            crate::api::attachments_repository::UiAttachmentStatus::Completed => {
-                [2.into_dart()].into_dart()
+            crate::api::attachments_repository::UiAttachmentStatus::Uploading(field0) => {
+                [2.into_dart(), field0.into_into_dart().into_dart()].into_dart()
             }
-            crate::api::attachments_repository::UiAttachmentStatus::Failed => {
+            crate::api::attachments_repository::UiAttachmentStatus::Completed => {
                 [3.into_dart()].into_dart()
             }
-            crate::api::attachments_repository::UiAttachmentStatus::NotFound => {
+            crate::api::attachments_repository::UiAttachmentStatus::DownloadFailed => {
                 [4.into_dart()].into_dart()
+            }
+            crate::api::attachments_repository::UiAttachmentStatus::UploadFailed => {
+                [5.into_dart()].into_dart()
+            }
+            crate::api::attachments_repository::UiAttachmentStatus::NotFound => {
+                [6.into_dart()].into_dart()
             }
             _ => {
                 unimplemented!("");
@@ -22156,18 +22171,25 @@ impl SseEncode for crate::api::attachments_repository::UiAttachmentStatus {
             crate::api::attachments_repository::UiAttachmentStatus::Pending => {
                 <i32>::sse_encode(0, serializer);
             }
-            crate::api::attachments_repository::UiAttachmentStatus::Progress(field0) => {
+            crate::api::attachments_repository::UiAttachmentStatus::Downloading(field0) => {
                 <i32>::sse_encode(1, serializer);
                 <usize>::sse_encode(field0, serializer);
             }
-            crate::api::attachments_repository::UiAttachmentStatus::Completed => {
+            crate::api::attachments_repository::UiAttachmentStatus::Uploading(field0) => {
                 <i32>::sse_encode(2, serializer);
+                <usize>::sse_encode(field0, serializer);
             }
-            crate::api::attachments_repository::UiAttachmentStatus::Failed => {
+            crate::api::attachments_repository::UiAttachmentStatus::Completed => {
                 <i32>::sse_encode(3, serializer);
             }
-            crate::api::attachments_repository::UiAttachmentStatus::NotFound => {
+            crate::api::attachments_repository::UiAttachmentStatus::DownloadFailed => {
                 <i32>::sse_encode(4, serializer);
+            }
+            crate::api::attachments_repository::UiAttachmentStatus::UploadFailed => {
+                <i32>::sse_encode(5, serializer);
+            }
+            crate::api::attachments_repository::UiAttachmentStatus::NotFound => {
+                <i32>::sse_encode(6, serializer);
             }
             _ => {
                 unimplemented!("");

@@ -345,6 +345,62 @@ async fn interrupted_attachment_download_is_resumed() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn download_survives_a_dropped_url_request() {
+    let mut setup = TestBackend::single().await;
+    let [alice, bob] = setup.add_users().await;
+    let chat_id = setup.connect_users(&alice, &bob).await;
+
+    let attachment = vec![0x00, 0x01, 0x02, 0x03];
+    setup
+        .send_attachment(chat_id, &alice, &[&bob], &attachment, "test.bin")
+        .await
+        .unwrap();
+    let [attachment_id] = bob.pending_attachments().await.unwrap()[..] else {
+        panic!("expected exactly one pending attachment");
+    };
+
+    setup
+        .listener_control_handle()
+        .set_drop_next_request_to("GetAttachmentUrl");
+    let (_progress, download_task) = bob.download_attachment(attachment_id);
+    download_task.await.expect("download failed");
+
+    let content = bob
+        .load_attachment(attachment_id)
+        .await
+        .unwrap()
+        .into_bytes();
+    assert_eq!(content, Some(attachment));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn download_fails_at_once_on_a_rejected_url_request() {
+    let mut setup = TestBackend::single().await;
+    let [alice, bob] = setup.add_users().await;
+    let chat_id = setup.connect_users(&alice, &bob).await;
+
+    setup
+        .send_attachment(chat_id, &alice, &[&bob], &[0x00, 0x01], "test.bin")
+        .await
+        .unwrap();
+    let [attachment_id] = bob.pending_attachments().await.unwrap()[..] else {
+        panic!("expected exactly one pending attachment");
+    };
+
+    // The rejection is armed for one request. A retry would pass.
+    setup
+        .listener_control_handle()
+        .set_reject_next_request_to("GetAttachmentUrl");
+    let (_progress, download_task) = bob.download_attachment(attachment_id);
+    download_task.await.expect_err("download succeeded");
+
+    assert_eq!(
+        bob.attachment_status(attachment_id).await.unwrap(),
+        Some(AttachmentStatus::DownloadFailed)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
 async fn nested_attachments_are_referenced_by_part_index() {
     let mut setup = TestBackend::single().await;
     let [alice, bob, carol] = setup.add_users().await;

@@ -34,8 +34,8 @@ List<Color> testFills(BuildContext context) => [
 
 Map<AttachmentId, UiAttachmentStatus> testStatuses = {
   1.attachmentId(): const UiAttachmentStatus.pending(),
-  2.attachmentId(): UiAttachmentStatus.progress(BigInt.from(7 * 1024 * 1024)),
-  3.attachmentId(): const UiAttachmentStatus.failed(),
+  2.attachmentId(): UiAttachmentStatus.uploading(BigInt.from(7 * 1024 * 1024)),
+  3.attachmentId(): const UiAttachmentStatus.uploadFailed(),
   4.attachmentId(): const UiAttachmentStatus.notFound(),
   5.attachmentId(): const UiAttachmentStatus.completed(),
 };
@@ -61,7 +61,6 @@ class _FileTestBubble extends StatelessWidget {
       ),
       child: AttachmentFile(
         attachment: attachment ?? file.copyWith(attachmentId: attachmentId),
-        isSender: true,
         tile: false,
       ),
     );
@@ -187,13 +186,22 @@ void main() {
     });
 
     group('download button of a failed download', () {
-      final failedAttachmentId = 3.attachmentId();
+      final failedAttachmentId = 6.attachmentId();
+
+      setUp(() {
+        when(
+          () => attachmentsRepository.statusStream(
+            attachmentId: failedAttachmentId,
+          ),
+        ).thenAnswer(
+          (_) => Stream.value(const UiAttachmentStatus.downloadFailed()),
+        );
+      });
 
       Widget buildFailedAttachment() => buildSubject(
         (context) => [
           AttachmentFile(
             attachment: file.copyWith(attachmentId: failedAttachmentId),
-            isSender: false,
             tile: true,
           ),
         ],
@@ -215,8 +223,8 @@ void main() {
         ).thenAnswer(
           (_) => Stream.value(
             registered.isCompleted
-                ? UiAttachmentStatus.progress(BigInt.from(1024))
-                : const UiAttachmentStatus.failed(),
+                ? UiAttachmentStatus.downloading(BigInt.from(1024))
+                : const UiAttachmentStatus.downloadFailed(),
           ),
         );
 

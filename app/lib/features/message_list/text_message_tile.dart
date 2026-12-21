@@ -1449,7 +1449,6 @@ class _MessageContent extends StatelessWidget {
           : (fit) => AttachmentImage(
               attachment: image.attachment,
               imageMetadata: metadata,
-              isSender: isSender,
               fit: fit,
               // Nothing the user attached, so no upload to watch or cancel.
               showTransfer: false,
