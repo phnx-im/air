@@ -12839,12 +12839,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       case 0:
         return UiAttachmentStatus_Pending();
       case 1:
-        return UiAttachmentStatus_Progress(dco_decode_usize(raw[1]));
+        return UiAttachmentStatus_Downloading(dco_decode_usize(raw[1]));
       case 2:
-        return UiAttachmentStatus_Completed();
+        return UiAttachmentStatus_Uploading(dco_decode_usize(raw[1]));
       case 3:
-        return UiAttachmentStatus_Failed();
+        return UiAttachmentStatus_Completed();
       case 4:
+        return UiAttachmentStatus_DownloadFailed();
+      case 5:
+        return UiAttachmentStatus_UploadFailed();
+      case 6:
         return UiAttachmentStatus_NotFound();
       default:
         throw Exception("unreachable");
@@ -17532,12 +17536,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         return UiAttachmentStatus_Pending();
       case 1:
         var var_field0 = sse_decode_usize(deserializer);
-        return UiAttachmentStatus_Progress(var_field0);
+        return UiAttachmentStatus_Downloading(var_field0);
       case 2:
-        return UiAttachmentStatus_Completed();
+        var var_field0 = sse_decode_usize(deserializer);
+        return UiAttachmentStatus_Uploading(var_field0);
       case 3:
-        return UiAttachmentStatus_Failed();
+        return UiAttachmentStatus_Completed();
       case 4:
+        return UiAttachmentStatus_DownloadFailed();
+      case 5:
+        return UiAttachmentStatus_UploadFailed();
+      case 6:
         return UiAttachmentStatus_NotFound();
       default:
         throw UnimplementedError('');
@@ -22451,15 +22460,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     switch (self) {
       case UiAttachmentStatus_Pending():
         sse_encode_i_32(0, serializer);
-      case UiAttachmentStatus_Progress(field0: final field0):
+      case UiAttachmentStatus_Downloading(field0: final field0):
         sse_encode_i_32(1, serializer);
         sse_encode_usize(field0, serializer);
-      case UiAttachmentStatus_Completed():
+      case UiAttachmentStatus_Uploading(field0: final field0):
         sse_encode_i_32(2, serializer);
-      case UiAttachmentStatus_Failed():
+        sse_encode_usize(field0, serializer);
+      case UiAttachmentStatus_Completed():
         sse_encode_i_32(3, serializer);
-      case UiAttachmentStatus_NotFound():
+      case UiAttachmentStatus_DownloadFailed():
         sse_encode_i_32(4, serializer);
+      case UiAttachmentStatus_UploadFailed():
+        sse_encode_i_32(5, serializer);
+      case UiAttachmentStatus_NotFound():
+        sse_encode_i_32(6, serializer);
     }
   }
 

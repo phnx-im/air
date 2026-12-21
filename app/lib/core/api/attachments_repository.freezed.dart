@@ -78,8 +78,8 @@ String toString() {
 /// @nodoc
 
 
-class UiAttachmentStatus_Progress extends UiAttachmentStatus {
-  const UiAttachmentStatus_Progress(this.field0): super._();
+class UiAttachmentStatus_Downloading extends UiAttachmentStatus {
+  const UiAttachmentStatus_Downloading(this.field0): super._();
   
 
  final  BigInt field0;
@@ -88,13 +88,13 @@ class UiAttachmentStatus_Progress extends UiAttachmentStatus {
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
 @pragma('vm:prefer-inline')
-$UiAttachmentStatus_ProgressCopyWith<UiAttachmentStatus_Progress> get copyWith => _$UiAttachmentStatus_ProgressCopyWithImpl<UiAttachmentStatus_Progress>(this, _$identity);
+$UiAttachmentStatus_DownloadingCopyWith<UiAttachmentStatus_Downloading> get copyWith => _$UiAttachmentStatus_DownloadingCopyWithImpl<UiAttachmentStatus_Downloading>(this, _$identity);
 
 
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is UiAttachmentStatus_Progress&&(identical(other.field0, field0) || other.field0 == field0));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is UiAttachmentStatus_Downloading&&(identical(other.field0, field0) || other.field0 == field0));
 }
 
 
@@ -105,15 +105,15 @@ int get hashCode {
 
 @override
 String toString() {
-    return 'UiAttachmentStatus.progress(field0: $field0)';
+    return 'UiAttachmentStatus.downloading(field0: $field0)';
 }
 
 
 }
 
 /// @nodoc
-abstract mixin class $UiAttachmentStatus_ProgressCopyWith<$Res> implements $UiAttachmentStatusCopyWith<$Res> {
-  factory $UiAttachmentStatus_ProgressCopyWith(UiAttachmentStatus_Progress value, $Res Function(UiAttachmentStatus_Progress) _then) = _$UiAttachmentStatus_ProgressCopyWithImpl;
+abstract mixin class $UiAttachmentStatus_DownloadingCopyWith<$Res> implements $UiAttachmentStatusCopyWith<$Res> {
+  factory $UiAttachmentStatus_DownloadingCopyWith(UiAttachmentStatus_Downloading value, $Res Function(UiAttachmentStatus_Downloading) _then) = _$UiAttachmentStatus_DownloadingCopyWithImpl;
 @useResult
 $Res call({
  BigInt field0
@@ -124,17 +124,85 @@ $Res call({
 
 }
 /// @nodoc
-class _$UiAttachmentStatus_ProgressCopyWithImpl<$Res>
-    implements $UiAttachmentStatus_ProgressCopyWith<$Res> {
-  _$UiAttachmentStatus_ProgressCopyWithImpl(this._self, this._then);
+class _$UiAttachmentStatus_DownloadingCopyWithImpl<$Res>
+    implements $UiAttachmentStatus_DownloadingCopyWith<$Res> {
+  _$UiAttachmentStatus_DownloadingCopyWithImpl(this._self, this._then);
 
-  final UiAttachmentStatus_Progress _self;
-  final $Res Function(UiAttachmentStatus_Progress) _then;
+  final UiAttachmentStatus_Downloading _self;
+  final $Res Function(UiAttachmentStatus_Downloading) _then;
 
 /// Create a copy of UiAttachmentStatus
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') $Res call({Object? field0 = null,}) {
-  return _then(UiAttachmentStatus_Progress(
+  return _then(UiAttachmentStatus_Downloading(
+null == field0 ? _self.field0 : field0 // ignore: cast_nullable_to_non_nullable
+as BigInt,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class UiAttachmentStatus_Uploading extends UiAttachmentStatus {
+  const UiAttachmentStatus_Uploading(this.field0): super._();
+  
+
+ final  BigInt field0;
+
+/// Create a copy of UiAttachmentStatus
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$UiAttachmentStatus_UploadingCopyWith<UiAttachmentStatus_Uploading> get copyWith => _$UiAttachmentStatus_UploadingCopyWithImpl<UiAttachmentStatus_Uploading>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is UiAttachmentStatus_Uploading&&(identical(other.field0, field0) || other.field0 == field0));
+}
+
+
+@override
+int get hashCode {
+    return Object.hash(runtimeType,field0);
+}
+
+@override
+String toString() {
+    return 'UiAttachmentStatus.uploading(field0: $field0)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $UiAttachmentStatus_UploadingCopyWith<$Res> implements $UiAttachmentStatusCopyWith<$Res> {
+  factory $UiAttachmentStatus_UploadingCopyWith(UiAttachmentStatus_Uploading value, $Res Function(UiAttachmentStatus_Uploading) _then) = _$UiAttachmentStatus_UploadingCopyWithImpl;
+@useResult
+$Res call({
+ BigInt field0
+});
+
+
+
+
+}
+/// @nodoc
+class _$UiAttachmentStatus_UploadingCopyWithImpl<$Res>
+    implements $UiAttachmentStatus_UploadingCopyWith<$Res> {
+  _$UiAttachmentStatus_UploadingCopyWithImpl(this._self, this._then);
+
+  final UiAttachmentStatus_Uploading _self;
+  final $Res Function(UiAttachmentStatus_Uploading) _then;
+
+/// Create a copy of UiAttachmentStatus
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? field0 = null,}) {
+  return _then(UiAttachmentStatus_Uploading(
 null == field0 ? _self.field0 : field0 // ignore: cast_nullable_to_non_nullable
 as BigInt,
   ));
@@ -178,8 +246,8 @@ String toString() {
 /// @nodoc
 
 
-class UiAttachmentStatus_Failed extends UiAttachmentStatus {
-  const UiAttachmentStatus_Failed(): super._();
+class UiAttachmentStatus_DownloadFailed extends UiAttachmentStatus {
+  const UiAttachmentStatus_DownloadFailed(): super._();
   
 
 
@@ -189,7 +257,7 @@ class UiAttachmentStatus_Failed extends UiAttachmentStatus {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is UiAttachmentStatus_Failed);
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is UiAttachmentStatus_DownloadFailed);
 }
 
 
@@ -198,7 +266,39 @@ int get hashCode => runtimeType.hashCode;
 
 @override
 String toString() {
-    return 'UiAttachmentStatus.failed()';
+    return 'UiAttachmentStatus.downloadFailed()';
+}
+
+
+}
+
+
+
+
+/// @nodoc
+
+
+class UiAttachmentStatus_UploadFailed extends UiAttachmentStatus {
+  const UiAttachmentStatus_UploadFailed(): super._();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is UiAttachmentStatus_UploadFailed);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+    return 'UiAttachmentStatus.uploadFailed()';
 }
 
 

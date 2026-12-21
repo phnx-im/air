@@ -102,7 +102,7 @@ void main() {
         final id = invocation.namedArguments[#attachmentId] as AttachmentId;
         return Stream.value(
           id == 1.attachmentId()
-              ? const UiAttachmentStatus.pending()
+              ? const UiAttachmentStatus.uploadFailed()
               : const UiAttachmentStatus.completed(),
         );
       });

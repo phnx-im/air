@@ -16,24 +16,27 @@ import 'package:logging/logging.dart';
 final _log = Logger('AttachmentTransfer');
 
 /// The badge state of an attachment with [status], null once it is done.
-///
-/// For the sender a stored attachment reports `Progress(0)` until its upload
-/// runs, so `Pending` means the upload failed or was interrupted.
 TransferStatus? transferStatusOf(
   UiAttachmentStatus? status, {
-  required bool isSender,
   required int size,
 }) => switch (status) {
   null || UiAttachmentStatus_Completed() => null,
-  UiAttachmentStatus_Progress(field0: final loaded) => TransferStatus(
-    isSender ? TransferPhase.uploading : TransferPhase.downloading,
+  UiAttachmentStatus_Uploading(field0: final loaded) => TransferStatus(
+    TransferPhase.uploading,
     progress: _fraction(loaded, size),
   ),
-  UiAttachmentStatus_Pending() => TransferStatus(
-    isSender ? TransferPhase.uploadFailed : TransferPhase.notDownloaded,
+  UiAttachmentStatus_Downloading(field0: final loaded) => TransferStatus(
+    TransferPhase.downloading,
+    progress: _fraction(loaded, size),
   ),
-  UiAttachmentStatus_Failed() => TransferStatus(
-    isSender ? TransferPhase.uploadFailed : TransferPhase.downloadFailed,
+  UiAttachmentStatus_Pending() => const TransferStatus(
+    TransferPhase.notDownloaded,
+  ),
+  UiAttachmentStatus_UploadFailed() => const TransferStatus(
+    TransferPhase.uploadFailed,
+  ),
+  UiAttachmentStatus_DownloadFailed() => const TransferStatus(
+    TransferPhase.downloadFailed,
   ),
   UiAttachmentStatus_NotFound() => const TransferStatus(TransferPhase.expired),
 };
@@ -56,16 +59,11 @@ double _fraction(BigInt loaded, int size) =>
 /// are the ones in flight, missing or expired.
 ({TransferStatus? status, List<AttachmentId> ids}) gridTransferOf(
   List<UiAttachment> attachments,
-  Map<AttachmentId, UiAttachmentStatus> statuses, {
-  required bool isSender,
-}) {
+  Map<AttachmentId, UiAttachmentStatus> statuses,
+) {
   final phases = [
     for (final a in attachments)
-      transferStatusOf(
-        statuses[a.attachmentId],
-        isSender: isSender,
-        size: a.size,
-      )?.phase,
+      transferStatusOf(statuses[a.attachmentId], size: a.size)?.phase,
   ];
   List<UiAttachment> where(bool Function(TransferPhase? phase) test) => [
     for (final (i, a) in attachments.indexed)
@@ -83,9 +81,10 @@ double _fraction(BigInt loaded, int size) =>
     var loaded = 0.0;
     var total = 0.0;
     for (final a in inFlight) {
-      final status = statuses[a.attachmentId];
-      if (status is UiAttachmentStatus_Progress) {
-        loaded += status.field0.toDouble().clamp(0.0, a.size.toDouble());
+      if (statuses[a.attachmentId]
+          case UiAttachmentStatus_Uploading(field0: final bytes) ||
+              UiAttachmentStatus_Downloading(field0: final bytes)) {
+        loaded += bytes.toDouble().clamp(0.0, a.size.toDouble());
       }
       total += a.size;
     }

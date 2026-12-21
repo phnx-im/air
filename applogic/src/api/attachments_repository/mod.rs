@@ -440,15 +440,18 @@ async fn follow_status(
         // directly.
         let ui_status = match &status {
             Ok(Some(AttachmentStatus::Ready)) => UiAttachmentStatus::Completed,
-            Ok(Some(AttachmentStatus::NotFound)) => UiAttachmentStatus::NotFound,
+            Ok(Some(AttachmentStatus::NotFound) | None) => UiAttachmentStatus::NotFound,
             Ok(Some(AttachmentStatus::Pending)) => UiAttachmentStatus::Pending,
             // The upload may run in the share extension, which has no task
             // here.
-            Ok(Some(AttachmentStatus::Uploading)) => UiAttachmentStatus::Progress(0),
+            Ok(Some(AttachmentStatus::Uploading)) => UiAttachmentStatus::Uploading(0),
+            Ok(Some(AttachmentStatus::UploadFailed)) => UiAttachmentStatus::UploadFailed,
             // A download without a task was interrupted or cancelled.
-            Ok(Some(AttachmentStatus::Downloading)) => UiAttachmentStatus::Failed,
-            // UploadFailed / DownloadFailed / Unknown / missing row.
-            _ => UiAttachmentStatus::Failed,
+            Ok(Some(AttachmentStatus::Downloading | AttachmentStatus::DownloadFailed)) => {
+                UiAttachmentStatus::DownloadFailed
+            }
+            // A status we cannot read.
+            Ok(Some(AttachmentStatus::Unknown)) | Err(_) => UiAttachmentStatus::DownloadFailed,
         };
         if !emit(ui_status) {
             return;
@@ -467,12 +470,13 @@ async fn follow_progress(
     handle: &AttachmentTaskHandle,
     emit: &mut impl FnMut(UiAttachmentStatus) -> bool,
 ) {
+    let direction = handle.direction;
     let mut stream = handle.progress.stream();
     // Note: this stream will always emit at least one event.
     while let Some(event) = stream.next().await {
         match event {
             AttachmentProgressEvent::Init => {
-                if !emit(UiAttachmentStatus::Progress(0)) {
+                if !emit(direction.progress(0)) {
                     break; // sink is closed
                 }
             }
@@ -480,7 +484,7 @@ async fn follow_progress(
                 bytes_total: _,
                 bytes_loaded,
             } => {
-                if !emit(UiAttachmentStatus::Progress(bytes_loaded)) {
+                if !emit(direction.progress(bytes_loaded)) {
                     break; // sink is closed
                 }
             }
@@ -489,7 +493,7 @@ async fn follow_progress(
                 break;
             }
             AttachmentProgressEvent::Failed => {
-                emit(UiAttachmentStatus::Failed);
+                emit(direction.failed());
                 break;
             }
             AttachmentProgressEvent::NotFound => {
@@ -572,7 +576,7 @@ async fn attachment_downloads_loop(
         // Attachment `Add` notifications also fire for our own outgoing
         // attachments, stored with an `Uploading` or `Ready` status. A
         // download task for those finds no pending record and drops the
-        // progress sender, which reports a spurious `Failed` to the UI.
+        // progress sender, which reports a spurious `DownloadFailed` to the UI.
         // Only pending (incoming) attachments are downloaded here.
         match store.attachment_status(attachment_id).await {
             Ok(Some(AttachmentStatus::Pending)) => {}
@@ -616,7 +620,7 @@ pub(crate) fn spawn_upload(
         progress,
         task,
     } = upload;
-    let handle = AttachmentTaskHandle::new(progress);
+    let handle = AttachmentTaskHandle::upload(progress);
     let cancel = handle.cancellation_token().clone();
     in_progress.insert(attachment_id, handle);
     spawn_from_sync(async move {
@@ -644,7 +648,7 @@ fn spawn_download_task(
         Entry::Occupied(mut entry) if entry.get().is_cancelled() || entry.get().is_failed() => {
             let (progress, task) = store.download_attachment(attachment_id);
             let cancel = cancel.child_token();
-            let handle = AttachmentTaskHandle::with_cancellation(progress, cancel.clone());
+            let handle = AttachmentTaskHandle::download(progress, cancel.clone());
             entry.insert(handle.clone());
             (task, cancel, handle)
         }
@@ -654,7 +658,7 @@ fn spawn_download_task(
         Entry::Vacant(entry) => {
             let (progress, task) = store.download_attachment(attachment_id);
             let cancel = cancel.child_token();
-            let handle = AttachmentTaskHandle::with_cancellation(progress, cancel.clone());
+            let handle = AttachmentTaskHandle::download(progress, cancel.clone());
             entry.insert(handle.clone());
             (task, cancel, handle)
         }
@@ -673,22 +677,34 @@ fn spawn_download_task(
 /// A handle to a download or upload attachment task
 #[derive(Debug, Clone)]
 pub(crate) struct AttachmentTaskHandle {
+    direction: TransferDirection,
     progress: AttachmentProgress,
     cancel: CancellationToken,
     _drop_guard: Arc<DropGuard>,
 }
 
 impl AttachmentTaskHandle {
-    pub(crate) fn new(progress: AttachmentProgress) -> Self {
-        Self::with_cancellation(progress, CancellationToken::new())
+    /// An upload with a token of its own.
+    pub(crate) fn upload(progress: AttachmentProgress) -> Self {
+        Self::new(
+            TransferDirection::Upload,
+            progress,
+            CancellationToken::new(),
+        )
     }
 
-    pub(crate) fn with_cancellation(
+    pub(crate) fn download(progress: AttachmentProgress, cancel: CancellationToken) -> Self {
+        Self::new(TransferDirection::Download, progress, cancel)
+    }
+
+    fn new(
+        direction: TransferDirection,
         progress: AttachmentProgress,
         cancel: CancellationToken,
     ) -> Self {
         let drop_guard = Arc::new(cancel.clone().drop_guard());
         Self {
+            direction,
             progress,
             cancel,
             _drop_guard: drop_guard,
@@ -708,17 +724,44 @@ impl AttachmentTaskHandle {
     }
 }
 
+/// Which way a task moves the content of an attachment.
+#[derive(Debug, Clone, Copy)]
+enum TransferDirection {
+    Download,
+    Upload,
+}
+
+impl TransferDirection {
+    fn progress(self, bytes_loaded: usize) -> UiAttachmentStatus {
+        match self {
+            Self::Download => UiAttachmentStatus::Downloading(bytes_loaded),
+            Self::Upload => UiAttachmentStatus::Uploading(bytes_loaded),
+        }
+    }
+
+    fn failed(self) -> UiAttachmentStatus {
+        match self {
+            Self::Download => UiAttachmentStatus::DownloadFailed,
+            Self::Upload => UiAttachmentStatus::UploadFailed,
+        }
+    }
+}
+
+/// The transfer state of an attachment. It comes from the transfer, not from
+/// who sent the message.
 #[derive(Debug, PartialEq)]
 pub enum UiAttachmentStatus {
-    /// Not in progress
+    /// Waiting to be downloaded
     Pending,
-    /// Uploading or downloading
-    Progress(usize),
+    /// Bytes downloaded so far
+    Downloading(usize),
+    /// Bytes uploaded so far
+    Uploading(usize),
     /// Done uploading or downloading
     Completed,
-    /// Failed to upload or download
-    Failed,
-    /// Not found on the server
+    DownloadFailed,
+    UploadFailed,
+    /// Not on the server (anymore), or no such attachment
     NotFound,
 }
 
@@ -726,6 +769,7 @@ pub enum UiAttachmentStatus {
 mod tests {
     use std::{assert_matches, sync::mpsc, time::Duration};
 
+    use aircoreclient::{ComposedMessage, clients::MarkChatAsRead};
     use airserver_test_harness::utils::setup::TestBackend;
     use tokio::{
         sync::mpsc::{UnboundedReceiver, unbounded_channel},
@@ -804,7 +848,7 @@ mod tests {
         };
         assert_eq!(*last, UiAttachmentStatus::Completed);
         for status in progress {
-            assert_matches!(status, UiAttachmentStatus::Progress(_));
+            assert_matches!(status, UiAttachmentStatus::Downloading(_));
         }
     }
 
@@ -843,7 +887,7 @@ mod tests {
         let (mut statuses, _follow) = subscribe(&bob, &in_progress, attachment_id);
         assert_eq!(
             next_status(&mut statuses).await,
-            Some(UiAttachmentStatus::Failed)
+            Some(UiAttachmentStatus::DownloadFailed)
         );
 
         bob.reset_interrupted_attachment_downloads().await.unwrap();
@@ -876,7 +920,10 @@ mod tests {
         // Never polled, so the download stays running until it is dropped
         let (progress, download) = bob.download_attachment(attachment_id);
         let in_progress = InProgressMap::default();
-        in_progress.insert(attachment_id, AttachmentTaskHandle::new(progress));
+        in_progress.insert(
+            attachment_id,
+            AttachmentTaskHandle::download(progress, CancellationToken::new()),
+        );
         let repository = Arc::new(repository(&bob, in_progress));
 
         let waiting = runtime.spawn({
@@ -979,7 +1026,10 @@ mod tests {
             .unwrap();
         let (progress, download) = bob.download_attachment(attachment_id);
         let in_progress = InProgressMap::default();
-        in_progress.insert(attachment_id, AttachmentTaskHandle::new(progress));
+        in_progress.insert(
+            attachment_id,
+            AttachmentTaskHandle::download(progress, CancellationToken::new()),
+        );
         let repository = repository(&bob, in_progress);
 
         // Dropping the download before it runs fails it
@@ -1028,6 +1078,98 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(thumbnail, None);
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn stored_status_keeps_its_direction() {
+        let (_setup, bob, attachment_id) = pending_attachment().await;
+        let cases = [
+            (
+                AttachmentStatus::DownloadFailed,
+                UiAttachmentStatus::DownloadFailed,
+            ),
+            (
+                AttachmentStatus::UploadFailed,
+                UiAttachmentStatus::UploadFailed,
+            ),
+            (
+                AttachmentStatus::Uploading,
+                UiAttachmentStatus::Uploading(0),
+            ),
+            (AttachmentStatus::NotFound, UiAttachmentStatus::NotFound),
+        ];
+        for (status, expected) in cases {
+            bob.set_attachment_status(attachment_id, status)
+                .await
+                .unwrap();
+            let (mut statuses, _follow) = subscribe(&bob, &InProgressMap::default(), attachment_id);
+            assert_eq!(remaining_statuses(&mut statuses).await, [expected]);
+        }
+
+        let missing = AttachmentId {
+            uuid: uuid::Uuid::new_v4(),
+        };
+        let (mut statuses, _follow) = subscribe(&bob, &InProgressMap::default(), missing);
+        assert_eq!(
+            remaining_statuses(&mut statuses).await,
+            [UiAttachmentStatus::NotFound]
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn failed_download_task_reports_a_failed_download() {
+        let (_setup, bob, attachment_id) = pending_attachment().await;
+        let (progress, task) = bob.download_attachment(attachment_id);
+        let in_progress = InProgressMap::default();
+        in_progress.insert(
+            attachment_id,
+            AttachmentTaskHandle::download(progress, CancellationToken::new()),
+        );
+        // Dropping the task before it runs fails it
+        drop(task);
+
+        let (mut statuses, _follow) = subscribe(&bob, &in_progress, attachment_id);
+        assert_eq!(
+            remaining_statuses(&mut statuses).await,
+            [UiAttachmentStatus::DownloadFailed]
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn failed_upload_task_reports_a_failed_upload() {
+        let mut setup = TestBackend::single().await;
+        let [alice, bob] = Box::pin(setup.add_users()).await;
+        let chat_id = setup.connect_users(&alice, &bob).await;
+        let path = setup.temp_dir().join("test.bin");
+        std::fs::write(&path, [0x00, 0x01, 0x02]).unwrap();
+        let staged = alice
+            .stage_attachment(AttachmentFile::new(path), None)
+            .await
+            .unwrap()
+            .unwrap();
+        let composed = alice
+            .compose(chat_id)
+            .attachment(staged)
+            .mark_as_read(MarkChatAsRead::No)
+            .send();
+        let ComposedMessage { uploads, .. } = Box::pin(composed).await.unwrap();
+        let [upload] = uploads.try_into().ok().expect("one upload");
+        let attachment_id = upload.attachment_id;
+        setup
+            .listener_control_handle()
+            .set_reject_next_request_to("ProvisionAttachment");
+
+        let in_progress = InProgressMap::default();
+        spawn_upload(&alice, &in_progress, upload);
+        let (mut statuses, _follow) = subscribe(&alice, &in_progress, attachment_id);
+        let statuses = remaining_statuses(&mut statuses).await;
+        let [progress @ .., last] = &statuses[..] else {
+            panic!("no status for the upload");
+        };
+        assert_eq!(*last, UiAttachmentStatus::UploadFailed);
+        for status in progress {
+            assert_matches!(status, UiAttachmentStatus::Uploading(_));
         }
     }
 

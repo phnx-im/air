@@ -30,7 +30,6 @@ class AttachmentImage extends HookWidget {
     required this.attachment,
     required this.imageMetadata,
     required this.fit,
-    required this.isSender,
     this.onTap,
     this.showTransfer = true,
   });
@@ -38,7 +37,6 @@ class AttachmentImage extends HookWidget {
   final UiAttachment attachment;
   final UiImageMetadata imageMetadata;
   final BoxFit fit;
-  final bool isSender;
 
   /// Whether the picture carries its own transfer badge.
   final bool showTransfer;
@@ -65,7 +63,6 @@ class AttachmentImage extends HookWidget {
       attachment: attachment,
       imageMetadata: imageMetadata,
       fit: fit,
-      isSender: isSender,
       status: status,
       onTap: onTap,
       onTransferTap: showTransfer
@@ -94,7 +91,6 @@ class AttachmentImageView extends StatelessWidget {
     required this.attachment,
     required this.imageMetadata,
     required this.fit,
-    required this.isSender,
     required this.status,
     this.onTap,
     this.onTransferTap,
@@ -103,7 +99,6 @@ class AttachmentImageView extends StatelessWidget {
   final UiAttachment attachment;
   final UiImageMetadata imageMetadata;
   final BoxFit fit;
-  final bool isSender;
 
   /// Null until the first status arrives.
   final UiAttachmentStatus? status;
@@ -156,7 +151,7 @@ class AttachmentImageView extends StatelessWidget {
     final transfer = onTransferTap != null
         ? heldAwareTransfer(
             context,
-            transferStatusOf(status, isSender: isSender, size: attachment.size),
+            transferStatusOf(status, size: attachment.size),
           )
         : null;
 

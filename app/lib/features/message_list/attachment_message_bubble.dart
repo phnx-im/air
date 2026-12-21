@@ -67,7 +67,7 @@ class AttachmentMessageBubble extends HookWidget {
       pictures,
       generation: (generation.value, HeldMessageScope.isHeldOf(context)),
     );
-    final grid = gridTransferOf(pictures, statuses, isSender: isSender);
+    final grid = gridTransferOf(pictures, statuses);
 
     final quote = this.quote;
     final caption = this.caption;
@@ -85,11 +85,7 @@ class AttachmentMessageBubble extends HookWidget {
             child: SelectionContainer.disabled(
               child: AttachmentHitTarget(
                 attachment: files.single,
-                child: AttachmentFile(
-                  attachment: files.single,
-                  isSender: isSender,
-                  tile: false,
-                ),
+                child: AttachmentFile(attachment: files.single, tile: false),
               ),
             ),
           ),
@@ -143,7 +139,6 @@ class AttachmentMessageBubble extends HookWidget {
               child: AttachmentImageView(
                 attachment: picture,
                 imageMetadata: picture.imageMetadata!,
-                isSender: isSender,
                 fit: fit,
                 status: statuses[picture.attachmentId],
                 onTap: (thumbnail) => openViewer(i, thumbnail),
@@ -225,11 +220,7 @@ class AttachmentMessageBubble extends HookWidget {
             child: SelectionContainer.disabled(
               child: AttachmentHitTarget(
                 attachment: file,
-                child: AttachmentFile(
-                  attachment: file,
-                  isSender: isSender,
-                  tile: true,
-                ),
+                child: AttachmentFile(attachment: file, tile: true),
               ),
             ),
           ),
