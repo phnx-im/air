@@ -61,7 +61,7 @@ use crate::{
         process::process_as::keep_failed_username_message,
     },
     contacts::{TargetedMessageContact, UsernameContact},
-    db::access::{DbAccess, WriteDbTransaction},
+    db::access::{DbAccess, ReadConnection, WriteConnection, WriteDbTransaction},
     groups::{Group, self_group::SelfGroupNotJoinedYet},
     job::{Job, JobContext, JobContextDb, JobError},
     key_stores::queue_ratchets::StorableQsQueueRatchet,
@@ -270,8 +270,11 @@ impl CoreUser {
 
         let self_user =
             final_state.into_self_user(client_db, client_record_id, api_clients, global_lock);
-        self_user.publish_own_device_entry(Utc::now()).await;
-        self_user.spawn_ensure_self_group();
+        let mut connection = self_user.db().write().await?;
+        self_user
+            .publish_own_device_entry(&mut connection, Utc::now())
+            .await;
+        self_user.spawn_ensure_self_group(&mut connection).await;
 
         Ok(self_user)
     }
@@ -318,23 +321,24 @@ impl CoreUser {
             .await?;
 
         ClientRecord::set_default(air_db.write().await?, client_record_id).await?;
-        let client_created_at = ClientRecord::load(air_db.read().await?, client_record_id)
-            .await?
-            .context("unable to load client record")?
-            .created_at;
 
         let global_lock = open_lock_file(db_path)?;
 
         let self_user =
             final_state.into_self_user(client_db, client_record_id, api_clients, global_lock);
-        // An unsigned credential stays valid, so a failure must not stop the client from
-        // starting.
-        if let Err(error) = self_user.sign_self_group_credential().await {
+
+        // Use the same write connection to speed up the happy path.
+        let mut connection = self_user.db().write().await?;
+        if let Err(error) = self_user.sign_self_group_credential(&mut connection).await {
+            // An unsigned credential stays valid, so a failure must not stop the client from
+            // starting.
             error!(%error, "failed to sign the self-group credential");
         }
-        self_user.publish_own_device_entry(client_created_at).await;
-        self_user.spawn_ensure_self_group();
-        match self_user.continue_account_deletion().await {
+        self_user
+            .publish_own_device_entry(&mut connection, record.created_at)
+            .await;
+        self_user.spawn_ensure_self_group(&mut connection).await;
+        match self_user.continue_account_deletion(&mut connection).await {
             // Dropped, so the start doesn't wait for the deletion to finish.
             Ok(_deletion_done) => {}
             Err(error) => error!(%error, "failed to continue the account deletion"),
@@ -343,8 +347,24 @@ impl CoreUser {
         Ok(self_user)
     }
 
-    /// Not awaited, so an offline start doesn't wait for the DS.
-    fn spawn_ensure_self_group(&self) {
+    /// Spawns [`Self::ensure_self_group`] unless the self group and chat exist.
+    ///
+    /// The spawn task is not awaited, so an offline start doesn't wait for the DS.
+    async fn spawn_ensure_self_group(&self, mut connection: impl ReadConnection) {
+        let is_set_up = async {
+            let Some(group_id) = OwnClientInfo::load_self_group_id(&mut connection).await? else {
+                return Ok(false);
+            };
+            Ok::<_, sqlx::Error>(
+                ChatId::load_from_group_id(&mut connection, &group_id)
+                    .await?
+                    .is_some(),
+            )
+        };
+        if is_set_up.await.unwrap_or(false) {
+            return;
+        }
+
         let self_user = self.clone();
         let cancel = self.inner.event_loop_cancel.token().clone();
         tokio::spawn(async move {
@@ -368,19 +388,22 @@ impl CoreUser {
     }
 
     /// Signs the stored self-group credential if it is unsigned.
-    pub(crate) async fn sign_self_group_credential(&self) -> anyhow::Result<()> {
-        // Most loads find a signed credential, so check it without taking the write lock.
-        let unsigned = OwnClientInfo::load(self.db().read().await?)
+    pub(crate) async fn sign_self_group_credential(
+        &self,
+        mut connection: impl WriteConnection,
+    ) -> anyhow::Result<()> {
+        // Most loads find a signed credential, so check it without a transaction.
+        let unsigned = OwnClientInfo::load(&mut connection)
             .await?
             .self_group_signing_key
             .is_some_and(|signing_key| !signing_key.credential().is_signed());
         if !unsigned {
             return Ok(());
         }
-        // Read the key again under the write lock, so that a key another process stored in the
+        // Read the key again in the transaction, so that a key another process stored in the
         // meantime isn't overwritten.
-        self.db()
-            .with_write_transaction(async |txn| -> anyhow::Result<()> {
+        connection
+            .with_transaction(async |txn| -> anyhow::Result<()> {
                 let Some(mut signing_key) =
                     OwnClientInfo::load(&mut *txn).await?.self_group_signing_key
                 else {
@@ -400,8 +423,12 @@ impl CoreUser {
     ///
     /// A missing entry only degrades the device list to a fallback label, so it
     /// must never stop a client from starting.
-    async fn publish_own_device_entry(&self, created_at: DateTime<Utc>) {
-        if let Err(error) = self.ensure_own_device_entry(created_at).await {
+    async fn publish_own_device_entry(
+        &self,
+        connection: impl WriteConnection,
+        created_at: DateTime<Utc>,
+    ) {
+        if let Err(error) = self.ensure_own_device_entry(connection, created_at).await {
             error!(%error, "failed to publish this device's linked-devices entry");
         }
     }

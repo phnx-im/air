@@ -632,7 +632,8 @@ impl CoreUser {
 
     /// Signs an unsigned stored self-group credential, as loading the client does.
     pub async fn sign_stored_self_group_credential(&self) -> anyhow::Result<()> {
-        self.sign_self_group_credential().await
+        self.sign_self_group_credential(self.db().write().await?)
+            .await
     }
 
     pub fn signing_key_for_test(&self) -> &UserSigningKey {
