@@ -176,10 +176,10 @@ impl From<AsCredentialsError> for Status {
 
 #[derive(Debug, Error)]
 pub(crate) enum GetUserProfileError {
-    #[error("No ciphertext matching index")]
-    NoCiphertextFound,
-    #[error("User not found")]
-    UserNotFound,
+    /// Covers both an unknown user and an unknown key index, so that a miss
+    /// does not reveal whether the user exists.
+    #[error("User profile not found")]
+    NotFound,
     /// Storage provider error
     #[error("Storage provider error")]
     StorageError,
@@ -196,8 +196,7 @@ impl From<GetUserProfileError> for Status {
     fn from(e: GetUserProfileError) -> Self {
         let msg = e.to_string();
         match e {
-            GetUserProfileError::NoCiphertextFound => Status::invalid_argument(msg),
-            GetUserProfileError::UserNotFound => Status::not_found(msg),
+            GetUserProfileError::NotFound => Status::not_found(msg),
             GetUserProfileError::StorageError => Status::internal(msg),
         }
     }
