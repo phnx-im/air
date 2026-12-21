@@ -247,6 +247,9 @@ pub struct RateLimitsSettings {
     pub period: std::time::Duration,
     #[serde(default = "default_ip_burst")]
     pub burst: u32,
+    /// Applies per gRPC method and client IP address
+    #[serde(default)]
+    pub ip: IpRateLimitsSettings,
     /// Applies per gRPC method and identity a request is authenticated as,
     /// after its signature is verified.
     #[serde(default)]
@@ -258,8 +261,33 @@ impl Default for RateLimitsSettings {
         Self {
             period: default_ip_period(),
             burst: default_ip_burst(),
+            ip: IpRateLimitsSettings::default(),
             identity: IdentityRateLimitsSettings::DEFAULT,
         }
+    }
+}
+
+/// Limits per gRPC method and client address.
+///
+/// E.g. `AIR_RATELIMITS_IP_METHODS_CHECKUSERNAMEEXISTS_BURST=50` overrides the
+/// burst of `CheckUsernameExists`. A field left out falls back to `default`,
+/// then to a burst of 30 that refills one request every 10 seconds.
+#[derive(Debug, Deserialize, Clone, Default)]
+pub struct IpRateLimitsSettings {
+    #[serde(default)]
+    pub default: BurstLimitOverride,
+    /// Overrides by gRPC method name, case-insensitive.
+    #[serde(default)]
+    pub methods: BTreeMap<String, BurstLimitOverride>,
+}
+
+impl IpRateLimitsSettings {
+    pub fn limit(&self, method: &str) -> BurstLimit {
+        let default = self.default.or(BurstLimit {
+            burst: 30,
+            period: std::time::Duration::from_secs(10),
+        });
+        method_limit(&self.methods, method, default)
     }
 }
 
@@ -292,11 +320,19 @@ impl IdentityRateLimitsSettings {
     };
 
     pub fn limit(&self, method: &str) -> BurstLimit {
-        self.methods
-            .iter()
-            .find(|(name, _)| name.eq_ignore_ascii_case(method))
-            .map_or(self.default, |(_, limit)| limit.or(self.default))
+        method_limit(&self.methods, method, self.default)
     }
+}
+
+fn method_limit(
+    methods: &BTreeMap<String, BurstLimitOverride>,
+    method: &str,
+    fallback: BurstLimit,
+) -> BurstLimit {
+    methods
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case(method))
+        .map_or(fallback, |(_, limit)| limit.or(fallback))
 }
 
 /// A token bucket of `burst` requests that refills one request every `period`.

@@ -41,19 +41,19 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 #[cfg(any(feature = "test_utils", test))]
 use tonic::Status;
 use tonic::{
-    service::InterceptorLayer,
+    service::{InterceptorLayer, Routes},
     transport::server::{Connected, TcpIncoming},
 };
 use tonic_health::pb::health_server::{Health, HealthServer};
 #[cfg(not(any(feature = "test_utils", test)))]
 use tower::layer::util::Identity;
-use tower_governor::{GovernorLayer, governor::GovernorConfigBuilder};
+use tower_governor::GovernorLayer;
 use tower_http::trace::{
     DefaultOnFailure, DefaultOnRequest, DefaultOnResponse, MakeSpan, OnFailure, TraceLayer,
 };
 use tracing::{Level, Span, enabled, error, field, info, info_span};
 
-use crate::{connect_info::ClientIpExtractor, grpc_metrics::GrpcMetricsLayer};
+use crate::grpc_metrics::GrpcMetricsLayer;
 use tower_http::classify::{GrpcCode, GrpcErrorsAsFailures, GrpcFailureClass, SharedClassifier};
 
 pub mod args;
@@ -65,6 +65,7 @@ mod connect_info;
 mod fault_injection;
 mod grpc_method_alias;
 mod grpc_metrics;
+mod ip_rate_limit;
 pub mod logging;
 pub mod network_provider;
 pub mod push_notification_provider;
@@ -217,6 +218,7 @@ pub async fn run<
     let RateLimitsSettings {
         period,
         burst,
+        ip,
         identity,
     } = rate_limits;
 
@@ -233,23 +235,28 @@ pub async fn run<
     let grpc_qs = GrpcQs::new(qs).with_identity_limits(identity);
     let grpc_rs = GrpcRs::new(rs, relay_limits, qs_connector);
 
-    let governor_config = GovernorConfigBuilder::default()
-        .period(period)
-        .burst_size(burst)
-        .key_extractor(ClientIpExtractor)
-        .finish()
-        .expect("invalid governor config");
+    let governor_config = ip_rate_limit::governor_config(period, burst);
+
+    let health_service = configure_health_service::<Qc, Ac, Np>().await;
+
+    let as_server = AuthServiceServer::new(grpc_as);
+    let routes = Routes::new(health_service)
+        .add_service(as_server.clone())
+        .add_service(DeliveryServiceServer::new(grpc_ds))
+        .add_service(QueueServiceServer::new(grpc_qs))
+        .add_service(RelayServiceServer::new(grpc_rs));
+    let (routes, mut limiters) = ip_rate_limit::limit_methods(routes, as_server, &ip);
+    limiters.push(governor_config.limiter().clone());
 
     // task cleaning up limiter tokens
-    let governor_limiter = governor_config.limiter().clone();
     tokio::spawn(shutdown.clone().run_until_cancelled_owned(async move {
         loop {
             tokio::time::sleep(Duration::from_secs(60)).await;
-            governor_limiter.retain_recent();
+            for limiter in &limiters {
+                limiter.retain_recent();
+            }
         }
     }));
-
-    let health_service = configure_health_service::<Qc, Ac, Np>().await;
 
     #[cfg(any(feature = "test_utils", test))]
     let (rpc_path_layer, fault_layer) = (
@@ -296,11 +303,7 @@ pub async fn run<
             ),
         )
         .layer(GovernorLayer::new(governor_config))
-        .add_service(health_service)
-        .add_service(AuthServiceServer::new(grpc_as))
-        .add_service(DeliveryServiceServer::new(grpc_ds))
-        .add_service(QueueServiceServer::new(grpc_qs))
-        .add_service(RelayServiceServer::new(grpc_rs))
+        .add_routes(routes)
         .serve_with_incoming_shutdown(listener.into_stream(), shutdown.cancelled_owned());
 
     async move {

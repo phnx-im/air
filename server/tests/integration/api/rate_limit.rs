@@ -4,12 +4,14 @@
 
 //! Server-side rate limiting.
 
-use std::time::Duration;
+use std::{collections::BTreeMap, time::Duration};
 
-use airbackend::settings::RateLimitsSettings;
+use airapiclient::as_api::AsRequestError;
+use airbackend::settings::{BurstLimitOverride, IpRateLimitsSettings, RateLimitsSettings};
+use aircommon::identifiers::Username;
 use aircoreclient::clients::MarkChatAsRead;
 use airserver_test_harness::utils::{
-    NO_IDENTITY_RATE_LIMITS,
+    NO_IDENTITY_RATE_LIMITS, NO_IP_RATE_LIMITS,
     core_user_ext::CoreUserExt,
     setup::{TestBackend, TestBackendParams},
 };
@@ -23,6 +25,7 @@ async fn rate_limited_message_is_held_and_sent_in_order() {
         rate_limits: Some(RateLimitsSettings {
             period: PERIOD,
             burst: 100, // must be large enough to survive setup calls
+            ip: NO_IP_RATE_LIMITS,
             identity: NO_IDENTITY_RATE_LIMITS,
         }),
         ..Default::default()
@@ -101,4 +104,40 @@ async fn rate_limited_message_is_held_and_sent_in_order() {
     let held_pos = texts.iter().position(|t| *t == held_text).unwrap();
     let final_pos = texts.iter().position(|t| t == FINAL_TEXT).unwrap();
     assert!(held_pos < final_pos);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn username_lookups_are_limited_per_ip() {
+    let mut setup = TestBackend::single_with_params(TestBackendParams {
+        rate_limits: Some(RateLimitsSettings {
+            ip: IpRateLimitsSettings {
+                default: BurstLimitOverride {
+                    burst: Some(2),
+                    period: Some(Duration::from_secs(60)),
+                },
+                methods: BTreeMap::new(),
+            },
+            ..TestBackendParams::no_rate_limits().rate_limits.unwrap()
+        }),
+        ..Default::default()
+    })
+    .await;
+
+    if setup.is_external() {
+        warn!("Skipping test, because it is not possible to run it in an external environment.");
+        return;
+    }
+
+    let alice = setup.add_user().await;
+    let username = Username::new("nobody-404".to_owned()).unwrap();
+    for _ in 0..2 {
+        alice.check_username_exists(username.clone()).await.unwrap();
+    }
+    let error = alice.check_username_exists(username).await.unwrap_err();
+    assert!(
+        error
+            .downcast_ref::<AsRequestError>()
+            .unwrap()
+            .is_resource_exhausted()
+    );
 }

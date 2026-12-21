@@ -38,8 +38,8 @@ use url::Url;
 use uuid::Uuid;
 
 use crate::utils::{
-    NO_IDENTITY_RATE_LIMITS, SentChallenges, SentPushes, controlled_listener::ControlHandle,
-    core_user_ext::CoreUserExt, spawn_app,
+    NO_IDENTITY_RATE_LIMITS, NO_IP_RATE_LIMITS, SentChallenges, SentPushes,
+    controlled_listener::ControlHandle, core_user_ext::CoreUserExt, spawn_app,
 };
 
 pub use airbackend::settings::{RelaySettings, WindowLimit};
@@ -235,6 +235,7 @@ impl TestBackendParams {
             rate_limits: Some(RateLimitsSettings {
                 period: Duration::from_millis(100),
                 burst: 10_000,
+                ip: NO_IP_RATE_LIMITS,
                 identity: NO_IDENTITY_RATE_LIMITS,
             }),
             ..Default::default()
