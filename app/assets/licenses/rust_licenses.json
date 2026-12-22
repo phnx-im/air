@@ -12,7 +12,7 @@
         },
         {
           "name": "ctutils",
-          "version": "0.4.8",
+          "version": "0.4.9",
           "repository": "https://github.com/RustCrypto/utils"
         },
         {
@@ -32,7 +32,7 @@
         },
         {
           "name": "qrcode",
-          "version": "0.14.1",
+          "version": "0.15.0",
           "repository": "https://github.com/kennytm/qrcode-rust"
         },
         {
@@ -47,7 +47,7 @@
         },
         {
           "name": "siphasher",
-          "version": "1.0.4",
+          "version": "1.0.5",
           "repository": "https://github.com/jedisct1/rust-siphash"
         },
         {
@@ -99,7 +99,7 @@
         },
         {
           "name": "rustix",
-          "version": "1.1.6",
+          "version": "1.1.7",
           "repository": "https://github.com/bytecodealliance/rustix"
         }
       ]
@@ -111,7 +111,12 @@
       "used_by": [
         {
           "name": "windows-collections",
-          "version": "0.3.2",
+          "version": "0.101.0",
+          "repository": "https://github.com/microsoft/windows-rs"
+        },
+        {
+          "name": "windows-core",
+          "version": "0.101.0",
           "repository": "https://github.com/microsoft/windows-rs"
         },
         {
@@ -121,7 +126,12 @@
         },
         {
           "name": "windows-future",
-          "version": "0.3.2",
+          "version": "0.101.0",
+          "repository": "https://github.com/microsoft/windows-rs"
+        },
+        {
+          "name": "windows-implement",
+          "version": "0.101.0",
           "repository": "https://github.com/microsoft/windows-rs"
         },
         {
@@ -131,7 +141,22 @@
         },
         {
           "name": "windows-interface",
+          "version": "0.101.0",
+          "repository": "https://github.com/microsoft/windows-rs"
+        },
+        {
+          "name": "windows-interface",
           "version": "0.59.3",
+          "repository": "https://github.com/microsoft/windows-rs"
+        },
+        {
+          "name": "windows-link",
+          "version": "0.100.0",
+          "repository": "https://github.com/microsoft/windows-rs"
+        },
+        {
+          "name": "windows-link",
+          "version": "0.101.0",
           "repository": "https://github.com/microsoft/windows-rs"
         },
         {
@@ -141,7 +166,17 @@
         },
         {
           "name": "windows-numerics",
-          "version": "0.3.1",
+          "version": "0.101.0",
+          "repository": "https://github.com/microsoft/windows-rs"
+        },
+        {
+          "name": "windows-reference",
+          "version": "0.101.0",
+          "repository": "https://github.com/microsoft/windows-rs"
+        },
+        {
+          "name": "windows-result",
+          "version": "0.101.0",
           "repository": "https://github.com/microsoft/windows-rs"
         },
         {
@@ -151,12 +186,17 @@
         },
         {
           "name": "windows-strings",
+          "version": "0.101.0",
+          "repository": "https://github.com/microsoft/windows-rs"
+        },
+        {
+          "name": "windows-strings",
           "version": "0.5.1",
           "repository": "https://github.com/microsoft/windows-rs"
         },
         {
           "name": "windows-sys",
-          "version": "0.45.0",
+          "version": "0.101.0",
           "repository": "https://github.com/microsoft/windows-rs"
         },
         {
@@ -165,28 +205,18 @@
           "repository": "https://github.com/microsoft/windows-rs"
         },
         {
-          "name": "windows-targets",
-          "version": "0.42.2",
+          "name": "windows-threading",
+          "version": "0.101.0",
           "repository": "https://github.com/microsoft/windows-rs"
         },
         {
-          "name": "windows-threading",
-          "version": "0.2.1",
+          "name": "windows-time",
+          "version": "0.101.0",
           "repository": "https://github.com/microsoft/windows-rs"
         },
         {
           "name": "windows",
-          "version": "0.62.2",
-          "repository": "https://github.com/microsoft/windows-rs"
-        },
-        {
-          "name": "windows_aarch64_msvc",
-          "version": "0.42.2",
-          "repository": "https://github.com/microsoft/windows-rs"
-        },
-        {
-          "name": "windows_x86_64_msvc",
-          "version": "0.42.2",
+          "version": "0.101.0",
           "repository": "https://github.com/microsoft/windows-rs"
         }
       ]
@@ -210,12 +240,12 @@
       "used_by": [
         {
           "name": "zerocopy-derive",
-          "version": "0.8.56",
+          "version": "0.8.66",
           "repository": "https://github.com/google/zerocopy"
         },
         {
           "name": "zerocopy",
-          "version": "0.8.56",
+          "version": "0.8.66",
           "repository": "https://github.com/google/zerocopy"
         }
       ]
@@ -239,12 +269,12 @@
       "used_by": [
         {
           "name": "moxcms",
-          "version": "0.8.1",
+          "version": "0.8.2",
           "repository": "https://github.com/awxkee/moxcms.git"
         },
         {
           "name": "pxfm",
-          "version": "0.1.30",
+          "version": "0.2.2",
           "repository": "https://github.com/awxkee/pxfm"
         }
       ]
@@ -298,12 +328,12 @@
         },
         {
           "name": "zune-core",
-          "version": "0.5.3",
+          "version": "0.5.5",
           "repository": "https://github.com/etemesi254/zune-image"
         },
         {
           "name": "zune-jpeg",
-          "version": "0.5.15",
+          "version": "0.5.17",
           "repository": "https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg"
         }
       ]
@@ -315,7 +345,7 @@
       "used_by": [
         {
           "name": "ipnet",
-          "version": "2.12.2",
+          "version": "2.12.3",
           "repository": "https://github.com/krisprice/ipnet"
         }
       ]
@@ -329,6 +359,16 @@
           "name": "toml_datetime",
           "version": "1.1.3+spec-1.1.0",
           "repository": "https://github.com/toml-rs/toml"
+        },
+        {
+          "name": "toml_edit",
+          "version": "0.25.22+spec-1.1.0",
+          "repository": "https://github.com/toml-rs/toml"
+        },
+        {
+          "name": "toml_parser",
+          "version": "1.1.7+spec-1.1.0",
+          "repository": "https://github.com/toml-rs/toml"
         }
       ]
     },
@@ -339,7 +379,7 @@
       "used_by": [
         {
           "name": "crc32fast",
-          "version": "1.5.5",
+          "version": "1.5.6",
           "repository": "https://github.com/srijs/rust-crc32fast"
         },
         {
@@ -351,11 +391,6 @@
           "name": "hex",
           "version": "0.4.3",
           "repository": "https://github.com/KokaKiwi/rust-hex"
-        },
-        {
-          "name": "jni-sys",
-          "version": "0.3.1",
-          "repository": "https://github.com/jni-rs/jni-sys"
         },
         {
           "name": "jni-sys",
@@ -390,16 +425,6 @@
         {
           "name": "toml_edit",
           "version": "0.22.27",
-          "repository": "https://github.com/toml-rs/toml"
-        },
-        {
-          "name": "toml_edit",
-          "version": "0.25.13+spec-1.1.0",
-          "repository": "https://github.com/toml-rs/toml"
-        },
-        {
-          "name": "toml_parser",
-          "version": "1.1.3+spec-1.1.0",
           "repository": "https://github.com/toml-rs/toml"
         },
         {
@@ -516,7 +541,7 @@
       "used_by": [
         {
           "name": "http",
-          "version": "1.5.0",
+          "version": "1.6.0",
           "repository": "https://github.com/hyperium/http"
         }
       ]
@@ -598,7 +623,7 @@
       "used_by": [
         {
           "name": "ml-dsa",
-          "version": "0.1.2",
+          "version": "0.1.3",
           "repository": "https://github.com/RustCrypto/signatures"
         }
       ]
@@ -659,12 +684,12 @@
         },
         {
           "name": "arrayvec",
-          "version": "0.7.8",
+          "version": "0.7.9",
           "repository": "https://github.com/bluss/arrayvec"
         },
         {
           "name": "async-compression",
-          "version": "0.4.52",
+          "version": "0.4.54",
           "repository": "https://github.com/Nullus157/async-compression"
         },
         {
@@ -704,7 +729,7 @@
         },
         {
           "name": "compression-codecs",
-          "version": "0.4.47",
+          "version": "0.4.49",
           "repository": "https://github.com/Nullus157/async-compression"
         },
         {
@@ -824,7 +849,7 @@
         },
         {
           "name": "gimli",
-          "version": "0.34.0",
+          "version": "0.34.1",
           "repository": "https://github.com/gimli-rs/gimli"
         },
         {
@@ -849,7 +874,7 @@
         },
         {
           "name": "hashbrown",
-          "version": "0.17.1",
+          "version": "0.17.2",
           "repository": "https://github.com/rust-lang/hashbrown"
         },
         {
@@ -864,7 +889,7 @@
         },
         {
           "name": "hyper-rustls",
-          "version": "0.27.10",
+          "version": "0.27.11",
           "repository": "https://github.com/rustls/hyper-rustls"
         },
         {
@@ -884,18 +909,13 @@
         },
         {
           "name": "indexmap",
-          "version": "2.14.2",
+          "version": "2.15.0",
           "repository": "https://github.com/indexmap-rs/indexmap"
         },
         {
           "name": "itertools",
           "version": "0.15.0",
           "repository": "https://github.com/rust-itertools/itertools"
-        },
-        {
-          "name": "jni",
-          "version": "0.21.1",
-          "repository": "https://github.com/jni-rs/jni-rs"
         },
         {
           "name": "lazy_static",
@@ -915,6 +935,11 @@
         {
           "name": "lock_api",
           "version": "0.4.14",
+          "repository": "https://github.com/Amanieu/parking_lot"
+        },
+        {
+          "name": "lock_api",
+          "version": "0.5.0",
           "repository": "https://github.com/Amanieu/parking_lot"
         },
         {
@@ -984,8 +1009,8 @@
         },
         {
           "name": "ordered-stream",
-          "version": "0.2.0",
-          "repository": "https://github.com/danieldg/ordered-stream"
+          "version": "0.2.1",
+          "repository": "https://github.com/z-galaxy/ordered-stream"
         },
         {
           "name": "parking",
@@ -995,6 +1020,16 @@
         {
           "name": "parking_lot",
           "version": "0.12.5",
+          "repository": "https://github.com/Amanieu/parking_lot"
+        },
+        {
+          "name": "parking_lot",
+          "version": "0.13.0",
+          "repository": "https://github.com/Amanieu/parking_lot"
+        },
+        {
+          "name": "parking_lot_core",
+          "version": "0.10.0",
           "repository": "https://github.com/Amanieu/parking_lot"
         },
         {
@@ -1039,17 +1074,17 @@
         },
         {
           "name": "regex-automata",
-          "version": "0.4.18",
+          "version": "0.4.19",
           "repository": "https://github.com/rust-lang/regex"
         },
         {
           "name": "regex-syntax",
-          "version": "0.8.11",
+          "version": "0.8.12",
           "repository": "https://github.com/rust-lang/regex"
         },
         {
           "name": "regex",
-          "version": "1.13.1",
+          "version": "1.13.2",
           "repository": "https://github.com/rust-lang/regex"
         },
         {
@@ -1059,12 +1094,12 @@
         },
         {
           "name": "rustix",
-          "version": "1.1.6",
+          "version": "1.1.7",
           "repository": "https://github.com/bytecodealliance/rustix"
         },
         {
           "name": "rustls",
-          "version": "0.23.46",
+          "version": "0.23.49",
           "repository": "https://github.com/rustls/rustls"
         },
         {
@@ -1078,13 +1113,18 @@
           "repository": "https://github.com/servo/stylo"
         },
         {
+          "name": "simd_cesu8",
+          "version": "1.2.1",
+          "repository": "https://github.com/seancroach/simd_cesu8"
+        },
+        {
           "name": "smallvec",
-          "version": "1.15.2",
-          "repository": "https://github.com/servo/rust-smallvec"
+          "version": "1.16.7",
+          "repository": "https://github.com/smallvec/smallvec"
         },
         {
           "name": "socket2",
-          "version": "0.6.5",
+          "version": "0.6.7",
           "repository": "https://github.com/rust-lang/socket2"
         },
         {
@@ -1094,7 +1134,7 @@
         },
         {
           "name": "tar",
-          "version": "0.4.46",
+          "version": "0.4.47",
           "repository": "https://github.com/composefs/tar-rs"
         },
         {
@@ -1139,7 +1179,7 @@
         },
         {
           "name": "unicode-segmentation",
-          "version": "1.13.3",
+          "version": "1.14.0",
           "repository": "https://github.com/unicode-rs/unicode-segmentation"
         },
         {
@@ -1244,8 +1284,8 @@
         },
         {
           "name": "argon2",
-          "version": "0.5.3",
-          "repository": "https://github.com/RustCrypto/password-hashes/tree/master/argon2"
+          "version": "0.6.0",
+          "repository": "https://github.com/RustCrypto/password-hashes"
         },
         {
           "name": "base16ct",
@@ -1259,7 +1299,7 @@
         },
         {
           "name": "blake2",
-          "version": "0.10.6",
+          "version": "0.11.0",
           "repository": "https://github.com/RustCrypto/hashes"
         },
         {
@@ -1269,7 +1309,7 @@
         },
         {
           "name": "block-buffer",
-          "version": "0.12.1",
+          "version": "0.12.3",
           "repository": "https://github.com/RustCrypto/utils"
         },
         {
@@ -1289,7 +1329,7 @@
         },
         {
           "name": "cipher",
-          "version": "0.5.2",
+          "version": "0.5.3",
           "repository": "https://github.com/RustCrypto/traits"
         },
         {
@@ -1304,17 +1344,12 @@
         },
         {
           "name": "cpufeatures",
-          "version": "0.2.17",
-          "repository": "https://github.com/RustCrypto/utils"
-        },
-        {
-          "name": "cpufeatures",
-          "version": "0.3.1",
+          "version": "0.3.2",
           "repository": "https://github.com/RustCrypto/utils"
         },
         {
           "name": "crypto-bigint",
-          "version": "0.7.11",
+          "version": "0.7.12",
           "repository": "https://github.com/RustCrypto/crypto-bigint"
         },
         {
@@ -1374,7 +1409,7 @@
         },
         {
           "name": "hybrid-array",
-          "version": "0.4.15",
+          "version": "0.4.16",
           "repository": "https://github.com/RustCrypto/hybrid-array"
         },
         {
@@ -1389,7 +1424,7 @@
         },
         {
           "name": "keccak",
-          "version": "0.2.2",
+          "version": "0.2.4",
           "repository": "https://github.com/RustCrypto/sponges"
         },
         {
@@ -1404,12 +1439,12 @@
         },
         {
           "name": "ml-kem",
-          "version": "0.3.4",
+          "version": "0.3.8",
           "repository": "https://github.com/RustCrypto/KEMs"
         },
         {
           "name": "module-lattice",
-          "version": "0.2.4",
+          "version": "0.2.7",
           "repository": "https://github.com/RustCrypto/KEMs"
         },
         {
@@ -1421,11 +1456,6 @@
           "name": "p384",
           "version": "0.14.0",
           "repository": "https://github.com/RustCrypto/elliptic-curves"
-        },
-        {
-          "name": "password-hash",
-          "version": "0.5.0",
-          "repository": "https://github.com/RustCrypto/traits/tree/master/password-hash"
         },
         {
           "name": "pem-rfc7468",
@@ -1469,12 +1499,7 @@
         },
         {
           "name": "sha2",
-          "version": "0.10.9",
-          "repository": "https://github.com/RustCrypto/hashes"
-        },
-        {
-          "name": "sha2",
-          "version": "0.11.0",
+          "version": "0.11.3",
           "repository": "https://github.com/RustCrypto/hashes"
         },
         {
@@ -1548,8 +1573,20 @@
       "used_by": [
         {
           "name": "webpx",
-          "version": "0.4.1",
+          "version": "0.5.1",
           "repository": "https://github.com/imazen/webpx"
+        }
+      ]
+    },
+    {
+      "id": "Apache-2.0",
+      "name": "Apache License 2.0",
+      "text": "                              Apache License\n                        Version 2.0, January 2004\n                     http://www.apache.org/licenses/\n\nTERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION\n\n1. Definitions.\n\n   \"License\" shall mean the terms and conditions for use, reproduction,\n   and distribution as defined by Sections 1 through 9 of this document.\n\n   \"Licensor\" shall mean the copyright owner or entity authorized by\n   the copyright owner that is granting the License.\n\n   \"Legal Entity\" shall mean the union of the acting entity and all\n   other entities that control, are controlled by, or are under common\n   control with that entity. For the purposes of this definition,\n   \"control\" means (i) the power, direct or indirect, to cause the\n   direction or management of such entity, whether by contract or\n   otherwise, or (ii) ownership of fifty percent (50%) or more of the\n   outstanding shares, or (iii) beneficial ownership of such entity.\n\n   \"You\" (or \"Your\") shall mean an individual or Legal Entity\n   exercising permissions granted by this License.\n\n   \"Source\" form shall mean the preferred form for making modifications,\n   including but not limited to software source code, documentation\n   source, and configuration files.\n\n   \"Object\" form shall mean any form resulting from mechanical\n   transformation or translation of a Source form, including but\n   not limited to compiled object code, generated documentation,\n   and conversions to other media types.\n\n   \"Work\" shall mean the work of authorship, whether in Source or\n   Object form, made available under the License, as indicated by a\n   copyright notice that is included in or attached to the work\n   (an example is provided in the Appendix below).\n\n   \"Derivative Works\" shall mean any work, whether in Source or Object\n   form, that is based on (or derived from) the Work and for which the\n   editorial revisions, annotations, elaborations, or other modifications\n   represent, as a whole, an original work of authorship. For the purposes\n   of this License, Derivative Works shall not include works that remain\n   separable from, or merely link (or bind by name) to the interfaces of,\n   the Work and Derivative Works thereof.\n\n   \"Contribution\" shall mean any work of authorship, including\n   the original version of the Work and any modifications or additions\n   to that Work or Derivative Works thereof, that is intentionally\n   submitted to the Licensor for inclusion in the Work by the copyright owner\n   or by an individual or Legal Entity authorized to submit on behalf of\n   the copyright owner. For the purposes of this definition, \"submitted\"\n   means any form of electronic, verbal, or written communication sent\n   to the Licensor or its representatives, including but not limited to\n   communication on electronic mailing lists, source code control systems,\n   and issue tracking systems that are managed by, or on behalf of, the\n   Licensor for the purpose of discussing and improving the Work, but\n   excluding communication that is conspicuously marked or otherwise\n   designated in writing by the copyright owner as \"Not a Contribution.\"\n\n   \"Contributor\" shall mean Licensor and any individual or Legal Entity\n   on behalf of whom a Contribution has been received by the Licensor and\n   subsequently incorporated within the Work.\n\n2. Grant of Copyright License. Subject to the terms and conditions of\n   this License, each Contributor hereby grants to You a perpetual,\n   worldwide, non-exclusive, no-charge, royalty-free, irrevocable\n   copyright license to reproduce, prepare Derivative Works of,\n   publicly display, publicly perform, sublicense, and distribute the\n   Work and such Derivative Works in Source or Object form.\n\n3. Grant of Patent License. Subject to the terms and conditions of\n   this License, each Contributor hereby grants to You a perpetual,\n   worldwide, non-exclusive, no-charge, royalty-free, irrevocable\n   (except as stated in this section) patent license to make, have made,\n   use, offer to sell, sell, import, and otherwise transfer the Work,\n   where such license applies only to those patent claims licensable\n   by such Contributor that are necessarily infringed by their\n   Contribution(s) alone or by combination of their Contribution(s)\n   with the Work to which such Contribution(s) was submitted. If You\n   institute patent litigation against any entity (including a\n   cross-claim or counterclaim in a lawsuit) alleging that the Work\n   or a Contribution incorporated within the Work constitutes direct\n   or contributory patent infringement, then any patent licenses\n   granted to You under this License for that Work shall terminate\n   as of the date such litigation is filed.\n\n4. Redistribution. You may reproduce and distribute copies of the\n   Work or Derivative Works thereof in any medium, with or without\n   modifications, and in Source or Object form, provided that You\n   meet the following conditions:\n\n   (a) You must give any other recipients of the Work or\n       Derivative Works a copy of this License; and\n\n   (b) You must cause any modified files to carry prominent notices\n       stating that You changed the files; and\n\n   (c) You must retain, in the Source form of any Derivative Works\n       that You distribute, all copyright, patent, trademark, and\n       attribution notices from the Source form of the Work,\n       excluding those notices that do not pertain to any part of\n       the Derivative Works; and\n\n   (d) If the Work includes a \"NOTICE\" text file as part of its\n       distribution, then any Derivative Works that You distribute must\n       include a readable copy of the attribution notices contained\n       within such NOTICE file, excluding any notices that do not\n       pertain to any part of the Derivative Works, in at least one\n       of the following places: within a NOTICE text file distributed\n       as part of the Derivative Works; within the Source form or\n       documentation, if provided along with the Derivative Works; or,\n       within a display generated by the Derivative Works, if and\n       wherever such third-party notices normally appear. The contents\n       of the NOTICE file are for informational purposes only and\n       do not modify the License. You may add Your own attribution\n       notices within Derivative Works that You distribute, alongside\n       or as an addendum to the NOTICE text from the Work, provided\n       that such additional attribution notices cannot be construed\n       as modifying the License.\n\n   You may add Your own copyright statement to Your modifications and\n   may provide additional or different license terms and conditions\n   for use, reproduction, or distribution of Your modifications, or\n   for any such Derivative Works as a whole, provided Your use,\n   reproduction, and distribution of the Work otherwise complies with\n   the conditions stated in this License.\n\n5. Submission of Contributions. Unless You explicitly state otherwise,\n   any Contribution intentionally submitted for inclusion in the Work\n   by You to the Licensor shall be under the terms and conditions of\n   this License, without any additional terms or conditions.\n   Notwithstanding the above, nothing herein shall supersede or modify\n   the terms of any separate license agreement you may have executed\n   with Licensor regarding such Contributions.\n\n6. Trademarks. This License does not grant permission to use the trade\n   names, trademarks, service marks, or product names of the Licensor,\n   except as required for reasonable and customary use in describing the\n   origin of the Work and reproducing the content of the NOTICE file.\n\n7. Disclaimer of Warranty. Unless required by applicable law or\n   agreed to in writing, Licensor provides the Work (and each\n   Contributor provides its Contributions) on an \"AS IS\" BASIS,\n   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or\n   implied, including, without limitation, any warranties or conditions\n   of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A\n   PARTICULAR PURPOSE. You are solely responsible for determining the\n   appropriateness of using or redistributing the Work and assume any\n   risks associated with Your exercise of permissions under this License.\n\n8. Limitation of Liability. In no event and under no legal theory,\n   whether in tort (including negligence), contract, or otherwise,\n   unless required by applicable law (such as deliberate and grossly\n   negligent acts) or agreed to in writing, shall any Contributor be\n   liable to You for damages, including any direct, indirect, special,\n   incidental, or consequential damages of any character arising as a\n   result of this License or out of the use or inability to use the\n   Work (including but not limited to damages for loss of goodwill,\n   work stoppage, computer failure or malfunction, or any and all\n   other commercial damages or losses), even if such Contributor\n   has been advised of the possibility of such damages.\n\n9. Accepting Warranty or Additional Liability. While redistributing\n   the Work or Derivative Works thereof, You may choose to offer,\n   and charge a fee for, acceptance of support, warranty, indemnity,\n   or other liability obligations and/or rights consistent with this\n   License. However, in accepting such obligations, You may act only\n   on Your own behalf and on Your sole responsibility, not on behalf\n   of any other Contributor, and only if You agree to indemnify,\n   defend, and hold each Contributor harmless for any liability\n   incurred by, or claims asserted against, such Contributor by reason\n   of your accepting any such warranty or additional liability.\n\nEND OF TERMS AND CONDITIONS\n\nAPPENDIX: How to apply the Apache License to your work.\n\n   To apply the Apache License to your work, attach the following\n   boilerplate notice, with the fields enclosed by brackets \"[]\"\n   replaced with your own identifying information. (Don't include\n   the brackets!)  The text should be enclosed in the appropriate\n   comment syntax for the file format. Please also get an\n   OpenSource or Free Software group to confirm that your distribution\n   meets the conditions set out in this License.\n\n   Copyright 2025 Imazen\n\n   Licensed under the Apache License, Version 2.0 (the \"License\");\n   you may not use this file except in compliance with the License.\n   You may obtain a copy of the License at\n\n       http://www.apache.org/licenses/LICENSE-2.0\n\n   Unless required by applicable law or agreed to in writing, software\n   distributed under the License is distributed on an \"AS IS\" BASIS,\n   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n   See the License for the specific language governing permissions and\n   limitations under the License.\n",
+      "used_by": [
+        {
+          "name": "zenpixels",
+          "version": "0.6.0",
+          "repository": "https://github.com/imazen/zenpixels"
         }
       ]
     },
@@ -1574,11 +1611,6 @@
           "name": "rand_core",
           "version": "0.10.1",
           "repository": "https://github.com/rust-random/rand_core"
-        },
-        {
-          "name": "rand_core",
-          "version": "0.6.4",
-          "repository": "https://github.com/rust-random/rand"
         }
       ]
     },
@@ -1589,12 +1621,7 @@
       "used_by": [
         {
           "name": "getrandom",
-          "version": "0.2.17",
-          "repository": "https://github.com/rust-random/getrandom"
-        },
-        {
-          "name": "getrandom",
-          "version": "0.4.3",
+          "version": "0.4.4",
           "repository": "https://github.com/rust-random/getrandom"
         }
       ]
@@ -1647,7 +1674,7 @@
       "used_by": [
         {
           "name": "aws-lc-sys",
-          "version": "0.47.0",
+          "version": "0.48.0",
           "repository": "https://github.com/aws/aws-lc-rs"
         }
       ]
@@ -1675,8 +1702,33 @@
       "text": "Apache License\nVersion 2.0, January 2004\nhttp://www.apache.org/licenses/\n\nTERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION\n\n1. Definitions.\n\n\"License\" shall mean the terms and conditions for use, reproduction,\nand distribution as defined by Sections 1 through 9 of this document.\n\n\"Licensor\" shall mean the copyright owner or entity authorized by\nthe copyright owner that is granting the License.\n\n\"Legal Entity\" shall mean the union of the acting entity and all\nother entities that control, are controlled by, or are under common\ncontrol with that entity. For the purposes of this definition,\n\"control\" means (i) the power, direct or indirect, to cause the\ndirection or management of such entity, whether by contract or\notherwise, or (ii) ownership of fifty percent (50%) or more of the\noutstanding shares, or (iii) beneficial ownership of such entity.\n\n\"You\" (or \"Your\") shall mean an individual or Legal Entity\nexercising permissions granted by this License.\n\n\"Source\" form shall mean the preferred form for making modifications,\nincluding but not limited to software source code, documentation\nsource, and configuration files.\n\n\"Object\" form shall mean any form resulting from mechanical\ntransformation or translation of a Source form, including but\nnot limited to compiled object code, generated documentation,\nand conversions to other media types.\n\n\"Work\" shall mean the work of authorship, whether in Source or\nObject form, made available under the License, as indicated by a\ncopyright notice that is included in or attached to the work\n(an example is provided in the Appendix below).\n\n\"Derivative Works\" shall mean any work, whether in Source or Object\nform, that is based on (or derived from) the Work and for which the\neditorial revisions, annotations, elaborations, or other modifications\nrepresent, as a whole, an original work of authorship. For the purposes\nof this License, Derivative Works shall not include works that remain\nseparable from, or merely link (or bind by name) to the interfaces of,\nthe Work and Derivative Works thereof.\n\n\"Contribution\" shall mean any work of authorship, including\nthe original version of the Work and any modifications or additions\nto that Work or Derivative Works thereof, that is intentionally\nsubmitted to Licensor for inclusion in the Work by the copyright owner\nor by an individual or Legal Entity authorized to submit on behalf of\nthe copyright owner. For the purposes of this definition, \"submitted\"\nmeans any form of electronic, verbal, or written communication sent\nto the Licensor or its representatives, including but not limited to\ncommunication on electronic mailing lists, source code control systems,\nand issue tracking systems that are managed by, or on behalf of, the\nLicensor for the purpose of discussing and improving the Work, but\nexcluding communication that is conspicuously marked or otherwise\ndesignated in writing by the copyright owner as \"Not a Contribution.\"\n\n\"Contributor\" shall mean Licensor and any individual or Legal Entity\non behalf of whom a Contribution has been received by Licensor and\nsubsequently incorporated within the Work.\n\n2. Grant of Copyright License. Subject to the terms and conditions of\nthis License, each Contributor hereby grants to You a perpetual,\nworldwide, non-exclusive, no-charge, royalty-free, irrevocable\ncopyright license to reproduce, prepare Derivative Works of,\npublicly display, publicly perform, sublicense, and distribute the\nWork and such Derivative Works in Source or Object form.\n\n3. Grant of Patent License. Subject to the terms and conditions of\nthis License, each Contributor hereby grants to You a perpetual,\nworldwide, non-exclusive, no-charge, royalty-free, irrevocable\n(except as stated in this section) patent license to make, have made,\nuse, offer to sell, sell, import, and otherwise transfer the Work,\nwhere such license applies only to those patent claims licensable\nby such Contributor that are necessarily infringed by their\nContribution(s) alone or by combination of their Contribution(s)\nwith the Work to which such Contribution(s) was submitted. If You\ninstitute patent litigation against any entity (including a\ncross-claim or counterclaim in a lawsuit) alleging that the Work\nor a Contribution incorporated within the Work constitutes direct\nor contributory patent infringement, then any patent licenses\ngranted to You under this License for that Work shall terminate\nas of the date such litigation is filed.\n\n4. Redistribution. You may reproduce and distribute copies of the\nWork or Derivative Works thereof in any medium, with or without\nmodifications, and in Source or Object form, provided that You\nmeet the following conditions:\n\n(a) You must give any other recipients of the Work or\nDerivative Works a copy of this License; and\n\n(b) You must cause any modified files to carry prominent notices\nstating that You changed the files; and\n\n(c) You must retain, in the Source form of any Derivative Works\nthat You distribute, all copyright, patent, trademark, and\nattribution notices from the Source form of the Work,\nexcluding those notices that do not pertain to any part of\nthe Derivative Works; and\n\n(d) If the Work includes a \"NOTICE\" text file as part of its\ndistribution, then any Derivative Works that You distribute must\ninclude a readable copy of the attribution notices contained\nwithin such NOTICE file, excluding those notices that do not\npertain to any part of the Derivative Works, in at least one\nof the following places: within a NOTICE text file distributed\nas part of the Derivative Works; within the Source form or\ndocumentation, if provided along with the Derivative Works; or,\nwithin a display generated by the Derivative Works, if and\nwherever such third-party notices normally appear. The contents\nof the NOTICE file are for informational purposes only and\ndo not modify the License. You may add Your own attribution\nnotices within Derivative Works that You distribute, alongside\nor as an addendum to the NOTICE text from the Work, provided\nthat such additional attribution notices cannot be construed\nas modifying the License.\n\nYou may add Your own copyright statement to Your modifications and\nmay provide additional or different license terms and conditions\nfor use, reproduction, or distribution of Your modifications, or\nfor any such Derivative Works as a whole, provided Your use,\nreproduction, and distribution of the Work otherwise complies with\nthe conditions stated in this License.\n\n5. Submission of Contributions. Unless You explicitly state otherwise,\nany Contribution intentionally submitted for inclusion in the Work\nby You to the Licensor shall be under the terms and conditions of\nthis License, without any additional terms or conditions.\nNotwithstanding the above, nothing herein shall supersede or modify\nthe terms of any separate license agreement you may have executed\nwith Licensor regarding such Contributions.\n\n6. Trademarks. This License does not grant permission to use the trade\nnames, trademarks, service marks, or product names of the Licensor,\nexcept as required for reasonable and customary use in describing the\norigin of the Work and reproducing the content of the NOTICE file.\n\n7. Disclaimer of Warranty. Unless required by applicable law or\nagreed to in writing, Licensor provides the Work (and each\nContributor provides its Contributions) on an \"AS IS\" BASIS,\nWITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or\nimplied, including, without limitation, any warranties or conditions\nof TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A\nPARTICULAR PURPOSE. You are solely responsible for determining the\nappropriateness of using or redistributing the Work and assume any\nrisks associated with Your exercise of permissions under this License.\n\n8. Limitation of Liability. In no event and under no legal theory,\nwhether in tort (including negligence), contract, or otherwise,\nunless required by applicable law (such as deliberate and grossly\nnegligent acts) or agreed to in writing, shall any Contributor be\nliable to You for damages, including any direct, indirect, special,\nincidental, or consequential damages of any character arising as a\nresult of this License or out of the use or inability to use the\nWork (including but not limited to damages for loss of goodwill,\nwork stoppage, computer failure or malfunction, or any and all\nother commercial damages or losses), even if such Contributor\nhas been advised of the possibility of such damages.\n\n9. Accepting Warranty or Additional Liability. While redistributing\nthe Work or Derivative Works thereof, You may choose to offer,\nand charge a fee for, acceptance of support, warranty, indemnity,\nor other liability obligations and/or rights consistent with this\nLicense. However, in accepting such obligations, You may act only\non Your own behalf and on Your sole responsibility, not on behalf\nof any other Contributor, and only if You agree to indemnify,\ndefend, and hold each Contributor harmless for any liability\nincurred by, or claims asserted against, such Contributor by reason\nof your accepting any such warranty or additional liability.\n\nEND OF TERMS AND CONDITIONS\n\nAPPENDIX: How to apply the Apache License to your work.\n\nTo apply the Apache License to your work, attach the following\nboilerplate notice, with the fields enclosed by brackets \"[]\"\nreplaced with your own identifying information. (Don't include\nthe brackets!)  The text should be enclosed in the appropriate\ncomment syntax for the file format. We also recommend that a\nfile or class name and description of purpose be included on the\nsame \"printed page\" as the copyright notice for easier\nidentification within third-party archives.\n\nCopyright (C) SQLx Contributors\nPortions of this work Copyright (C) LaunchBadge, LLC\n\nLicensed under the Apache License, Version 2.0 (the \"License\");\nyou may not use this file except in compliance with the License.\nYou may obtain a copy of the License at\n\nhttp://www.apache.org/licenses/LICENSE-2.0\n\nUnless required by applicable law or agreed to in writing, software\ndistributed under the License is distributed on an \"AS IS\" BASIS,\nWITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\nSee the License for the specific language governing permissions and\nlimitations under the License.\n",
       "used_by": [
         {
+          "name": "sqlx-core",
+          "version": "0.9.1",
+          "repository": "https://github.com/launchbadge/sqlx"
+        },
+        {
+          "name": "sqlx-macros-core",
+          "version": "0.9.1",
+          "repository": "https://github.com/launchbadge/sqlx"
+        },
+        {
+          "name": "sqlx-macros",
+          "version": "0.9.1",
+          "repository": "https://github.com/launchbadge/sqlx"
+        },
+        {
+          "name": "sqlx-postgres",
+          "version": "0.9.1",
+          "repository": "https://github.com/launchbadge/sqlx"
+        },
+        {
+          "name": "sqlx-sqlite",
+          "version": "0.9.1",
+          "repository": "https://github.com/launchbadge/sqlx"
+        },
+        {
           "name": "sqlx",
-          "version": "0.9.0",
+          "version": "0.9.1",
           "repository": "https://github.com/launchbadge/sqlx"
         }
       ]
@@ -1688,7 +1740,7 @@
       "used_by": [
         {
           "name": "httpdate",
-          "version": "1.0.3",
+          "version": "1.0.4",
           "repository": "https://github.com/pyfisch/httpdate"
         }
       ]
@@ -1724,17 +1776,17 @@
       "used_by": [
         {
           "name": "allocator-api2",
-          "version": "0.2.21",
+          "version": "0.2.22",
           "repository": "https://github.com/zakarumych/allocator-api2"
         },
         {
           "name": "android_system_properties",
-          "version": "0.1.6",
+          "version": "0.1.7",
           "repository": "https://github.com/nical/android_system_properties"
         },
         {
           "name": "anyhow",
-          "version": "1.0.104",
+          "version": "1.0.105",
           "repository": "https://github.com/dtolnay/anyhow"
         },
         {
@@ -1749,18 +1801,13 @@
         },
         {
           "name": "blake3",
-          "version": "1.8.7",
+          "version": "1.8.9",
           "repository": "https://github.com/BLAKE3-team/BLAKE3"
         },
         {
-          "name": "cesu8",
-          "version": "1.1.0",
-          "repository": "https://github.com/emk/cesu8-rs"
-        },
-        {
           "name": "constant_time_eq",
-          "version": "0.4.2",
-          "repository": "https://github.com/cesarb/constant_time_eq"
+          "version": "0.6.2",
+          "repository": "https://codeberg.org/cesarb/constant_time_eq"
         },
         {
           "name": "dart-sys",
@@ -1799,7 +1846,7 @@
         },
         {
           "name": "image-webp",
-          "version": "0.2.4",
+          "version": "0.2.5",
           "repository": "https://github.com/image-rs/image-webp"
         },
         {
@@ -1813,9 +1860,19 @@
           "repository": "https://github.com/dtolnay/itoa"
         },
         {
+          "name": "jni-macros",
+          "version": "0.22.5",
+          "repository": "https://github.com/jni-rs/jni-rs"
+        },
+        {
           "name": "jni-sys-macros",
           "version": "0.4.1",
           "repository": "https://github.com/jni-rs/jni-sys"
+        },
+        {
+          "name": "jni",
+          "version": "0.22.5",
+          "repository": "https://github.com/jni-rs/jni-rs"
         },
         {
           "name": "kem",
@@ -1824,7 +1881,7 @@
         },
         {
           "name": "libc",
-          "version": "0.2.191",
+          "version": "0.2.192",
           "repository": "https://github.com/rust-lang/libc"
         },
         {
@@ -1968,18 +2025,23 @@
           "repository": "https://github.com/madsmtm/objc2"
         },
         {
+          "name": "objc2-system-configuration",
+          "version": "0.3.2",
+          "repository": "https://github.com/madsmtm/objc2"
+        },
+        {
           "name": "pin-project-internal",
-          "version": "1.1.13",
+          "version": "1.2.0",
           "repository": "https://github.com/taiki-e/pin-project"
         },
         {
           "name": "pin-project-lite",
-          "version": "0.2.18",
+          "version": "0.2.19",
           "repository": "https://github.com/taiki-e/pin-project-lite"
         },
         {
           "name": "pin-project",
-          "version": "1.1.13",
+          "version": "1.2.0",
           "repository": "https://github.com/taiki-e/pin-project"
         },
         {
@@ -1999,17 +2061,17 @@
         },
         {
           "name": "rand",
-          "version": "0.10.4",
+          "version": "0.10.5",
           "repository": "https://github.com/rust-random/rand"
         },
         {
           "name": "rand_chacha",
-          "version": "0.10.0",
-          "repository": "https://github.com/rust-random/rand"
+          "version": "0.10.1",
+          "repository": "https://github.com/rust-random/rngs"
         },
         {
           "name": "rustc-hash",
-          "version": "2.1.3",
+          "version": "2.1.5",
           "repository": "https://github.com/rust-lang/rustc-hash"
         },
         {
@@ -2029,7 +2091,7 @@
         },
         {
           "name": "serde",
-          "version": "1.0.229",
+          "version": "1.0.230",
           "repository": "https://github.com/serde-rs/serde"
         },
         {
@@ -2039,12 +2101,12 @@
         },
         {
           "name": "serde_core",
-          "version": "1.0.229",
+          "version": "1.0.230",
           "repository": "https://github.com/serde-rs/serde"
         },
         {
           "name": "serde_derive",
-          "version": "1.0.229",
+          "version": "1.0.230",
           "repository": "https://github.com/serde-rs/serde"
         },
         {
@@ -2068,31 +2130,6 @@
           "repository": "https://github.com/rusticstuff/simdutf8"
         },
         {
-          "name": "sqlx-core",
-          "version": "0.9.0",
-          "repository": "https://github.com/launchbadge/sqlx"
-        },
-        {
-          "name": "sqlx-macros-core",
-          "version": "0.9.0",
-          "repository": "https://github.com/launchbadge/sqlx"
-        },
-        {
-          "name": "sqlx-macros",
-          "version": "0.9.0",
-          "repository": "https://github.com/launchbadge/sqlx"
-        },
-        {
-          "name": "sqlx-postgres",
-          "version": "0.9.0",
-          "repository": "https://github.com/launchbadge/sqlx"
-        },
-        {
-          "name": "sqlx-sqlite",
-          "version": "0.9.0",
-          "repository": "https://github.com/launchbadge/sqlx"
-        },
-        {
           "name": "syn",
           "version": "2.0.119",
           "repository": "https://github.com/dtolnay/syn"
@@ -2104,22 +2141,12 @@
         },
         {
           "name": "sync_wrapper",
-          "version": "1.0.2",
+          "version": "1.0.3",
           "repository": "https://github.com/Actyx/sync_wrapper"
         },
         {
           "name": "thiserror-impl",
-          "version": "1.0.69",
-          "repository": "https://github.com/dtolnay/thiserror"
-        },
-        {
-          "name": "thiserror-impl",
           "version": "2.0.21",
-          "repository": "https://github.com/dtolnay/thiserror"
-        },
-        {
-          "name": "thiserror",
-          "version": "1.0.69",
           "repository": "https://github.com/dtolnay/thiserror"
         },
         {
@@ -2141,11 +2168,6 @@
           "name": "whoami",
           "version": "2.1.3",
           "repository": "https://github.com/ardaku/whoami"
-        },
-        {
-          "name": "zenpixels",
-          "version": "0.2.16",
-          "repository": "https://github.com/imazen/zenpixels"
         }
       ]
     },
@@ -2156,7 +2178,7 @@
       "used_by": [
         {
           "name": "chrono",
-          "version": "0.4.45",
+          "version": "0.4.46",
           "repository": "https://github.com/chronotope/chrono"
         }
       ]
@@ -2192,7 +2214,7 @@
       "used_by": [
         {
           "name": "aws-lc-sys",
-          "version": "0.47.0",
+          "version": "0.48.0",
           "repository": "https://github.com/aws/aws-lc-rs"
         }
       ]
@@ -2233,12 +2255,12 @@
         },
         {
           "name": "brotli-decompressor",
-          "version": "6.3.1",
+          "version": "6.4.2",
           "repository": "https://github.com/dropbox/rust-brotli-decompressor"
         },
         {
           "name": "brotli",
-          "version": "9.1.3",
+          "version": "9.1.6",
           "repository": "https://github.com/dropbox/rust-brotli"
         }
       ]
@@ -2334,7 +2356,7 @@
       "used_by": [
         {
           "name": "clipboard-win",
-          "version": "5.4.3",
+          "version": "5.5.0",
           "repository": "https://github.com/DoumanAsh/clipboard-win"
         }
       ]
@@ -2392,7 +2414,7 @@
       "used_by": [
         {
           "name": "aws-lc-rs",
-          "version": "1.19.0",
+          "version": "1.20.0",
           "repository": "https://github.com/aws/aws-lc-rs"
         }
       ]
@@ -2416,7 +2438,7 @@
       "used_by": [
         {
           "name": "hmac-sha256",
-          "version": "1.1.15",
+          "version": "1.1.17",
           "repository": "https://github.com/jedisct1/rust-hmac-sha256"
         }
       ]
@@ -2428,7 +2450,7 @@
       "used_by": [
         {
           "name": "hmac-sha512",
-          "version": "1.1.13",
+          "version": "1.1.15",
           "repository": "https://github.com/jedisct1/rust-hmac-sha512"
         }
       ]
@@ -2440,7 +2462,7 @@
       "used_by": [
         {
           "name": "aws-lc-sys",
-          "version": "0.47.0",
+          "version": "0.48.0",
           "repository": "https://github.com/aws/aws-lc-rs"
         }
       ]
@@ -2476,7 +2498,7 @@
       "used_by": [
         {
           "name": "tonic",
-          "version": "0.14.9",
+          "version": "0.14.11",
           "repository": "https://github.com/grpc/grpc-rust"
         }
       ]
@@ -2488,7 +2510,7 @@
       "used_by": [
         {
           "name": "tonic-prost",
-          "version": "0.14.9",
+          "version": "0.14.11",
           "repository": "https://github.com/grpc/grpc-rust"
         }
       ]
@@ -2500,7 +2522,7 @@
       "used_by": [
         {
           "name": "tonic",
-          "version": "0.14.9",
+          "version": "0.14.11",
           "repository": "https://github.com/grpc/grpc-rust"
         }
       ]
@@ -2512,7 +2534,7 @@
       "used_by": [
         {
           "name": "tonic",
-          "version": "0.14.9",
+          "version": "0.14.11",
           "repository": "https://github.com/grpc/grpc-rust"
         }
       ]
@@ -2524,7 +2546,7 @@
       "used_by": [
         {
           "name": "tonic",
-          "version": "0.14.9",
+          "version": "0.14.11",
           "repository": "https://github.com/grpc/grpc-rust"
         }
       ]
@@ -2536,7 +2558,7 @@
       "used_by": [
         {
           "name": "tonic",
-          "version": "0.14.9",
+          "version": "0.14.11",
           "repository": "https://github.com/grpc/grpc-rust"
         }
       ]
@@ -2548,7 +2570,7 @@
       "used_by": [
         {
           "name": "tonic",
-          "version": "0.14.9",
+          "version": "0.14.11",
           "repository": "https://github.com/grpc/grpc-rust"
         }
       ]
@@ -2560,7 +2582,7 @@
       "used_by": [
         {
           "name": "tonic",
-          "version": "0.14.9",
+          "version": "0.14.11",
           "repository": "https://github.com/grpc/grpc-rust"
         }
       ]
@@ -2572,7 +2594,7 @@
       "used_by": [
         {
           "name": "tonic",
-          "version": "0.14.9",
+          "version": "0.14.11",
           "repository": "https://github.com/grpc/grpc-rust"
         }
       ]
@@ -2584,7 +2606,7 @@
       "used_by": [
         {
           "name": "tonic",
-          "version": "0.14.9",
+          "version": "0.14.11",
           "repository": "https://github.com/grpc/grpc-rust"
         }
       ]
@@ -2596,7 +2618,7 @@
       "used_by": [
         {
           "name": "brotli",
-          "version": "9.1.3",
+          "version": "9.1.6",
           "repository": "https://github.com/dropbox/rust-brotli"
         }
       ]
@@ -2608,7 +2630,7 @@
       "used_by": [
         {
           "name": "mio",
-          "version": "1.2.5",
+          "version": "1.2.6",
           "repository": "https://github.com/tokio-rs/mio"
         }
       ]
@@ -2644,7 +2666,7 @@
       "used_by": [
         {
           "name": "hyper",
-          "version": "1.11.0",
+          "version": "1.13.1",
           "repository": "https://github.com/hyperium/hyper"
         }
       ]
@@ -2717,7 +2739,7 @@
       "used_by": [
         {
           "name": "h2",
-          "version": "0.4.20",
+          "version": "0.4.21",
           "repository": "https://github.com/hyperium/h2"
         }
       ]
@@ -2729,7 +2751,7 @@
       "used_by": [
         {
           "name": "bytes",
-          "version": "1.12.1",
+          "version": "1.12.2",
           "repository": "https://github.com/tokio-rs/bytes"
         }
       ]
@@ -2801,12 +2823,12 @@
       "used_by": [
         {
           "name": "tracing-attributes",
-          "version": "0.1.31",
+          "version": "0.1.32",
           "repository": "https://github.com/tokio-rs/tracing"
         },
         {
           "name": "tracing-core",
-          "version": "0.1.36",
+          "version": "0.1.37",
           "repository": "https://github.com/tokio-rs/tracing"
         },
         {
@@ -2816,12 +2838,12 @@
         },
         {
           "name": "tracing-subscriber",
-          "version": "0.3.23",
+          "version": "0.3.24",
           "repository": "https://github.com/tokio-rs/tracing"
         },
         {
           "name": "tracing",
-          "version": "0.1.44",
+          "version": "0.1.45",
           "repository": "https://github.com/tokio-rs/tracing"
         }
       ]
@@ -2920,7 +2942,7 @@
       "used_by": [
         {
           "name": "hyper-util",
-          "version": "0.1.21",
+          "version": "0.1.22",
           "repository": "https://github.com/hyperium/hyper-util"
         }
       ]
@@ -2932,17 +2954,17 @@
       "used_by": [
         {
           "name": "zbus",
-          "version": "6.0.0",
+          "version": "6.8.0",
           "repository": "https://github.com/z-galaxy/zbus/"
         },
         {
           "name": "zbus_macros",
-          "version": "6.0.0",
+          "version": "6.8.0",
           "repository": "https://github.com/z-galaxy/zbus/"
         },
         {
           "name": "zbus_utils",
-          "version": "6.1.0",
+          "version": "6.2.0",
           "repository": "https://github.com/z-galaxy/zbus/"
         }
       ]
@@ -2954,8 +2976,20 @@
       "used_by": [
         {
           "name": "zcheapstr",
-          "version": "1.1.0",
+          "version": "1.4.0",
           "repository": "https://github.com/z-galaxy/zcheapstr/"
+        }
+      ]
+    },
+    {
+      "id": "MIT",
+      "name": "MIT License",
+      "text": "Copyright (c) 2026 Zeeshan Ali Khan & zocket contributors\n\nPermission is hereby granted, free of charge, to any\nperson obtaining a copy of this software and associated\ndocumentation files (the \"Software\"), to deal in the\nSoftware without restriction, including without\nlimitation the rights to use, copy, modify, merge,\npublish, distribute, sublicense, and/or sell copies of\nthe Software, and to permit persons to whom the Software\nis furnished to do so, subject to the following\nconditions:\n\nThe above copyright notice and this permission notice\nshall be included in all copies or substantial portions\nof the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF\nANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED\nTO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A\nPARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT\nSHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY\nCLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION\nOF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR\nIN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER\nDEALINGS IN THE SOFTWARE.\n",
+      "used_by": [
+        {
+          "name": "zocket",
+          "version": "0.2.1",
+          "repository": "https://github.com/z-galaxy/zocket"
         }
       ]
     },
@@ -2966,7 +3000,7 @@
       "used_by": [
         {
           "name": "zruntime",
-          "version": "0.2.0",
+          "version": "0.2.5",
           "repository": "https://github.com/z-galaxy/zruntime"
         }
       ]
@@ -2990,7 +3024,7 @@
       "used_by": [
         {
           "name": "tonic",
-          "version": "0.14.9",
+          "version": "0.14.11",
           "repository": "https://github.com/grpc/grpc-rust"
         }
       ]
@@ -3331,7 +3365,7 @@
         },
         {
           "name": "libwebp-sys",
-          "version": "0.14.4",
+          "version": "0.14.5",
           "repository": "https://github.com/NoXF/libwebp-sys"
         },
         {
@@ -3368,7 +3402,7 @@
         },
         {
           "name": "tokio",
-          "version": "1.54.1",
+          "version": "1.55.0",
           "repository": "https://github.com/tokio-rs/tokio"
         }
       ]
@@ -3392,7 +3426,7 @@
       "used_by": [
         {
           "name": "aws-lc-sys",
-          "version": "0.47.0",
+          "version": "0.48.0",
           "repository": "https://github.com/aws/aws-lc-rs"
         }
       ]
@@ -3467,7 +3501,7 @@
       "used_by": [
         {
           "name": "tracing-core",
-          "version": "0.1.36",
+          "version": "0.1.37",
           "repository": "https://github.com/tokio-rs/tracing"
         }
       ]
@@ -3516,25 +3550,13 @@
         },
         {
           "name": "byteorder",
-          "version": "1.5.0",
+          "version": "1.5.1",
           "repository": "https://github.com/BurntSushi/byteorder"
         },
         {
           "name": "memchr",
-          "version": "2.8.3",
+          "version": "2.8.4",
           "repository": "https://github.com/BurntSushi/memchr"
-        }
-      ]
-    },
-    {
-      "id": "MIT",
-      "name": "MIT License",
-      "text": "The MIT License (MIT)\n\nCopyright (c) 2015 Markus Westerlind\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in\nall copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN\nTHE SOFTWARE.\n\n",
-      "used_by": [
-        {
-          "name": "combine",
-          "version": "4.6.9",
-          "repository": "https://github.com/Marwes/combine"
         }
       ]
     },
@@ -3598,7 +3620,7 @@
       "used_by": [
         {
           "name": "os_pipe",
-          "version": "1.2.3",
+          "version": "1.2.4",
           "repository": "https://github.com/oconnor663/os_pipe.rs"
         }
       ]
