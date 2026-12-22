@@ -66,7 +66,7 @@ use crate::{
     job::{Job, JobContext, JobContextDb, JobError},
     key_stores::queue_ratchets::StorableQsQueueRatchet,
     link_preview::LinkPreviewFetcher,
-    outbound_service::{OutboundService, resync::Resync},
+    outbound_service::OutboundService,
     utils::{
         global_lock::GlobalLock,
         image::resize_profile_image,
@@ -1119,22 +1119,6 @@ impl CoreUser {
         group_id: &openmls::prelude::GroupId,
     ) -> anyhow::Result<bool> {
         Group::pending_commit_failed(self.db().read().await?, group_id).await
-    }
-
-    /// Whether the resync queued for this group was given up on.
-    pub async fn chat_resync_failed(
-        &self,
-        group_id: &openmls::prelude::GroupId,
-    ) -> anyhow::Result<bool> {
-        Ok(Resync::is_failed(self.db().read().await?, group_id).await?)
-    }
-
-    /// Whether `group_id` is this client's own self group.
-    pub async fn chat_is_self_group(
-        &self,
-        group_id: &openmls::prelude::GroupId,
-    ) -> anyhow::Result<bool> {
-        Ok(OwnClientInfo::is_own_self_group(self.db().read().await?, group_id).await?)
     }
 }
 

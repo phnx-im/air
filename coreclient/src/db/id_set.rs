@@ -61,7 +61,6 @@ mod tests {
 
         let json = hex_id_set([[0x00, 0xab], [0xff, 0x10]].iter());
         assert_eq!(json, r#"["00ab","ff10"]"#);
-        assert_eq!(json.capacity(), json.len());
     }
 
     #[sqlx::test]

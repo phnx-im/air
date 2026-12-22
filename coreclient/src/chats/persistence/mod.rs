@@ -1425,7 +1425,7 @@ impl Chat {
 pub mod tests {
     use std::mem;
 
-    use aircommon::time::TimeStamp;
+    use aircommon::{identifiers::QualifiedGroupId, time::TimeStamp};
     use chrono::{Days, Duration};
     use sqlx::SqlitePool;
     use uuid::Uuid;
@@ -1448,7 +1448,7 @@ pub mod tests {
         };
         Chat {
             id,
-            group_id: GroupId::from_slice(&[0; 32]),
+            group_id: QualifiedGroupId::new(id.uuid(), "localhost".parse().unwrap()).into(),
             last_read: Utc::now(),
             last_message_at: None,
             status: ChatStatus::Active,

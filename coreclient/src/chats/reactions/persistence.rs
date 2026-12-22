@@ -317,29 +317,8 @@ impl Reaction {
         .map(|rows| rows.into_iter().map(Reaction::from).collect())
     }
 
-    /// Load the last reaction on a given message that `user_id` is party to:
-    /// one on a message they sent, or one they made themselves.
-    ///
-    /// `target_is_own` says whether they sent the target message. The caller
-    /// already holds it, so the target never has to be joined back in.
-    pub(crate) async fn last_by_target_for_user(
-        connection: impl ReadConnection,
-        target_mimi_id: &MimiId,
-        user_id: &UserId,
-        target_is_own: bool,
-    ) -> sqlx::Result<Option<Reaction>> {
-        Ok(
-            Self::last_by_targets_for_user(
-                connection,
-                &[(*target_mimi_id, target_is_own)],
-                user_id,
-            )
-            .await?
-            .remove(target_mimi_id),
-        )
-    }
-
-    /// The [`Self::last_by_target_for_user`] of each of the targets.
+    /// Loads the last reaction on each of the targets that `user_id` is party
+    /// to: one on a message they sent, or one they made themselves.
     ///
     /// `targets` pairs each target with whether `user_id` sent it. A target
     /// without such a reaction has no entry.
@@ -458,22 +437,15 @@ mod tests {
             .await?;
         }
 
-        let on_own =
-            Reaction::last_by_target_for_user(&mut connection, &own_target, &own_user, true)
-                .await?
-                .unwrap();
-        assert_eq!(on_own.sender, other);
-
-        let by_own =
-            Reaction::last_by_target_for_user(&mut connection, &other_target, &own_user, false)
-                .await?
-                .unwrap();
-        assert_eq!(by_own.sender, own_user);
-
-        let between_others =
-            Reaction::last_by_target_for_user(&mut connection, &third_target, &own_user, false)
-                .await?;
-        assert!(between_others.is_none());
+        let targets = [
+            (own_target, true),
+            (other_target, false),
+            (third_target, false),
+        ];
+        let last = Reaction::last_by_targets_for_user(&mut connection, &targets, &own_user).await?;
+        assert_eq!(last.len(), 2);
+        assert_eq!(last[&own_target].sender, other);
+        assert_eq!(last[&other_target].sender, own_user);
 
         Ok(())
     }
@@ -552,10 +524,10 @@ mod tests {
             .await?;
         }
 
-        let last = Reaction::last_by_target_for_user(&mut connection, &target, &own_user, true)
-            .await?
-            .unwrap();
-        assert_eq!(last.emoji, "emoji-1");
+        let last =
+            Reaction::last_by_targets_for_user(&mut connection, &[(target, true)], &own_user)
+                .await?;
+        assert_eq!(last[&target].emoji, "emoji-1");
 
         Ok(())
     }

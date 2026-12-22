@@ -98,6 +98,7 @@ mod persistence {
 
     impl MessageDraft {
         /// Loads the draft of an active chat that is not blocked.
+        #[cfg(test)]
         pub(crate) async fn load(
             connection: impl ReadConnection,
             chat_id: ChatId,

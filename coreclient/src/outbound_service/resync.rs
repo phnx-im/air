@@ -1238,14 +1238,6 @@ mod persistence {
             .await
         }
 
-        /// Whether the group has a queue entry that was given up on.
-        pub(crate) async fn is_failed(
-            connection: impl ReadConnection,
-            group_id: &GroupId,
-        ) -> sqlx::Result<bool> {
-            Ok(Self::status(connection, group_id).await? == Some(ResyncStatus::Failed))
-        }
-
         /// The queue entry of the given group, rendered for the debug screen.
         pub(crate) async fn debug_info(
             mut connection: impl ReadConnection,
