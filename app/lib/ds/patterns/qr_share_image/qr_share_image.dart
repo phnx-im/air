@@ -9,7 +9,7 @@ import 'package:air/core/core.dart';
 import 'package:air/ds/components/qr_code/qr_code.dart';
 import 'package:air/ds/foundations/foundations.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_svg/flutter_svg.dart';
+import 'package:vector_graphics/vector_graphics.dart';
 
 /// Geometry and colors of the image of a QR code that the user shares.
 ///
@@ -30,12 +30,13 @@ abstract final class QrShareImageTokens {
   static const double captionGap = S.s8;
 
   static Color get background => lightSemanticPalette.backgroundBase.primary;
-  static Color get markColor => lightSemanticPalette.text.primary;
   static Color get labelColor => lightSemanticPalette.text.primary;
   static Color get captionColor => lightSemanticPalette.text.secondary;
 }
 
-/// The Air mark: a disc in the SVG's `currentColor` with a white wave.
+/// The Air mark: a dark disc with a white wave.
+///
+/// The build compiles its colors in, see `pubspec.yaml`.
 const _markAsset = 'assets/images/mark.svg';
 
 /// Renders the image of a QR code that the user shares, and returns it as PNG
@@ -54,13 +55,7 @@ Future<Uint8List> renderQrShareImage(
   final direction = Directionality.of(context);
   // We lay out the text only once the mark has loaded, since a failed load
   // would skip the disposal of the text painters.
-  final mark = await vg.loadPicture(
-    SvgAssetLoader(
-      _markAsset,
-      theme: SvgTheme(currentColor: QrShareImageTokens.markColor),
-    ),
-    null,
-  );
+  final mark = await vg.loadPicture(const AssetBytesLoader(_markAsset), null);
   final labelText = _layoutText(
     label,
     base.merge(typeScale.body.l.style(color: QrShareImageTokens.labelColor)),

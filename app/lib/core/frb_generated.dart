@@ -11997,7 +11997,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     switch (raw[0]) {
       case 0:
         return MultiDeviceProvisionEvent_Code(
-          qrcodeSvg: dco_decode_opt_String(raw[1]),
+          url: dco_decode_String(raw[1]),
           code: dco_decode_String(raw[2]),
         );
       case 1:
@@ -16368,12 +16368,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var tag_ = sse_decode_i_32(deserializer);
     switch (tag_) {
       case 0:
-        var var_qrcodeSvg = sse_decode_opt_String(deserializer);
+        var var_url = sse_decode_String(deserializer);
         var var_code = sse_decode_String(deserializer);
-        return MultiDeviceProvisionEvent_Code(
-          qrcodeSvg: var_qrcodeSvg,
-          code: var_code,
-        );
+        return MultiDeviceProvisionEvent_Code(url: var_url, code: var_code);
       case 1:
         return MultiDeviceProvisionEvent_Linking();
       case 2:
@@ -21363,12 +21360,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     switch (self) {
-      case MultiDeviceProvisionEvent_Code(
-        qrcodeSvg: final qrcodeSvg,
-        code: final code,
-      ):
+      case MultiDeviceProvisionEvent_Code(url: final url, code: final code):
         sse_encode_i_32(0, serializer);
-        sse_encode_opt_String(qrcodeSvg, serializer);
+        sse_encode_String(url, serializer);
         sse_encode_String(code, serializer);
       case MultiDeviceProvisionEvent_Linking():
         sse_encode_i_32(1, serializer);

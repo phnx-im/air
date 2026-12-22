@@ -10,7 +10,7 @@ import 'package:air/ds/patterns/nux/nux_scaffold_tokens.dart';
 import 'package:air/l10n/l10n.dart';
 import 'package:air/platform/distribution.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_svg/flutter_svg.dart';
+import 'package:vector_graphics/vector_graphics_compat.dart';
 
 class UpdateRequiredView extends StatelessWidget {
   const UpdateRequiredView({
@@ -49,8 +49,8 @@ class UpdateRequiredView extends StatelessWidget {
       ),
       body: SizedBox(
         width: 104,
-        child: SvgPicture.asset(
-          'assets/images/logo.svg',
+        child: createCompatVectorGraphic(
+          loader: const AssetBytesLoader('assets/images/logo.svg'),
           colorFilter: ColorFilter.mode(palette.text.primary, .srcIn),
         ),
       ),

@@ -3,18 +3,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:air/core/core.dart';
+import 'package:air/ds/components/qr_code/qr_code.dart';
 import 'package:air/ds/patterns/confirm_dialog/confirm_dialog.dart';
 import 'package:air/l10n/l10n.dart';
 import 'package:air/features/navigation/navigation_cubit.dart';
 import 'package:air/ds/foundations/foundations.dart';
 import 'package:air/ds/patterns/modal/modal.dart';
-import 'package:air/ds/patterns/modal/modal_tokens.dart';
 import 'package:air/features/onboarding/registration_cubit.dart';
 import 'package:air/util/formatting.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_svg/svg.dart';
+import 'package:logging/logging.dart';
+
+final _log = Logger('MultiDeviceProvisionModal');
 
 /// The phase a linking session is in.
 sealed class _LinkingPhase {
@@ -28,9 +30,9 @@ class _Connecting extends _LinkingPhase {
 
 /// We have a [code] and are waiting for the existing device to link.
 class _AwaitingLink extends _LinkingPhase {
-  const _AwaitingLink({required this.code, required this.qrcodeSvg});
+  const _AwaitingLink({required this.code, required this.qrCode});
   final String code;
-  final String? qrcodeSvg;
+  final QrCodeModules qrCode;
 }
 
 /// The existing device has established the session.
@@ -136,11 +138,22 @@ class MultiDeviceProvisionModal extends HookWidget {
           ).listen(
             (event) {
               switch (event) {
-                case MultiDeviceProvisionEvent_Code(
-                  :final code,
-                  :final qrcodeSvg,
-                ):
-                  phase.value = _AwaitingLink(code: code, qrcodeSvg: qrcodeSvg);
+                case MultiDeviceProvisionEvent_Code(:final url, :final code):
+                  try {
+                    phase.value = _AwaitingLink(
+                      code: code,
+                      qrCode: encodeQrCode(text: url),
+                    );
+                  } catch (error, stackTrace) {
+                    _log.severe(
+                      'Failed to encode the linking QR code',
+                      error,
+                      stackTrace,
+                    );
+                    phase.value = _Failed(
+                      message: loc.linkingDevicesScreen_error_generic,
+                    );
+                  }
                 case MultiDeviceProvisionEvent_Linking():
                   phase.value = _Linking();
                 case MultiDeviceProvisionEvent_Linked():
@@ -216,18 +229,18 @@ class MultiDeviceProvisionModal extends HookWidget {
         top: S.s16,
         child: switch (phase.value) {
           _Connecting() => const _ConnectingView(),
-          _AwaitingLink(:final code, :final qrcodeSvg) => _AwaitingLinkView(
+          _AwaitingLink(:final code, :final qrCode) => _AwaitingLinkView(
             code: code,
-            qrcodeSvg: qrcodeSvg,
+            qrCode: qrCode,
           ),
           _Linking() => const _LinkingView(),
           _Linked() => const SizedBox.shrink(),
           // The failure itself is shown as a modal, we want to
           // keep the last visible view painted behind it.
           _Failed() || _DeviceLimit() => switch (lastVisiblePhase.value) {
-            _AwaitingLink(:final code, :final qrcodeSvg) => _AwaitingLinkView(
+            _AwaitingLink(:final code, :final qrCode) => _AwaitingLinkView(
               code: code,
-              qrcodeSvg: qrcodeSvg,
+              qrCode: qrCode,
             ),
             _Linking() => const _LinkingView(),
             _Linked() => const SizedBox.shrink(),
@@ -391,46 +404,17 @@ class _CountdownRing extends HookWidget {
   }
 }
 
-/// Map colors of the QR code generated on the Rust side to the custom
-/// colors of the design system we use in Flutter. The light modules take the
-/// modal's [surface], which keeps the code flush with the fill around it.
-class _LinkQrCodeSvgColorMapper extends ColorMapper {
-  const _LinkQrCodeSvgColorMapper({
-    required this.palette,
-    required this.surface,
-  });
-
-  final SemanticPalette palette;
-  final Color surface;
-
-  @override
-  Color substitute(
-    String? id,
-    String elementName,
-    String attributeName,
-    Color color,
-  ) {
-    return switch (color) {
-      Colors.black => palette.function.neutral.toggleBlack,
-      Colors.white => surface,
-      _ => color,
-    };
-  }
-}
-
 /// Main view of this modal, with the QR code and waiting indicator
 class _AwaitingLinkView extends StatelessWidget {
-  const _AwaitingLinkView({required this.code, required this.qrcodeSvg});
+  const _AwaitingLinkView({required this.code, required this.qrCode});
 
   final String code;
-  final String? qrcodeSvg;
+  final QrCodeModules qrCode;
 
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
     final palette = SemanticPalette.of(context);
-
-    final svg = qrcodeSvg;
 
     return Column(
       children: [
@@ -449,19 +433,7 @@ class _AwaitingLinkView extends StatelessWidget {
             crossAxisAlignment: .center,
             mainAxisSize: .min,
             children: [
-              if (svg != null)
-                SvgPicture.string(
-                  svg,
-                  width: 200,
-                  height: 200,
-                  // Easily override or set height
-                  colorMapper: _LinkQrCodeSvgColorMapper(
-                    palette: palette,
-                    surface: ModalShellTokens.surface(context),
-                  ),
-                  placeholderBuilder: (BuildContext context) =>
-                      const CircularProgressIndicator(),
-                ),
+              QrCodeView(modules: qrCode, size: 200),
               const SizedBox(height: S.s16),
               Text(
                 loc.linkingDeviceScreen_separator,

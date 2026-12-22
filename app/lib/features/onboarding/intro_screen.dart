@@ -23,7 +23,7 @@ import 'package:air/features/user/user_settings_cubit.dart';
 import 'package:air/platform/account_marker.dart';
 import 'package:air/platform/notification_permissions.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
-import 'package:flutter_svg/svg.dart';
+import 'package:vector_graphics/vector_graphics_compat.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class IntroScreen extends HookWidget {
@@ -106,8 +106,8 @@ class IntroScreen extends HookWidget {
           // and the glyph leaves gaps a tap would fall through.
           behavior: .opaque,
           onTap: onLogoTap,
-          child: SvgPicture.asset(
-            'assets/images/logo.svg',
+          child: createCompatVectorGraphic(
+            loader: const AssetBytesLoader('assets/images/logo.svg'),
             colorFilter: ColorFilter.mode(palette.text.primary, .srcIn),
           ),
         ),

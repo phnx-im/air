@@ -14,7 +14,6 @@ use aircoreclient::clients::{
 use airprotos::client::self_group::LinkedDevicePlatform;
 use anyhow::{Context, Result};
 use flutter_rust_bridge::frb;
-use qrcode::QrCode;
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error};
@@ -69,7 +68,8 @@ pub(crate) fn linking_code_from_url(fqdn: &Fqdn, url: &str) -> Option<String> {
 pub enum MultiDeviceProvisionEvent {
     /// The relay confirmed a linking code.
     Code {
-        qrcode_svg: Option<String>,
+        /// What the QR code encodes.
+        url: String,
         code: String,
     },
     /// The existing device has established the session and the linking process is ongoing.
@@ -130,21 +130,8 @@ pub async fn multi_device_provision_client(
         while let Some(msg) = session_rx.recv().await {
             match msg {
                 MultiDeviceProvisionStep::Code(code) => {
-                    let qrcode_svg = QrCode::new(multi_device_linking_url(&qrcode_domain, &code))
-                        .map(|code| {
-                            use qrcode::render::svg;
-                            code.render::<svg::Color>()
-                                .min_dimensions(200, 200)
-                                .dark_color(svg::Color("#000000"))
-                                .light_color(svg::Color("#FFFFFF"))
-                                .quiet_zone(false)
-                                .build()
-                        })
-                        .ok();
-
-                    if let Err(error) =
-                        sink.add(MultiDeviceProvisionEvent::Code { code, qrcode_svg })
-                    {
+                    let url = multi_device_linking_url(&qrcode_domain, &code);
+                    if let Err(error) = sink.add(MultiDeviceProvisionEvent::Code { url, code }) {
                         error!(%error, "failed to forward MultiDeviceProvisionEvent to the Dart side");
                     }
                 }
