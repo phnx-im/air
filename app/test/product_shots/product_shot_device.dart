@@ -76,9 +76,9 @@ abstract final class ProductShotDevices {
   static const ProductShotDevice linuxWindow = ProductShotDevice(
     platform: ProductShotPlatform.linux,
     name: 'Linux',
-    screenSize: Size(1280.0, 800.0),
-    pixelRatio: 1.5,
-    interfaceScale: 1.25,
+    // GNOME at 175%, keeps the framed shot within 2000x1400.
+    screenSize: Size(1076.0, 690.0),
+    pixelRatio: 1.75,
   );
 
   static ProductShotDevice forPlatform(ProductShotPlatform platform) {

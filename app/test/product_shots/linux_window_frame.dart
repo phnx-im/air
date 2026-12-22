@@ -20,6 +20,9 @@ const _closeButtonMargin = 11.0;
 /// Room around the window for its shadow.
 const _shadowMargin = 32.0;
 
+/// The GNOME default interface font.
+const linuxUiFontFamily = 'Adwaita Sans';
+
 class LinuxWindowFrame extends StatelessWidget {
   const LinuxWindowFrame({
     super.key,
@@ -136,6 +139,7 @@ class _HeaderBar extends StatelessWidget {
             child: Text(
               title,
               style: TextStyle(
+                fontFamily: linuxUiFontFamily,
                 fontSize: 15,
                 fontWeight: .w700,
                 color: palette.foreground,
