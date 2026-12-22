@@ -200,7 +200,7 @@ class _ChatScreenViewState extends State<ChatScreenView> {
       :status,
       :blockedUserId,
       :blockedUserDisplayName,
-      :members,
+      :isCurrentUserMember,
       :isGroupChat,
       :isConfirmed,
       :requestState,
@@ -218,7 +218,10 @@ class _ChatScreenViewState extends State<ChatScreenView> {
           UiChatStatus_Blocked() => chat?.displayName,
           _ => null,
         },
-        members: cubit.state.members,
+        // The members list is a new instance on every state.
+        isCurrentUserMember:
+            cubit.state.members.isEmpty ||
+            cubit.state.members.contains(ownUserId),
         isGroupChat: switch (chat?.chatType) {
           UiChatType_Group() => true,
           _ => false,
@@ -228,9 +231,6 @@ class _ChatScreenViewState extends State<ChatScreenView> {
         canAttach: cubit.state.canAttach,
       );
     });
-
-    final bool isCurrentUserMember =
-        members.isEmpty || members.contains(ownUserId);
 
     final bool showInactiveFooter =
         switch (status) {
