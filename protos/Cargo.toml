@@ -42,7 +42,7 @@ tonic-prost-build.workspace = true
 
 [dev-dependencies]
 aircommon = { workspace = true, features = ["test_utils"] }
-cbor-diag = "0.1.12"
+cbor-diag.workspace = true
 insta.workspace = true
 
 [package.metadata.cargo-machete]

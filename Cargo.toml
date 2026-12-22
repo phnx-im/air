@@ -72,6 +72,7 @@ hmac = { version = "0.13", features = ["zeroize"] }
 # Pinned because the QS stores key packages sealed under its draft
 # MLKEM1024-P384 KEM, and a KEM change would make them unreadable.
 hpke-rs = "=0.8.0"
+html-escape = "0.3.1"
 http = "1.5.0"
 http-body = "1.1.0"
 idna = "1.1.0"
@@ -87,6 +88,7 @@ infer = "0.22.0"
 insta = { version = "1.42.1", features = ["json"] }
 jni = "0.22"
 jsonwebtoken = { version = "12", features = ["rust_crypto"] }
+libc = "0.2"
 linkify = "0.12.0"
 memmap2 = "0.9.5"
 metrics = "0.25.1"
@@ -104,15 +106,18 @@ openmls_basic_credential = { git = "https://github.com/openmls/openmls", rev = "
 openmls_rust_crypto = { git = "https://github.com/openmls/openmls", rev = "7c94cc351ea771771100edca47695055da379a34", features = ["draft-ietf-mls-pq-ciphersuites", "virtual-clients-draft"] }
 openmls_traits = { git = "https://github.com/openmls/openmls", rev = "7c94cc351ea771771100edca47695055da379a34", features = ["draft-ietf-mls-pq-ciphersuites", "virtual-clients-draft"] }
 parking_lot = "0.13.0"
+percent-encoding = "2.3.2"
 pin-project = "1.1.10"
 png = "0.18.1"
 privacypass = { git = "https://github.com/raphaelrobert/privacypass", rev = "2aa62401c633d7690b168f83178feda5a4ad2cec", features = ["deterministic-issuance"] }
+proc-macro2 = "1"
 prost = "0.14.0"
 protoc-bin-vendored = "3.1.0"
 pulldown-cmark = "0.13.0"
 qrcode = { version = "0.15.0", default-features = false, features = ["std", "svg"] }
 quickcheck = "1.0.3"
 quickcheck_macros = "1.0.0"
+quote = "1"
 rand = "0.10.0"
 rayon = "1.12.0"
 regex = "1.11.1"
@@ -128,6 +133,7 @@ sha2 = "0.11.0"
 sqlx = { version = "0.9.0", default-features = false, features = ["macros", "uuid", "chrono", "migrate", "runtime-tokio", "sqlx-toml"] }
 strum = { version = "0.28", features = ["derive"] }
 subtle = "2.6.1"
+syn = { version = "3", features = ["full"] }
 tap = "1.0.1"
 tar = "0.4.44"
 tempfile = "3.23.0"
@@ -152,8 +158,10 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "tracing-log",
 url = "2.5.9"
 uuid = "1.16.0"
 webpx = { version = "0.5.1", default-features = false, features = ["decode", "encode", "animation", "std"] }
+windows = { version = "0.62", features = ["Data_Xml_Dom", "Foundation_Collections", "UI_Notifications"] }
 xshell = "0.2"
 yaml-rust2 = "0.11"
+zbus = "6"
 zeroize = "1.8.2"
 
 [patch.crates-io]
