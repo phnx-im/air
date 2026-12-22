@@ -76,8 +76,9 @@ abstract final class ProductShotDevices {
   static const ProductShotDevice linuxWindow = ProductShotDevice(
     platform: ProductShotPlatform.linux,
     name: 'Linux',
-    // GNOME at 175%, keeps the framed shot within 2000x1400.
-    screenSize: Size(1076.0, 690.0),
+    // The macOS layout size at the default interface scale, at 175% to stay
+    // within 2000x1400.
+    screenSize: Size(1024.0, 666.0),
     pixelRatio: 1.75,
   );
 
