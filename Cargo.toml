@@ -85,7 +85,7 @@ image = { version = "0.25.1", default-features = false, features = ["bmp", "dds"
 indexmap = "2.0"
 infer = "0.22.0"
 insta = { version = "1.42.1", features = ["json"] }
-jni = "0.21"
+jni = "0.22"
 jsonwebtoken = { version = "12", features = ["rust_crypto"] }
 linkify = "0.12.0"
 memmap2 = "0.9.5"
