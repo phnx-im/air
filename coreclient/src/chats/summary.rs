@@ -376,7 +376,7 @@ mod tests {
         );
         let last_message = contact_summary.last_message.as_ref().unwrap();
         assert_eq!(last_message.id(), mention.id());
-        assert_eq!(last_message.mentions(), [own_user.clone()]);
+        assert_eq!(last_message.mentions(), std::array::from_ref(&own_user));
         assert_eq!(
             contact_summary.chat.last_message_at(),
             Some(mention.timestamp())
