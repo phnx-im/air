@@ -151,7 +151,7 @@ tracing-log = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "tracing-log", "parking_lot"] }
 url = "2.5.9"
 uuid = "1.16.0"
-webpx = { version = "0.4.0", default-features = false, features = ["decode", "encode", "animation", "std"] }
+webpx = { version = "0.5.1", default-features = false, features = ["decode", "encode", "animation", "std"] }
 xshell = "0.2"
 yaml-rust2 = "0.11"
 zeroize = "1.8.2"

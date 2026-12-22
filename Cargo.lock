@@ -8012,9 +8012,9 @@ dependencies = [
 
 [[package]]
 name = "webpx"
-version = "0.4.1"
+version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "86d3649fadcba9449d3d46c698eda9dff6371931b15f9a5fcb6e6891c2470add"
+checksum = "5f92a4c6b4a1cdd9f46959f6f84e49278f8ff6fa45daf88a2e711e58a457a769"
 dependencies = [
  "enough",
  "imgref",
@@ -8609,9 +8609,9 @@ dependencies = [
 
 [[package]]
 name = "zenpixels"
-version = "0.2.16"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5851fd39b312749a3c367a0cd3522bd95d43276cfa613e9c18df748447cef3a8"
+checksum = "5f655a3e7017a7ea205a3cf821c94273d81b5297b41c7ebfb7541e29aa800f6e"
 dependencies = [
  "bytemuck",
  "whereat",
