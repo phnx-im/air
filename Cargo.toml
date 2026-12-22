@@ -197,8 +197,8 @@ opt-level = 3
 
 [profile.release]
 strip = true
-lto = true
-codegen-units = 1
+lto = false
+codegen-units = 16
 
 # Profile for compiling tests in CI
 [profile.ci]

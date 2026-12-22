@@ -49,6 +49,7 @@ jobs:
         with:
           sccache: true
           cache-key: linux-build-${{ matrix.arch }}
+          cargo-lto: ${{ inputs.upload && 'fat' || '' }}
 
       - name: Build app
         working-directory: app

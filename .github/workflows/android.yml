@@ -42,6 +42,7 @@ jobs:
           fastlane: true
           jdk: true
           sccache: true
+          cargo-lto: ${{ inputs.upload && 'fat' || '' }}
 
       - name: Build Android app (Play Store)
         env:

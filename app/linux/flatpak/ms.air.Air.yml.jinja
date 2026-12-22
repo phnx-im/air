@@ -71,4 +71,8 @@ modules:
         dest-filename: air_hook_config.json
         contents: >-
           {"cargo_env": {"AIR_BUILD_NUMBER": "{{ build_number }}",
-          "AIR_REFRESH_BUILD_METADATA": "{{ commit }}"}}
+          "AIR_REFRESH_BUILD_METADATA": "{{ commit }}"
+          {%- if flavor == Flavor::Production %},
+          "CARGO_PROFILE_RELEASE_LTO": "fat",
+          "CARGO_PROFILE_RELEASE_CODEGEN_UNITS": "1"
+          {%- endif %}}}
