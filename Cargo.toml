@@ -158,7 +158,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "tracing-log",
 url = "2.5.9"
 uuid = "1.16.0"
 webpx = { version = "0.5.1", default-features = false, features = ["decode", "encode", "animation", "std"] }
-windows = { version = "0.62", features = ["Data_Xml_Dom", "Foundation_Collections", "UI_Notifications"] }
+windows = { version = "0.101", features = ["Data_Xml_Dom", "Foundation_Collections", "UI_Notifications"] }
 xshell = "0.2"
 yaml-rust2 = "0.11"
 zbus = "6"

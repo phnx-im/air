@@ -55,10 +55,10 @@ pub(super) fn active() -> ::windows::core::Result<Vec<NotificationHandle>> {
     let toasts = history.GetHistoryWithId(&super::app_id().into())?;
     let mut handles = Vec::new();
     for toast in toasts {
-        let Ok(identifier) = Uuid::parse_str(&toast.Tag()?.to_string()) else {
+        let Ok(identifier) = Uuid::parse_str(&toast.Tag()?.to_string_lossy()) else {
             continue;
         };
-        let chat_id = Uuid::parse_str(&toast.Group()?.to_string())
+        let chat_id = Uuid::parse_str(&toast.Group()?.to_string_lossy())
             .ok()
             .map(ChatId::new);
         handles.push(NotificationHandle {
@@ -76,7 +76,7 @@ pub(super) fn cancel(identifiers: &[NotificationId]) -> ::windows::core::Result<
     let app_id = HSTRING::from(super::app_id());
     for toast in history.GetHistoryWithId(&app_id)? {
         let tag = toast.Tag()?;
-        let Ok(identifier) = Uuid::parse_str(&tag.to_string()) else {
+        let Ok(identifier) = Uuid::parse_str(&tag.to_string_lossy()) else {
             continue;
         };
         if identifiers.contains(&identifier) {
