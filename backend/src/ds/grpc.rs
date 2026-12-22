@@ -23,7 +23,7 @@ use airprotos::{
     common::v1::{
         ClientMetadata, GroupClosedDetail, StatusDetails, StatusDetailsCode, status_details::Detail,
     },
-    convert::{RefInto, TryRefInto},
+    convert::{Required, TlsProto},
     delivery_service::v1::{
         self, delivery_service_server::DeliveryService,
         targeted_message_payload::TargetedMessageType, *,
@@ -1187,8 +1187,8 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
         };
 
         Ok(Response::new(RequestGroupIdResponse {
-            group_id: Some(qgid.ref_into()),
-            pq_group_id: pq_qgid.map(|id| id.ref_into()),
+            group_id: Some((&qgid).into()),
+            pq_group_id: pq_qgid.as_ref().map(From::from),
             group_profile_provisioning,
         }))
     }
@@ -1387,14 +1387,13 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
             .ok_or_missing_field("payload")?
             .sender
             .clone()
-            .ok_or_missing_field("sender")?
-            .into();
+            .required("sender")?;
         let payload: WelcomeInfoPayload = request.verify(&sender).map_err(InvalidSignature)?;
         self.verify_client_version(payload.client_metadata.as_ref())?;
 
         let qgid = payload.validated_qgid(&self.ds.own_domain)?;
         let ear_key = payload.ear_key()?;
-        let welcome_epoch = payload.epoch.ok_or_missing_field("epoch")?.into();
+        let welcome_epoch = payload.epoch.required("epoch")?;
         let joiner = SignaturePublicKey::from(sender);
 
         let encrypted_record =
@@ -1435,7 +1434,7 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
         let (ratchet_tree, profiles, room_state) =
             ds_welcome_info.into_parts().ok_or(NoWelcomeInfoFound)?;
 
-        let ratchet_tree = ratchet_tree.try_ref_into().invalid_tls("ratchet_tree")?;
+        let ratchet_tree = v1::RatchetTree::encode_tls(&ratchet_tree).tls_failed("ratchet_tree")?;
 
         let (encrypted_user_profile_keys, indexed_encrypted_user_profile_keys) = profiles
             .into_iter()
@@ -1452,10 +1451,7 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
             ratchet_tree: Some(ratchet_tree),
             encrypted_user_profile_keys,
             room_state: Some(
-                room_state
-                    .unverified()
-                    .try_ref_into()
-                    .invalid_tls("room_state")?,
+                v1::RoomState::encode_tls(room_state.unverified()).tls_failed("room_state")?,
             ),
             indexed_encrypted_user_profile_keys,
         }))
@@ -1468,15 +1464,15 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
         let request = request.into_inner();
         self.verify_client_version(request.client_metadata.as_ref())?;
 
-        let qgid = request.qgid.ok_or_missing_field("qgid")?.try_ref_into()?;
+        let qgid = request.qgid.as_ref().required("qgid")?;
         let ear_key = request
             .group_state_ear_key
-            .ok_or_missing_field("group_state_ear_key")?
-            .try_ref_into()?;
+            .as_ref()
+            .required("group_state_ear_key")?;
         let pq_qgid = request
             .pq_qgid
             .as_ref()
-            .map(TryRefInto::try_ref_into)
+            .map(TryFrom::try_from)
             .transpose()?;
 
         let (group_state, pq_group_state) = self
@@ -1491,16 +1487,11 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
 
         Ok(Response::new(ExternalCommitInfoResponse {
             group_info: Some(
-                commit_info
-                    .group_info
-                    .try_into()
-                    .invalid_tls("group_info")?,
+                v1::GroupInfo::encode_tls(&commit_info.group_info).tls_failed("group_info")?,
             ),
             ratchet_tree: Some(
-                commit_info
-                    .ratchet_tree
-                    .try_ref_into()
-                    .invalid_tls("ratchet_tree")?,
+                v1::RatchetTree::encode_tls(&commit_info.ratchet_tree)
+                    .tls_failed("ratchet_tree")?,
             ),
             encrypted_user_profile_keys: commit_info
                 .encrypted_user_profile_keys
@@ -1508,11 +1499,8 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
                 .map(From::from)
                 .collect(),
             room_state: Some(
-                commit_info
-                    .room_state
-                    .unverified()
-                    .try_ref_into()
-                    .invalid_tls("room_state")?,
+                v1::RoomState::encode_tls(commit_info.room_state.unverified())
+                    .tls_failed("room_state")?,
             ),
             proposals: commit_info.proposals.into_iter().map(From::from).collect(),
             indexed_encrypted_user_profile_keys: group_state
@@ -1525,14 +1513,14 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
                 .collect(),
             pq_group_info: pq_commit_info
                 .as_ref()
-                .map(|info| info.group_info.clone().try_into())
+                .map(|info| v1::GroupInfo::encode_tls(&info.group_info))
                 .transpose()
-                .invalid_tls("pq_group_info")?,
+                .tls_failed("pq_group_info")?,
             pq_ratchet_tree: pq_commit_info
                 .as_ref()
-                .map(|info| info.ratchet_tree.try_ref_into())
+                .map(|info| v1::RatchetTree::encode_tls(&info.ratchet_tree))
                 .transpose()
-                .invalid_tls("pq_ratchet_tree")?,
+                .tls_failed("pq_ratchet_tree")?,
             pq_proposals: pq_commit_info
                 .map(|info| info.proposals.into_iter().map(From::from).collect())
                 .unwrap_or_default(),
@@ -1549,8 +1537,8 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
         let qgid = request.validated_qgid(self.ds.own_domain())?;
         let ear_key: GroupStateEarKey = request
             .group_state_ear_key
-            .ok_or_missing_field("group_state_ear_key")?
-            .try_ref_into()?;
+            .as_ref()
+            .required("group_state_ear_key")?;
         let epoch = GroupEpoch::from(request.epoch);
 
         let ciphertext = DsEpochSnapshot::load(
@@ -1583,20 +1571,18 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
 
         let (pq_group_info, pq_ratchet_tree) = match pq {
             Some((pq_group_info, pq_ratchet_tree)) => (
-                Some(pq_group_info.try_into().invalid_tls("pq_group_info")?),
-                Some(
-                    pq_ratchet_tree
-                        .try_ref_into()
-                        .invalid_tls("pq_ratchet_tree")?,
-                ),
+                Some(v1::GroupInfo::encode_tls(&pq_group_info).tls_failed("pq_group_info")?),
+                Some(v1::RatchetTree::encode_tls(&pq_ratchet_tree).tls_failed("pq_ratchet_tree")?),
             ),
             None => (None, None),
         };
 
         Ok(Response::new(EpochSnapshotResponse {
-            group_info: Some(group_info.try_into().invalid_tls("group_info")?),
-            ratchet_tree: Some(ratchet_tree.try_ref_into().invalid_tls("ratchet_tree")?),
-            room_state: Some(room_state.try_ref_into().invalid_tls("room_state")?),
+            group_info: Some(v1::GroupInfo::encode_tls(&group_info).tls_failed("group_info")?),
+            ratchet_tree: Some(
+                v1::RatchetTree::encode_tls(&ratchet_tree).tls_failed("ratchet_tree")?,
+            ),
+            room_state: Some(v1::RoomState::encode_tls(&room_state).tls_failed("room_state")?),
             pq_group_info,
             pq_ratchet_tree,
             join_commit,
@@ -1611,14 +1597,11 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
         let request = request.into_inner();
         self.verify_client_version(request.client_metadata.as_ref())?;
 
-        let qgid: QualifiedGroupId = request
-            .group_id
-            .ok_or_missing_field("group_id")?
-            .try_ref_into()?;
+        let qgid: QualifiedGroupId = request.group_id.as_ref().required("group_id")?;
         let ear_key: GroupStateEarKey = request
             .group_state_ear_key
-            .ok_or_missing_field("group_state_ear_key")?
-            .try_ref_into()?;
+            .as_ref()
+            .required("group_state_ear_key")?;
 
         let (group_state, pq_group_state) = self
             .load_group_state_immutable_pair(&qgid, apq_pq_qgid, &ear_key)
@@ -1629,14 +1612,10 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
             .as_ref()
             .map(DsGroupState::external_commit_info);
 
-        let group_info = commit_info
-            .group_info
-            .try_into()
-            .invalid_tls("group_info")?;
-        let ratchet_tree = commit_info
-            .ratchet_tree
-            .try_ref_into()
-            .invalid_tls("ratchet_tree")?;
+        let group_info =
+            v1::GroupInfo::encode_tls(&commit_info.group_info).tls_failed("group_info")?;
+        let ratchet_tree =
+            v1::RatchetTree::encode_tls(&commit_info.ratchet_tree).tls_failed("ratchet_tree")?;
         Ok(Response::new(ConnectionGroupInfoResponse {
             group_info: Some(group_info),
             ratchet_tree: Some(ratchet_tree),
@@ -1646,11 +1625,8 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
                 .map(From::from)
                 .collect(),
             room_state: Some(
-                commit_info
-                    .room_state
-                    .unverified()
-                    .try_ref_into()
-                    .invalid_tls("room_state")?,
+                v1::RoomState::encode_tls(commit_info.room_state.unverified())
+                    .tls_failed("room_state")?,
             ),
             proposals: commit_info.proposals.into_iter().map(From::from).collect(),
             indexed_encrypted_user_profile_keys: group_state
@@ -1663,14 +1639,14 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
                 .collect(),
             pq_group_info: pq_commit_info
                 .as_ref()
-                .map(|info| info.group_info.clone().try_into())
+                .map(|info| v1::GroupInfo::encode_tls(&info.group_info))
                 .transpose()
-                .invalid_tls("pq_group_info")?,
+                .tls_failed("pq_group_info")?,
             pq_ratchet_tree: pq_commit_info
                 .as_ref()
-                .map(|info| info.ratchet_tree.try_ref_into())
+                .map(|info| v1::RatchetTree::encode_tls(&info.ratchet_tree))
                 .transpose()
-                .invalid_tls("pq_ratchet_tree")?,
+                .tls_failed("pq_ratchet_tree")?,
             pq_proposals: pq_commit_info
                 .map(|info| info.proposals.into_iter().map(From::from).collect())
                 .unwrap_or_default(),
@@ -1687,17 +1663,16 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
         let external_commit: AssistedMessageIn = request
             .external_commit
             .ok_or_missing_field("external_commit")?
-            .try_ref_into()
+            .decode_tls()
             .invalid_tls("external_commit")?;
         let qgid = external_commit.validated_qgid(self.ds.own_domain())?;
         let ear_key = request
             .group_state_ear_key
-            .ok_or_missing_field("group_state_ear_key")?
-            .try_ref_into()?;
+            .as_ref()
+            .required("group_state_ear_key")?;
         let qs_client_reference: identifiers::QsReference = request
             .qs_client_reference
-            .ok_or_missing_field("qs_client_reference")?
-            .try_into()?;
+            .required("qs_client_reference")?;
         let group_bootstrap = request.group_bootstrap;
 
         let mut connection = self.acquire_connection().await?;
@@ -1770,12 +1745,11 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
         let external_commit = request.apq_message()?;
         let ear_key: GroupStateEarKey = request
             .group_state_ear_key
-            .ok_or_missing_field("group_state_ear_key")?
-            .try_ref_into()?;
+            .as_ref()
+            .required("group_state_ear_key")?;
         let qs_client_reference: identifiers::QsReference = request
             .qs_client_reference
-            .ok_or_missing_field("qs_client_reference")?
-            .try_into()?;
+            .required("qs_client_reference")?;
         let group_bootstrap = request.group_bootstrap;
         let t_qgid = external_commit
             .t_message
@@ -1841,22 +1815,21 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
         let external_commit: AssistedMessageIn = request
             .external_commit
             .ok_or_missing_field("external_commit")?
-            .try_ref_into()
+            .decode_tls()
             .invalid_tls("external_commit")?;
         let delete_commit: AssistedMessageIn = request
             .delete_commit
             .ok_or_missing_field("delete_commit")?
-            .try_ref_into()
+            .decode_tls()
             .invalid_tls("delete_commit")?;
         let qgid = external_commit.validated_qgid(self.ds.own_domain())?;
         let ear_key = request
             .group_state_ear_key
-            .ok_or_missing_field("group_state_ear_key")?
-            .try_ref_into()?;
+            .as_ref()
+            .required("group_state_ear_key")?;
         let qs_client_reference: identifiers::QsReference = request
             .qs_client_reference
-            .ok_or_missing_field("qs_client_reference")?
-            .try_into()?;
+            .required("qs_client_reference")?;
 
         let mut connection = self.acquire_connection().await?;
         let timestamp = self
@@ -1917,12 +1890,11 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
         let delete_commit = apq_assisted_message(request.delete_commit.as_ref(), "delete_commit")?;
         let ear_key: GroupStateEarKey = request
             .group_state_ear_key
-            .ok_or_missing_field("group_state_ear_key")?
-            .try_ref_into()?;
+            .as_ref()
+            .required("group_state_ear_key")?;
         let qs_client_reference: identifiers::QsReference = request
             .qs_client_reference
-            .ok_or_missing_field("qs_client_reference")?
-            .try_into()?;
+            .required("qs_client_reference")?;
 
         let timestamp = self
             .update_apq_group_state_without_verification(
@@ -1978,7 +1950,7 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
             .ok_or_missing_field("payload")?;
         self.verify_client_version(payload.client_metadata.as_ref())?;
 
-        let sender_index: LeafNodeIndex = payload.sender.ok_or_missing_field("sender")?.into();
+        let sender_index: LeafNodeIndex = payload.sender.required("sender")?;
 
         let timestamp = self
             .update_group_state(
@@ -2047,7 +2019,7 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
             .ok_or_missing_field("payload")?;
         self.verify_client_version(payload.client_metadata.as_ref())?;
 
-        let sender_index: LeafNodeIndex = payload.sender.ok_or_missing_field("sender")?.into();
+        let sender_index: LeafNodeIndex = payload.sender.required("sender")?;
 
         let fanout_timestamp: TimeStamp = self
             .update_apq_group_state(
@@ -2248,7 +2220,7 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
             .ok_or_missing_field("payload")?;
         self.verify_client_version(payload.client_metadata.as_ref())?;
 
-        let sender_index = payload.sender.ok_or_missing_field("sender")?.into();
+        let sender_index = payload.sender.required("sender")?;
 
         let ear_key = request.inner().ear_key()?;
         let message = request.inner().message()?;
@@ -2742,7 +2714,7 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
 
         let ear_key = request.inner().ear_key()?;
         let qgid = payload.validated_qgid(self.ds.own_domain())?;
-        let sender_index = payload.sender.ok_or_missing_field("sender")?.into();
+        let sender_index = payload.sender.required("sender")?;
 
         let mut connection = self.acquire_connection().await?;
         let mut charged = None;
@@ -2767,8 +2739,7 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
 
                     let user_profile_key = payload
                         .encrypted_user_profile_key
-                        .ok_or_missing_field("user_profile_key")?
-                        .try_into()?;
+                        .required("user_profile_key")?;
                     let params = UserProfileKeyUpdateParams {
                         group_id: qgid.clone().into(),
                         sender_index,
@@ -2833,7 +2804,7 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
             | StorageObjectType::UserProfile => {
                 let ear_key = payload.ear_key()?;
                 let qgid = payload.validated_qgid(self.ds.own_domain())?;
-                let sender_index = payload.sender.ok_or_missing_field("sender")?.into();
+                let sender_index = payload.sender.required("sender")?;
 
                 let mut connection = self.acquire_connection().await?;
                 let (_group_data, group_state) = self
@@ -2855,11 +2826,7 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
                 (payload, payer)
             }
             StorageObjectType::DebugLogs => {
-                let user_id: UserId = payload
-                    .user_id
-                    .clone()
-                    .ok_or_missing_field("user_id")?
-                    .try_into()?;
+                let user_id: UserId = payload.user_id.clone().required("user_id")?;
                 let client_verifying_key = self
                     .load_client_verifying_key(&user_id)
                     .await?
@@ -2930,7 +2897,7 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
             | StorageObjectType::UserProfile => {
                 let ear_key = payload.ear_key()?;
                 let qgid = payload.validated_qgid(self.ds.own_domain())?;
-                let sender_index = payload.sender.ok_or_missing_field("sender")?.into();
+                let sender_index = payload.sender.required("sender")?;
 
                 let mut connection = self.acquire_connection().await?;
                 let (_group_data, group_state) = self
@@ -2951,11 +2918,7 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
                 payload
             }
             StorageObjectType::DebugLogs => {
-                let user_id = payload
-                    .user_id
-                    .clone()
-                    .ok_or_missing_field("user_id")?
-                    .try_into()?;
+                let user_id = payload.user_id.clone().required("user_id")?;
                 let client_verifying_key = self
                     .load_client_verifying_key(&user_id)
                     .await?
@@ -2976,7 +2939,7 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
             }
         };
 
-        let object_id = payload.object_id.ok_or_missing_field("object_id")?.into();
+        let object_id = payload.object_id.required("object_id")?;
         let object_type = StorageObjectType::try_from(payload.object_type).unwrap_or_default();
 
         Ok(self.ds.get_object_url(object_id, object_type).await?)
@@ -3002,7 +2965,7 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
 
         self.verify_client_version(payload.client_metadata.as_ref())?;
 
-        let sender_index: LeafNodeIndex = payload.sender.ok_or_missing_field("sender")?.into();
+        let sender_index: LeafNodeIndex = payload.sender.required("sender")?;
 
         let ear_key = request.inner().ear_key()?;
         let message = request.inner().message()?;
@@ -3010,7 +2973,7 @@ impl<Qep: QsConnector + Clone, As: AsConnector + Clone> DeliveryService for Grpc
             .targeted_message_type
             .as_ref()
             .ok_or_missing_field("message type")?;
-        let recipient_index = req.recipient.ok_or_missing_field("recipient")?.into();
+        let recipient_index = req.recipient.required("recipient")?;
         let qgid = message.validated_qgid(self.ds.own_domain())?;
 
         // No transaction needed as we do not update the group state and
@@ -3144,31 +3107,19 @@ impl WithQualifiedGroupId for AssistedMessageIn {
 
 impl WithQualifiedGroupId for CreateGroupPayload {
     fn qgid(&self) -> Result<QualifiedGroupId, Status> {
-        self.qgid
-            .as_ref()
-            .ok_or_missing_field("qgid")?
-            .try_ref_into()
-            .map_err(From::from)
+        self.qgid.as_ref().required("qgid").map_err(From::from)
     }
 }
 
 impl WithQualifiedGroupId for WelcomeInfoPayload {
     fn qgid(&self) -> Result<QualifiedGroupId, Status> {
-        self.qgid
-            .as_ref()
-            .ok_or_missing_field("qgid")?
-            .try_ref_into()
-            .map_err(From::from)
+        self.qgid.as_ref().required("qgid").map_err(From::from)
     }
 }
 
 impl WithQualifiedGroupId for EpochSnapshotRequest {
     fn qgid(&self) -> Result<QualifiedGroupId, Status> {
-        self.qgid
-            .as_ref()
-            .ok_or_missing_field("qgid")?
-            .try_ref_into()
-            .map_err(From::from)
+        self.qgid.as_ref().required("qgid").map_err(From::from)
     }
 }
 
@@ -3176,8 +3127,7 @@ impl WithQualifiedGroupId for UpdateProfileKeyPayload {
     fn qgid(&self) -> Result<QualifiedGroupId, Status> {
         self.group_id
             .as_ref()
-            .ok_or_missing_field("group_id")?
-            .try_ref_into()
+            .required("group_id")
             .map_err(From::from)
     }
 }
@@ -3186,8 +3136,7 @@ impl WithQualifiedGroupId for ProvisionAttachmentPayload {
     fn qgid(&self) -> Result<QualifiedGroupId, Status> {
         self.group_id
             .as_ref()
-            .ok_or_missing_field("group_id")?
-            .try_ref_into()
+            .required("group_id")
             .map_err(From::from)
     }
 }
@@ -3196,19 +3145,14 @@ impl WithQualifiedGroupId for GetAttachmentUrlPayload {
     fn qgid(&self) -> Result<QualifiedGroupId, Status> {
         self.group_id
             .as_ref()
-            .ok_or_missing_field("group_id")?
-            .try_ref_into()
+            .required("group_id")
             .map_err(From::from)
     }
 }
 
 impl WithQualifiedGroupId for GroupSessionData {
     fn qgid(&self) -> Result<QualifiedGroupId, Status> {
-        self.qgid
-            .as_ref()
-            .ok_or_missing_field("qgid")?
-            .try_ref_into()
-            .map_err(From::from)
+        self.qgid.as_ref().required("qgid").map_err(From::from)
     }
 }
 
@@ -3218,8 +3162,7 @@ pub(super) trait WithGroupStateEarKey {
 
     fn ear_key(&self) -> Result<GroupStateEarKey, Status> {
         self.ear_key_proto()
-            .ok_or_missing_field("group_state_ear_key")?
-            .try_ref_into()
+            .required("group_state_ear_key")
             .map_err(From::from)
     }
 }
@@ -3329,7 +3272,7 @@ impl WithMessage for SendMessageRequest {
     fn message(&self) -> Result<AssistedMessageIn, Status> {
         let payload = self.payload.as_ref().ok_or_missing_field("payload")?;
         let message = payload.message.as_ref().ok_or_missing_field("message")?;
-        let message = message.try_ref_into().invalid_tls("message")?;
+        let message = message.decode_tls().invalid_tls("message")?;
         Ok(message)
     }
 }
@@ -3338,7 +3281,7 @@ impl WithMessage for GroupOperationRequest {
     fn message(&self) -> Result<AssistedMessageIn, Status> {
         let payload = self.payload.as_ref().ok_or_missing_field("payload")?;
         let commit = payload.commit.as_ref().ok_or_missing_field("commit")?;
-        let commit = commit.try_ref_into().invalid_tls("commit")?;
+        let commit = commit.decode_tls().invalid_tls("commit")?;
         Ok(commit)
     }
 }
@@ -3351,7 +3294,7 @@ impl WithMessage for TargetedMessageRequest {
             .as_ref()
             .ok_or_missing_field("message_type")?;
         let message = req.message.as_ref().ok_or_missing_field("request")?;
-        let message = message.try_ref_into().invalid_tls("message")?;
+        let message = message.decode_tls().invalid_tls("message")?;
         Ok(message)
     }
 }
@@ -3360,7 +3303,7 @@ impl WithMessage for DeleteGroupRequest {
     fn message(&self) -> Result<AssistedMessageIn, Status> {
         let payload = self.payload.as_ref().ok_or_missing_field("payload")?;
         let commit = payload.commit.as_ref().ok_or_missing_field("commit")?;
-        let commit = commit.try_ref_into().invalid_tls("commit")?;
+        let commit = commit.decode_tls().invalid_tls("commit")?;
         Ok(commit)
     }
 }
@@ -3373,7 +3316,7 @@ impl WithMessage for SelfRemoveRequest {
             .as_ref()
             .ok_or_missing_field("remove_proposal")?;
         let remove_proposal = remove_proposal
-            .try_ref_into()
+            .decode_tls()
             .invalid_tls("remove_proposal")?;
         Ok(remove_proposal)
     }
@@ -3387,7 +3330,7 @@ impl WithMessage for ResyncRequest {
             .as_ref()
             .ok_or_missing_field("external_commit")?;
         let message = external_commit
-            .try_ref_into()
+            .decode_tls()
             .invalid_tls("external_commit")?;
         Ok(message)
     }
@@ -3448,8 +3391,8 @@ fn apq_assisted_message(
         .as_ref()
         .ok_or_missing_field("pq_message")?;
     Ok(ApqAssistedMessageIn {
-        t_message: t_message.try_ref_into().invalid_tls("t_message")?,
-        pq_message: pq_message.try_ref_into().invalid_tls("pq_message")?,
+        t_message: t_message.decode_tls().invalid_tls("t_message")?,
+        pq_message: pq_message.decode_tls().invalid_tls("pq_message")?,
     })
 }
 

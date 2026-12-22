@@ -16,7 +16,7 @@ use aircommon::{
     },
     mls_group_config::{default_mls_group_join_config, self_group_leaf_node_capabilities},
 };
-use airprotos::{convert::TryRefInto, delivery_service::v1::UserCredential as UserCredentialProto};
+use airprotos::{convert::TlsProto, delivery_service::v1::UserCredential as UserCredentialProto};
 use apqmls::{
     ApqCiphersuite, ApqMlsGroup,
     authentication::ApqCredentialWithKey,
@@ -769,7 +769,7 @@ fn a_delete_from_a_signed_leaf_passes() {
 fn create(device: &Device, credential: Credential, creator: &UserSigningKey) -> Result<(), Status> {
     let group = new_group(device, credential);
     let state = ds_group_state(&device.provider, &group, &device.key);
-    let provided: UserCredentialProto = creator.credential().try_ref_into().unwrap();
+    let provided = UserCredentialProto::encode_tls(creator.credential()).unwrap();
     creator_credential(state.group(), Some(&provided)).map(|_| ())
 }
 

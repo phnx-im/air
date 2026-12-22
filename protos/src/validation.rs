@@ -8,22 +8,22 @@ use tonic::Status;
 
 #[derive(Debug, thiserror::Error)]
 #[error("missing field: {field}")]
-pub struct MissingFieldError<E: fmt::Display> {
-    field: E,
+pub struct MissingFieldError {
+    field: &'static str,
 }
 
-impl<E: fmt::Display> From<MissingFieldError<E>> for Status {
-    fn from(e: MissingFieldError<E>) -> Self {
+impl From<MissingFieldError> for Status {
+    fn from(e: MissingFieldError) -> Self {
         Status::invalid_argument(e.to_string())
     }
 }
 
-pub trait MissingFieldExt<T, E: fmt::Display> {
-    fn ok_or_missing_field(self, field: E) -> Result<T, MissingFieldError<E>>;
+pub trait MissingFieldExt<T> {
+    fn ok_or_missing_field(self, field: &'static str) -> Result<T, MissingFieldError>;
 }
 
-impl<T, E: fmt::Display> MissingFieldExt<T, E> for Option<T> {
-    fn ok_or_missing_field(self, field: E) -> Result<T, MissingFieldError<E>> {
+impl<T> MissingFieldExt<T> for Option<T> {
+    fn ok_or_missing_field(self, field: &'static str) -> Result<T, MissingFieldError> {
         self.ok_or(MissingFieldError { field })
     }
 }
@@ -47,6 +47,17 @@ impl InvalidFieldLength {
                 actual: bytes.len(),
             })
         }
+    }
+
+    pub(crate) fn array<const N: usize>(
+        field: &'static str,
+        bytes: &[u8],
+    ) -> Result<[u8; N], Self> {
+        bytes.try_into().map_err(|_| Self {
+            field,
+            expected: N,
+            actual: bytes.len(),
+        })
     }
 }
 

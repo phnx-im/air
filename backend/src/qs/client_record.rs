@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use airprotos::{convert::RefInto, queue_service::v1::QueueEventPayload};
+use airprotos::queue_service::v1::QueueEventPayload;
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool, PgTransaction};
 use tls_codec::{TlsDeserializeBytes, TlsSerialize, TlsSize};
@@ -738,7 +738,7 @@ impl QsClientRecord {
                 payload,
             }) => {
                 let payload = QueueEventPayload {
-                    group_id: Some(group_id.ref_into()),
+                    group_id: Some(group_id.into()),
                     sender: Some((*sender_index).into()),
                     epoch: Some((*epoch).into()),
                     timestamp: Some((*timestamp).into()),

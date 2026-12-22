@@ -4,7 +4,10 @@
 
 use aircommon::{
     credentials::{self, keys},
-    crypto::{self, Labeled, hash, hpke::HPKE_PUBLIC_KEY_SIZE},
+    crypto::{
+        self, Labeled, hash, hpke::HPKE_PUBLIC_KEY_SIZE,
+        signatures::private_keys::SIGNATURE_PUBLIC_KEY_SIZE,
+    },
     identifiers,
     messages::{
         self,
@@ -12,18 +15,12 @@ use aircommon::{
     },
     registration,
 };
-use displaydoc::Display;
 use openmls::prelude::HpkeCiphertext;
-use thiserror::Error;
-use tonic::Status;
 
 use crate::{
-    common::{
-        convert::{ExpirationDataError, InvalidIndexedCiphertext},
-        v1::{Signature, UserId},
-    },
-    convert::TryRefInto,
-    validation::{InvalidFieldLength, MissingFieldError, MissingFieldExt},
+    common::v1::{Signature, UserId},
+    convert::{ConvertError, Required, bytes_proto},
+    validation::{InvalidFieldLength, MissingFieldExt},
 };
 
 use super::v1::{
@@ -34,6 +31,21 @@ use super::v1::{
     EncryptedUserProfile, Hash, SignatureScheme, UserCredential, UserCredentialCsr,
     UserCredentialPayload, UsernameHash, UsernameSignature, UsernameVerifyingKey,
 };
+
+bytes_proto!(
+    ClientVerifyingKey =
+        credentials::keys::ClientVerifyingKey("client verifying key", SIGNATURE_PUBLIC_KEY_SIZE),
+    ConnectionEncryptionKey =
+        crypto::ConnectionEncryptionKey("connection encryption key", HPKE_PUBLIC_KEY_SIZE),
+    AsVerifyingKey =
+        credentials::keys::AsVerifyingKey("AS verifying key", SIGNATURE_PUBLIC_KEY_SIZE),
+    AsIntermediateVerifyingKey = credentials::keys::AsIntermediateVerifyingKey(
+        "AS intermediate verifying key",
+        SIGNATURE_PUBLIC_KEY_SIZE
+    ),
+    UsernameVerifyingKey =
+        keys::UsernameVerifyingKey("username verifying key", SIGNATURE_PUBLIC_KEY_SIZE),
+);
 
 impl From<identifiers::UserId> for UserId {
     fn from(value: identifiers::UserId) -> Self {
@@ -46,27 +58,13 @@ impl From<identifiers::UserId> for UserId {
 }
 
 impl TryFrom<UserId> for identifiers::UserId {
-    type Error = UserIdError;
+    type Error = ConvertError;
 
     fn try_from(proto: UserId) -> Result<Self, Self::Error> {
         Ok(Self::new(
-            proto.uuid.ok_or_missing_field("user_id")?.into(),
-            proto.domain.ok_or_missing_field("domain")?.try_ref_into()?,
+            proto.uuid.required("uuid")?,
+            proto.domain.as_ref().required("domain")?,
         ))
-    }
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum UserIdError {
-    #[error(transparent)]
-    MissingField(#[from] MissingFieldError<&'static str>),
-    #[error(transparent)]
-    Fqdn(#[from] identifiers::FqdnError),
-}
-
-impl From<UserIdError> for Status {
-    fn from(e: UserIdError) -> Self {
-        Status::invalid_argument(format!("invalid user id: {e}"))
     }
 }
 
@@ -82,52 +80,30 @@ impl From<credentials::UserCredentialCsr> for UserCredentialCsr {
 }
 
 impl TryFrom<UserCredentialCsr> for credentials::UserCredentialCsr {
-    type Error = UserCredentialCsrError;
+    type Error = ConvertError;
 
     fn try_from(proto: UserCredentialCsr) -> Result<Self, Self::Error> {
-        let version = match proto.msl_version {
-            0 => messages::AirProtocolVersion::Alpha,
-            version => return Err(UserCredentialCsrError::UnexpectedMlsVersion(version)),
+        let version = AirProtocolVersion {
+            version: proto.msl_version,
         };
-        let signature_scheme = SignatureScheme::try_from(proto.signature_scheme)
-            .map_err(|_| UnsupportedSignatureScheme)?
-            .try_into()?;
+        let signature_scheme = parse_signature_scheme(proto.signature_scheme)?;
 
         Ok(Self {
-            version,
-            user_id: proto.user_id.ok_or_missing_field("user_id")?.try_into()?,
+            version: version.try_into()?,
+            user_id: proto.user_id.required("user_id")?,
             signature_scheme,
-            verifying_key: proto
-                .verifying_key
-                .ok_or_missing_field("verifying_key")?
-                .into(),
+            verifying_key: proto.verifying_key.required("verifying_key")?,
         })
     }
 }
 
-#[derive(Debug, thiserror::Error)]
-pub enum UserCredentialCsrError {
-    #[error("unexpected MLS version: {0}")]
-    UnexpectedMlsVersion(u32),
-    #[error(transparent)]
-    Field(#[from] MissingFieldError<&'static str>),
-    #[error(transparent)]
-    Signature(#[from] UnsupportedSignatureScheme),
-    #[error(transparent)]
-    ClientId(#[from] UserIdError),
-}
-
-#[derive(Debug, thiserror::Error)]
-#[error("unsupported MLS version: {0}")]
-pub struct UnsupportedMlsVersion(u32);
-
 impl TryFrom<SignatureScheme> for openmls::prelude::SignatureScheme {
-    type Error = UnsupportedSignatureScheme;
+    type Error = ConvertError;
 
     fn try_from(value: SignatureScheme) -> Result<Self, Self::Error> {
         use openmls::prelude::SignatureScheme::*;
         match value {
-            SignatureScheme::Unspecified => Err(UnsupportedSignatureScheme),
+            SignatureScheme::Unspecified => Err(ConvertError::UnsupportedSignatureScheme),
             SignatureScheme::EcdsaSecp256r1Sha256 => Ok(ECDSA_SECP256R1_SHA256),
             SignatureScheme::EcdsaSecp384r1Sha384 => Ok(ECDSA_SECP384R1_SHA384),
             SignatureScheme::EcdsaSecp521r1Sha512 => Ok(ECDSA_SECP521R1_SHA512),
@@ -138,6 +114,15 @@ impl TryFrom<SignatureScheme> for openmls::prelude::SignatureScheme {
             SignatureScheme::Mldsa87 => Ok(MLDSA87),
         }
     }
+}
+
+/// Parses the raw value of a signature scheme field.
+///
+/// Unknown values are rejected like an unspecified scheme.
+fn parse_signature_scheme(value: i32) -> Result<openmls::prelude::SignatureScheme, ConvertError> {
+    SignatureScheme::try_from(value)
+        .unwrap_or_default()
+        .try_into()
 }
 
 impl From<openmls::prelude::SignatureScheme> for SignatureScheme {
@@ -156,24 +141,6 @@ impl From<openmls::prelude::SignatureScheme> for SignatureScheme {
     }
 }
 
-#[derive(Debug, thiserror::Error)]
-#[error("unsupported signature scheme")]
-pub struct UnsupportedSignatureScheme;
-
-impl From<credentials::keys::ClientVerifyingKey> for ClientVerifyingKey {
-    fn from(value: credentials::keys::ClientVerifyingKey) -> Self {
-        Self {
-            bytes: value.into_bytes(),
-        }
-    }
-}
-
-impl From<ClientVerifyingKey> for credentials::keys::ClientVerifyingKey {
-    fn from(proto: ClientVerifyingKey) -> Self {
-        Self::from_bytes(proto.bytes)
-    }
-}
-
 impl From<messages::AirProtocolVersion> for AirProtocolVersion {
     fn from(value: messages::AirProtocolVersion) -> Self {
         Self {
@@ -183,12 +150,12 @@ impl From<messages::AirProtocolVersion> for AirProtocolVersion {
 }
 
 impl TryFrom<AirProtocolVersion> for messages::AirProtocolVersion {
-    type Error = UnsupportedMlsVersion;
+    type Error = ConvertError;
 
     fn try_from(value: AirProtocolVersion) -> Result<Self, Self::Error> {
         match value.version {
             0 => Ok(messages::AirProtocolVersion::Alpha),
-            _ => Err(UnsupportedMlsVersion(value.version)),
+            _ => Err(ConvertError::UnsupportedVersion(value.version)),
         }
     }
 }
@@ -201,43 +168,23 @@ impl<T: Labeled> From<hash::Hash<T>> for Hash {
     }
 }
 
-const HASH_SIZE: usize = hash::HASH_SIZE;
-
-#[derive(Debug, thiserror::Error)]
-pub enum HashError {
-    #[error("Invalid hash length: expected {HASH_SIZE}, got {got}")]
-    InvalidHashLength { got: usize },
-}
-
 impl<T: Labeled> TryFrom<Hash> for hash::Hash<T> {
-    type Error = HashError;
+    type Error = InvalidFieldLength;
 
     fn try_from(proto: Hash) -> Result<Self, Self::Error> {
-        let hash_bytes = <[u8; HASH_SIZE]>::try_from(proto.bytes.as_slice()).map_err(|_| {
-            HashError::InvalidHashLength {
-                got: proto.bytes.len(),
-            }
-        })?;
+        let hash_bytes = InvalidFieldLength::array("hash", &proto.bytes)?;
         Ok(hash::Hash::from_bytes(hash_bytes))
     }
 }
 
 impl TryFrom<UserCredential> for credentials::VerifiableUserCredential {
-    type Error = UserCredentialError;
+    type Error = ConvertError;
 
     fn try_from(proto: UserCredential) -> Result<Self, Self::Error> {
-        let payload = proto.payload.ok_or_missing_field("payload")?.try_into()?;
-        let signature = proto.signature.ok_or_missing_field("signature")?.into();
+        let payload = proto.payload.required("payload")?;
+        let signature = proto.signature.required("signature")?;
         Ok(Self::new(payload, signature))
     }
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum UserCredentialError {
-    #[error(transparent)]
-    MissingField(#[from] MissingFieldError<&'static str>),
-    #[error(transparent)]
-    Payload(#[from] UserCredentialPayloadError),
 }
 
 impl From<credentials::UserCredential> for UserCredential {
@@ -261,38 +208,19 @@ impl From<credentials::UserCredentialPayload> for UserCredentialPayload {
 }
 
 impl TryFrom<UserCredentialPayload> for credentials::UserCredentialPayload {
-    type Error = UserCredentialPayloadError;
+    type Error = ConvertError;
 
     fn try_from(proto: UserCredentialPayload) -> Result<Self, Self::Error> {
-        let csr = proto.csr.ok_or_missing_field("csr")?.try_into()?;
+        let csr = proto.csr.required("csr")?;
         let expiration_data = proto.expiration_data.map(TryFrom::try_from).transpose()?;
         let signer_fingerprint = proto
             .credential_fingerprint
-            .ok_or_missing_field("credential_fingerprint")?
-            .try_into()?;
+            .required("credential_fingerprint")?;
         Ok(credentials::UserCredentialPayload::new(
             csr,
             expiration_data,
             signer_fingerprint,
         ))
-    }
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum UserCredentialPayloadError {
-    #[error(transparent)]
-    MissingField(#[from] MissingFieldError<&'static str>),
-    #[error(transparent)]
-    Csr(#[from] UserCredentialCsrError),
-    #[error(transparent)]
-    ExpirationData(#[from] ExpirationDataError),
-    #[error("Invalid credential fingerprint: {0}")]
-    CredentialFingerprint(#[from] HashError),
-}
-
-impl From<UserCredentialPayloadError> for Status {
-    fn from(e: UserCredentialPayloadError) -> Self {
-        Status::invalid_argument(format!("invalid client payload: {e}"))
     }
 }
 
@@ -313,30 +241,6 @@ impl From<messages::connection_package::ConnectionPackage> for ConnectionPackage
             payload: Some(payload.into()),
             signature: Some(signature.into()),
         }
-    }
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum ConnectionPackageError {
-    #[error(transparent)]
-    MissingField(#[from] MissingFieldError<&'static str>),
-    #[error(transparent)]
-    Csr(#[from] UserCredentialCsrError),
-    #[error(transparent)]
-    ExpirationData(#[from] ExpirationDataError),
-    #[error("Invalid credential fingerprint: {0}")]
-    CredentialFingerprint(#[from] HashError),
-    #[error(transparent)]
-    UsernameHash(#[from] UsernameHashError),
-    #[error(transparent)]
-    Version(#[from] UnsupportedMlsVersion),
-    #[error(transparent)]
-    EncryptionKey(#[from] InvalidFieldLength),
-}
-
-impl From<ConnectionPackageError> for Status {
-    fn from(error: ConnectionPackageError) -> Self {
-        Status::invalid_argument(format!("invalid connection package: {error}"))
     }
 }
 
@@ -382,32 +286,17 @@ impl From<messages::connection_package::VersionedConnectionPackage> for Connecti
 }
 
 impl TryFrom<ConnectionPackage> for messages::connection_package::VersionedConnectionPackageIn {
-    type Error = ConnectionPackageError;
+    type Error = ConvertError;
 
     fn try_from(proto: ConnectionPackage) -> Result<Self, Self::Error> {
         let payload: ConnectionPackagePayload = proto.payload.ok_or_missing_field("payload")?;
-        let protocol_version = payload
-            .protocol_version
-            .ok_or_missing_field("protocol_version")?
-            .try_into()?;
-        let encryption_key = payload
-            .encryption_key
-            .ok_or_missing_field("encryption_key")?
-            .try_into()?;
-        let lifetime = payload
-            .lifetime
-            .ok_or_missing_field("lifetime")?
-            .try_into()?;
-        let verifying_key = payload
-            .verifying_key
-            .ok_or_missing_field("verifying_key")?
-            .into();
-        let user_handle_hash = payload
-            .username_hash
-            .ok_or_missing_field("username_hash")?
-            .try_into()?;
+        let protocol_version = payload.protocol_version.required("protocol_version")?;
+        let encryption_key = payload.encryption_key.required("encryption_key")?;
+        let lifetime = payload.lifetime.required("lifetime")?;
+        let verifying_key = payload.verifying_key.required("verifying_key")?;
+        let user_handle_hash = payload.username_hash.required("username_hash")?;
         let is_last_resort = payload.is_last_resort.map(|b| b.into());
-        let signature = proto.signature.ok_or_missing_field("signature")?.into();
+        let signature = proto.signature.required("signature")?;
         let result = if let Some(is_last_resort) = is_last_resort {
             let payload = messages::connection_package::ConnectionPackagePayload {
                 protocol_version,
@@ -436,27 +325,6 @@ impl TryFrom<ConnectionPackage> for messages::connection_package::VersionedConne
     }
 }
 
-impl From<crypto::ConnectionEncryptionKey> for ConnectionEncryptionKey {
-    fn from(value: crypto::ConnectionEncryptionKey) -> Self {
-        Self {
-            bytes: value.into_bytes(),
-        }
-    }
-}
-
-impl TryFrom<ConnectionEncryptionKey> for crypto::ConnectionEncryptionKey {
-    type Error = InvalidFieldLength;
-
-    fn try_from(proto: ConnectionEncryptionKey) -> Result<Self, Self::Error> {
-        InvalidFieldLength::check(
-            "connection encryption key",
-            &proto.bytes,
-            HPKE_PUBLIC_KEY_SIZE,
-        )?;
-        Ok(Self::from_bytes(proto.bytes))
-    }
-}
-
 impl From<messages::client_as_out::EncryptedUserProfile> for EncryptedUserProfile {
     fn from(value: messages::client_as_out::EncryptedUserProfile) -> Self {
         Self {
@@ -466,10 +334,10 @@ impl From<messages::client_as_out::EncryptedUserProfile> for EncryptedUserProfil
 }
 
 impl TryFrom<EncryptedUserProfile> for messages::client_as_out::EncryptedUserProfile {
-    type Error = InvalidIndexedCiphertext;
+    type Error = ConvertError;
 
     fn try_from(proto: EncryptedUserProfile) -> Result<Self, Self::Error> {
-        proto.ciphertext.unwrap_or_default().try_into()
+        proto.ciphertext.required("ciphertext")
     }
 }
 
@@ -484,27 +352,14 @@ impl From<credentials::AsCredential> for AsCredential {
 }
 
 impl TryFrom<AsCredential> for credentials::AsCredential {
-    type Error = AsCredentialError;
+    type Error = ConvertError;
 
     fn try_from(proto: AsCredential) -> Result<Self, Self::Error> {
         Ok(Self::from_parts(
-            proto.body.ok_or_missing_field("body")?.try_into()?,
-            proto
-                .fingerprint
-                .ok_or_missing_field("fingerprint")?
-                .try_into()?,
+            proto.body.required("body")?,
+            proto.fingerprint.required("fingerprint")?,
         ))
     }
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum AsCredentialError {
-    #[error(transparent)]
-    MissingField(#[from] MissingFieldError<&'static str>),
-    #[error(transparent)]
-    Body(#[from] AsCredentialBodyError),
-    #[error("Invalid fingerprint: {0}")]
-    Fingerprint(#[from] HashError),
 }
 
 impl From<credentials::AsCredentialBody> for AsCredentialBody {
@@ -521,56 +376,17 @@ impl From<credentials::AsCredentialBody> for AsCredentialBody {
 }
 
 impl TryFrom<AsCredentialBody> for credentials::AsCredentialBody {
-    type Error = AsCredentialBodyError;
+    type Error = ConvertError;
 
     fn try_from(proto: AsCredentialBody) -> Result<Self, Self::Error> {
-        let signature_scheme = SignatureScheme::try_from(proto.signature_scheme)
-            .map_err(|_| UnsupportedSignatureScheme)?
-            .try_into()?;
+        let signature_scheme = parse_signature_scheme(proto.signature_scheme)?;
         Ok(Self {
-            version: proto.version.ok_or_missing_field("version")?.try_into()?,
-            user_domain: proto
-                .user_domain
-                .ok_or_missing_field("user_domain")?
-                .try_ref_into()?,
-            expiration_data: proto
-                .expiration_data
-                .ok_or_missing_field("expiration_data")?
-                .try_into()?,
+            version: proto.version.required("version")?,
+            user_domain: proto.user_domain.as_ref().required("user_domain")?,
+            expiration_data: proto.expiration_data.required("expiration_data")?,
             signature_scheme,
-            verifying_key: proto
-                .verifying_key
-                .ok_or_missing_field("verifying_key")?
-                .into(),
+            verifying_key: proto.verifying_key.required("verifying_key")?,
         })
-    }
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum AsCredentialBodyError {
-    #[error(transparent)]
-    MissingField(#[from] MissingFieldError<&'static str>),
-    #[error(transparent)]
-    Version(#[from] UnsupportedMlsVersion),
-    #[error(transparent)]
-    ExpirationData(#[from] ExpirationDataError),
-    #[error(transparent)]
-    SignatureScheme(#[from] UnsupportedSignatureScheme),
-    #[error(transparent)]
-    Fqdn(#[from] identifiers::FqdnError),
-}
-
-impl From<credentials::keys::AsVerifyingKey> for AsVerifyingKey {
-    fn from(value: credentials::keys::AsVerifyingKey) -> Self {
-        Self {
-            bytes: value.into_bytes(),
-        }
-    }
-}
-
-impl From<AsVerifyingKey> for credentials::keys::AsVerifyingKey {
-    fn from(proto: AsVerifyingKey) -> Self {
-        Self::from_bytes(proto.bytes)
     }
 }
 
@@ -585,25 +401,15 @@ impl From<credentials::AsIntermediateCredential> for AsIntermediateCredential {
 }
 
 impl TryFrom<AsIntermediateCredential> for credentials::VerifiableAsIntermediateCredential {
-    type Error = AsIntermediateCredentialError;
+    type Error = ConvertError;
 
     fn try_from(proto: AsIntermediateCredential) -> Result<Self, Self::Error> {
         let body = proto.body.ok_or_missing_field("body")?;
         Ok(Self::from_parts(
-            body.credential
-                .ok_or_missing_field("credential")?
-                .try_into()?,
-            body.signature.ok_or_missing_field("signature")?.into(),
+            body.credential.required("credential")?,
+            body.signature.required("signature")?,
         ))
     }
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum AsIntermediateCredentialError {
-    #[error(transparent)]
-    MissingField(#[from] MissingFieldError<&'static str>),
-    #[error(transparent)]
-    Payload(#[from] AsIntermediateCredentialPayloadError),
 }
 
 impl From<credentials::AsIntermediateCredentialBody> for AsIntermediateCredentialBody {
@@ -614,14 +420,6 @@ impl From<credentials::AsIntermediateCredentialBody> for AsIntermediateCredentia
             signature: Some(signature.into()),
         }
     }
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum AsIntermediateCredentialBodyError {
-    #[error(transparent)]
-    MissingField(#[from] MissingFieldError<&'static str>),
-    #[error(transparent)]
-    Credential(#[from] AsIntermediateCredentialPayloadError),
 }
 
 impl From<credentials::AsIntermediateCredentialPayload> for AsIntermediateCredentialPayload {
@@ -635,36 +433,18 @@ impl From<credentials::AsIntermediateCredentialPayload> for AsIntermediateCreden
 }
 
 impl TryFrom<AsIntermediateCredentialPayload> for credentials::AsIntermediateCredentialPayload {
-    type Error = AsIntermediateCredentialPayloadError;
+    type Error = ConvertError;
 
     fn try_from(proto: AsIntermediateCredentialPayload) -> Result<Self, Self::Error> {
-        let csr = proto.csr.ok_or_missing_field("csr")?.try_into()?;
-        let expiration_data = proto
-            .expiration_data
-            .ok_or_missing_field("expiration_data")?
-            .try_into()?;
-        let signer_fingerprint = proto
-            .signer_fingerprint
-            .ok_or_missing_field("signer_fingerprint")?
-            .try_into()?;
+        let csr = proto.csr.required("csr")?;
+        let expiration_data = proto.expiration_data.required("expiration_data")?;
+        let signer_fingerprint = proto.signer_fingerprint.required("signer_fingerprint")?;
         Ok(Self {
             csr,
             expiration_data,
             signer_fingerprint,
         })
     }
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum AsIntermediateCredentialPayloadError {
-    #[error(transparent)]
-    MissingField(#[from] MissingFieldError<&'static str>),
-    #[error(transparent)]
-    Csr(#[from] AsIntermediateCredentialCsrError),
-    #[error(transparent)]
-    ExpirationData(#[from] ExpirationDataError),
-    #[error("Invalid signer fingerprint: {0}")]
-    SignerFingerprint(#[from] HashError),
 }
 
 impl From<credentials::AsIntermediateCredentialCsr> for AsIntermediateCredentialCsr {
@@ -679,51 +459,17 @@ impl From<credentials::AsIntermediateCredentialCsr> for AsIntermediateCredential
 }
 
 impl TryFrom<AsIntermediateCredentialCsr> for credentials::AsIntermediateCredentialCsr {
-    type Error = AsIntermediateCredentialCsrError;
+    type Error = ConvertError;
 
     fn try_from(proto: AsIntermediateCredentialCsr) -> Result<Self, Self::Error> {
-        let version = proto.version.ok_or_missing_field("version")?.try_into()?;
-        let signature_scheme = SignatureScheme::try_from(proto.signature_scheme)
-            .map_err(|_| UnsupportedSignatureScheme)?
-            .try_into()?;
+        let version = proto.version.required("version")?;
+        let signature_scheme = parse_signature_scheme(proto.signature_scheme)?;
         Ok(Self {
             version,
-            user_domain: proto
-                .user_domain
-                .ok_or_missing_field("user_domain")?
-                .try_ref_into()?,
+            user_domain: proto.user_domain.as_ref().required("user_domain")?,
             signature_scheme,
-            verifying_key: proto
-                .verifying_key
-                .ok_or_missing_field("verifying_key")?
-                .into(),
+            verifying_key: proto.verifying_key.required("verifying_key")?,
         })
-    }
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum AsIntermediateCredentialCsrError {
-    #[error(transparent)]
-    MissingField(#[from] MissingFieldError<&'static str>),
-    #[error(transparent)]
-    Version(#[from] UnsupportedMlsVersion),
-    #[error(transparent)]
-    Fqdn(#[from] identifiers::FqdnError),
-    #[error(transparent)]
-    SignatureScheme(#[from] UnsupportedSignatureScheme),
-}
-
-impl From<credentials::keys::AsIntermediateVerifyingKey> for AsIntermediateVerifyingKey {
-    fn from(value: credentials::keys::AsIntermediateVerifyingKey) -> Self {
-        Self {
-            bytes: value.into_bytes(),
-        }
-    }
-}
-
-impl From<AsIntermediateVerifyingKey> for credentials::keys::AsIntermediateVerifyingKey {
-    fn from(proto: AsIntermediateVerifyingKey) -> Self {
-        Self::from_bytes(proto.bytes)
     }
 }
 
@@ -738,51 +484,24 @@ impl From<client_as::ConnectionOfferMessage> for ConnectionOfferMessage {
     }
 }
 
-#[derive(Debug, thiserror::Error, Display)]
-pub enum ConnectionOfferMessageError {
-    /// Missing field
-    MissingField(#[from] MissingFieldError<&'static str>),
-    /// Invalid connection package hash
-    InvalidConnectionPackageHash(#[from] HashError),
-}
-
 impl TryFrom<ConnectionOfferMessage> for client_as::ConnectionOfferMessage {
-    type Error = ConnectionOfferMessageError;
+    type Error = ConvertError;
 
     fn try_from(proto: ConnectionOfferMessage) -> Result<Self, Self::Error> {
-        let ciphertext: HpkeCiphertext = proto.ciphertext.ok_or_missing_field("ciphertext")?.into();
+        let ciphertext: HpkeCiphertext = proto.ciphertext.required("ciphertext")?;
         let connection_package_hash = proto
             .connection_package_hash
-            .ok_or_missing_field("hash")?
-            .try_into()?;
+            .required("connection_package_hash")?;
         Ok(Self::new(connection_package_hash, ciphertext.into()))
     }
 }
 
-impl From<UsernameVerifyingKey> for keys::UsernameVerifyingKey {
-    fn from(proto: UsernameVerifyingKey) -> Self {
-        Self::from_bytes(proto.bytes)
-    }
-}
-
-impl From<keys::UsernameVerifyingKey> for UsernameVerifyingKey {
-    fn from(value: keys::UsernameVerifyingKey) -> Self {
-        Self {
-            bytes: value.into_bytes(),
-        }
-    }
-}
-
 impl TryFrom<UsernameHash> for identifiers::UsernameHash {
-    type Error = UsernameHashError;
+    type Error = InvalidFieldLength;
 
     fn try_from(proto: UsernameHash) -> Result<Self, Self::Error> {
-        Ok(Self::new(
-            proto
-                .bytes
-                .try_into()
-                .map_err(|_| UsernameHashError::InvalidLength)?,
-        ))
+        let hash = InvalidFieldLength::array("username hash", &proto.bytes)?;
+        Ok(Self::new(hash))
     }
 }
 
@@ -790,21 +509,6 @@ impl From<identifiers::UsernameHash> for UsernameHash {
     fn from(value: identifiers::UsernameHash) -> Self {
         Self {
             bytes: value.into_bytes().to_vec(),
-        }
-    }
-}
-
-#[derive(Debug, Error, Display)]
-pub enum UsernameHashError {
-    /// Invalid hash length
-    InvalidLength,
-}
-
-impl From<UsernameHashError> for Status {
-    fn from(error: UsernameHashError) -> Self {
-        let msg = error.to_string();
-        match error {
-            UsernameHashError::InvalidLength => Status::invalid_argument(msg),
         }
     }
 }
@@ -849,6 +553,33 @@ impl ChallengeType {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn verifying_keys_require_exact_size() {
+        for len in [
+            0,
+            SIGNATURE_PUBLIC_KEY_SIZE - 1,
+            SIGNATURE_PUBLIC_KEY_SIZE + 1,
+        ] {
+            let bytes = vec![1; len];
+            let proto = ClientVerifyingKey {
+                bytes: bytes.clone(),
+            };
+            assert!(keys::ClientVerifyingKey::try_from(proto).is_err());
+            let proto = AsVerifyingKey {
+                bytes: bytes.clone(),
+            };
+            assert!(keys::AsVerifyingKey::try_from(proto).is_err());
+            let proto = AsIntermediateVerifyingKey {
+                bytes: bytes.clone(),
+            };
+            assert!(keys::AsIntermediateVerifyingKey::try_from(proto).is_err());
+            let proto = UsernameVerifyingKey { bytes };
+            assert!(keys::UsernameVerifyingKey::try_from(proto).is_err());
+        }
+        let bytes = vec![1; SIGNATURE_PUBLIC_KEY_SIZE];
+        assert!(keys::UsernameVerifyingKey::try_from(UsernameVerifyingKey { bytes }).is_ok());
+    }
 
     #[test]
     fn connection_encryption_key_requires_exact_size() {

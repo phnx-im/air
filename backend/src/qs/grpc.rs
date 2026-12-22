@@ -4,6 +4,7 @@
 
 use std::{pin::Pin, time::Duration};
 
+use airprotos::convert::Required;
 use airprotos::{
     common::v1::ClientMetadata,
     queue_service::v1::{queue_service_server::QueueService, *},
@@ -159,28 +160,21 @@ impl QueueService for GrpcQs {
         let params = CreateUserRecordParams {
             user_record_auth_key: request
                 .user_record_auth_key
-                .ok_or_missing_field("user_record_auth_key")?
-                .try_into()?,
-            friendship_token: request
-                .friendship_token
-                .ok_or_missing_field("friendship_token")?
-                .try_into()?,
+                .required("user_record_auth_key")?,
+            friendship_token: request.friendship_token.required("friendship_token")?,
             client_record_auth_key: request
                 .client_record_auth_key
-                .ok_or_missing_field("client_record_auth_key")?
-                .try_into()?,
+                .required("client_record_auth_key")?,
             queue_encryption_key: request
                 .queue_encryption_key
-                .ok_or_missing_field("queue_encryption_key")?
-                .try_into()?,
+                .required("queue_encryption_key")?,
             encrypted_push_token: request
                 .encrypted_push_token
                 .map(|token| token.try_into())
                 .transpose()?,
             initial_ratchet_secret: request
                 .initial_ratched_secret
-                .ok_or_missing_field("initial_ratched_secret")?
-                .try_into()?,
+                .required("initial_ratched_secret")?,
         };
         let response = self
             .qs
@@ -221,13 +215,9 @@ impl QueueService for GrpcQs {
             .await?;
 
         let params = UpdateUserRecordParams {
-            sender: sender.ok_or_missing_field("sender")?.try_into()?,
-            user_record_auth_key: user_record_auth_key
-                .ok_or_missing_field("user_record_auth_key")?
-                .try_into()?,
-            friendship_token: friendship_token
-                .ok_or_missing_field("friendship_token")?
-                .try_into()?,
+            sender: sender.required("sender")?,
+            user_record_auth_key: user_record_auth_key.required("user_record_auth_key")?,
+            friendship_token: friendship_token.required("friendship_token")?,
         };
         self.qs
             .qs_update_user_record(params)
@@ -261,7 +251,7 @@ impl QueueService for GrpcQs {
             .await?;
 
         let params = DeleteUserRecordParams {
-            sender: sender.ok_or_missing_field("sender")?.try_into()?,
+            sender: sender.required("sender")?,
         };
         self.qs
             .qs_delete_user_record(params)
@@ -290,19 +280,13 @@ impl QueueService for GrpcQs {
             .await?;
         self.verify_client_version(client_metadata.as_ref())?;
         let params = CreateClientRecordParams {
-            sender: sender.ok_or_missing_field("sender")?.try_into()?,
-            client_record_auth_key: client_record_auth_key
-                .ok_or_missing_field("client_record_auth_key")?
-                .try_into()?,
-            queue_encryption_key: queue_encryption_key
-                .ok_or_missing_field("queue_encryption_key")?
-                .try_into()?,
+            sender: sender.required("sender")?,
+            client_record_auth_key: client_record_auth_key.required("client_record_auth_key")?,
+            queue_encryption_key: queue_encryption_key.required("queue_encryption_key")?,
             encrypted_push_token: encrypted_push_token
                 .map(|token| token.try_into())
                 .transpose()?,
-            initial_ratchet_secret: initial_ratched_secret
-                .ok_or_missing_field("initial_ratched_secret")?
-                .try_into()?,
+            initial_ratchet_secret: initial_ratched_secret.required("initial_ratched_secret")?,
         };
         let response = self.qs.qs_create_client_record(params).await?;
         Ok(Response::new(CreateClientResponse {
@@ -332,13 +316,9 @@ impl QueueService for GrpcQs {
             .verify_client_auth(RpcMethod::UpdateClient, request)
             .await?;
         let params = UpdateClientRecordParams {
-            sender: sender.ok_or_missing_field("sender")?.try_into()?,
-            client_record_auth_key: client_record_auth_key
-                .ok_or_missing_field("client_record_auth_key")?
-                .try_into()?,
-            queue_encryption_key: queue_encryption_key
-                .ok_or_missing_field("queue_encryption_key")?
-                .try_into()?,
+            sender: sender.required("sender")?,
+            client_record_auth_key: client_record_auth_key.required("client_record_auth_key")?,
+            queue_encryption_key: queue_encryption_key.required("queue_encryption_key")?,
             encrypted_push_token: encrypted_push_token
                 .map(|token| token.try_into())
                 .transpose()?,
@@ -366,7 +346,7 @@ impl QueueService for GrpcQs {
             .verify_client_auth(RpcMethod::DeleteClient, request)
             .await?;
         let params = DeleteClientRecordParams {
-            sender: sender.ok_or_missing_field("sender")?.try_into()?,
+            sender: sender.required("sender")?,
         };
         self.qs.qs_delete_client_record(&params).await?;
         self.qs.queues.disconnect(params.sender);
@@ -398,7 +378,7 @@ impl QueueService for GrpcQs {
         } = self
             .verify_client_auth(RpcMethod::PublishKeyPackages, request)
             .await?;
-        let sender = client_id.ok_or_missing_field("client_id")?.try_into()?;
+        let sender = client_id.required("client_id")?;
         self.qs
             .qs_publish_key_packages(sender, key_packages)
             .await?;
@@ -438,7 +418,7 @@ impl QueueService for GrpcQs {
             .verify_client_auth(RpcMethod::StageKeyPackages, request)
             .await?;
 
-        let client_id = client_id.ok_or_missing_field("client_id")?.try_into()?;
+        let client_id = client_id.required("client_id")?;
         self.qs
             .qs_stage_key_packages(
                 client_id,
@@ -462,7 +442,7 @@ impl QueueService for GrpcQs {
         let request = request.into_inner();
         self.verify_client_version(request.client_metadata.as_ref())?;
         let params = KeyPackageParams {
-            sender: request.sender.ok_or_missing_field("sender")?.try_into()?,
+            sender: request.sender.required("sender")?,
         };
         let key_package = self.qs.qs_key_package(params).await?;
         Ok(Response::new(KeyPackageResponse {
@@ -495,7 +475,7 @@ impl QueueService for GrpcQs {
         } = self
             .verify_client_auth(RpcMethod::PublishApqKeyPackages, request)
             .await?;
-        let sender = client_id.ok_or_missing_field("client_id")?.try_into()?;
+        let sender = client_id.required("client_id")?;
         self.qs
             .qs_publish_apq_key_packages(sender, apq_key_packages)
             .await?;
@@ -508,7 +488,7 @@ impl QueueService for GrpcQs {
     ) -> Result<Response<ApqKeyPackageResponse>, Status> {
         let request = request.into_inner();
         self.verify_client_version(request.client_metadata.as_ref())?;
-        let friendship_token = request.sender.ok_or_missing_field("sender")?.try_into()?;
+        let friendship_token = request.sender.required("sender")?;
         let key_package = self.qs.qs_apq_key_package(friendship_token).await?;
         Ok(Response::new(ApqKeyPackageResponse {
             key_package: Some(key_package),
@@ -574,7 +554,7 @@ impl QueueService for GrpcQs {
             .verify_queue_client_auth_with_user_id(RpcMethod::Listen, init_request)
             .await?;
 
-        let client_id = client_id.ok_or_missing_field("client_id")?.try_into()?;
+        let client_id = client_id.required("client_id")?;
         let server_keep_alive_interval = server_keep_alive_interval(keep_alive_interval_secs);
         let (session, queue_messages) = self
             .qs
