@@ -35,7 +35,7 @@ mls-assist = { path = "mls-assist" }
 aes-gcm = "0.11"
 anyhow = { version = "1.0.98", features = ["backtrace"] }
 arboard = "3"
-argon2 = "0.5.3"
+argon2 = { version = "0.6.0", default-features = false, features = ["alloc"] }
 askama = { version = "0.16.0", default-features = false, features = ["derive", "std"] }
 async-trait = "0.1.53"
 aws-config = { version = "1.8.0", default-features = false, features = ["behavior-version-latest", "rt-tokio"] }
