@@ -131,6 +131,17 @@ impl OutboundService<OutboundServiceContext> {
         };
         Self::with_context(context, global_lock)
     }
+
+    /// Runs only the queued profile fetches, even if the background task is
+    /// stopped.
+    ///
+    /// Unlike the rest of a run, profile fetches do not depend on the group
+    /// states, so they are safe while the QS queue is being drained.
+    pub(crate) async fn fetch_profiles(&self) {
+        OutboundServiceContext::clone(&self.context)
+            .fetch_profiles()
+            .await;
+    }
 }
 
 #[cfg(feature = "test_utils")]
