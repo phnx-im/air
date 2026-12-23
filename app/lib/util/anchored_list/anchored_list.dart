@@ -113,7 +113,7 @@ class _AnchoredListState<T> extends State<AnchoredList<T>> {
   final AnchoredListHeightCache _heightCache = AnchoredListHeightCache();
   final AnchoredListJumpState _jumpState = AnchoredListJumpState();
   final GlobalKey _viewportKey = GlobalKey();
-  final GlobalKey _sliverKey = GlobalKey();
+  GlobalKey _sliverKey = GlobalKey();
 
   /// Reverse lookup from item identity to its current index in [data].
   /// Rebuilt on every data change so anchor resolution and child-index
@@ -279,6 +279,10 @@ class _AnchoredListState<T> extends State<AnchoredList<T>> {
     if (isReload) {
       _pendingLayoutCorrection = null;
       _heightCache.clear();
+      // A fresh sliver drops the layout offsets of the old items. The
+      // framework would otherwise give them to the new items at the same
+      // indexes and correct them only one item per layout pass.
+      _sliverKey = GlobalKey();
     } else {
       // Stick-to-bottom: if the user is near the bottom and a new message
       // is inserted at index 0 (the newest position), animate down to show

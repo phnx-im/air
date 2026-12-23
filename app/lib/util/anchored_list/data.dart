@@ -149,7 +149,8 @@ class AnchoredListData<T> extends ChangeNotifier {
 
   /// Replace the entire list. Clears pending diffs.
   ///
-  /// The viewport stays at its current pixel offset.
+  /// The viewport stays at its current pixel offset. Every row remounts and
+  /// loses its state. Use [update] to change an item and keep its row.
   void reload(List<T> newItems) {
     _items
       ..clear()
