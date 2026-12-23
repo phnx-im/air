@@ -27,3 +27,5 @@ application:
       expires_on: "2026-12-20"
     - older_than: "0.28.0"
       expires_on: "2027-01-03"
+    - older_than: "0.29.0"
+      expires_on: "2027-01-12"
