@@ -196,8 +196,9 @@ pub(super) fn cargo_sources(
     config.push_str("\n[net]\noffline = true\n");
     sources.push(Source::Inline(Inline {
         contents: config,
-        dest: None,
-        dest_filename: "cargo-config.toml".to_owned(),
+        // Cargo reads it from the parent directories of the build
+        dest: Some(".cargo".to_owned()),
+        dest_filename: "config.toml".to_owned(),
     }));
 
     Ok(sources)

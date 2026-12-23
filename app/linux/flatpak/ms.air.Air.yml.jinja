@@ -28,24 +28,22 @@ modules:
   - name: air
     buildsystem: simple
     build-options:
-      append-path: /usr/lib/sdk/llvm23/bin:/var/lib/flutter/bin:/run/build/air/home/.cargo/bin
+      append-path: /usr/lib/sdk/llvm23/bin:/var/lib/flutter/bin:/var/lib/cargo/bin
       prepend-ld-library-path: /usr/lib/sdk/llvm23/lib
       env:
-        # Needed for the Rustup toolchain
-        HOME: /run/build/air/home
+        # Toolchain from the rustup module
+        RUSTUP_HOME: /var/lib/rustup
+        RUSTUP_TOOLCHAIN: '{{ rust_channel }}'
+        CARGO_HOME: /run/build/air/cargo-home
+        # Location of the pub packages from pubspec-sources.json
         PUB_CACHE: /run/build/air/pub-cache
-        SQLX_OFFLINE: 'true'
+        AIR_BUILD_NUMBER: '{{ build_number }}'
     build-commands:
-      # Setup the Rust toolchain in $HOME
-      - mkdir -p $HOME/.cargo $HOME/.rustup
-      - ln -s /var/lib/rustup/toolchains /var/lib/rustup/update-hashes $HOME/.rustup/
-      - cp /var/lib/rustup/settings.toml $HOME/.rustup/
-      - ln -s /var/lib/cargo/bin $HOME/.cargo/bin
-      - cp cargo-config.toml $HOME/.cargo/config.toml
-      - rustup override set {{ rust_channel }} --path /run/build/air/src/applogic
+      # Configure
+      - printf '\n[env]\nAIR_BUILD_NUMBER = "%s"\n' "$AIR_BUILD_NUMBER" >> .cargo/config.toml
       # Build
       - cd src/app && flutter pub get --offline --enforce-lockfile
-      - cd src/app && flutter build linux --release --flavor {{ flavor }} --no-pub --build-number={{ build_number }}
+      - cd src/app && flutter build linux --release --flavor {{ flavor }} --no-pub --build-number=${AIR_BUILD_NUMBER}
       # Install
       - install -d /app/lib/air /app/bin
       - cp -a src/app/build/linux/*/{{ flavor }}/release/bundle/. /app/lib/air/
@@ -53,8 +51,8 @@ modules:
       - install -Dm644 -t /app/share/applications src/app/linux/ms.air.Air.desktop
       - install -Dm644 -t /app/share/icons/hicolor/scalable/apps src/app/linux/ms.air.Air.svg
       - install -Dm644 -t /app/share/metainfo src/app/linux/ms.air.Air.metainfo.xml
-      - install -Dm644 -t /app/share/licenses/$FLATPAK_ID src/LICENSES/AGPL-3.0-or-later.txt
-      - install -Dm644 air.service /app/share/dbus-1/services/$FLATPAK_ID.service
+      - install -Dm644 src/LICENSES/AGPL-3.0-or-later.txt /app/share/licenses/${FLATPAK_ID}/AGPL-3.0-or-later.txt
+      - install -Dm644 air.service /app/share/dbus-1/services/${FLATPAK_ID}.service
     sources:
       - generated/air-sources.json
       - generated/pubspec-sources.json
@@ -65,10 +63,3 @@ modules:
           [D-BUS Service]
           Name={{ app_id }}
           Exec=air --gapplication-service
-      # Variables forwarded by Flutter's native assets builder from Dart to Rust
-      - type: inline
-        dest: src/app/.dart_tool
-        dest-filename: air_hook_config.json
-        contents: >-
-          {"cargo_env": {"AIR_BUILD_NUMBER": "{{ build_number }}",
-          "AIR_REFRESH_BUILD_METADATA": "{{ commit }}"}}
