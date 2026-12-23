@@ -490,10 +490,9 @@ void main() {
 
       // Anything that rebuilds the list under the open overlay: a delivery
       // state landing, the read marker moving, a message being edited.
-      messageListCubit.setState(
-        [..._mobileMessages, arrived],
-        isAtBottom: true,
-        revision: 7,
+      messageListCubit.messageData.update(
+        0,
+        arrived.copyWith(status: UiMessageStatus.delivered),
       );
       await tester.pump();
 

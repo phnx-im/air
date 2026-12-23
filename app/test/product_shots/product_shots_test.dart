@@ -24,6 +24,7 @@ import 'package:air/features/user/users_cubit.dart';
 import 'package:air/util/interface_scale.dart';
 import 'package:air/util/time/app_clock.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -173,14 +174,15 @@ Widget _buildProductShotSubject({
   required Widget shot,
   Brightness brightness = Brightness.light,
   bool frameless = false,
+  String? fontFamily,
 }) => MultiProvider(
   providers: providers,
   child: SDTFScope(
     child: Builder(
       builder: (context) => MaterialApp(
         debugShowCheckedModeBanner: false,
-        theme: testThemeData(.light, withColorEmojis: true),
-        darkTheme: testThemeData(.dark, withColorEmojis: true),
+        theme: _shotTheme(.light, fontFamily),
+        darkTheme: _shotTheme(.dark, fontFamily),
         themeMode: brightness == Brightness.dark ? .dark : .light,
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: supportedLocalesWithFallback(
@@ -207,6 +209,15 @@ Widget _buildProductShotSubject({
     ),
   ),
 );
+
+ThemeData _shotTheme(Brightness brightness, String? fontFamily) {
+  final theme = testThemeData(brightness, withColorEmojis: true);
+  if (fontFamily == null) return theme;
+  return theme.copyWith(
+    textTheme: theme.textTheme.apply(fontFamily: fontFamily),
+    primaryTextTheme: theme.primaryTextTheme.apply(fontFamily: fontFamily),
+  );
+}
 
 /// Everything one product shot subject (chat list, a private chat, a group
 /// chat, ...) needs: its desktop background, the providers backing it, and the
@@ -245,6 +256,13 @@ class _ProductShotSpec {
 void _testProductShots(String groupName, _ProductShotSpec spec) {
   setUp(() async {
     await loadFonts(withColorEmojis: true);
+    final adwaitaSans = File('test/fonts/AdwaitaSans-Regular.ttf')
+        .readAsBytesSync()
+        .buffer
+        .asByteData();
+    await (FontLoader(
+      linuxUiFontFamily,
+    )..addFont(Future.value(adwaitaSans))).load();
   });
 
   group(groupName, () {
@@ -312,6 +330,7 @@ void _testProductShots(String groupName, _ProductShotSpec spec) {
                 providers: spec.buildProviders(platform),
                 brightness: brightness,
                 frameless: windowShot || !_marketingShots,
+                fontFamily: windowShot ? linuxUiFontFamily : null,
                 shot: shot,
               ),
             );

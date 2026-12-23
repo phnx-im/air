@@ -6,7 +6,7 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 # Air
 
-Air is a free and easy-to-use secure messaging app.
+Air is a private, secure, and easy-to-use messaging app.
 
 - Send end-to-end encrypted texts, photos, videos, and documents.
 - Create group chats with friends and family. Feel free to bring your coworkers too.

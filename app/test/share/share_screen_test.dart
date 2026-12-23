@@ -377,6 +377,22 @@ void main() {
       ).called(1);
     });
 
+    testWidgets('capitalizes sentences in the caption', (tester) async {
+      sizeView(tester, phoneViewSize);
+      when(() => shareCubit.state).thenReturn(loadedState);
+
+      await tester.pumpWidget(buildSubject());
+      await tester.pumpAndSettle();
+      await pickAndContinue(tester);
+
+      await tester.showKeyboard(find.byType(TextField));
+
+      expect(
+        tester.testTextInput.setClientArgs?['textCapitalization'],
+        'TextCapitalization.sentences',
+      );
+    });
+
     testWidgets('sends the payload to several chats', (tester) async {
       sizeView(tester, phoneViewSize);
       when(() => shareCubit.state).thenReturn(loadedState);

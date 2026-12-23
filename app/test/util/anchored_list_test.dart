@@ -9,6 +9,8 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers.dart';
+
 void main() {
   Widget buildSubject({
     required AnchoredListData<int> data,
@@ -705,6 +707,68 @@ void main() {
       for (var item = 0; item < 7; item++) {
         expect(find.text('item $item'), findsOneWidget);
       }
+    });
+  });
+
+  group('AnchoredList reload', () {
+    // The page and window sizes of the message list cubit.
+    const pageSize = 64;
+    const windowSize = 2 * pageSize + 1;
+    final newItems = List.generate(windowSize, (i) => 2000 + i);
+
+    // The old window is scrolled to its middle, and every new item is taller
+    // than the old ones, as when jumping from the first unread message to
+    // the newest page.
+    Future<(AnchoredListData<int>, AnchoredListController)> pumpOldWindow(
+      WidgetTester tester,
+    ) async {
+      sizeView(tester, const Size(400, 800));
+
+      final data = AnchoredListData<int>(
+        List.generate(windowSize, (i) => 1000 + i),
+      );
+      final controller = AnchoredListController();
+      await tester.pumpWidget(
+        buildSubject(
+          data: data,
+          controller: controller,
+          canLoadNewer: false,
+          onLoadNewer: () {},
+          itemHeights: {for (final item in newItems) item: 300},
+        ),
+      );
+      await tester.pump();
+      controller.position!.jumpTo(6000);
+      await tester.pump();
+      return (data, controller);
+    }
+
+    testWidgets('scroll to bottom after a reload shows the newest item', (
+      tester,
+    ) async {
+      final (data, controller) = await pumpOldWindow(tester);
+
+      data.reload(newItems.sublist(0, pageSize));
+      controller.scrollToBottom(duration: Duration.zero);
+      await tester.pumpAndSettle();
+
+      expect(controller.position!.pixels, 0);
+      expect(controller.currentNewestVisibleId, newItems.first);
+    });
+
+    testWidgets('jump to an item after a reload lands on it', (tester) async {
+      final (data, controller) = await pumpOldWindow(tester);
+      final target = newItems[pageSize];
+
+      data.reload(newItems);
+      controller.goToId(target, intent: JumpIntent.quotedMessage);
+      await tester.pumpAndSettle();
+
+      final viewportTop = tester.getTopLeft(find.byType(AnchoredList<int>)).dy;
+      final targetTop = tester
+          .getTopLeft(find.byKey(ValueKey('item-$target')))
+          .dy;
+      expect(targetTop, closeTo(viewportTop, 0.5));
     });
   });
 }
