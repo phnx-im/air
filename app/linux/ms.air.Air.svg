@@ -35,6 +35,9 @@
      inkscape:window-y="0"
      inkscape:window-maximized="1"
      inkscape:current-layer="svg1" />
+  <g
+     id="g1"
+     transform="matrix(0.9,0,0,0.9,12.8,12.8)">
   <rect
      style="fill:#292928;fill-opacity:1"
      id="rect1"
@@ -51,4 +54,5 @@
      id="path1"
      style="display:inline;fill:#ffffff;fill-opacity:1;stroke-width:12.8"
      inkscape:label="circle" />
+  </g>
 </svg>
