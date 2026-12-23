@@ -347,10 +347,11 @@ $MultiDeviceProvisionEventCopyWith(MultiDeviceProvisionEvent _, $Res Function(Mu
 
 
 class MultiDeviceProvisionEvent_Code extends MultiDeviceProvisionEvent {
-  const MultiDeviceProvisionEvent_Code({this.qrcodeSvg, required this.code}): super._();
+  const MultiDeviceProvisionEvent_Code({required this.url, required this.code}): super._();
   
 
- final  String? qrcodeSvg;
+/// What the QR code encodes.
+ final  String url;
  final  String code;
 
 /// Create a copy of MultiDeviceProvisionEvent
@@ -363,18 +364,18 @@ $MultiDeviceProvisionEvent_CodeCopyWith<MultiDeviceProvisionEvent_Code> get copy
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is MultiDeviceProvisionEvent_Code&&(identical(other.qrcodeSvg, qrcodeSvg) || other.qrcodeSvg == qrcodeSvg)&&(identical(other.code, code) || other.code == code));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is MultiDeviceProvisionEvent_Code&&(identical(other.url, url) || other.url == url)&&(identical(other.code, code) || other.code == code));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,qrcodeSvg,code);
+    return Object.hash(runtimeType,url,code);
 }
 
 @override
 String toString() {
-    return 'MultiDeviceProvisionEvent.code(qrcodeSvg: $qrcodeSvg, code: $code)';
+    return 'MultiDeviceProvisionEvent.code(url: $url, code: $code)';
 }
 
 
@@ -385,7 +386,7 @@ abstract mixin class $MultiDeviceProvisionEvent_CodeCopyWith<$Res> implements $M
   factory $MultiDeviceProvisionEvent_CodeCopyWith(MultiDeviceProvisionEvent_Code value, $Res Function(MultiDeviceProvisionEvent_Code) _then) = _$MultiDeviceProvisionEvent_CodeCopyWithImpl;
 @useResult
 $Res call({
- String? qrcodeSvg, String code
+ String url, String code
 });
 
 
@@ -402,10 +403,10 @@ class _$MultiDeviceProvisionEvent_CodeCopyWithImpl<$Res>
 
 /// Create a copy of MultiDeviceProvisionEvent
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? qrcodeSvg = freezed,Object? code = null,}) {
+@pragma('vm:prefer-inline') $Res call({Object? url = null,Object? code = null,}) {
   return _then(MultiDeviceProvisionEvent_Code(
-qrcodeSvg: freezed == qrcodeSvg ? _self.qrcodeSvg : qrcodeSvg // ignore: cast_nullable_to_non_nullable
-as String?,code: null == code ? _self.code : code // ignore: cast_nullable_to_non_nullable
+url: null == url ? _self.url : url // ignore: cast_nullable_to_non_nullable
+as String,code: null == code ? _self.code : code // ignore: cast_nullable_to_non_nullable
 as String,
   ));
 }

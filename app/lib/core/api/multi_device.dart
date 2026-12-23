@@ -98,7 +98,8 @@ sealed class MultiDeviceProvisionEvent with _$MultiDeviceProvisionEvent {
 
   /// The relay confirmed a linking code.
   const factory MultiDeviceProvisionEvent.code({
-    String? qrcodeSvg,
+    /// What the QR code encodes.
+    required String url,
     required String code,
   }) = MultiDeviceProvisionEvent_Code;
 

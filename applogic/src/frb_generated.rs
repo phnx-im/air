@@ -13313,10 +13313,10 @@ impl SseDecode for crate::api::multi_device::MultiDeviceProvisionEvent {
         let mut tag_ = <i32>::sse_decode(deserializer);
         match tag_ {
             0 => {
-                let mut var_qrcodeSvg = <Option<String>>::sse_decode(deserializer);
+                let mut var_url = <String>::sse_decode(deserializer);
                 let mut var_code = <String>::sse_decode(deserializer);
                 return crate::api::multi_device::MultiDeviceProvisionEvent::Code {
-                    qrcode_svg: var_qrcodeSvg,
+                    url: var_url,
                     code: var_code,
                 };
             }
@@ -17519,9 +17519,9 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::multi_device::MultiDeviceLink
 impl flutter_rust_bridge::IntoDart for crate::api::multi_device::MultiDeviceProvisionEvent {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
-            crate::api::multi_device::MultiDeviceProvisionEvent::Code { qrcode_svg, code } => [
+            crate::api::multi_device::MultiDeviceProvisionEvent::Code { url, code } => [
                 0.into_dart(),
-                qrcode_svg.into_into_dart().into_dart(),
+                url.into_into_dart().into_dart(),
                 code.into_into_dart().into_dart(),
             ]
             .into_dart(),
@@ -21334,9 +21334,9 @@ impl SseEncode for crate::api::multi_device::MultiDeviceProvisionEvent {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         match self {
-            crate::api::multi_device::MultiDeviceProvisionEvent::Code { qrcode_svg, code } => {
+            crate::api::multi_device::MultiDeviceProvisionEvent::Code { url, code } => {
                 <i32>::sse_encode(0, serializer);
-                <Option<String>>::sse_encode(qrcode_svg, serializer);
+                <String>::sse_encode(url, serializer);
                 <String>::sse_encode(code, serializer);
             }
             crate::api::multi_device::MultiDeviceProvisionEvent::Linking => {

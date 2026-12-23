@@ -5,6 +5,7 @@
 import 'dart:async';
 
 import 'package:air/core/core.dart';
+import 'package:air/core/frb_generated.dart';
 import 'package:air/ds/patterns/modal/modal.dart';
 import 'package:air/l10n/l10n.dart';
 import 'package:air/features/navigation/navigation_cubit.dart';
@@ -20,21 +21,35 @@ import '../../mocks.dart';
 
 const _testSize = Size(520, 1100);
 
-const _qrSvg = '''
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 90">
-  <rect width="90" height="90" fill="white"/>
-  <rect x="10" y="10" width="20" height="20" fill="black"/>
-  <rect x="60" y="10" width="20" height="20" fill="black"/>
-  <rect x="10" y="60" width="20" height="20" fill="black"/>
-  <rect x="40" y="40" width="10" height="10" fill="black"/>
-</svg>
-''';
+/// Stands in for a QR code: three corner squares and a dot in the middle.
+final _qrCode = QrCodeModules(
+  width: 9,
+  dark: [
+    for (final row in const [
+      '.........',
+      '.##...##.',
+      '.##...##.',
+      '.........',
+      '....#....',
+      '.........',
+      '.##......',
+      '.##......',
+      '.........',
+    ])
+      for (final module in row.split('')) module == '#',
+  ],
+);
+
+class _MockRustLibApi extends Mock implements RustLibApi {}
+
+const _url = 'air://example.com/multiDeviceLinkingCode?code=12345678';
 
 void main() {
   group('MultiDeviceProvisionModal', () {
     late MockRegistrationCubit registrationCubit;
     late MockNavigationCubit navigationCubit;
     late MockMultiDeviceProvisionedUser provisionedUser;
+    late _MockRustLibApi api;
 
     setUp(() {
       registrationCubit = MockRegistrationCubit();
@@ -43,6 +58,9 @@ void main() {
       when(() => provisionedUser.take()).thenReturn(MockUser());
       when(() => registrationCubit.state)
           .thenReturn(const RegistrationState(domain: 'example.com'));
+      api = _MockRustLibApi();
+      RustLib.initMock(api: api);
+      addTearDown(RustLib.dispose);
     });
 
     Widget buildSubject(Stream<MultiDeviceProvisionEvent> stream) =>
@@ -99,13 +117,12 @@ void main() {
 
     testWidgets('awaiting link', (tester) async {
       final controller = setUpView(tester);
+      when(() => api.crateApiQrCodeEncodeQrCode(text: _url))
+          .thenReturn(_qrCode);
 
       await tester.pumpWidget(buildSubject(controller.stream));
       controller.add(
-        const MultiDeviceProvisionEvent.code(
-          code: '1234 5678',
-          qrcodeSvg: _qrSvg,
-        ),
+        const MultiDeviceProvisionEvent.code(url: _url, code: '1234 5678'),
       );
       await tester.pump();
       await tester.pump();
@@ -114,6 +131,28 @@ void main() {
         find.byType(MaterialApp),
         matchesGoldenFile('goldens/multi_device_provision_awaiting.png'),
       );
+    });
+
+    testWidgets('QR code that fails to encode shows error modal', (
+      tester,
+    ) async {
+      final controller = setUpView(tester);
+      when(() => api.crateApiQrCodeEncodeQrCode(text: _url))
+          .thenThrow(Exception('data too long'));
+
+      await tester.pumpWidget(buildSubject(controller.stream));
+      await tester.pump();
+      controller.add(
+        const MultiDeviceProvisionEvent.code(url: _url, code: '1234 5678'),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      final loc = AppLocalizations.of(
+        tester.element(find.byType(MultiDeviceProvisionModal)),
+      );
+      expect(find.text(loc.linkingDevicesScreen_error_generic), findsOneWidget);
     });
 
     testWidgets('failed shows error modal', (tester) async {

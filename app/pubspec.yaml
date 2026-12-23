@@ -47,7 +47,6 @@ dependencies:
   file_selector: ^1.0.3
   desktop_drop: ^0.8.4
   flutter_blurhash: ^0.9.1
-  flutter_svg: ^2.0.13
   flutter_hooks: ^0.21.3+1
   url_launcher: ^6.3.2
   vector_graphics: ^1.1.19
@@ -91,8 +90,24 @@ flutter:
 
   # To add assets to your application, add an assets section, like this:
   assets:
-    - assets/images/logo.svg
-    - assets/images/mark.svg
+    # Without the optimizers, as for the icons. They cut overlapping shapes out
+    # of each other, which changes how their edges blend.
+    - path: assets/images/logo.svg
+      transformers:
+        - package: vector_graphics_compiler
+          args:
+            - --no-optimize-masks
+            - --no-optimize-clips
+            - --no-optimize-overdraw
+    - path: assets/images/mark.svg
+      transformers:
+        - package: vector_graphics_compiler
+          args:
+            - --no-optimize-masks
+            - --no-optimize-clips
+            - --no-optimize-overdraw
+            # The primary text color of the light theme.
+            - --current-color=0xF01F1E1E
     - assets/licenses/rust_licenses.json
     - path: assets/fonts/Noto-COLRv1.ttf
       platforms: [linux]
