@@ -55,8 +55,9 @@ jobs:
           - name: Dart lints
             just: check-dart
             flutter: true
-          - name: Linux screenshot set
-            just: check-linux-screenshots
+          - name: Goldens
+            just: check-goldens HEAD^1
+            fetch-depth: 2
           - name: SPDX License headers
             just: check-reuse
             pypi-packages: reuse~=6.2
@@ -67,7 +68,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 1
+          fetch-depth: ${{ matrix.fetch-depth || 1 }}
           filter: blob:none
 
       - id: setup-buildenv

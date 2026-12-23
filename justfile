@@ -77,9 +77,11 @@ check-licenses: regenerate-licenses && _check-unstaged-changes
 check-l10n:
     cargo xtask validate-l10n
 
-# Check that the Linux screenshot set matches the screenshots.
+# Check that every golden is recorded on each host OS, and that the Linux
+# screenshot set matches the screenshots.
 [group('check')]
-check-linux-screenshots:
+check-goldens base='origin/main':
+    cargo xtask check-goldens --base '{{ base }}'
     cargo xtask linux-screenshots check
 
 # Build, lint and check formatting of the protobuf files.
