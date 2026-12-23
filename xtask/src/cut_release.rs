@@ -135,10 +135,6 @@ pub(crate) fn run(args: CutArgs) -> Result<()> {
     println!("Created branch {release_branch} at {commit}");
 
     cmd!(shell, "git switch {release_branch}").run()?;
-    if add_metainfo_release(&current, Utc::now().date_naive())? {
-        let message = format!("chore: add {current} to the Linux metainfo");
-        cmd!(shell, "git commit --all --message {message}").run()?;
-    }
     if let Some(notes) = notes {
         let path = release_notes::path(&current);
         let file = repo_root.join(&path);
@@ -150,6 +146,10 @@ pub(crate) fn run(args: CutArgs) -> Result<()> {
         cmd!(shell, "git add {path}").run()?;
         let message = format!("chore: add the {current} release notes");
         cmd!(shell, "git commit --message {message}").run()?;
+    }
+    if add_metainfo_release(&current, Utc::now().date_naive())? {
+        let message = format!("chore: add {current} to the Linux metainfo");
+        cmd!(shell, "git commit --all --message {message}").run()?;
     }
 
     // The version bump lands via a PR that merges the release branch back into
@@ -283,8 +283,9 @@ pub(crate) fn version_at_commit(shell: &Shell, commit: &str) -> Result<Version> 
 
 /// Adds a release entry for the version to the Linux metainfo.
 ///
-/// The entry is inserted first in `<releases>`. Returns false and leaves the
-/// file unchanged if the version already has an entry.
+/// The entry is inserted first in `<releases>` and describes the release with
+/// its release notes from the working tree. Returns false and leaves the file
+/// unchanged if the version already has an entry.
 fn add_metainfo_release(version: &Version, date: NaiveDate) -> Result<bool> {
     let path = workspace_root().join("app/linux/ms.air.Air.metainfo.xml");
     let content = fs::read_to_string(&path).with_context(|| format!("Failed to read {}", path))?;
@@ -294,13 +295,19 @@ fn add_metainfo_release(version: &Version, date: NaiveDate) -> Result<bool> {
         return Ok(false);
     }
 
-    let mut updated = String::with_capacity(content.len() + 64);
+    let notes_path = workspace_root().join(release_notes::path(version));
+    let notes = fs::read_to_string(&notes_path)
+        .with_context(|| format!("Failed to read {}", notes_path))?;
+    let description = release_notes::metainfo_description(&notes);
+
+    let mut updated = String::with_capacity(content.len() + description.len() + 128);
     let mut inserted = false;
     for line in content.split_inclusive('\n') {
         updated.push_str(line);
         if !inserted && line.trim_end() == "  <releases>" {
             updated.push_str(&format!(
-                "    <release version=\"{version}\" date=\"{date}\"/>\n"
+                "    <release version=\"{version}\" date=\"{date}\">\n\
+                 {description}    </release>\n"
             ));
             inserted = true;
         }
