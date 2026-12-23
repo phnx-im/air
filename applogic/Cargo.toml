@@ -66,11 +66,7 @@ url.workspace = true
 uuid = { workspace = true, features = ["v4"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-windows = { version = "0.62", features = [
-    "Data_Xml_Dom",
-    "Foundation_Collections",
-    "UI_Notifications",
-] }
+windows.workspace = true
 
 # arboard is only supported on desktop platforms, so we only include it for
 # those targets. On Linux, we also want the wayland-data-control feature for
@@ -80,10 +76,10 @@ arboard = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 arboard = { workspace = true, features = ["wayland-data-control"] }
-zbus = "6"
+zbus.workspace = true
 
 [target.'cfg(target_os = "ios")'.dependencies]
-libc = "0.2"
+libc.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni.workspace = true
