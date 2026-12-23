@@ -5,6 +5,7 @@
 mod bump_version;
 mod candidate;
 mod check_apk_foss;
+mod check_goldens;
 mod cut_release;
 mod flatpak_sources;
 mod generate_emoji;
@@ -47,6 +48,10 @@ enum Commands {
     /// Check that an APK contains no Firebase or Google Play Services classes.
     #[command(name = "check-apk-foss")]
     CheckApkFoss(check_apk_foss::CheckApkFossArgs),
+    /// Check that every golden is recorded on each host OS, and that a changed
+    /// Linux golden changed on every host.
+    #[command(name = "check-goldens")]
+    CheckGoldens(check_goldens::CheckGoldensArgs),
     /// Scan Flutter / mobile sources for unused localization keys and prune them from ARB files.
     #[command(name = "prune-unused-l10n")]
     PruneUnusedL10n(prune_unused_l10n::PruneArgs),
@@ -113,6 +118,7 @@ fn main() -> anyhow::Result<()> {
         Commands::BumpVersion(args) => bump_version::run(args),
         Commands::CutRelease(args) => cut_release::run(args),
         Commands::CheckApkFoss(args) => check_apk_foss::run(args),
+        Commands::CheckGoldens(args) => check_goldens::run(args),
         Commands::PruneUnusedL10n(args) => prune_unused_l10n::run(args),
         Commands::ValidateL10n(args) => validate_l10n::run(args),
         Commands::GenerateSrLatn(args) => validate_l10n::serbian::generate(args),

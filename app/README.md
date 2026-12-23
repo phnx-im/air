@@ -23,16 +23,24 @@ The app uses snapshot testing, which captures screenshots and compares them with
 golden files. These golden files are stored in Git LFS, so make sure to
 configure it; otherwise, the files won't be available.
 
-Due to differences in how operating systems render elements (e.g., aliasing,
-font rendering, etc.), screenshots may vary across platforms. To ensure
-consistency, snapshots are recorded on Linux. A CI job, Update Goldens, can be
-triggered manually to update the golden files via CI.
-
-Locally, you can run the following command to update the golden files:
+Operating systems render elements differently (e.g., aliasing, font rendering,
+etc.). Each golden is stored once per host OS: `<name>.linux.png`,
+`<name>.macos.png` and `<name>.windows.png`. PR CI runs the tests on Linux only.
+The Update Goldens workflow records the goldens on all three hosts and commits
+them to the branch. Trigger it after a change to a golden:
 
 ```
-cd app
-fluter test --update-goldens
+just update-goldens-ci
+```
+
+`just check-goldens` fails when a golden misses a host, or when its Linux file
+changed without the other two. It runs in CI as the Goldens job.
+
+Locally, you can run the following command to update the golden files of your
+host:
+
+```
+just update-goldens
 ```
 
 ## Code organization
