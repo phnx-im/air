@@ -705,6 +705,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AppState dco_decode_app_state(dynamic raw);
 
   @protected
+  AppThemeMode dco_decode_app_theme_mode(dynamic raw);
+
+  @protected
   AttachmentId dco_decode_attachment_id(dynamic raw);
 
   @protected
@@ -2208,6 +2211,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AppState sse_decode_app_state(SseDeserializer deserializer);
+
+  @protected
+  AppThemeMode sse_decode_app_theme_mode(SseDeserializer deserializer);
 
   @protected
   AttachmentId sse_decode_attachment_id(SseDeserializer deserializer);
@@ -4082,6 +4088,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_app_state(AppState self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_app_theme_mode(AppThemeMode self, SseSerializer serializer);
 
   @protected
   void sse_encode_attachment_id(AttachmentId self, SseSerializer serializer);

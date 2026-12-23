@@ -88,6 +88,26 @@
   "@userSettingsScreen_languageSettingsDescription": {
     "description": "Help text under the language picker in settings. Warns that the app's translations may contain errors."
   },
+  "userSettingsScreen_theme": "Theme",
+  "@userSettingsScreen_theme": {
+    "description": "Row label in the preferences for the app's color theme. The current choice (userSettingsScreen_themeSystem, userSettingsScreen_themeLight or userSettingsScreen_themeDark) sits at the end of the row, so keep it short."
+  },
+  "userSettingsScreen_themeDescription": "If set to System, Air matches your device's light or dark theme.",
+  "@userSettingsScreen_themeDescription": {
+    "description": "Help text under the theme row in the preferences. System is the choice userSettingsScreen_themeSystem and must match its wording."
+  },
+  "userSettingsScreen_themeSystem": "System",
+  "@userSettingsScreen_themeSystem": {
+    "description": "Choice in the theme menu of the preferences. The app follows the light or dark theme of the operating system. Agrees with userSettingsScreen_theme where the language needs it."
+  },
+  "userSettingsScreen_themeLight": "Light",
+  "@userSettingsScreen_themeLight": {
+    "description": "Choice in the theme menu of the preferences. The app always uses light colors. Agrees with userSettingsScreen_theme where the language needs it."
+  },
+  "userSettingsScreen_themeDark": "Dark",
+  "@userSettingsScreen_themeDark": {
+    "description": "Choice in the theme menu of the preferences. The app always uses dark colors. Agrees with userSettingsScreen_theme where the language needs it."
+  },
 
   "userSettingsScreen_displayNameLabel": "Display name",
   "@userSettingsScreen_displayNameLabel": {

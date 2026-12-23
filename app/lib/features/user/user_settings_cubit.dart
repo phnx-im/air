@@ -118,6 +118,9 @@ class UserSettingsCubit implements StateStreamableSource<UserSettings> {
     await impl.setInterfaceScale(value: value);
   }
 
+  Future<void> setThemeMode({required AppThemeMode value}) =>
+      _impl!.setThemeMode(value: value);
+
   Future<void> setSidebarWidth({required double value}) =>
       _impl!.setSidebarWidth(value: value);
 
