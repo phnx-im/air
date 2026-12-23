@@ -357,6 +357,7 @@ mod tests {
             Some("1490")
         );
         assert!(manifest.contains("--flavor staging --no-pub"));
+        assert!(manifest.contains("src/app/linux/ms.air.Air.desktop"));
         assert!(!manifest.contains("{{"));
         assert_eq!(doc["rename-icon"].as_str(), Some("ms.air.Air"));
     }
