@@ -13,9 +13,9 @@ pub use aircoreclient::{
     GroupDebugInfo, PqGroupDebugInfo, RequiredDebugCapabilities, ResyncDebugInfo,
 };
 use aircoreclient::{
-    AttachmentFile, AttachmentId, Chat, ChatId, ChatMessage, ComposedLinkPreview, MAX_ATTACHMENTS,
-    MarkChatAsRead, MessageEditError, MessageId, MimiContentExt as _, ProvisionAttachmentError,
-    StagedAttachment, UnreadCounts, UploadHandle, VisitedPart,
+    AttachmentFile, AttachmentId, ChatId, ChatMessage, ChatSummary, ComposedLinkPreview,
+    MAX_ATTACHMENTS, MarkChatAsRead, MessageEditError, MessageId, MimiContentExt as _,
+    ProvisionAttachmentError, StagedAttachment, UploadHandle, VisitedPart,
     clients::CoreUser,
     link_preview::{LinkPreview, select_links},
 };
@@ -1181,7 +1181,23 @@ impl ChatDetailsContext {
     }
 
     async fn load_and_emit_state(&self) {
-        let (chat, last_read) = self.load_chat_details().await.unzip();
+        let mut summary = self
+            .core_user
+            .chat_summaries(&[self.chat_id], self.with_members)
+            .await
+            .inspect_err(|error| error!(%error, "Failed to load chat"))
+            .ok()
+            .and_then(|mut summaries| summaries.pop());
+        let participants = summary
+            .as_mut()
+            .and_then(|summary| summary.participants.take());
+        let (chat, last_read) = match summary {
+            Some(summary) => {
+                let last_read = summary.chat.last_read();
+                (Some(chat_details(summary)), Some(last_read))
+            }
+            None => (None, None),
+        };
         self.state_tx.send_if_modified(|state| {
             if state.chat != chat {
                 state.chat = chat.clone();
@@ -1208,10 +1224,7 @@ impl ChatDetailsContext {
         }
 
         if self.with_members {
-            let mut members: Vec<UiUserId> = self
-                .core_user
-                .chat_participants(self.chat_id)
-                .await
+            let mut members: Vec<UiUserId> = participants
                 .unwrap_or_default()
                 .into_iter()
                 .map(From::from)
@@ -1226,13 +1239,6 @@ impl ChatDetailsContext {
                 }
             });
         }
-    }
-
-    async fn load_chat_details(&self) -> Option<(UiChatDetails, DateTime<Utc>)> {
-        let chat = self.core_user.chat(&self.chat_id).await?;
-        let last_read = chat.last_read();
-        let details = load_chat_details(&self.core_user, chat).await;
-        Some((details, last_read))
     }
 
     /// Returns only when `stop` is cancelled
@@ -1273,69 +1279,39 @@ impl ChatDetailsContext {
     }
 }
 
-/// Loads additional details for a chat and converts it into a [`UiChatDetails`]
-pub(super) async fn load_chat_details(core_user: &CoreUser, chat: Chat) -> UiChatDetails {
-    let UnreadCounts {
-        messages: unread_messages,
-        mentions: unread_mentions,
-    } = core_user.unread_counts(chat.id()).await;
-    let last_message = core_user.last_message(chat.id()).await.ok().flatten();
+/// The details of a chat summary, without its participants.
+pub(super) fn chat_details(summary: ChatSummary) -> UiChatDetails {
+    let ChatSummary {
+        chat,
+        unread,
+        last_message,
+        last_reaction,
+        contact_request_expires_at,
+        draft,
+        is_apq,
+        pending_commit_failed,
+        resync_failed,
+        is_self_chat,
+        participants: _,
+        connection_profile,
+    } = summary;
     let last_used = last_message
         .as_ref()
         .map(|m| m.timestamp())
         .or(chat.last_message_at())
         .map(|timestamp| timestamp.with_timezone(&Local));
-    let last_reaction = match last_message.as_ref() {
-        Some(message) => core_user
-            .last_reaction(message)
-            .await
-            .inspect_err(|error| error!(%error, "Failed to load the last reaction"))
-            .ok()
-            .flatten(),
-        None => None,
-    };
-
-    let contact_request_expires_at = core_user
-        .contact_request_expires_at(&chat)
-        .await
-        .inspect_err(|error| error!(%error, "Failed to load the expiry of a contact request"))
-        .ok()
-        .flatten();
-
-    let group_id = chat.group_id;
-    let chat_type = UiChatType::load_from_chat_type(core_user, chat.chat_type).await;
-
-    let draft = core_user
-        .message_draft(chat.id)
-        .await
-        .unwrap_or_default()
-        .map(Into::into);
-
-    let is_apq = core_user.chat_is_apq(chat.id).await.unwrap_or(false);
-
-    let pending_commit_failed = core_user.chat_is_pending(&group_id).await.unwrap_or(false);
-    let resync_failed = core_user
-        .chat_resync_failed(&group_id)
-        .await
-        .unwrap_or(false);
-
-    let is_self_chat = core_user
-        .chat_is_self_group(&group_id)
-        .await
-        .unwrap_or(false);
-
     UiChatDetails {
         id: chat.id,
         status: chat.status.into(),
-        chat_type,
+        chat_type: UiChatType::from_chat_type(chat.chat_type, connection_profile),
         last_used,
-        unread_messages,
-        unread_mentions,
+        unread_messages: unread.messages,
+        unread_mentions: unread.mentions,
         // The row reports on the last message but never opens its attachment,
         // so it does without the local attachment ids.
         last_message: last_message.map(UiChatMessage::from_message_without_attachments),
         last_reaction: last_reaction.map(Into::into),
-        draft,
+        draft: draft.map(Into::into),
         is_apq,
         is_self_chat,
         muted_until: chat.muted_until.map(Into::into),

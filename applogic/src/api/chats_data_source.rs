@@ -21,7 +21,7 @@ use tracing::error;
 use crate::{
     StreamSink,
     api::{
-        chat_details_cubit::load_chat_details,
+        chat_details_cubit::chat_details,
         types::{UiChatDetails, UiChatMuted, UiUserId, UiUsername},
         user_cubit::UserCubitBase,
     },
@@ -136,7 +136,16 @@ impl ChatsDataSource {
                 continue;
             }
 
-            let delta = self.inner.reload(affected, &mut state).await;
+            // On failure, the state stays as published and the chats reload
+            // with their next change.
+            let Ok(delta) = self
+                .inner
+                .reload(affected, &mut state)
+                .await
+                .inspect_err(|error| error!(%error, "Failed to reload chats"))
+            else {
+                continue;
+            };
             if !delta.is_empty() && sink.add(delta).is_err() {
                 return;
             }
@@ -181,7 +190,14 @@ impl ChatsDataSourceInner {
                 return Ok(state);
             }
 
-            let (upserted, members) = self.load_chats(chunk).await;
+            let Ok((upserted, members)) = self
+                .load_chats(chunk)
+                .await
+                .inspect_err(|error| error!(%error, "Failed to load chats"))
+            else {
+                // Published with their next change
+                continue;
+            };
 
             state.order.extend(upserted.iter().map(|chat| chat.id));
             for chat in &upserted {
@@ -199,9 +215,17 @@ impl ChatsDataSourceInner {
         Ok(state)
     }
 
-    async fn reload(&self, affected: HashSet<ChatId>, state: &mut LocalState) -> ChatsDelta {
+    /// Reloads the affected chats and the order.
+    ///
+    /// A failed load leaves `state` unchanged. Only a chat that is not loaded
+    /// counts as removed.
+    async fn reload(
+        &self,
+        affected: HashSet<ChatId>,
+        state: &mut LocalState,
+    ) -> anyhow::Result<ChatsDelta> {
         let chat_ids: Vec<ChatId> = affected.into_iter().collect();
-        let (mut upserted, members) = self.load_chats(&chat_ids).await;
+        let (mut upserted, mut members) = self.load_chats(&chat_ids).await?;
 
         let loaded: HashSet<ChatId> = upserted.iter().map(|chat| chat.id).collect();
         let mut removed: HashSet<ChatId> = chat_ids
@@ -210,31 +234,35 @@ impl ChatsDataSourceInner {
             .filter(|chat_id| !loaded.contains(chat_id) && state.contains(chat_id))
             .collect();
 
-        for chat in &upserted {
-            state.record(chat);
+        // Build the order to publish
+        let ordered = self.core_user.ordered_chat_ids().await?;
+        let unpublished: Vec<ChatId> = ordered
+            .iter()
+            .copied()
+            .filter(|chat_id| {
+                !loaded.contains(chat_id) && (removed.contains(chat_id) || !state.contains(chat_id))
+            })
+            .collect();
+        if !unpublished.is_empty() {
+            let (new_chats, new_members) = self.load_chats(&unpublished).await?;
+            for chat in &new_chats {
+                removed.remove(&chat.id);
+            }
+            upserted.extend(new_chats);
+            members.extend(new_members);
         }
+
+        // Everything is loaded, so update the state
         for chat_id in &removed {
             state.remove(chat_id);
         }
-
-        // Build the order to publish
-        let mut order = Vec::new();
-        for chat_id in self
-            .core_user
-            .ordered_chat_ids()
-            .await
-            .inspect_err(|error| error!(%error, "Failed to load chats"))
-            .unwrap_or_default()
-        {
-            if state.contains(&chat_id) {
-                order.push(chat_id);
-            } else if let Some(chat) = self.core_user.chat(&chat_id).await {
-                let details = load_chat_details(&self.core_user, chat).await;
-                state.record(&details);
-                upserted.push(details);
-                order.push(chat_id);
-            }
+        for chat in &upserted {
+            state.record(chat);
         }
+        let order: Vec<ChatId> = ordered
+            .into_iter()
+            .filter(|chat_id| state.contains(chat_id))
+            .collect();
 
         // Chats that dropped out of the order without notification
         let retained: HashSet<ChatId> = order.iter().copied().collect();
@@ -254,38 +282,34 @@ impl ChatsDataSourceInner {
             state.order = order.clone();
         }
 
-        ChatsDelta {
+        Ok(ChatsDelta {
             upserted,
             removed,
             order: reordered.then_some(order),
             members,
-        }
+        })
     }
 
     async fn load_chats(
         &self,
         chat_ids: &[ChatId],
-    ) -> (Vec<UiChatDetails>, HashMap<ChatId, Vec<UiUserId>>) {
-        let mut chats = Vec::with_capacity(chat_ids.len());
-        let mut members = HashMap::with_capacity(chat_ids.len());
-        for chat_id in chat_ids {
-            if let Some(chat) = self.core_user.chat(chat_id).await {
-                let chat_details = load_chat_details(&self.core_user, chat).await;
-                chats.push(chat_details);
-
-                let mut chat_members: Vec<_> = self
-                    .core_user
-                    .chat_participants(*chat_id)
-                    .await
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(From::from)
-                    .collect();
-                chat_members.sort_unstable();
-                members.insert(*chat_id, chat_members);
-            }
+    ) -> anyhow::Result<(Vec<UiChatDetails>, HashMap<ChatId, Vec<UiUserId>>)> {
+        let summaries = self.core_user.chat_summaries(chat_ids, true).await?;
+        let mut chats = Vec::with_capacity(summaries.len());
+        let mut members = HashMap::with_capacity(summaries.len());
+        for mut summary in summaries {
+            let mut chat_members: Vec<UiUserId> = summary
+                .participants
+                .take()
+                .unwrap_or_default()
+                .into_iter()
+                .map(From::from)
+                .collect();
+            chat_members.sort_unstable();
+            members.insert(summary.chat.id(), chat_members);
+            chats.push(chat_details(summary));
         }
-        (chats, members)
+        Ok((chats, members))
     }
 }
 

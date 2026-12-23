@@ -36,7 +36,7 @@ async fn inviting_nobody_is_noop() {
     assert!(result.messages.is_empty());
     assert!(result.users_not_added.is_empty());
 
-    let participants = alice.chat_participants(chat_id).await.unwrap();
+    let participants = alice.chat_participants_by_id(chat_id).await.unwrap();
     assert_eq!(participants.len(), 1);
     assert!(participants.contains(alice.user_id()));
 }

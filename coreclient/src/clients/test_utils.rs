@@ -92,6 +92,14 @@ impl CoreUser {
         .await
     }
 
+    /// Loads the chat and returns [`Self::chat_participants`].
+    ///
+    /// Returns None if there is no chat with the given id.
+    pub async fn chat_participants_by_id(&self, chat_id: ChatId) -> Option<HashSet<UserId>> {
+        let chat = self.chat(&chat_id).await?;
+        self.chat_participants(&chat).await
+    }
+
     /// Legacy version of chat deletion that removes all other members.
     pub async fn delete_chat_without_tombstone(&self, chat_id: ChatId) -> Result<Vec<ChatMessage>> {
         let job = ChatOperation::delete_chat_without_tombstone(chat_id);
@@ -624,7 +632,8 @@ impl CoreUser {
 
     /// Signs an unsigned stored self-group credential, as loading the client does.
     pub async fn sign_stored_self_group_credential(&self) -> anyhow::Result<()> {
-        self.sign_self_group_credential().await
+        self.sign_self_group_credential(self.db().write().await?)
+            .await
     }
 
     pub fn signing_key_for_test(&self) -> &UserSigningKey {

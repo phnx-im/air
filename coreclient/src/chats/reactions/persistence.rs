@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::collections::HashMap;
+
 use aircommon::{
     codec::BlobDecoded,
     identifiers::{Fqdn, MimiId, UserId},
@@ -14,7 +16,10 @@ use uuid::Uuid;
 use crate::{
     ChatId, ChatMessage, MessageId,
     chats::messages::persistence::{SqlChatMessage, VersionedMessage},
-    db::access::{ReadConnection, WriteConnection},
+    db::{
+        access::{ReadConnection, WriteConnection},
+        id_set::mimi_id_set,
+    },
 };
 
 use super::Reaction;
@@ -312,42 +317,59 @@ impl Reaction {
         .map(|rows| rows.into_iter().map(Reaction::from).collect())
     }
 
-    /// Load the last reaction on a given message that `user_id` is party to:
-    /// one on a message they sent, or one they made themselves.
+    /// Loads the last reaction on each of the targets that `user_id` is party
+    /// to: one on a message they sent, or one they made themselves.
     ///
-    /// `target_is_own` says whether they sent the target message. The caller
-    /// already holds it, so the target never has to be joined back in.
-    pub(crate) async fn last_by_target_for_user(
+    /// `targets` pairs each target with whether `user_id` sent it. A target
+    /// without such a reaction has no entry.
+    pub(crate) async fn last_by_targets_for_user(
         mut connection: impl ReadConnection,
-        target_mimi_id: &MimiId,
+        targets: &[(MimiId, bool)],
         user_id: &UserId,
-        target_is_own: bool,
-    ) -> sqlx::Result<Option<Reaction>> {
+    ) -> sqlx::Result<HashMap<MimiId, Reaction>> {
+        let all_targets = mimi_id_set(targets.iter().map(|(id, _)| id));
+        let own_targets = mimi_id_set(
+            targets
+                .iter()
+                .filter(|(_, is_own)| *is_own)
+                .map(|(id, _)| id),
+        );
         let user_uuid = user_id.uuid();
         let user_domain = user_id.domain();
-        query_as!(
+        let reactions = query_as!(
             SqlReaction,
             r#"SELECT
-                reaction_mimi_id AS "reaction_mimi_id: _",
-                target_mimi_id AS "target_mimi_id: _",
-                chat_id AS "chat_id: _",
-                sender_user_uuid AS "sender_user_uuid: _",
-                sender_user_domain AS "sender_user_domain: _",
-                emoji,
-                created_at AS "created_at: _"
-            FROM reaction
-            WHERE target_mimi_id = ?1
-                AND (?4 OR (sender_user_uuid = ?2 AND sender_user_domain = ?3))
-            ORDER BY created_at DESC, reaction_mimi_id DESC
-            LIMIT 1"#,
-            target_mimi_id,
+                reaction_mimi_id AS "reaction_mimi_id!: _",
+                target_mimi_id AS "target_mimi_id!: _",
+                chat_id AS "chat_id!: _",
+                sender_user_uuid AS "sender_user_uuid!: _",
+                sender_user_domain AS "sender_user_domain!: _",
+                emoji AS "emoji!",
+                created_at AS "created_at!: _"
+            FROM (
+                SELECT *, ROW_NUMBER() OVER (
+                    PARTITION BY target_mimi_id
+                    ORDER BY created_at DESC, reaction_mimi_id DESC
+                ) AS rank
+                FROM reaction
+                WHERE target_mimi_id IN (SELECT unhex(value) FROM json_each(?1))
+                    AND (
+                        target_mimi_id IN (SELECT unhex(value) FROM json_each(?2))
+                        OR (sender_user_uuid = ?3 AND sender_user_domain = ?4)
+                    )
+            )
+            WHERE rank = 1"#,
+            all_targets,
+            own_targets,
             user_uuid,
             user_domain,
-            target_is_own,
         )
-        .fetch_optional(connection.as_mut())
-        .await
-        .map(|row| row.map(Reaction::from))
+        .fetch_all(connection.as_mut())
+        .await?;
+        Ok(reactions
+            .into_iter()
+            .map(|row| (row.target_mimi_id, Reaction::from(row)))
+            .collect())
     }
 }
 
@@ -415,22 +437,15 @@ mod tests {
             .await?;
         }
 
-        let on_own =
-            Reaction::last_by_target_for_user(&mut connection, &own_target, &own_user, true)
-                .await?
-                .unwrap();
-        assert_eq!(on_own.sender, other);
-
-        let by_own =
-            Reaction::last_by_target_for_user(&mut connection, &other_target, &own_user, false)
-                .await?
-                .unwrap();
-        assert_eq!(by_own.sender, own_user);
-
-        let between_others =
-            Reaction::last_by_target_for_user(&mut connection, &third_target, &own_user, false)
-                .await?;
-        assert!(between_others.is_none());
+        let targets = [
+            (own_target, true),
+            (other_target, false),
+            (third_target, false),
+        ];
+        let last = Reaction::last_by_targets_for_user(&mut connection, &targets, &own_user).await?;
+        assert_eq!(last.len(), 2);
+        assert_eq!(last[&own_target].sender, other);
+        assert_eq!(last[&other_target].sender, own_user);
 
         Ok(())
     }
@@ -509,10 +524,10 @@ mod tests {
             .await?;
         }
 
-        let last = Reaction::last_by_target_for_user(&mut connection, &target, &own_user, true)
-            .await?
-            .unwrap();
-        assert_eq!(last.emoji, "emoji-1");
+        let last =
+            Reaction::last_by_targets_for_user(&mut connection, &[(target, true)], &own_user)
+                .await?;
+        assert_eq!(last[&target].emoji, "emoji-1");
 
         Ok(())
     }

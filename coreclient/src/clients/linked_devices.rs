@@ -381,11 +381,11 @@ impl CoreUser {
     /// Publishes this device's entry if it has none, see [`ensure_own_device_entry`].
     pub(crate) async fn ensure_own_device_entry(
         &self,
+        mut connection: impl WriteConnection,
         created_at: DateTime<Utc>,
     ) -> anyhow::Result<()> {
-        let enqueued = self
-            .db()
-            .with_write_transaction(async |txn| ensure_own_device_entry(txn, created_at).await)
+        let enqueued = connection
+            .with_transaction(async |txn| ensure_own_device_entry(txn, created_at).await)
             .await?;
         if enqueued {
             self.outbound_service().notify_pending_chat_operations();

@@ -7,3 +7,5 @@ xtask = "run -p xtask --"
 
 [env]
 SQLX_OFFLINE = "true"
+# Memory statistics take a global mutex on every SQLite allocation and free.
+LIBSQLITE3_FLAGS = "-DSQLITE_DEFAULT_MEMSTATUS=0"

@@ -285,10 +285,6 @@ impl CoreUser {
         Ok(message.filter(|message| message.editable_until().is_some_and(|until| now < until)))
     }
 
-    pub async fn message_draft(&self, chat_id: ChatId) -> anyhow::Result<Option<MessageDraft>> {
-        Ok(MessageDraft::load(self.db().read().await?, chat_id).await?)
-    }
-
     pub async fn store_message_draft(
         &self,
         chat_id: ChatId,

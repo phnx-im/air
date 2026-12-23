@@ -13,6 +13,7 @@ use crate::{
         CoreUser,
         own_client_info::{OwnClientInfo, UnlinkReason},
     },
+    db::access::ReadConnection,
     outbound_service::{WaitForDoneFuture, account_deletion::AccountDeletion},
 };
 
@@ -66,11 +67,17 @@ impl CoreUser {
         }
 
         let wait = async {
-            self.continue_account_deletion().await?.await;
+            let done = self
+                .continue_account_deletion(self.db().read().await?)
+                .await?;
+            done.await;
             // A run that was going on when notified may have missed the
             // deletion, the run after it doesn't.
             if self.account_deletion_status().await? == AccountDeletionStatus::Pending {
-                self.continue_account_deletion().await?.await;
+                let done = self
+                    .continue_account_deletion(self.db().read().await?)
+                    .await?;
+                done.await;
             }
             self.account_deletion_status().await
         };
@@ -106,8 +113,12 @@ impl CoreUser {
     /// Once the self group is done, this also starts a stopped outbound
     /// service. The QS client may be gone then, so processing the QS stream,
     /// which starts it otherwise, fails.
-    pub(crate) async fn continue_account_deletion(&self) -> anyhow::Result<WaitForDoneFuture> {
-        Ok(if self.account_deletion_is_past_self_group().await? {
+    pub(crate) async fn continue_account_deletion(
+        &self,
+        connection: impl ReadConnection,
+    ) -> anyhow::Result<WaitForDoneFuture> {
+        let past_self_group = self.account_deletion_is_past_self_group(connection).await?;
+        Ok(if past_self_group {
             self.outbound_service().start()
         } else {
             self.outbound_service().notify_account_deletion()
@@ -118,19 +129,23 @@ impl CoreUser {
     /// account deletion is past the self group. Call this when listening to
     /// the queue fails, since the QS client may be gone then.
     pub async fn resume_account_deletion(&self) -> anyhow::Result<()> {
-        if self.account_deletion_is_past_self_group().await? {
+        if self
+            .account_deletion_is_past_self_group(self.db().read().await?)
+            .await?
+        {
             drop(self.outbound_service().start());
         }
         Ok(())
     }
 
-    async fn account_deletion_is_past_self_group(&self) -> anyhow::Result<bool> {
-        Ok(
-            match AccountDeletion::load(self.db().read().await?).await? {
-                Some(AccountDeletion::Running(step)) => step.is_past_self_group(),
-                Some(AccountDeletion::Aborted { .. }) | None => false,
-            },
-        )
+    async fn account_deletion_is_past_self_group(
+        &self,
+        connection: impl ReadConnection,
+    ) -> anyhow::Result<bool> {
+        Ok(match AccountDeletion::load(connection).await? {
+            Some(AccountDeletion::Running(step)) => step.is_past_self_group(),
+            Some(AccountDeletion::Aborted { .. }) | None => false,
+        })
     }
 
     async fn account_deletion_status(&self) -> anyhow::Result<AccountDeletionStatus> {
