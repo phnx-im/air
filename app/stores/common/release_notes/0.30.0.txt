@@ -1,0 +1,9 @@
+New features:
+
+ - Manual theme setting
+
+Fixes:
+
+ - Attachments would sometimes get stuck during download
+ - Small UI/UX fixes
+ - Stability fixes
