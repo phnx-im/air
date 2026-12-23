@@ -812,6 +812,7 @@ class _ComposeFooter extends StatelessWidget {
         TextField(
           controller: captionController,
           textInputAction: TextInputAction.done,
+          textCapitalization: .sentences,
           decoration: InputDecoration(
             isDense: true,
             hintText: loc.shareScreen_captionHint,
