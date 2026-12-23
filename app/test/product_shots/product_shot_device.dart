@@ -76,9 +76,10 @@ abstract final class ProductShotDevices {
   static const ProductShotDevice linuxWindow = ProductShotDevice(
     platform: ProductShotPlatform.linux,
     name: 'Linux',
-    screenSize: Size(1280.0, 800.0),
-    pixelRatio: 1.5,
-    interfaceScale: 1.25,
+    // The macOS layout size at the default interface scale, at 175% to stay
+    // within 2000x1400.
+    screenSize: Size(1024.0, 666.0),
+    pixelRatio: 1.75,
   );
 
   static ProductShotDevice forPlatform(ProductShotPlatform platform) {
