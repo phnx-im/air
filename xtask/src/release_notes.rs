@@ -5,7 +5,8 @@
 //! Release notes that Google Play and the App Store show as "What's new".
 //!
 //! Each app version has one file, shared by both stores. The fastlane lanes
-//! read the same files (see `app/fastlane/release.rb`).
+//! read the same files (see `app/fastlane/release.rb`). Linux app stores show
+//! them from the metainfo.
 
 use std::{fs, io::IsTerminal, process::Command};
 
@@ -51,6 +52,39 @@ pub(crate) fn at_revision(shell: &Shell, rev: &str, version: &Version) -> Result
     };
     check(&notes).with_context(|| format!("invalid {path} at {rev}"))?;
     Ok(Some(notes.trim().to_owned()))
+}
+
+/// Renders the release notes as the `<description>` of a metainfo release.
+///
+/// Lines starting with `- ` become list items, everything else paragraphs.
+pub(crate) fn metainfo_description(notes: &str) -> String {
+    let mut description = String::from("      <description>\n");
+    let mut in_list = false;
+    for line in notes.lines().map(str::trim).filter(|line| !line.is_empty()) {
+        let item = line.strip_prefix("- ");
+        if item.is_some() != in_list {
+            in_list = item.is_some();
+            let tag = if in_list { "<ul>" } else { "</ul>" };
+            description.push_str(&format!("        {tag}\n"));
+        }
+        let text = escape_xml(item.unwrap_or(line).trim());
+        description.push_str(&if in_list {
+            format!("          <li>{text}</li>\n")
+        } else {
+            format!("        <p>{text}</p>\n")
+        });
+    }
+    if in_list {
+        description.push_str("        </ul>\n");
+    }
+    description.push_str("      </description>\n");
+    description
+}
+
+fn escape_xml(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 /// Opens the git editor to write the release notes of a version.
@@ -145,6 +179,24 @@ mod tests {
             error.to_string(),
             "the release notes have 501 characters, Google Play allows 500"
         );
+    }
+
+    #[test]
+    fn metainfo_description_renders_paragraphs_and_lists() {
+        let notes = "New features:\n\n - Q&A <beta>\n - Mentions\n\nFixes:\n\n- Stability\n";
+        let expected = "      <description>
+        <p>New features:</p>
+        <ul>
+          <li>Q&amp;A &lt;beta&gt;</li>
+          <li>Mentions</li>
+        </ul>
+        <p>Fixes:</p>
+        <ul>
+          <li>Stability</li>
+        </ul>
+      </description>
+";
+        assert_eq!(metainfo_description(notes), expected);
     }
 
     #[test]
