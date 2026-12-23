@@ -6,5 +6,5 @@ Exec=air
 Icon=ms.air.Air
 Terminal=false
 Type=Application
-Categories=Chat;
+Categories=Network;InstantMessaging;Chat;
 Keywords=encrypted;chat;texting;groups;communication;European;messaging layer security;open source;files;mls;
