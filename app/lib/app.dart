@@ -26,6 +26,7 @@ import 'package:air/platform/notifications.dart';
 import 'package:air/share/pending_share.dart';
 import 'package:air/util/interface_scale.dart';
 import 'package:air/util/scaffold_messenger.dart';
+import 'package:air/util/theme_override.dart';
 import 'package:air/util/time/app_clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -210,60 +211,63 @@ class _AppState extends State<App> {
           lazy: false, // immediately try to load the user
         ),
       ],
-      child: InterfaceScale(
-        // SDTFScope exposes date & time formatting system preferences
-        child: SDTFScope(
-          // One clock for every live timestamp in the app.
-          child: AppClock(
-            child: Builder(
-              builder: (context) {
-                final userLocaleCode = context.select(
-                  (UserSettingsCubit cubit) => cubit.state.locale,
-                );
-                final appLocale = context.select(
-                  (AppLocaleCubit cubit) => cubit.state,
-                );
-                // Prefer the persisted user locale over the in-memory one.
-                final locale = localeFromTag(userLocaleCode) ?? appLocale;
+      child: ThemeOverride(
+        child: InterfaceScale(
+          // SDTFScope exposes date & time formatting system preferences
+          child: SDTFScope(
+            // One clock for every live timestamp in the app.
+            child: AppClock(
+              child: Builder(
+                builder: (context) {
+                  final userLocaleCode = context.select(
+                    (UserSettingsCubit cubit) => cubit.state.locale,
+                  );
+                  final appLocale = context.select(
+                    (AppLocaleCubit cubit) => cubit.state,
+                  );
+                  // Prefer the persisted user locale over the in-memory one.
+                  final locale = localeFromTag(userLocaleCode) ?? appLocale;
 
-                return MaterialApp.router(
-                  scrollBehavior: const AppScrollBehavior(),
-                  onGenerateTitle: (context) =>
-                      AppLocalizations.of(context).appTitle,
-                  localizationsDelegates: appLocalizationsDelegates,
-                  supportedLocales: supportedLocalesWithFallback(
-                    AppLocalizations.supportedLocales,
-                    const Locale('en', 'US'),
-                  ),
-                  localeListResolutionCallback: resolveLocaleList,
-                  locale: locale,
-                  debugShowCheckedModeBanner: false,
-                  theme: lightTheme,
-                  darkTheme: darkTheme,
-                  routerConfig: _appRouter,
-                  builder: (context, router) => UserSessionScope(
-                    appStateStream: _lifecycleHandler.appStateStream,
-                    child: BlocListener<NavigationCubit, NavigationState>(
-                      // Drop the keyboard focus whenever we navigate, e.g. leaving
-                      // a chat's message composer to open the contact/chat
-                      // details. Otherwise the composer's FocusNode keeps focus
-                      // while sitting under the pushed screens, and on iOS the
-                      // keyboard reappears when a pageless route on top (like the
-                      // safety code screen) is popped, because Flutter restores
-                      // focus to it.
-                      //
-                      // Only touch devices have a software keyboard, and on
-                      // desktop we want the composer to keep its focus, so this
-                      // is scoped to non-desktop. The listener already only fires
-                      // when the navigation state actually changes.
-                      listenWhen: (previous, current) => !DeviceType.isDesktop,
-                      listener: (context, state) =>
-                          FocusManager.instance.primaryFocus?.unfocus(),
-                      child: RootScaffold(child: router!),
+                  return MaterialApp.router(
+                    scrollBehavior: const AppScrollBehavior(),
+                    onGenerateTitle: (context) =>
+                        AppLocalizations.of(context).appTitle,
+                    localizationsDelegates: appLocalizationsDelegates,
+                    supportedLocales: supportedLocalesWithFallback(
+                      AppLocalizations.supportedLocales,
+                      const Locale('en', 'US'),
                     ),
-                  ),
-                );
-              },
+                    localeListResolutionCallback: resolveLocaleList,
+                    locale: locale,
+                    debugShowCheckedModeBanner: false,
+                    theme: lightTheme,
+                    darkTheme: darkTheme,
+                    routerConfig: _appRouter,
+                    builder: (context, router) => UserSessionScope(
+                      appStateStream: _lifecycleHandler.appStateStream,
+                      child: BlocListener<NavigationCubit, NavigationState>(
+                        // Drop the keyboard focus whenever we navigate, e.g. leaving
+                        // a chat's message composer to open the contact/chat
+                        // details. Otherwise the composer's FocusNode keeps focus
+                        // while sitting under the pushed screens, and on iOS the
+                        // keyboard reappears when a pageless route on top (like the
+                        // safety code screen) is popped, because Flutter restores
+                        // focus to it.
+                        //
+                        // Only touch devices have a software keyboard, and on
+                        // desktop we want the composer to keep its focus, so this
+                        // is scoped to non-desktop. The listener already only fires
+                        // when the navigation state actually changes.
+                        listenWhen: (previous, current) =>
+                            !DeviceType.isDesktop,
+                        listener: (context, state) =>
+                            FocusManager.instance.primaryFocus?.unfocus(),
+                        child: RootScaffold(child: router!),
+                      ),
+                    ),
+                  );
+                },
+              ),
             ),
           ),
         ),

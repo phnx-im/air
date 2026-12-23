@@ -2,10 +2,14 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:air/core/core.dart';
 import 'package:air/ds/components/button/button.dart';
 import 'package:air/ds/components/button_icon/button_icon.dart';
+import 'package:air/ds/components/menu/menu.dart';
 import 'package:air/ds/foundations/foundations.dart';
+import 'package:air/ds/patterns/popup_menu/popup_menu.dart';
 import 'package:air/features/developer/developer_settings_section.dart';
 import 'package:air/features/developer/developer_unlock.dart';
 import 'package:air/features/navigation/navigation_state.dart';
@@ -373,6 +377,9 @@ class PreferencesSection extends StatelessWidget {
         const _LanguageSettings(),
         FieldLabel(loc.userSettingsScreen_languageSettingsDescription),
 
+        const _ThemeSetting(),
+        FieldLabel(loc.userSettingsScreen_themeDescription),
+
         _SyncedSettingSwitch(
           select: (settings) => settings.readReceipts,
           submit: (cubit, value) => cubit.setReadReceipts(value: value),
@@ -497,6 +504,76 @@ class _LanguageSettings extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _ThemeSetting extends StatelessWidget {
+  const _ThemeSetting();
+
+  @override
+  Widget build(BuildContext context) {
+    final themeMode = context.select(
+      (UserSettingsCubit cubit) => cubit.state.themeMode,
+    );
+    final loc = AppLocalizations.of(context);
+    final palette = SemanticPalette.of(context);
+
+    return Builder(
+      builder: (anchorContext) => FieldContainer(
+        onTap: () => _open(anchorContext, themeMode),
+        child: Row(
+          children: [
+            AppIcon.sunMoon(color: palette.text.secondary, size: S.s24),
+            const SizedBox(width: S.s12),
+            Expanded(child: Text(loc.userSettingsScreen_theme)),
+            const SizedBox(width: S.s12),
+            Text(
+              _label(loc, themeMode),
+              style: TextStyle(color: palette.text.secondary),
+            ),
+            const SizedBox(width: S.s4),
+            AppIcon.chevronDown(color: palette.text.secondary, size: S.s16),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _label(AppLocalizations loc, AppThemeMode mode) => switch (mode) {
+    .system => loc.userSettingsScreen_themeSystem,
+    .light => loc.userSettingsScreen_themeLight,
+    .dark => loc.userSettingsScreen_themeDark,
+  };
+
+  void _open(BuildContext anchorContext, AppThemeMode current) {
+    final render = anchorContext.findRenderObject();
+    if (render is! RenderBox || !render.hasSize) return;
+
+    final loc = AppLocalizations.of(anchorContext);
+    final settingsCubit = anchorContext.read<UserSettingsCubit>();
+
+    unawaited(
+      showOverlayMenu(
+        context: anchorContext,
+        // Both corners are converted, since the interface scale also scales the
+        // size of the row.
+        anchor: Rect.fromPoints(
+          render.localToGlobal(Offset.zero),
+          render.localToGlobal(render.size.bottomRight(Offset.zero)),
+        ),
+        // Opens under the current value at the end of the row.
+        corner: .topRight,
+        items: [
+          for (final mode in AppThemeMode.values)
+            MenuItem(
+              label: _label(loc, mode),
+              selected: mode == current,
+              onPressed: () =>
+                  unawaited(settingsCubit.setThemeMode(value: mode)),
+            ),
+        ],
+      ),
     );
   }
 }

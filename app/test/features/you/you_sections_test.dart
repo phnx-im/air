@@ -14,6 +14,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:air/core/core.dart';
 import 'package:air/core/frb_generated.dart';
 import 'package:air/ds/components/button_icon/button_icon.dart';
+import 'package:air/ds/components/menu/menu.dart';
 import 'package:air/l10n/l10n.dart';
 import 'package:air/features/navigation/navigation_state.dart';
 import 'package:air/features/you/invitation_codes_cubit.dart';
@@ -253,6 +254,32 @@ void main() {
           find.byType(MaterialApp),
           matchesGoldenFile('goldens/you_preferences.png'),
         );
+      });
+
+      testWidgets('the theme menu submits the choice', (tester) async {
+        when(() => userSettingsCubit.setThemeMode(value: AppThemeMode.dark))
+            .thenAnswer((_) async {});
+
+        await pumpSection(tester, YouSection.preferences);
+        await tester.tap(find.text('Theme'));
+        await tester.pumpAndSettle();
+
+        // The menu opens under the current value at the end of the row.
+        final row = tester.getRect(
+          find.ancestor(
+            of: find.text('Theme'),
+            matching: find.byType(FieldContainer),
+          ),
+        );
+        final menu = tester.getRect(find.byType(Menu));
+        expect(menu.right, moreOrLessEquals(row.right));
+        expect(menu.top, greaterThanOrEqualTo(row.bottom));
+
+        await tester.tap(find.text('Dark'));
+        await tester.pumpAndSettle();
+
+        verify(() => userSettingsCubit.setThemeMode(value: AppThemeMode.dark))
+            .called(1);
       });
 
       testWidgets('read receipts toggle debounces into one submit', (

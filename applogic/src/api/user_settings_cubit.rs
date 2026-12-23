@@ -25,11 +25,22 @@ use crate::{
     util::{Cubit, CubitCore, spawn_from_sync},
 };
 
+/// Which theme the app uses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppThemeMode {
+    /// Follow the theme of the operating system.
+    System,
+    Light,
+    Dark,
+}
+
 #[derive(Debug, Clone)]
 #[frb(dart_metadata = ("freezed"))]
 pub struct UserSettings {
     pub locale: Option<String>,
     pub interface_scale: Option<f64>,
+    #[frb(default = "AppThemeMode.system")]
+    pub theme_mode: AppThemeMode,
     #[frb(default = 240.0)]
     pub sidebar_width: f64,
     #[frb(default = false)]
@@ -66,6 +77,7 @@ impl Default for UserSettings {
         Self {
             locale: None,
             interface_scale: None,
+            theme_mode: AppThemeMode::System,
             sidebar_width: 240.0,
             send_on_enter: false,
             limit_animated_images_loops: false,
@@ -86,6 +98,7 @@ pub async fn load_user_settings(user: &User) -> UserSettings {
 
     let locale = core_user.user_setting().await;
     let interface_scale = core_user.user_setting().await;
+    let theme_mode = core_user.user_setting().await;
     let sidebar_width = core_user.user_setting().await;
     let send_on_enter = core_user.user_setting().await;
     let limit_animated_images_loops = core_user.user_setting().await;
@@ -101,6 +114,7 @@ pub async fn load_user_settings(user: &User) -> UserSettings {
     UserSettings {
         locale: locale.map(|LocaleSetting(value)| value),
         interface_scale: interface_scale.map(|InterfaceScaleSetting(value)| value),
+        theme_mode: theme_mode.map_or(defaults.theme_mode, |ThemeModeSetting(value)| value),
         sidebar_width: sidebar_width
             .map_or(defaults.sidebar_width, |SidebarWidthSetting(value)| value),
         send_on_enter: send_on_enter
@@ -212,6 +226,19 @@ impl UserSettingsCubitBase {
         self.core
             .state_tx()
             .send_modify(|state| state.interface_scale = Some(value));
+        Ok(())
+    }
+
+    pub async fn set_theme_mode(&self, value: AppThemeMode) -> anyhow::Result<()> {
+        if self.core.state_tx().borrow().theme_mode == value {
+            return Ok(());
+        }
+        self.core_user
+            .set_user_setting(&ThemeModeSetting(value))
+            .await?;
+        self.core
+            .state_tx()
+            .send_modify(|state| state.theme_mode = value);
         Ok(())
     }
 
@@ -484,6 +511,31 @@ impl UserSetting for InterfaceScaleSetting {
 
     fn decode(bytes: Vec<u8>) -> anyhow::Result<Self> {
         f64_decode(bytes).map(Self)
+    }
+}
+
+/// Device-local, like the system theme it overrides.
+struct ThemeModeSetting(AppThemeMode);
+
+impl UserSetting for ThemeModeSetting {
+    const KEY: &'static str = "theme_mode";
+
+    fn encode(&self) -> anyhow::Result<Vec<u8>> {
+        let value: &[u8] = match self.0 {
+            AppThemeMode::System => b"system",
+            AppThemeMode::Light => b"light",
+            AppThemeMode::Dark => b"dark",
+        };
+        Ok(value.to_vec())
+    }
+
+    fn decode(bytes: Vec<u8>) -> anyhow::Result<Self> {
+        match bytes.as_slice() {
+            b"system" => Ok(Self(AppThemeMode::System)),
+            b"light" => Ok(Self(AppThemeMode::Light)),
+            b"dark" => Ok(Self(AppThemeMode::Dark)),
+            _ => bail!("invalid theme_mode bytes"),
+        }
     }
 }
 

@@ -15,8 +15,8 @@ import 'user.dart';
 part 'user_settings_cubit.freezed.dart';
 
 // These functions are ignored because they are not marked as `pub`: `f64_decode`, `f64_encode`, `reload_synced_settings`, `settings_listener`, `subscribe`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `DismissedVersionExpirySetting`, `InterfaceScaleSetting`, `LocaleSetting`, `SendOnEnterSetting`, `SidebarWidthSetting`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `decode`, `decode`, `decode`, `decode`, `decode`, `encode`, `encode`, `encode`, `encode`, `encode`, `fmt`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `DismissedVersionExpirySetting`, `InterfaceScaleSetting`, `LocaleSetting`, `SendOnEnterSetting`, `SidebarWidthSetting`, `ThemeModeSetting`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `decode`, `decode`, `decode`, `decode`, `decode`, `decode`, `encode`, `encode`, `encode`, `encode`, `encode`, `encode`, `eq`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `default`
 
 /// Loads the persisted user settings. Missing rows keep the defaults.
@@ -65,9 +65,19 @@ abstract class UserSettingsCubitBase implements RustOpaqueInterface {
 
   Future<void> setSidebarWidth({required double value});
 
+  Future<void> setThemeMode({required AppThemeMode value});
+
   UserSettings get state;
 
   Stream<UserSettings> stream();
+}
+
+/// Which theme the app uses.
+enum AppThemeMode {
+  /// Follow the theme of the operating system.
+  system,
+  light,
+  dark,
 }
 
 @freezed
@@ -75,6 +85,7 @@ sealed class UserSettings with _$UserSettings {
   const factory UserSettings({
     String? locale,
     double? interfaceScale,
+    @Default(AppThemeMode.system) AppThemeMode themeMode,
     @Default(240.0) double sidebarWidth,
     @Default(false) bool sendOnEnter,
     @Default(false) bool limitAnimatedImagesLoops,
