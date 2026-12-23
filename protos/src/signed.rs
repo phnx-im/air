@@ -12,6 +12,8 @@ use prost::{
 };
 use prost::{Message, bytes::BufMut};
 
+use crate::{auth_service::v1::UsernameSignature, common::v1::Signature};
+
 /// A wrapper around a request that has a signed payload
 ///
 /// Can be constructed directly, but usually it is decoded from protobuf message bytes of `T`.
@@ -273,49 +275,44 @@ where
     }
 }
 
-#[derive(Default)]
-pub struct Seal;
+/// The signature field of a signed request.
+pub(crate) trait SignatureField {
+    fn signature(&self) -> Option<&Signature>;
+}
 
-/// Bundles a payload type with a request type via signing and verification.
+impl SignatureField for Signature {
+    fn signature(&self) -> Option<&Signature> {
+        Some(self)
+    }
+}
+
+impl SignatureField for UsernameSignature {
+    fn signature(&self) -> Option<&Signature> {
+        self.signature.as_ref()
+    }
+}
+
+pub(crate) mod private {
+    #[derive(Default)]
+    pub struct Seal;
+}
+
+/// Bundles payload types with request types via signing and verification.
 ///
 /// Request is constructed by signing the payload. Payload is extracted from the `SignedRequest<T>`
 /// which wraps the request via signature verification of the payload. The raw bytes of the payload
-/// and the signature are extracted from from raw bytes of the request during protobuf decoding of
+/// and the signature are extracted from raw bytes of the request during protobuf decoding of
 /// `SignedRequest<T>`.
 ///
-/// * `request` is the type containing the signed payload and the signature.
-/// * `payload` is the type which is signed.
-/// * `key_type` the key used for signing and verification.
-/// * `label` is the label of the payload prepended when signing.
-/// * `seal` is the seal type used to seal the implementation.
-macro_rules! impl_signed_payload {
-    // Default: signature lives in the top-level `signature` field.
-    {
-        request = $request:ty,
-        payload = $payload:ty,
-        key_type = $key_type:ty,
-        label = $label:expr,
-        seal = $seal:ty $(,)?
-    } => {
-        $crate::signed::impl_signed_payload! {
-            request = $request,
-            payload = $payload,
-            key_type = $key_type,
-            label = $label,
-            signature = |request: &$request| request.signature.as_ref(),
-            seal = $seal,
-        }
-    };
-
-    // Explicit signature accessor.
-    {
-        request = $request:ty,
-        payload = $payload:ty,
-        key_type = $key_type:ty,
-        label = $label:expr,
-        signature = $signature:expr,
-        seal = $seal:ty $(,)?
-    } => {
+/// Each entry has the form `Request = Payload("label", KeyType)`, which rustfmt can format:
+///
+/// * `Request` is the type containing the signed payload and the signature.
+/// * `Payload` is the type which is signed.
+/// * `KeyType` is the key used for signing and verification.
+/// * `label` is prepended to the payload when signing. It is part of the protocol and does not
+///   always match the name of the payload.
+macro_rules! signed_payloads {
+    ($($request:ident = $payload:ident($label:literal, $key_type:ty)),* $(,)?) => {$(
         #[allow(clippy::needless_update)]
         impl ::aircommon::crypto::signatures::signable::SignedStruct<$payload, $key_type>
             for $request
@@ -336,8 +333,7 @@ macro_rules! impl_signed_payload {
             type SignedOutput = $request;
 
             fn unsigned_payload(&self) -> Result<Vec<u8>, ::tls_codec::Error> {
-                use ::prost::Message;
-                Ok(self.encode_to_vec())
+                Ok(::prost::Message::encode_to_vec(self))
             }
 
             fn label(&self) -> &str {
@@ -350,11 +346,11 @@ macro_rules! impl_signed_payload {
                 $crate::signed::SignedRequest<$request, TAG>,
             > for $payload
         {
-            type SealingType = $seal;
+            type SealingType = $crate::signed::private::Seal;
 
             fn from_verifiable(
-                verifiable: crate::signed::SignedRequest<$request, TAG>,
-                _seal: Self::SealingType
+                verifiable: $crate::signed::SignedRequest<$request, TAG>,
+                _seal: Self::SealingType,
             ) -> Self {
                 verifiable.request.payload.unwrap_or_default()
             }
@@ -362,18 +358,19 @@ macro_rules! impl_signed_payload {
 
         impl $crate::signed::VerifiableRequest for $request {
             fn signature(&self) -> Option<&$crate::common::v1::Signature> {
-                let accessor: fn(&$request) -> Option<&$crate::common::v1::Signature> = $signature;
-                accessor(self)
+                self.signature
+                    .as_ref()
+                    .and_then($crate::signed::SignatureField::signature)
             }
 
             fn label(&self) -> &str {
                 $label
             }
         }
-    };
+    )*};
 }
 
-pub(crate) use impl_signed_payload;
+pub(crate) use signed_payloads;
 
 #[cfg(test)]
 mod tests {

@@ -340,7 +340,6 @@ dependencies = [
  "apqmls",
  "cbor-diag",
  "chrono",
- "derive_more",
  "displaydoc",
  "insta",
  "mimi-room-policy",

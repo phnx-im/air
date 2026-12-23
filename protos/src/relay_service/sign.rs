@@ -4,17 +4,11 @@
 
 use aircommon::crypto::signatures::keys::QsUserVerifyingKeyType;
 
-use crate::signed::impl_signed_payload;
+use crate::signed::signed_payloads;
 
-impl_signed_payload!(
-    request = super::v1::LinkClientRequest,
-    payload = super::v1::LinkClientRequestPayload,
-    key_type = QsUserVerifyingKeyType,
-    label = "LinkClientRequestPayload",
-    seal = private::Seal,
+use super::v1::*;
+
+signed_payloads!(
+    LinkClientRequest =
+        LinkClientRequestPayload("LinkClientRequestPayload", QsUserVerifyingKeyType),
 );
-
-mod private {
-    #[derive(Default)]
-    pub struct Seal;
-}

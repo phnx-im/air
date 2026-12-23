@@ -37,8 +37,10 @@ use airprotos::{
     },
 };
 use airprotos::{
+    convert::TlsProto,
     queue_service::v1::{
-        CreateUserRequest, KeyPackageRequest, ListenRequest, QsEncryptionKeyRequest,
+        CreateUserRequest, KeyPackage as KeyPackageProto, KeyPackageRequest, ListenRequest,
+        QsEncryptionKeyRequest,
     },
     validation::{MissingFieldError, MissingFieldExt},
 };
@@ -69,7 +71,7 @@ pub enum QsRequestError {
     #[error(transparent)]
     Tonic(#[from] tonic::Status),
     #[error("missing field in response: {0}")]
-    MissingField(#[from] MissingFieldError<&'static str>),
+    MissingField(#[from] MissingFieldError),
 }
 
 impl From<LibraryError> for QsRequestError {
@@ -266,8 +268,8 @@ impl ApiClient {
             client_metadata: Some(self.metadata().clone()),
             client_id: Some(sender.into()),
             key_packages: key_packages
-                .into_iter()
-                .map(|key_package| key_package.try_into())
+                .iter()
+                .map(KeyPackageProto::encode_tls)
                 .collect::<Result<Vec<_>, _>>()?,
         };
         let request = payload.sign(signing_key)?;
@@ -285,8 +287,8 @@ impl ApiClient {
             client_metadata: Some(self.metadata().clone()),
             client_id: Some(sender.into()),
             apq_key_packages: key_packages
-                .into_iter()
-                .map(|key_package| key_package.try_into())
+                .iter()
+                .map(TryFrom::try_from)
                 .collect::<Result<Vec<_>, _>>()?,
         };
         let request = payload.sign(signing_key)?;
@@ -311,12 +313,12 @@ impl ApiClient {
             leaf_index: batch_id.leaf_index.u32(),
             generation: batch_id.generation,
             key_packages: key_packages
-                .into_iter()
-                .map(|key_package| key_package.try_into())
+                .iter()
+                .map(KeyPackageProto::encode_tls)
                 .collect::<Result<Vec<_>, _>>()?,
             apq_key_packages: apq_key_packages
-                .into_iter()
-                .map(|key_package| key_package.try_into())
+                .iter()
+                .map(TryFrom::try_from)
                 .collect::<Result<Vec<_>, _>>()?,
         };
         let request = payload.sign(signing_key)?;
@@ -340,7 +342,7 @@ impl ApiClient {
         let key_package = response
             .key_package
             .ok_or_missing_field("key_package")?
-            .try_into()
+            .decode_tls()
             .map_err(|error| {
                 error!(%error, "invalid key_package in response");
                 QsRequestError::UnexpectedResponse
@@ -363,6 +365,7 @@ impl ApiClient {
             .into_inner();
         let key_package = response
             .key_package
+            .as_ref()
             .ok_or_missing_field("key_package")?
             .try_into()
             .map_err(|error| {

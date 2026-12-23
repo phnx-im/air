@@ -6,16 +6,13 @@ use aircommon::{
     identifiers::UsernameHash, messages::connection_package::VersionedConnectionPackage,
 };
 use airprotos::{
-    auth_service::{
-        convert::UsernameHashError,
-        v1::{
-            ConnectUsernameRequest, ConnectUsernameResponse, ConnectionOfferMessage,
-            EnqueueConnectionOfferResponse, FetchConnectionPackageResponse,
-            FetchSignedConnectionPackageResponse, OperationType, SignedConnectionPackage,
-            connect_username_request::Step, connect_username_response, username_queue_message,
-        },
+    auth_service::v1::{
+        ConnectUsernameRequest, ConnectUsernameResponse, ConnectionOfferMessage,
+        EnqueueConnectionOfferResponse, FetchConnectionPackageResponse,
+        FetchSignedConnectionPackageResponse, OperationType, SignedConnectionPackage,
+        connect_username_request::Step, connect_username_response, username_queue_message,
     },
-    validation::{MissingFieldError, MissingFieldExt},
+    validation::{InvalidFieldLength, MissingFieldError, MissingFieldExt},
 };
 use chrono::Utc;
 use displaydoc::Display;
@@ -205,9 +202,9 @@ pub(crate) enum ConnectProtocolError {
     /// Username not found
     UsernameNotFound,
     /// Invalid hash: $0
-    InvalidHash(#[from] UsernameHashError),
+    InvalidHash(#[from] InvalidFieldLength),
     /// Missing required field in request
-    MissingField(#[from] MissingFieldError<&'static str>),
+    MissingField(#[from] MissingFieldError),
     /// Enqueue failed
     Enqueue(#[from] UsernameQueueError),
     /// Unsupported version

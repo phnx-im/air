@@ -34,22 +34,21 @@ use airprotos::{
         UploadQuotaExceededDetail,
         status_details::{self, Detail},
     },
-    convert::{RefInto, TryRefInto},
+    convert::{Required, TlsProto},
     delivery_service::v1::{
         AddUsersInfo, ApqAddUsersInfo, ApqAssistedMlsMessage, ApqCloseConnectionGroupRequest,
         ApqDeleteGroupPayload, ApqGroupOperationPayload, ApqJoinConnectionGroupRequest,
-        ApqResyncPayload, ApqSelfRemovePayload, CloseConnectionGroupRequest,
-        ConnectionGroupInfoRequest, CreateApqGroupPayload, CreateGroupPayload,
-        CreateGroupV2PreparePayload, CreateGroupV2Request, CreateGroupV2Response,
-        DeleteGroupPayload, EpochSnapshotRequest, ExternalCommitInfoRequest,
+        ApqMlsMessage, ApqResyncPayload, ApqSelfRemovePayload, AssistedMessage,
+        CloseConnectionGroupRequest, ConnectionGroupInfoRequest, CreateApqGroupPayload,
+        CreateGroupPayload, CreateGroupV2PreparePayload, CreateGroupV2Request,
+        CreateGroupV2Response, DeleteGroupPayload, EpochSnapshotRequest, ExternalCommitInfoRequest,
         GetAttachmentUrlPayload, GroupInfo, GroupOperationPayload, GroupSessionData,
         IndexedEncryptedUserProfileKey, JoinConnectionGroupRequest, MlsMessage,
-        ProvisionAttachmentPayload, RatchetTree, RequestGroupIdRequest, ResyncPayload,
+        ProvisionAttachmentPayload, RatchetTree, RequestGroupIdRequest, ResyncPayload, RoomState,
         SelfRemovePayload, SendMessageCollisionTags, SendMessagePayload, StorageObjectType,
-        TargetedMessagePayload, UpdateProfileKeyPayload, WelcomeInfoPayload,
+        TargetedMessagePayload, UpdateProfileKeyPayload, UserCredential, WelcomeInfoPayload,
         create_group_v2_request, create_group_v2_response,
     },
-    validation::MissingFieldExt,
 };
 use apqmls::commit_builder::ApqCommitMessageBundle;
 use mimi_room_policy::VerifiedRoomState;
@@ -298,16 +297,10 @@ fn response_qgid(
     qgid: Option<QualifiedGroupIdProto>,
     name: &'static str,
 ) -> Result<QualifiedGroupId, DsRequestError> {
-    qgid.ok_or_missing_field(name)
-        .map_err(|error| {
-            error!(%error, "unexpected response");
-            DsRequestError::UnexpectedResponse
-        })?
-        .try_ref_into()
-        .map_err(|error| {
-            error!(%error, "unexpected response");
-            DsRequestError::UnexpectedResponse
-        })
+    qgid.as_ref().required(name).map_err(|error| {
+        error!(%error, "unexpected response");
+        DsRequestError::UnexpectedResponse
+    })
 }
 
 async fn next_create_group_v2_step(
@@ -431,30 +424,30 @@ impl ApiClient {
         let qgid: QualifiedGroupId = group_id.try_into()?;
         let creator_user_credential = creator_user_credential
             .as_ref()
-            .map(TryRefInto::try_ref_into)
+            .map(UserCredential::encode_tls)
             .transpose()?;
 
         if let Some(pq) = pq {
             let pq_qgid: QualifiedGroupId = pq.group_id.try_into()?;
 
             let t_group_data = GroupSessionData {
-                qgid: Some(qgid.ref_into()),
-                group_state_ear_key: Some(group_state_ear_key.ref_into()),
-                ratchet_tree: Some(ratchet_tree.try_ref_into()?),
-                group_info: Some(group_info.try_ref_into()?),
+                qgid: Some((&qgid).into()),
+                group_state_ear_key: Some(group_state_ear_key.into()),
+                ratchet_tree: Some(RatchetTree::encode_tls(&ratchet_tree)?),
+                group_info: Some(MlsMessage::encode_tls(&group_info)?),
             };
             let pq_group_data = GroupSessionData {
-                qgid: Some(pq_qgid.ref_into()),
-                group_state_ear_key: Some(group_state_ear_key.ref_into()),
-                ratchet_tree: Some(pq.ratchet_tree.try_ref_into()?),
-                group_info: Some(pq.group_info.try_ref_into()?),
+                qgid: Some((&pq_qgid).into()),
+                group_state_ear_key: Some(group_state_ear_key.into()),
+                ratchet_tree: Some(RatchetTree::encode_tls(&pq.ratchet_tree)?),
+                group_info: Some(MlsMessage::encode_tls(&pq.group_info)?),
             };
 
             let payload = CreateApqGroupPayload {
                 client_metadata: Some(self.metadata().clone()),
                 encrypted_user_profile_key: Some(encrypted_user_profile_key.into()),
                 creator_client_reference: Some(creator_client_reference.into()),
-                room_state: Some(room_state.unverified().try_ref_into()?),
+                room_state: Some(RoomState::encode_tls(room_state.unverified())?),
                 t_group_data: Some(t_group_data),
                 pq_group_data: Some(pq_group_data),
                 creator_user_credential,
@@ -464,13 +457,13 @@ impl ApiClient {
         } else {
             let payload = CreateGroupPayload {
                 client_metadata: Some(self.metadata().clone()),
-                qgid: Some(qgid.ref_into()),
-                group_state_ear_key: Some(group_state_ear_key.ref_into()),
-                ratchet_tree: Some(ratchet_tree.try_ref_into()?),
+                qgid: Some((&qgid).into()),
+                group_state_ear_key: Some(group_state_ear_key.into()),
+                ratchet_tree: Some(RatchetTree::encode_tls(&ratchet_tree)?),
                 encrypted_user_profile_key: Some(encrypted_user_profile_key.into()),
                 creator_client_reference: Some(creator_client_reference.into()),
-                group_info: Some(group_info.try_ref_into()?),
-                room_state: Some(room_state.unverified().try_ref_into()?),
+                group_info: Some(MlsMessage::encode_tls(&group_info)?),
+                room_state: Some(RoomState::encode_tls(room_state.unverified())?),
                 creator_user_credential,
                 group_bootstrap,
             };
@@ -492,7 +485,7 @@ impl ApiClient {
             .add_users_info_option
             .map(|add_user_infos| {
                 Ok::<_, DsRequestError>(AddUsersInfo {
-                    welcome: Some(add_user_infos.welcome.try_ref_into()?),
+                    welcome: Some(MlsMessage::encode_tls(&add_user_infos.welcome)?),
                     encrypted_welcome_attribution_info: add_user_infos
                         .encrypted_welcome_attribution_infos
                         .into_iter()
@@ -503,8 +496,8 @@ impl ApiClient {
             .transpose()?;
         let payload = GroupOperationPayload {
             client_metadata: Some(self.metadata().clone()),
-            group_state_ear_key: Some(group_state_ear_key.ref_into()),
-            commit: Some(payload.commit.try_ref_into()?),
+            group_state_ear_key: Some(group_state_ear_key.into()),
+            commit: Some(AssistedMessage::encode_tls(&payload.commit)?),
             add_users_info,
             qs_client_reference: Some(qs_client_reference.into()),
             encrypted_user_profile_key: Some(encrypted_user_profile_key.into()),
@@ -543,7 +536,7 @@ impl ApiClient {
         } = params;
         let add_users_info = welcome
             .map(|welcome| -> Result<_, tls_codec::Error> {
-                let welcome = apqmls::messages::ApqMlsMessageOut::from(welcome).try_ref_into()?;
+                let welcome = ApqMlsMessage::encode_tls(&welcome.into())?;
                 Ok(ApqAddUsersInfo {
                     welcome: Some(welcome),
                     encrypted_welcome_attribution_info: encrypted_welcome_attribution_infos
@@ -559,12 +552,18 @@ impl ApiClient {
             .map(|msg| msg.split())
             .unzip();
         let commit = ApqAssistedMlsMessage {
-            t_message: Some(AssistedMessageOut::new(t_commit, t_group_info).try_ref_into()?),
-            pq_message: Some(AssistedMessageOut::new(pq_commit, pq_group_info).try_ref_into()?),
+            t_message: Some(AssistedMessage::encode_tls(&AssistedMessageOut::new(
+                t_commit,
+                t_group_info,
+            ))?),
+            pq_message: Some(AssistedMessage::encode_tls(&AssistedMessageOut::new(
+                pq_commit,
+                pq_group_info,
+            ))?),
         };
         let payload = ApqGroupOperationPayload {
             client_metadata: Some(self.metadata().clone()),
-            group_state_ear_key: Some(group_state_ear_key.ref_into()),
+            group_state_ear_key: Some(group_state_ear_key.into()),
             commit: Some(commit),
             add_users_info,
             qs_client_reference: Some(qs_client_reference.into()),
@@ -594,8 +593,8 @@ impl ApiClient {
         let qgid: QualifiedGroupId = group_id.try_into()?;
         let payload = WelcomeInfoPayload {
             client_metadata: Some(self.metadata().clone()),
-            qgid: Some(qgid.ref_into()),
-            group_state_ear_key: Some(group_state_ear_key.ref_into()),
+            qgid: Some((&qgid).into()),
+            group_state_ear_key: Some(group_state_ear_key.into()),
             sender: Some(signing_key.verifying_key().clone().into()),
             epoch: Some(epoch.into()),
         };
@@ -614,13 +613,13 @@ impl ApiClient {
             ratchet_tree: response
                 .ratchet_tree
                 .ok_or(DsRequestError::UnexpectedResponse)?
-                .try_ref_into()?,
+                .decode_tls()?,
             encrypted_user_profile_keys,
             room_state: VerifiedRoomState::verify(
                 response
                     .room_state
                     .ok_or(DsRequestError::UnexpectedResponse)?
-                    .try_ref_into()?,
+                    .decode_tls()?,
             )
             .map_err(|_| DsRequestError::UnexpectedResponse)?,
             indexed_encrypted_user_profile_keys,
@@ -642,9 +641,9 @@ impl ApiClient {
         let pq_qgid: Option<QualifiedGroupId> = pq_group_id.map(|id| id.try_into()).transpose()?;
         let request = ExternalCommitInfoRequest {
             client_metadata: Some(self.metadata().clone()),
-            qgid: Some(qgid.ref_into()),
-            group_state_ear_key: Some(group_state_ear_key.ref_into()),
-            pq_qgid: pq_qgid.as_ref().map(RefInto::ref_into),
+            qgid: Some((&qgid).into()),
+            group_state_ear_key: Some(group_state_ear_key.into()),
+            pq_qgid: pq_qgid.as_ref().map(From::from),
         };
         let response = self
             .ds_grpc_client()
@@ -668,17 +667,17 @@ impl ApiClient {
             verifiable_group_info: response
                 .group_info
                 .ok_or(DsRequestError::UnexpectedResponse)?
-                .try_ref_into()?,
+                .decode_tls()?,
             ratchet_tree_in: response
                 .ratchet_tree
                 .ok_or(DsRequestError::UnexpectedResponse)?
-                .try_ref_into()?,
+                .decode_tls()?,
             encrypted_user_profile_keys,
             room_state: VerifiedRoomState::verify(
                 response
                     .room_state
                     .ok_or(DsRequestError::UnexpectedResponse)?
-                    .try_ref_into()?,
+                    .decode_tls()?,
             )
             .map_err(|_| DsRequestError::UnexpectedResponse)?,
             proposals: response.proposals.into_iter().map(|m| m.tls).collect(),
@@ -700,8 +699,8 @@ impl ApiClient {
         let qgid: QualifiedGroupId = group_id.try_into()?;
         let request = EpochSnapshotRequest {
             client_metadata: Some(self.metadata().clone()),
-            qgid: Some(qgid.ref_into()),
-            group_state_ear_key: Some(group_state_ear_key.ref_into()),
+            qgid: Some((&qgid).into()),
+            group_state_ear_key: Some(group_state_ear_key.into()),
             epoch: epoch.as_u64(),
         };
         let response = self
@@ -712,8 +711,8 @@ impl ApiClient {
 
         let pq = match (response.pq_group_info, response.pq_ratchet_tree) {
             (Some(pq_group_info), Some(pq_ratchet_tree)) => Some(PqEpochSnapshotIn {
-                verifiable_group_info: pq_group_info.try_ref_into()?,
-                ratchet_tree_in: pq_ratchet_tree.try_ref_into()?,
+                verifiable_group_info: pq_group_info.decode_tls()?,
+                ratchet_tree_in: pq_ratchet_tree.decode_tls()?,
                 join_commit: response
                     .pq_join_commit
                     .map(|bytes| MlsMessageIn::tls_deserialize_exact_bytes(&bytes))
@@ -728,16 +727,16 @@ impl ApiClient {
             verifiable_group_info: response
                 .group_info
                 .ok_or(DsRequestError::UnexpectedResponse)?
-                .try_ref_into()?,
+                .decode_tls()?,
             ratchet_tree_in: response
                 .ratchet_tree
                 .ok_or(DsRequestError::UnexpectedResponse)?
-                .try_ref_into()?,
+                .decode_tls()?,
             room_state: VerifiedRoomState::verify(
                 response
                     .room_state
                     .ok_or(DsRequestError::UnexpectedResponse)?
-                    .try_ref_into()?,
+                    .decode_tls()?,
             )
             .map_err(|_| DsRequestError::UnexpectedResponse)?,
             pq,
@@ -758,8 +757,8 @@ impl ApiClient {
         let qgid: QualifiedGroupId = group_id.try_into()?;
         let request = ConnectionGroupInfoRequest {
             client_metadata: Some(self.metadata().clone()),
-            group_id: Some(qgid.ref_into()),
-            group_state_ear_key: Some(group_state_ear_key.ref_into()),
+            group_id: Some((&qgid).into()),
+            group_state_ear_key: Some(group_state_ear_key.into()),
         };
         let response = self
             .ds_grpc_client()
@@ -780,17 +779,17 @@ impl ApiClient {
             verifiable_group_info: response
                 .group_info
                 .ok_or(DsRequestError::UnexpectedResponse)?
-                .try_ref_into()?,
+                .decode_tls()?,
             ratchet_tree_in: response
                 .ratchet_tree
                 .ok_or(DsRequestError::UnexpectedResponse)?
-                .try_ref_into()?,
+                .decode_tls()?,
             encrypted_user_profile_keys,
             room_state: VerifiedRoomState::verify(
                 response
                     .room_state
                     .ok_or(DsRequestError::UnexpectedResponse)?
-                    .try_ref_into()?,
+                    .decode_tls()?,
             )
             .map_err(|_| DsRequestError::UnexpectedResponse)?,
             proposals: response.proposals.into_iter().map(|m| m.tls).collect(),
@@ -813,8 +812,8 @@ impl ApiClient {
         let external_commit = AssistedMessageOut::new(commit, Some(group_info));
         let request = JoinConnectionGroupRequest {
             client_metadata: Some(self.metadata().clone()),
-            group_state_ear_key: Some(group_state_ear_key.ref_into()),
-            external_commit: Some(external_commit.try_ref_into()?),
+            group_state_ear_key: Some(group_state_ear_key.into()),
+            external_commit: Some(AssistedMessage::encode_tls(&external_commit)?),
             qs_client_reference: Some(qs_client_reference.into()),
             group_bootstrap,
         };
@@ -842,7 +841,7 @@ impl ApiClient {
         let external_commit = apq_commit_message(external_commit_bundle)?;
         let request = ApqJoinConnectionGroupRequest {
             client_metadata: Some(self.metadata().clone()),
-            group_state_ear_key: Some(group_state_ear_key.ref_into()),
+            group_state_ear_key: Some(group_state_ear_key.into()),
             external_commit: Some(external_commit),
             qs_client_reference: Some(qs_client_reference.into()),
             group_bootstrap,
@@ -869,9 +868,9 @@ impl ApiClient {
     ) -> Result<TimeStamp, DsRequestError> {
         let request = CloseConnectionGroupRequest {
             client_metadata: Some(self.metadata().clone()),
-            group_state_ear_key: Some(group_state_ear_key.ref_into()),
-            external_commit: Some(external_commit.try_ref_into()?),
-            delete_commit: Some(delete.commit.try_ref_into()?),
+            group_state_ear_key: Some(group_state_ear_key.into()),
+            external_commit: Some(AssistedMessage::encode_tls(&external_commit)?),
+            delete_commit: Some(AssistedMessage::encode_tls(&delete.commit)?),
             qs_client_reference: Some(qs_client_reference.into()),
         };
         let response = self
@@ -895,7 +894,7 @@ impl ApiClient {
     ) -> Result<TimeStamp, DsRequestError> {
         let request = ApqCloseConnectionGroupRequest {
             client_metadata: Some(self.metadata().clone()),
-            group_state_ear_key: Some(group_state_ear_key.ref_into()),
+            group_state_ear_key: Some(group_state_ear_key.into()),
             external_commit: Some(apq_commit_message(external_commit_bundle)?),
             delete_commit: Some(apq_commit_message(delete_bundle)?),
             qs_client_reference: Some(qs_client_reference.into()),
@@ -923,8 +922,8 @@ impl ApiClient {
         let external_commit = AssistedMessageOut::new(commit, Some(group_info));
         let payload = ResyncPayload {
             client_metadata: Some(self.metadata().clone()),
-            group_state_ear_key: Some(group_state_ear_key.ref_into()),
-            external_commit: Some(external_commit.try_ref_into()?),
+            group_state_ear_key: Some(group_state_ear_key.into()),
+            external_commit: Some(AssistedMessage::encode_tls(&external_commit)?),
             sender: Some(own_leaf_index.into()),
         };
         let request = payload.sign(signing_key)?;
@@ -946,7 +945,7 @@ impl ApiClient {
         let external_commit = apq_commit_message(external_commit_bundle)?;
         let payload = ApqResyncPayload {
             client_metadata: Some(self.metadata().clone()),
-            group_state_ear_key: Some(group_state_ear_key.ref_into()),
+            group_state_ear_key: Some(group_state_ear_key.into()),
             external_commit: Some(external_commit),
             sender: Some(own_leaf_index.into()),
         };
@@ -984,8 +983,8 @@ impl ApiClient {
         }
         let payload = SelfRemovePayload {
             client_metadata: Some(self.metadata().clone()),
-            group_state_ear_key: Some(group_state_ear_key.ref_into()),
-            remove_proposal: Some(params.t_remove_proposal.try_ref_into()?),
+            group_state_ear_key: Some(group_state_ear_key.into()),
+            remove_proposal: Some(AssistedMessage::encode_tls(&params.t_remove_proposal)?),
         };
         let request = payload.sign(signing_key)?;
         let response = self
@@ -1008,12 +1007,12 @@ impl ApiClient {
         group_state_ear_key: &GroupStateEarKey,
     ) -> Result<TimeStamp, DsRequestError> {
         let remove_proposal = ApqAssistedMlsMessage {
-            t_message: Some(t_remove_proposal.try_ref_into()?),
-            pq_message: Some(pq_remove_proposal.try_ref_into()?),
+            t_message: Some(AssistedMessage::encode_tls(&t_remove_proposal)?),
+            pq_message: Some(AssistedMessage::encode_tls(&pq_remove_proposal)?),
         };
         let payload = ApqSelfRemovePayload {
             client_metadata: Some(self.metadata().clone()),
-            group_state_ear_key: Some(group_state_ear_key.ref_into()),
+            group_state_ear_key: Some(group_state_ear_key.into()),
             remove_proposal: Some(remove_proposal),
         };
         let request = payload.sign(signing_key)?;
@@ -1037,8 +1036,8 @@ impl ApiClient {
     ) -> Result<TimeStamp, DsRequestError> {
         let payload = SendMessagePayload {
             client_metadata: Some(self.metadata().clone()),
-            group_state_ear_key: Some(group_state_ear_key.ref_into()),
-            message: Some(params.message.try_ref_into()?),
+            group_state_ear_key: Some(group_state_ear_key.into()),
+            message: Some(AssistedMessage::encode_tls(&params.message)?),
             sender: Some(params.sender.into()),
             suppress_notifications: Some(params.suppress_notifications),
             collision_tags: if params.collision_tags.is_empty() {
@@ -1075,7 +1074,7 @@ impl ApiClient {
     ) -> Result<TimeStamp, DsRequestError> {
         let payload = TargetedMessagePayload {
             client_metadata: Some(self.metadata().clone()),
-            group_state_ear_key: Some(group_state_ear_key.ref_into()),
+            group_state_ear_key: Some(group_state_ear_key.into()),
             sender: Some(params.sender.into()),
             collision_tags: if params.collision_tags.is_empty() {
                 None
@@ -1088,7 +1087,7 @@ impl ApiClient {
                         .collect(),
                 })
             },
-            targeted_message_type: Some(params.message_type.try_ref_into()?),
+            targeted_message_type: Some((&params.message_type).try_into()?),
         };
         let request = payload.sign(signing_key)?;
         let response = self
@@ -1111,8 +1110,8 @@ impl ApiClient {
     ) -> Result<TimeStamp, DsRequestError> {
         let payload = DeleteGroupPayload {
             client_metadata: Some(self.metadata().clone()),
-            group_state_ear_key: Some(group_state_ear_key.ref_into()),
-            commit: Some(params.commit.try_ref_into()?),
+            group_state_ear_key: Some(group_state_ear_key.into()),
+            commit: Some(AssistedMessage::encode_tls(&params.commit)?),
         };
         let request = payload.sign(signing_key)?;
         let response = self
@@ -1135,7 +1134,7 @@ impl ApiClient {
     ) -> Result<TimeStamp, DsRequestError> {
         let payload = ApqDeleteGroupPayload {
             client_metadata: Some(self.metadata().clone()),
-            group_state_ear_key: Some(group_state_ear_key.ref_into()),
+            group_state_ear_key: Some(group_state_ear_key.into()),
             commit: Some(apq_commit_message(delete_bundle)?),
         };
         let request = payload.sign(signing_key)?;
@@ -1160,8 +1159,8 @@ impl ApiClient {
         let qgid: QualifiedGroupId = params.group_id.try_into()?;
         let payload = UpdateProfileKeyPayload {
             client_metadata: Some(self.metadata().clone()),
-            group_state_ear_key: Some(group_state_ear_key.ref_into()),
-            group_id: Some(qgid.ref_into()),
+            group_state_ear_key: Some(group_state_ear_key.into()),
+            group_id: Some((&qgid).into()),
             sender: Some(params.sender_index.into()),
             encrypted_user_profile_key: Some(params.user_profile_key.into()),
         };
@@ -1229,8 +1228,8 @@ impl ApiClient {
                 let qgid: QualifiedGroupId = group_id.try_into()?;
                 ProvisionAttachmentPayload {
                     client_metadata: Some(self.metadata().clone()),
-                    group_state_ear_key: Some(group_state_ear_key.ref_into()),
-                    group_id: Some(qgid.ref_into()),
+                    group_state_ear_key: Some(group_state_ear_key.into()),
+                    group_id: Some((&qgid).into()),
                     sender: Some(sender_index.into()),
                     user_id: None,
                     content_length,
@@ -1276,8 +1275,8 @@ impl ApiClient {
                 let qgid: QualifiedGroupId = group_id.try_into()?;
                 GetAttachmentUrlPayload {
                     client_metadata: Some(self.metadata().clone()),
-                    group_state_ear_key: Some(group_state_ear_key.ref_into()),
-                    group_id: Some(qgid.ref_into()),
+                    group_state_ear_key: Some(group_state_ear_key.into()),
+                    group_id: Some((&qgid).into()),
                     sender: Some(sender_index.into()),
                     user_id: None,
                     object_id: Some(remote_attachment_id.uuid().into()),
@@ -1324,8 +1323,14 @@ fn apq_commit_message(
         .map(|msg| msg.split())
         .unzip();
     Ok(ApqAssistedMlsMessage {
-        t_message: Some(AssistedMessageOut::new(t_commit, t_group_info).try_ref_into()?),
-        pq_message: Some(AssistedMessageOut::new(pq_commit, pq_group_info).try_ref_into()?),
+        t_message: Some(AssistedMessage::encode_tls(&AssistedMessageOut::new(
+            t_commit,
+            t_group_info,
+        ))?),
+        pq_message: Some(AssistedMessage::encode_tls(&AssistedMessageOut::new(
+            pq_commit,
+            pq_group_info,
+        ))?),
     })
 }
 
@@ -1336,8 +1341,8 @@ fn parse_pq_external_commit_info(
 ) -> Result<Option<PqExternalCommitInfoIn>, DsRequestError> {
     match (pq_group_info, pq_ratchet_tree) {
         (Some(pq_group_info), Some(pq_ratchet_tree)) => Ok(Some(PqExternalCommitInfoIn {
-            group_info: pq_group_info.try_ref_into()?,
-            ratchet_tree: pq_ratchet_tree.try_ref_into()?,
+            group_info: pq_group_info.decode_tls()?,
+            ratchet_tree: pq_ratchet_tree.decode_tls()?,
             proposals: pq_proposals.into_iter().map(|m| m.tls).collect(),
         })),
         (None, None) => Ok(None),

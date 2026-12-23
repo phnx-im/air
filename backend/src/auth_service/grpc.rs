@@ -8,6 +8,7 @@ use airprotos::{
     auth_service::v1::{auth_service_server, *},
     client::signed_connection_package::SignedConnectionPackageIn,
     common::v1::{ClientMetadata, UserId},
+    convert::Required,
     signed::{SignedNestedRequest, SignedRequest, VerifiableRequest},
     validation::MissingFieldExt,
 };
@@ -393,14 +394,10 @@ impl auth_service_server::AuthService for GrpcAs {
         let gated = challenge.is_some();
 
         let params = RegisterUserParamsIn {
-            client_payload: request
-                .user_credential_payload
-                .ok_or_missing_field("client_payload")?
-                .try_into()?,
+            client_payload: request.user_credential_payload.required("client_payload")?,
             encrypted_user_profile: request
                 .encrypted_user_profile
-                .ok_or_missing_field("encrypted_user_profile")?
-                .try_into()?,
+                .required("encrypted_user_profile")?,
         };
         let outcome = self
             .inner
@@ -481,8 +478,7 @@ impl auth_service_server::AuthService for GrpcAs {
             .verify_user_auth::<_, DeleteUserPayload, _>(RpcMethod::DeleteUser, signed_request)
             .await?;
         self.verify_client_version(payload.client_metadata.as_ref())?;
-        let payload_user_id: identifiers::UserId =
-            payload.user_id.ok_or_missing_field("user_id")?.try_into()?;
+        let payload_user_id: identifiers::UserId = payload.user_id.required("user_id")?;
         if payload_user_id != user_id {
             return Err(Status::invalid_argument("only possible to delete own user"));
         }
@@ -503,11 +499,7 @@ impl auth_service_server::AuthService for GrpcAs {
             .ok_or_missing_field("payload")?;
         self.verify_client_version(payload.client_metadata.as_ref())?;
         check_connection_package_limits(&payload.signed_connection_packages)?;
-        let hash: identifiers::UsernameHash = payload
-            .hash
-            .clone()
-            .ok_or_missing_field("hash")?
-            .try_into()?;
+        let hash: identifiers::UsernameHash = payload.hash.clone().required("hash")?;
         let mut connection = self.acquire_connection().await?;
         let username_verifying_key = load_username_verifying_key(&mut connection, hash).await?;
         let payload = self.verify_request::<_, PublishConnectionPackagesPayload>(
@@ -588,8 +580,7 @@ impl auth_service_server::AuthService for GrpcAs {
             user_id,
             user_profile: payload
                 .encrypted_user_profile
-                .ok_or_missing_field("encrypted_user_profile")?
-                .try_into()?,
+                .required("encrypted_user_profile")?,
         };
         self.inner.as_stage_user_profile(params).await?;
         Ok(Response::new(StageUserProfileResponse {}))
@@ -615,7 +606,7 @@ impl auth_service_server::AuthService for GrpcAs {
     ) -> Result<Response<GetUserProfileResponse>, Status> {
         let request = request.into_inner();
         self.verify_client_version(request.client_metadata.as_ref())?;
-        let user_id = request.user_id.ok_or_missing_field("user_id")?.try_into()?;
+        let user_id = request.user_id.required("user_id")?;
         let key_index = UserProfileKeyIndex::from_bytes(request.key_index.try_into().map_err(
             |bytes: Vec<u8>| {
                 Status::invalid_argument(format!("invalid key index length: {}", bytes.len()))
@@ -696,7 +687,7 @@ impl auth_service_server::AuthService for GrpcAs {
     ) -> Result<Response<CheckUsernameExistsResponse>, Status> {
         let request = request.into_inner();
         self.verify_client_version(request.client_metadata.as_ref())?;
-        let hash = request.hash.ok_or_missing_field("hash")?.try_into()?;
+        let hash = request.hash.required("hash")?;
 
         let exists = self.inner.as_check_username_exists(&hash).await?;
 
@@ -716,12 +707,11 @@ impl auth_service_server::AuthService for GrpcAs {
             .ok_or_missing_field("payload")?
             .verifying_key
             .clone()
-            .ok_or_missing_field("verifying_key")?
-            .into();
+            .required("verifying_key")?;
         let payload = self.verify_request::<_, CreateUsernamePayload>(request, &verifying_key)?;
         self.verify_client_version(payload.client_metadata.as_ref())?;
 
-        let hash = payload.hash.ok_or_missing_field("hash")?.try_into()?;
+        let hash = payload.hash.required("hash")?;
         let token = username_token(payload.token)?;
 
         self.inner
@@ -921,10 +911,7 @@ trait WithUserId {
     fn user_id_proto(&self) -> Option<UserId>;
 
     fn user_id(&self) -> Result<identifiers::UserId, Status> {
-        Ok(self
-            .user_id_proto()
-            .ok_or_missing_field("user_id")?
-            .try_into()?)
+        Ok(self.user_id_proto().required("user_id")?)
     }
 }
 
@@ -962,10 +949,7 @@ trait WithUsernameHash {
     fn username_hash_proto(&self) -> Option<UsernameHash>;
 
     fn username_hash(&self) -> Result<identifiers::UsernameHash, Status> {
-        Ok(self
-            .username_hash_proto()
-            .ok_or_missing_field("username_hash")?
-            .try_into()?)
+        Ok(self.username_hash_proto().required("username_hash")?)
     }
 }
 

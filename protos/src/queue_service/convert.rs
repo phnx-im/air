@@ -7,7 +7,6 @@ use std::time::Duration;
 use aircommon::{
     crypto::{
         self,
-        aead::AEAD_KEY_SIZE,
         hpke::HPKE_PUBLIC_KEY_SIZE,
         signatures::{self, private_keys::SIGNATURE_PUBLIC_KEY_SIZE},
     },
@@ -19,13 +18,12 @@ use aircommon::{
 };
 use openmls::key_packages;
 use tls_codec::{DeserializeBytes, Serialize};
-use tonic::Status;
 use uuid::Uuid;
 
 use crate::{
-    common::convert::InvalidNonceLen,
+    convert::{ConvertError, Required, bytes_proto, tls_proto},
     queue_service::v1::ApqKeyPackage,
-    validation::{InvalidFieldLength, MissingFieldError, MissingFieldExt},
+    validation::MissingFieldExt,
 };
 
 use super::v1::{
@@ -44,12 +42,11 @@ impl From<identifiers::QsUserId> for QsUserId {
 }
 
 impl TryFrom<QsUserId> for identifiers::QsUserId {
-    type Error = MissingFieldError<&'static str>;
+    type Error = ConvertError;
 
     fn try_from(proto: QsUserId) -> Result<Self, Self::Error> {
-        Ok(identifiers::QsUserId::from(Uuid::from(
-            proto.value.ok_or_missing_field("uuid")?,
-        )))
+        let uuid: Uuid = proto.value.required("uuid")?;
+        Ok(Self::from(uuid))
     }
 }
 
@@ -63,101 +60,27 @@ impl From<identifiers::QsClientId> for QsClientId {
 }
 
 impl TryFrom<QsClientId> for identifiers::QsClientId {
-    type Error = MissingFieldError<&'static str>;
+    type Error = ConvertError;
 
     fn try_from(proto: QsClientId) -> Result<Self, Self::Error> {
-        Ok(Self::from(Uuid::from(
-            proto.value.ok_or_missing_field("uuid")?,
-        )))
-    }
-}
-
-impl TryFrom<QsUserVerifyingKey> for signatures::keys::QsUserVerifyingKey {
-    type Error = InvalidFieldLength;
-
-    fn try_from(proto: QsUserVerifyingKey) -> Result<Self, Self::Error> {
-        InvalidFieldLength::check(
-            "QS user verifying key",
-            &proto.bytes,
-            SIGNATURE_PUBLIC_KEY_SIZE,
-        )?;
-        Ok(Self::from_bytes(proto.bytes))
-    }
-}
-
-impl From<signatures::keys::QsUserVerifyingKey> for QsUserVerifyingKey {
-    fn from(value: signatures::keys::QsUserVerifyingKey) -> Self {
-        Self {
-            bytes: value.into_bytes(),
-        }
-    }
-}
-
-impl TryFrom<FriendshipToken> for messages::FriendshipToken {
-    type Error = InvalidFieldLength;
-
-    fn try_from(proto: FriendshipToken) -> Result<Self, Self::Error> {
-        InvalidFieldLength::check("friendship token", &proto.bytes, FRIENDSHIP_TOKEN_SIZE)?;
-        Ok(Self::from_bytes(proto.bytes))
-    }
-}
-
-impl From<messages::FriendshipToken> for FriendshipToken {
-    fn from(value: messages::FriendshipToken) -> Self {
-        Self {
-            bytes: value.into_bytes(),
-        }
-    }
-}
-
-impl TryFrom<QsClientVerifyingKey> for signatures::keys::QsClientVerifyingKey {
-    type Error = InvalidFieldLength;
-
-    fn try_from(proto: QsClientVerifyingKey) -> Result<Self, Self::Error> {
-        InvalidFieldLength::check(
-            "QS client verifying key",
-            &proto.bytes,
-            SIGNATURE_PUBLIC_KEY_SIZE,
-        )?;
-        Ok(Self::from_bytes(proto.bytes))
-    }
-}
-
-impl From<signatures::keys::QsClientVerifyingKey> for QsClientVerifyingKey {
-    fn from(value: signatures::keys::QsClientVerifyingKey) -> Self {
-        Self {
-            bytes: value.into_bytes(),
-        }
-    }
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum InvalidEncryptedPushToken {
-    #[error(transparent)]
-    InvalidNonceLen(#[from] InvalidNonceLen),
-    #[error(
-        "encrypted push token too long: at most {MAX_ENCRYPTED_PUSH_TOKEN_SIZE} bytes, got {0}"
-    )]
-    TooLong(usize),
-}
-
-impl From<InvalidEncryptedPushToken> for Status {
-    fn from(e: InvalidEncryptedPushToken) -> Self {
-        Status::invalid_argument(e.to_string())
+        let uuid: Uuid = proto.value.required("uuid")?;
+        Ok(Self::from(uuid))
     }
 }
 
 impl TryFrom<EncryptedPushToken> for push_token::EncryptedPushToken {
-    type Error = InvalidEncryptedPushToken;
+    type Error = ConvertError;
 
     fn try_from(proto: EncryptedPushToken) -> Result<Self, Self::Error> {
-        let ciphertext = proto.ciphertext.unwrap_or_default();
+        let ciphertext = proto.ciphertext.ok_or_missing_field("ciphertext")?;
         if ciphertext.ciphertext.len() > MAX_ENCRYPTED_PUSH_TOKEN_SIZE {
-            return Err(InvalidEncryptedPushToken::TooLong(
-                ciphertext.ciphertext.len(),
-            ));
+            return Err(ConvertError::TooLong {
+                field: "encrypted push token",
+                max: MAX_ENCRYPTED_PUSH_TOKEN_SIZE,
+                actual: ciphertext.ciphertext.len(),
+            });
         }
-        Ok(ciphertext.try_into()?)
+        ciphertext.try_into()
     }
 }
 
@@ -169,50 +92,28 @@ impl From<push_token::EncryptedPushToken> for EncryptedPushToken {
     }
 }
 
-impl TryFrom<key_packages::KeyPackage> for KeyPackage {
+bytes_proto!(
+    QsUserVerifyingKey =
+        signatures::keys::QsUserVerifyingKey("QS user verifying key", SIGNATURE_PUBLIC_KEY_SIZE),
+    FriendshipToken = messages::FriendshipToken("friendship token", FRIENDSHIP_TOKEN_SIZE),
+    QsClientVerifyingKey = signatures::keys::QsClientVerifyingKey(
+        "QS client verifying key",
+        SIGNATURE_PUBLIC_KEY_SIZE
+    ),
+    ClientIdEncryptionKey =
+        crypto::hpke::ClientIdEncryptionKey("client ID encryption key", HPKE_PUBLIC_KEY_SIZE),
+);
+
+tls_proto!(KeyPackage = (key_packages::KeyPackage, key_packages::KeyPackageIn),);
+
+impl TryFrom<&apqmls::messages::ApqKeyPackage> for ApqKeyPackage {
     type Error = tls_codec::Error;
 
-    fn try_from(proto: key_packages::KeyPackage) -> Result<Self, Self::Error> {
-        let tls = proto.tls_serialize_detached()?;
-        Ok(KeyPackage { tls })
-    }
-}
-
-impl TryFrom<KeyPackage> for key_packages::KeyPackageIn {
-    type Error = tls_codec::Error;
-
-    fn try_from(proto: KeyPackage) -> Result<Self, Self::Error> {
-        DeserializeBytes::tls_deserialize_exact_bytes(&proto.tls)
-    }
-}
-
-impl TryFrom<&KeyPackage> for key_packages::KeyPackageIn {
-    type Error = tls_codec::Error;
-
-    fn try_from(proto: &KeyPackage) -> Result<Self, Self::Error> {
-        DeserializeBytes::tls_deserialize_exact_bytes(&proto.tls)
-    }
-}
-
-impl TryFrom<apqmls::messages::ApqKeyPackage> for ApqKeyPackage {
-    type Error = tls_codec::Error;
-
-    fn try_from(value: apqmls::messages::ApqKeyPackage) -> Result<Self, Self::Error> {
+    fn try_from(value: &apqmls::messages::ApqKeyPackage) -> Result<Self, Self::Error> {
         Ok(ApqKeyPackage {
             t_key_package_tls: value.t_key_package().tls_serialize_detached()?,
             pq_key_package_tls: value.pq_key_package().tls_serialize_detached()?,
         })
-    }
-}
-
-impl TryFrom<ApqKeyPackage> for apqmls::messages::ApqKeyPackageIn {
-    type Error = tls_codec::Error;
-
-    fn try_from(proto: ApqKeyPackage) -> Result<Self, Self::Error> {
-        Ok(apqmls::messages::ApqKeyPackageIn::new(
-            DeserializeBytes::tls_deserialize_exact_bytes(&proto.t_key_package_tls)?,
-            DeserializeBytes::tls_deserialize_exact_bytes(&proto.pq_key_package_tls)?,
-        ))
     }
 }
 
@@ -227,46 +128,13 @@ impl TryFrom<&ApqKeyPackage> for apqmls::messages::ApqKeyPackageIn {
     }
 }
 
-#[derive(Debug, thiserror::Error)]
-pub enum KeyPackageEarKeyError {
-    #[error("invalid secret length: expected {AEAD_KEY_SIZE}, got {0}")]
-    InvalidSecretLength(usize),
-}
-
-impl From<KeyPackageEarKeyError> for Status {
-    fn from(e: KeyPackageEarKeyError) -> Self {
-        Status::invalid_argument(format!("invalid key package ear key: {e}"))
-    }
-}
-
-impl TryFrom<ClientIdEncryptionKey> for crypto::hpke::ClientIdEncryptionKey {
-    type Error = InvalidFieldLength;
-
-    fn try_from(proto: ClientIdEncryptionKey) -> Result<Self, Self::Error> {
-        InvalidFieldLength::check(
-            "client ID encryption key",
-            &proto.bytes,
-            HPKE_PUBLIC_KEY_SIZE,
-        )?;
-        Ok(Self::from_bytes(proto.bytes))
-    }
-}
-
-impl From<crypto::hpke::ClientIdEncryptionKey> for ClientIdEncryptionKey {
-    fn from(value: crypto::hpke::ClientIdEncryptionKey) -> Self {
-        Self {
-            bytes: value.into_bytes(),
-        }
-    }
-}
-
 impl TryFrom<QueueMessage> for messages::QueueMessage {
-    type Error = InvalidNonceLen;
+    type Error = ConvertError;
 
     fn try_from(proto: QueueMessage) -> Result<Self, Self::Error> {
         Ok(Self {
             sequence_number: proto.sequence_number,
-            ciphertext: proto.ciphertext.unwrap_or_default().try_into()?,
+            ciphertext: proto.ciphertext.required("ciphertext")?,
         })
     }
 }
@@ -299,6 +167,8 @@ impl From<KeepAliveListenResponse> for ListenResponse {
 #[cfg(test)]
 mod tests {
     use aircommon::crypto::{aead::AEAD_NONCE_SIZE, signatures::keys::QsUserSigningKey};
+
+    use tonic::Status;
 
     use crate::common::v1::Ciphertext;
 
@@ -353,7 +223,7 @@ mod tests {
 
     fn encrypted_push_token(
         ciphertext_len: usize,
-    ) -> Result<push_token::EncryptedPushToken, InvalidEncryptedPushToken> {
+    ) -> Result<push_token::EncryptedPushToken, ConvertError> {
         EncryptedPushToken {
             ciphertext: Some(Ciphertext {
                 ciphertext: vec![1; ciphertext_len],
@@ -369,7 +239,7 @@ mod tests {
         assert!(encrypted_push_token(MAX_ENCRYPTED_PUSH_TOKEN_SIZE).is_ok());
         assert!(matches!(
             encrypted_push_token(MAX_ENCRYPTED_PUSH_TOKEN_SIZE + 1),
-            Err(InvalidEncryptedPushToken::TooLong(len)) if len == MAX_ENCRYPTED_PUSH_TOKEN_SIZE + 1
+            Err(ConvertError::TooLong { actual, .. }) if actual == MAX_ENCRYPTED_PUSH_TOKEN_SIZE + 1
         ));
     }
 
@@ -381,10 +251,7 @@ mod tests {
                 nonce: vec![2; AEAD_NONCE_SIZE - 1],
             }),
         });
-        assert!(matches!(
-            result,
-            Err(InvalidEncryptedPushToken::InvalidNonceLen(_))
-        ));
+        assert!(matches!(result, Err(ConvertError::InvalidLength(_))));
     }
 
     #[test]

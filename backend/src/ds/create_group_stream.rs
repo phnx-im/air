@@ -14,7 +14,6 @@ use aircommon::{
 };
 use airprotos::{
     common::v1::ClientMetadata,
-    convert::RefInto,
     delivery_service::v1::{
         CreateApqGroupPayload, CreateGroupV2Created, CreateGroupV2Prepare,
         CreateGroupV2PreparePayload, CreateGroupV2Request, CreateGroupV2Reserved,
@@ -479,8 +478,8 @@ async fn admit(
     };
 
     let reserved = CreateGroupV2Reserved {
-        group_id: Some(reservation.t_group_id.ref_into()),
-        pq_group_id: Some(reservation.pq_group_id.ref_into()),
+        group_id: Some((&reservation.t_group_id).into()),
+        pq_group_id: Some((&reservation.pq_group_id).into()),
         group_profile_provisioning,
     };
     Ok((slot, creator, reservation, reserved))
@@ -577,7 +576,6 @@ mod tests {
         crypto::signatures::{private_keys::SigningKey, signable::Signable},
         identifiers::Fqdn,
     };
-    use airprotos::convert::TryRefInto;
     use tokio_stream::wrappers::ReceiverStream;
     use uuid::Uuid;
 
@@ -804,14 +802,9 @@ mod tests {
 
         let reserved = run.reserved().unwrap();
         assert!(reserved.group_profile_provisioning.is_some());
-        let group_id: QualifiedGroupId =
-            reserved.group_id.as_ref().unwrap().try_ref_into().unwrap();
-        let pq_group_id: QualifiedGroupId = reserved
-            .pq_group_id
-            .as_ref()
-            .unwrap()
-            .try_ref_into()
-            .unwrap();
+        let group_id: QualifiedGroupId = reserved.group_id.as_ref().unwrap().try_into().unwrap();
+        let pq_group_id: QualifiedGroupId =
+            reserved.pq_group_id.as_ref().unwrap().try_into().unwrap();
         assert_ne!(group_id, pq_group_id);
         assert!(run.created());
         assert_eq!(run.error_code(), None);

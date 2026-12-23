@@ -5,7 +5,6 @@
 use std::fmt::{self, Write};
 
 use aircommon::{
-    credentials::keys::{AsIntermediateSignature, AsSignature, ClientSignature, UsernameSignature},
     crypto::{
         self,
         aead::{self, AeadCiphertext},
@@ -13,28 +12,29 @@ use aircommon::{
         indexed_aead,
         kdf::KDF_KEY_SIZE,
         secrets::Secret,
-        signatures::{
-            keys::{QsClientSignature, QsUserSignature},
-            signable,
-        },
+        signatures::signable,
     },
     identifiers, time,
 };
 use chrono::DateTime;
 use semver::BuildMetadata;
-use tonic::Status;
 
 use crate::{
     client::component,
     common::v1::{ExpirationData, Version},
-    convert::{FromRef, TryFromRef, TryRefInto},
-    validation::{InvalidFieldLength, MissingFieldError, MissingFieldExt},
+    convert::{ConvertError, Required, bytes_proto},
+    validation::{InvalidFieldLength, MissingFieldExt},
 };
 
 use super::v1::{
     AirFeatures, Ciphertext, Fqdn, GroupId, HpkeCiphertext, IndexedCiphertext, QualifiedGroupId,
     RatchetEncryptionKey, RatchetSecret, Signature, Timestamp, Uuid,
 };
+
+bytes_proto!(
+    RatchetEncryptionKey =
+        crypto::RatchetEncryptionKey("ratchet encryption key", HPKE_PUBLIC_KEY_SIZE),
+);
 
 impl From<uuid::Uuid> for Uuid {
     fn from(value: uuid::Uuid) -> Self {
@@ -53,11 +53,11 @@ impl From<Uuid> for uuid::Uuid {
     }
 }
 
-impl TryFromRef<'_, Fqdn> for identifiers::Fqdn {
+impl TryFrom<&Fqdn> for identifiers::Fqdn {
     type Error = identifiers::FqdnError;
 
-    fn try_from_ref(value: &Fqdn) -> Result<Self, Self::Error> {
-        value.value.parse()
+    fn try_from(proto: &Fqdn) -> Result<Self, Self::Error> {
+        proto.value.parse()
     }
 }
 
@@ -69,62 +69,35 @@ impl From<identifiers::Fqdn> for Fqdn {
     }
 }
 
-#[derive(Debug, derive_more::Display)]
-pub enum QualifiedGroupIdField {
-    #[display("group_uuid")]
-    GroupUuid,
-    #[display("domain")]
-    Domain,
-}
+impl TryFrom<&QualifiedGroupId> for identifiers::QualifiedGroupId {
+    type Error = ConvertError;
 
-impl TryFromRef<'_, QualifiedGroupId> for identifiers::QualifiedGroupId {
-    type Error = QualifiedGroupIdError;
-
-    fn try_from_ref(proto: &QualifiedGroupId) -> Result<Self, Self::Error> {
-        use QualifiedGroupIdField::*;
-        Ok(identifiers::QualifiedGroupId::new(
-            proto.group_uuid.ok_or_missing_field(GroupUuid)?.into(),
-            proto
-                .domain
-                .as_ref()
-                .ok_or_missing_field(Domain)?
-                .try_ref_into()?,
+    fn try_from(proto: &QualifiedGroupId) -> Result<Self, Self::Error> {
+        Ok(Self::new(
+            proto.group_uuid.required("group_uuid")?,
+            proto.domain.as_ref().required("domain")?,
         ))
     }
 }
 
-#[derive(Debug, thiserror::Error)]
-pub enum QualifiedGroupIdError {
-    #[error(transparent)]
-    Field(#[from] MissingFieldError<QualifiedGroupIdField>),
-    #[error(transparent)]
-    Fqdn(#[from] identifiers::FqdnError),
-}
-
-impl From<QualifiedGroupIdError> for Status {
-    fn from(e: QualifiedGroupIdError) -> Self {
-        Status::invalid_argument(format!("invalid qualified group id: {e}"))
-    }
-}
-
-impl FromRef<'_, identifiers::QualifiedGroupId> for QualifiedGroupId {
-    fn from_ref(value: &identifiers::QualifiedGroupId) -> QualifiedGroupId {
-        QualifiedGroupId {
+impl From<&identifiers::QualifiedGroupId> for QualifiedGroupId {
+    fn from(value: &identifiers::QualifiedGroupId) -> Self {
+        Self {
             group_uuid: Some(value.group_uuid().into()),
             domain: Some(value.owning_domain().clone().into()),
         }
     }
 }
 
-impl FromRef<'_, GroupId> for openmls::group::GroupId {
-    fn from_ref(proto: &GroupId) -> Self {
+impl From<&GroupId> for openmls::group::GroupId {
+    fn from(proto: &GroupId) -> Self {
         Self::from_slice(&proto.value)
     }
 }
 
-impl FromRef<'_, openmls::group::GroupId> for GroupId {
-    fn from_ref(value: &openmls::group::GroupId) -> GroupId {
-        GroupId {
+impl From<&openmls::group::GroupId> for GroupId {
+    fn from(value: &openmls::group::GroupId) -> Self {
+        Self {
             value: value.to_vec(),
         }
     }
@@ -137,7 +110,7 @@ impl<CT> From<aead::Ciphertext<CT>> for Ciphertext {
 }
 
 impl<CT> TryFrom<Ciphertext> for aead::Ciphertext<CT> {
-    type Error = InvalidNonceLen;
+    type Error = ConvertError;
 
     fn try_from(proto: Ciphertext) -> Result<Self, Self::Error> {
         Ok(aead::AeadCiphertext::try_from(proto)?.into())
@@ -145,14 +118,10 @@ impl<CT> TryFrom<Ciphertext> for aead::Ciphertext<CT> {
 }
 
 impl TryFrom<Ciphertext> for aead::AeadCiphertext {
-    type Error = InvalidNonceLen;
+    type Error = ConvertError;
 
     fn try_from(proto: Ciphertext) -> Result<Self, Self::Error> {
-        let nonce_len = proto.nonce.len();
-        let nonce = proto
-            .nonce
-            .try_into()
-            .map_err(|_| InvalidNonceLen(nonce_len))?;
+        let nonce = InvalidFieldLength::array("ciphertext nonce", &proto.nonce)?;
         Ok(aead::AeadCiphertext::new(proto.ciphertext, nonce))
     }
 }
@@ -167,47 +136,17 @@ impl From<aead::AeadCiphertext> for Ciphertext {
     }
 }
 
-#[derive(Debug, thiserror::Error)]
-#[error("invalid key index length {0}")]
-pub struct InvalidKeyIndexLen(usize);
-
-impl From<InvalidKeyIndexLen> for Status {
-    fn from(e: InvalidKeyIndexLen) -> Self {
-        Status::invalid_argument(format!("invalid key index length: {}", e.0))
-    }
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum InvalidIndexedCiphertext {
-    #[error(transparent)]
-    InvalidKeyIndexLen(#[from] InvalidKeyIndexLen),
-    #[error(transparent)]
-    InvalidNonceLen(#[from] InvalidNonceLen),
-    #[error(transparent)]
-    MissingField(#[from] MissingFieldError<&'static str>),
-}
-
-impl From<InvalidIndexedCiphertext> for Status {
-    fn from(e: InvalidIndexedCiphertext) -> Self {
-        Status::invalid_argument(format!("invalid indexed ciphertext: {e}"))
-    }
-}
-
 impl<KT: indexed_aead::keys::RawIndex, CT> TryFrom<IndexedCiphertext>
     for indexed_aead::ciphertexts::IndexedCiphertext<KT, CT>
 {
-    type Error = InvalidIndexedCiphertext;
+    type Error = ConvertError;
 
     fn try_from(proto: IndexedCiphertext) -> Result<Self, Self::Error> {
-        let len = proto.key_index.len();
         let ciphertext = proto
             .ciphertext
             .ok_or_missing_field("ciphertext")?
             .try_into()?;
-        let secret = proto
-            .key_index
-            .try_into()
-            .map_err(|_| InvalidKeyIndexLen(len))?;
+        let secret = InvalidFieldLength::array("key index", &proto.key_index)?;
         let key_index = indexed_aead::keys::Index::<KT>::from_bytes(secret);
         Ok(Self::from_parts(key_index, ciphertext))
     }
@@ -222,16 +161,6 @@ impl<KT: indexed_aead::keys::RawIndex, CT>
             key_index: key_index.into_bytes().to_vec(),
             ciphertext: Some(ciphertext.into()),
         }
-    }
-}
-
-#[derive(Debug, thiserror::Error)]
-#[error("invalid ciphertext nonce length {0}")]
-pub struct InvalidNonceLen(usize);
-
-impl From<InvalidNonceLen> for Status {
-    fn from(e: InvalidNonceLen) -> Self {
-        Status::invalid_argument(format!("invalid ciphertext nonce length: {}", e.0))
     }
 }
 
@@ -255,129 +184,26 @@ impl From<Timestamp> for time::TimeStamp {
     }
 }
 
-impl From<ClientSignature> for Signature {
-    fn from(value: ClientSignature) -> Self {
+impl<KT> From<signable::Signature<KT>> for Signature {
+    fn from(value: signable::Signature<KT>) -> Self {
         Self {
             value: value.into_bytes(),
         }
     }
 }
 
-impl From<Signature> for ClientSignature {
-    fn from(value: Signature) -> Self {
-        signable::Signature::from_bytes(value.value)
-    }
-}
-
-impl From<QsUserSignature> for Signature {
-    fn from(value: QsUserSignature) -> Self {
-        Self {
-            value: value.into_bytes(),
-        }
-    }
-}
-
-impl From<Signature> for QsUserSignature {
-    fn from(value: Signature) -> Self {
-        signable::Signature::from_bytes(value.value)
-    }
-}
-
-impl From<QsClientSignature> for Signature {
-    fn from(value: QsClientSignature) -> Self {
-        Self {
-            value: value.into_bytes(),
-        }
-    }
-}
-
-impl From<Signature> for QsClientSignature {
-    fn from(value: Signature) -> Self {
-        signable::Signature::from_bytes(value.value)
-    }
-}
-
-impl From<UsernameSignature> for Signature {
-    fn from(value: UsernameSignature) -> Self {
-        Self {
-            value: value.into_bytes(),
-        }
-    }
-}
-
-impl From<Signature> for UsernameSignature {
-    fn from(value: Signature) -> Self {
-        signable::Signature::from_bytes(value.value)
-    }
-}
-
-impl From<AsIntermediateSignature> for Signature {
-    fn from(value: AsIntermediateSignature) -> Self {
-        Self {
-            value: value.into_bytes(),
-        }
-    }
-}
-
-impl From<Signature> for AsIntermediateSignature {
-    fn from(value: Signature) -> Self {
-        signable::Signature::from_bytes(value.value)
-    }
-}
-
-impl From<AsSignature> for Signature {
-    fn from(value: AsSignature) -> Self {
-        Self {
-            value: value.into_bytes(),
-        }
-    }
-}
-
-impl From<Signature> for AsSignature {
-    fn from(value: Signature) -> Self {
-        signable::Signature::from_bytes(value.value)
-    }
-}
-
-impl TryFrom<RatchetEncryptionKey> for crypto::RatchetEncryptionKey {
-    type Error = InvalidFieldLength;
-
-    fn try_from(proto: RatchetEncryptionKey) -> Result<Self, Self::Error> {
-        InvalidFieldLength::check("ratchet encryption key", &proto.bytes, HPKE_PUBLIC_KEY_SIZE)?;
-        Ok(Self::from_bytes(proto.bytes))
-    }
-}
-
-impl From<crypto::RatchetEncryptionKey> for RatchetEncryptionKey {
-    fn from(value: crypto::RatchetEncryptionKey) -> Self {
-        Self {
-            bytes: value.into_bytes(),
-        }
+impl<KT> From<Signature> for signable::Signature<KT> {
+    fn from(proto: Signature) -> Self {
+        Self::from_bytes(proto.value)
     }
 }
 
 impl TryFrom<RatchetSecret> for crypto::kdf::keys::RatchetSecret {
-    type Error = RatchetSecretError;
+    type Error = InvalidFieldLength;
 
     fn try_from(proto: RatchetSecret) -> Result<Self, Self::Error> {
-        let len = proto.bytes.len();
-        let secret: [u8; KDF_KEY_SIZE] = proto
-            .bytes
-            .try_into()
-            .map_err(|_| RatchetSecretError::InvalidSecretLength(len))?;
+        let secret: [u8; KDF_KEY_SIZE] = InvalidFieldLength::array("ratchet secret", &proto.bytes)?;
         Ok(Self::from(Secret::from(secret)))
-    }
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum RatchetSecretError {
-    #[error("invalid secret length: expected {KDF_KEY_SIZE}, got {0}")]
-    InvalidSecretLength(usize),
-}
-
-impl From<RatchetSecretError> for Status {
-    fn from(e: RatchetSecretError) -> Self {
-        Status::invalid_argument(format!("invalid ratchet secret: {e}"))
     }
 }
 
@@ -408,20 +234,14 @@ impl From<HpkeCiphertext> for openmls::prelude::HpkeCiphertext {
 }
 
 impl TryFrom<ExpirationData> for time::ExpirationData {
-    type Error = ExpirationDataError;
+    type Error = ConvertError;
 
     fn try_from(value: ExpirationData) -> Result<Self, Self::Error> {
         Ok(Self::from_parts(
-            value.not_before.ok_or_missing_field("not_before")?.into(),
-            value.not_after.ok_or_missing_field("not_after")?.into(),
+            value.not_before.required("not_before")?,
+            value.not_after.required("not_after")?,
         ))
     }
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum ExpirationDataError {
-    #[error(transparent)]
-    MissingField(#[from] MissingFieldError<&'static str>),
 }
 
 impl From<time::ExpirationData> for ExpirationData {

@@ -10,13 +10,13 @@ use aircommon::{
     },
     virtual_client::KeyPackageBatchId,
 };
-use airprotos::queue_service::v1::{ApqKeyPackage, KeyPackage};
+use airprotos::{
+    convert::TlsProto,
+    queue_service::v1::{ApqKeyPackage, KeyPackage},
+};
 use apqmls::messages::ApqKeyPackageIn;
 use mls_assist::{
-    openmls::{
-        key_packages::KeyPackageIn,
-        prelude::{OpenMlsCrypto, OpenMlsProvider, ProtocolVersion},
-    },
+    openmls::prelude::{OpenMlsCrypto, OpenMlsProvider, ProtocolVersion},
     openmls_rust_crypto::OpenMlsRustCrypto,
 };
 
@@ -65,7 +65,9 @@ fn validate_key_package(
     crypto: &impl OpenMlsCrypto,
     received: KeyPackage,
 ) -> Result<ValidatedKeyPackage<KeyPackage>, KeyPackageRejection> {
-    let key_package_in = KeyPackageIn::try_from(&received).map_err(|_| KeyPackageRejection::Tls)?;
+    let key_package_in = received
+        .decode_tls()
+        .map_err(|_| KeyPackageRejection::Tls)?;
     let key_package = key_package_in
         .validate(crypto, ProtocolVersion::default())
         .map_err(|_| KeyPackageRejection::Invalid)?;
@@ -274,6 +276,7 @@ pub(crate) mod tests {
     use apqmls::messages::ApqKeyPackage;
     use mls_assist::openmls::{
         components::vc_derivation_info::EpochId,
+        key_packages::KeyPackageIn,
         prelude::{KeyPackage, LeafNodeIndex},
     };
     use sqlx::{AssertSqlSafe, PgPool};
@@ -305,7 +308,7 @@ pub(crate) mod tests {
     pub(crate) fn apq_key_package_proto(
         key_package: &ApqKeyPackage,
     ) -> queue_service::v1::ApqKeyPackage {
-        key_package.clone().try_into().unwrap()
+        key_package.try_into().unwrap()
     }
 
     fn apq_tls(key_package: &ApqKeyPackage) -> anyhow::Result<[Vec<u8>; 2]> {

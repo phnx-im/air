@@ -10,7 +10,7 @@ use aircommon::{
 use airprotos::{
     client::app_data::GroupAppData,
     common::v1::ClientMetadata,
-    convert::{TryFromRef, TryRefInto},
+    convert::{Required, TlsProto},
     delivery_service::v1::{
         CreateApqGroupPayload, CreateGroupPayload, GroupSessionData, MlsMessage as MlsMessageProto,
         ProvisionAttachmentResponse, RatchetTree as RatchetTreeProto, StorageObjectType,
@@ -84,20 +84,17 @@ impl NewApqChatData {
         let encrypted_user_profile_key = payload
             .encrypted_user_profile_key
             .clone()
-            .ok_or_missing_field("encrypted_user_profile_key")?
-            .try_into()?;
+            .required("encrypted_user_profile_key")?;
         let creator_client_reference = payload
             .creator_client_reference
             .clone()
-            .ok_or_missing_field("creator_client_reference")?
-            .try_into()?;
-        let room_state = mimi_room_policy::RoomState::try_from_ref(
-            payload
-                .room_state
-                .as_ref()
-                .ok_or_missing_field("room_state")?,
-        )
-        .map_err(|_| Status::invalid_argument("Invalid room_state message"))?;
+            .required("creator_client_reference")?;
+        let room_state = payload
+            .room_state
+            .as_ref()
+            .ok_or_missing_field("room_state")?
+            .decode_tls()
+            .map_err(|_| Status::invalid_argument("Invalid room_state message"))?;
         let room_state = VerifiedRoomState::verify(room_state).map_err(|error| {
             error!(%error, "proposed room policy failed verification");
             Status::invalid_argument("Room state verification failed")
@@ -157,16 +154,15 @@ impl<Qep: QsConnector, As: AsConnector> GrpcDs<Qep, As> {
     ) -> Result<NewGroupState, Status> {
         let encrypted_user_profile_key = payload
             .encrypted_user_profile_key
-            .ok_or_missing_field("encrypted_user_profile_key")?
-            .try_into()?;
+            .required("encrypted_user_profile_key")?;
         let creator_client_reference: QsReference = payload
             .creator_client_reference
-            .ok_or_missing_field("creator_client_reference")?
-            .try_into()?;
-        let room_state = mimi_room_policy::RoomState::try_from_ref(
-            &payload.room_state.ok_or_missing_field("room_state")?,
-        )
-        .map_err(|_| Status::invalid_argument("Invalid room_state message"))?;
+            .required("creator_client_reference")?;
+        let room_state = payload
+            .room_state
+            .ok_or_missing_field("room_state")?
+            .decode_tls()
+            .map_err(|_| Status::invalid_argument("Invalid room_state message"))?;
 
         let room_state = VerifiedRoomState::verify(room_state).map_err(|e| {
             warn!(%e, "proposed room policy failed verification");
@@ -413,14 +409,14 @@ fn build_group(
 ) -> Result<(Provider, Group), Status> {
     let group_info: MlsMessageIn = group_info
         .ok_or_missing_field("group_info")?
-        .try_ref_into()
+        .decode_tls()
         .invalid_tls("group_info")?;
     let MlsMessageBodyIn::GroupInfo(group_info) = group_info.extract() else {
         return Err(Status::invalid_argument("invalid message"));
     };
     let ratchet_tree: RatchetTreeIn = ratchet_tree
         .ok_or_missing_field("ratchet_tree")?
-        .try_ref_into()
+        .decode_tls()
         .invalid_tls("ratchet_tree")?;
     let provider = Provider::default();
     let group = Group::new(&provider, group_info, ratchet_tree).map_err(|error| {
@@ -459,7 +455,7 @@ pub(super) fn creator_credential(
     match (provided, is_self_group) {
         (Some(credential), true) => {
             let credential: VerifiableUserCredential = credential
-                .try_ref_into()
+                .decode_tls()
                 .invalid_tls("creator_user_credential")?;
             let LeafCredential::SelfGroup(leaf_credential) = leaf_credential else {
                 return Err(Status::invalid_argument("invalid credential"));

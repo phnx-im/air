@@ -31,17 +31,11 @@ use aircommon::{
 use prost::Message;
 use thiserror::Error;
 use tls_codec::{Serialize, Size};
-use tonic::Status;
-use tracing::error;
 
 use crate::{
-    auth_service::{
-        convert::UsernameHashError,
-        v1::{SignedConnectionPackage, SignedConnectionPackagePayload},
-    },
+    auth_service::v1::{SignedConnectionPackage, SignedConnectionPackagePayload},
     client::component::AirFeatures,
-    common::convert::ExpirationDataError,
-    validation::{InvalidFieldLength, MissingFieldError, MissingFieldExt},
+    convert::{ConvertError, Required},
 };
 
 impl SignedConnectionPackage {
@@ -175,7 +169,7 @@ impl SignedConnectionPackageIn {
 }
 
 impl TryFrom<SignedConnectionPackage> for SignedConnectionPackageIn {
-    type Error = SignedConnectionPackageInError;
+    type Error = ConvertError;
 
     fn try_from(v1: SignedConnectionPackage) -> Result<Self, Self::Error> {
         let SignedConnectionPackagePayload {
@@ -187,60 +181,20 @@ impl TryFrom<SignedConnectionPackage> for SignedConnectionPackageIn {
             air_features,
         } = SignedConnectionPackagePayload::decode(v1.payload.as_slice())?;
         let payload = DecodedPayload {
-            encryption_key: encryption_key
-                .ok_or_missing_field("encryption_key")?
-                .try_into()?,
-            lifetime: lifetime.ok_or_missing_field("lifetime")?.try_into()?,
-            verifying_key: verifying_key.ok_or_missing_field("verifying_key")?.into(),
-            username_hash: username_hash
-                .ok_or_missing_field("username_hash")?
-                .try_into()?,
+            encryption_key: encryption_key.required("encryption_key")?,
+            lifetime: lifetime.required("lifetime")?,
+            verifying_key: verifying_key.required("verifying_key")?,
+            username_hash: username_hash.required("username_hash")?,
             is_last_resort,
-            air_features: air_features.ok_or_missing_field("air_features")?.into(),
+            air_features: air_features.required("air_features")?,
         };
         Ok(Self {
             payload,
             tbs: SignedConnectionPackageTbs {
                 payload_bytes: v1.payload,
             },
-            signature: v1.signature.ok_or_missing_field("signature")?.into(),
+            signature: v1.signature.required("signature")?,
         })
-    }
-}
-
-#[derive(Debug, Error)]
-pub enum SignedConnectionPackageInError {
-    #[error(transparent)]
-    DecodeError(#[from] prost::DecodeError),
-    #[error(transparent)]
-    MissingField(#[from] MissingFieldError<&'static str>),
-    #[error(transparent)]
-    Expiration(#[from] ExpirationDataError),
-    #[error(transparent)]
-    Username(#[from] UsernameHashError),
-    #[error(transparent)]
-    EncryptionKey(#[from] InvalidFieldLength),
-}
-
-impl From<SignedConnectionPackageInError> for Status {
-    fn from(value: SignedConnectionPackageInError) -> Self {
-        match value {
-            error @ (SignedConnectionPackageInError::MissingField(_)
-            | SignedConnectionPackageInError::EncryptionKey(_)) => {
-                Status::invalid_argument(error.to_string())
-            }
-            SignedConnectionPackageInError::DecodeError(error) => {
-                Status::invalid_argument(error.to_string())
-            }
-            SignedConnectionPackageInError::Expiration(error) => {
-                error!(%error, "invalid expiration data");
-                Status::invalid_argument("Invalid expiration data")
-            }
-            SignedConnectionPackageInError::Username(error) => {
-                error!(%error, "invalid username hash");
-                Status::invalid_argument("Invalid username hash")
-            }
-        }
     }
 }
 
@@ -496,10 +450,7 @@ mod tests {
         package.signature = None;
 
         let error = SignedConnectionPackageIn::try_from(package).unwrap_err();
-        assert!(matches!(
-            error,
-            SignedConnectionPackageInError::MissingField(_)
-        ));
+        assert!(matches!(error, ConvertError::MissingField(_)));
     }
 
     #[test]
@@ -515,10 +466,7 @@ mod tests {
         package.payload = payload.encode_to_vec();
 
         let error = SignedConnectionPackageIn::try_from(package).unwrap_err();
-        assert!(matches!(
-            error,
-            SignedConnectionPackageInError::EncryptionKey(_)
-        ));
+        assert!(matches!(error, ConvertError::InvalidLength(_)));
     }
 
     #[test]
